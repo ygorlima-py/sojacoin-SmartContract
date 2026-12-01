@@ -6,7 +6,7 @@ from django.core.exceptions import ImproperlyConfigured, PermissionDenied, Valid
 from django.db.models import Prefetch, QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.urls import reverse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.utils.translation import gettext_lazy as _
 from django.views.generic import (
     CreateView,
@@ -49,6 +49,12 @@ from .rules.company_access import (
     has_administrator_role,
 )
 from .rules.role_access import require_administrator_access, require_role_grant_access
+from .navigation import (
+    get_active_company_memberships,
+    get_selected_company_membership,
+    remember_company_selection,
+    select_company_for_user,
+)
 from .services.access_history import (
     grant_membership_role,
     revoke_membership_role,
@@ -91,20 +97,51 @@ class UnitWalletPermissionRow(TypedDict):
 
 
 class CompanyListView(ActiveAccountRequiredMixin, TemplateView):
-    """List every company membership available to the signed-in user."""
+    """Choose a company when needed and enter the dashboard when unambiguous."""
 
     template_name = "companies/company_list.html"
+    memberships: list[CompanyMembership]
+
+    def get(
+        self,
+        request: HttpRequest,
+        *args: Any,
+        **kwargs: Any,
+    ) -> HttpResponse:
+        """Auto-open a sole or remembered membership; otherwise show choices."""
+
+        self.memberships = list(get_active_company_memberships(request.user))
+        selected_membership = get_selected_company_membership(
+            request,
+            self.memberships,
+        )
+        if selected_membership is not None:
+            remember_company_selection(request, selected_membership)
+            return redirect(
+                "dashboard:home",
+                company_id=selected_membership.company_id,
+            )
+
+        return super().get(request, *args, **kwargs)
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Provide memberships without selecting a company implicitly."""
+        """Provide all active memberships for the explicit company chooser."""
 
         context = super().get_context_data(**kwargs)
-        context["memberships"] = (
-            CompanyMembership.objects.filter(user=self.request.user, active=True)
-            .select_related("company")
-            .order_by("company__legal_name")
-        )
+        context["memberships"] = self.memberships
         return context
+
+
+class CompanySelectView(ActiveAccountRequiredMixin, View):
+    """Validate a company choice and send the member to its dashboard."""
+
+    http_method_names = ("get",)
+
+    def get(self, request: HttpRequest, company_id: int) -> HttpResponseRedirect:
+        """Store only a membership owned by the current account."""
+
+        membership = select_company_for_user(request, company_id)
+        return redirect("dashboard:home", company_id=membership.company_id)
 
 
 class CompanyDetailView(CompanyAccessMixin, TemplateView):
@@ -316,6 +353,7 @@ class MemberRoleCreateView(CompanyAdministratorRequiredMixin, FormView):
                 role=form.cleaned_data["role"],
                 actor=self.request.user,
             )
+            
         except ValidationError as error:
             form.add_error("role", error)
             return self.form_invalid(form)
@@ -383,6 +421,7 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
             )
         if not self.target_membership.active:
             raise PermissionDenied("O vínculo do membro está inativo.")
+        
         return self.target_membership
 
     def get_target_unit(self) -> Unit:
@@ -527,24 +566,32 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
         if change.action == AccessChange.Action.UNIT_ACCESS_UPDATED:
             if current.get("active") is False:
                 action_label = _("Acesso à unidade revogado")
+        
             elif not previous:
                 action_label = _("Acesso à unidade criado")
+        
             elif previous.get("active") is False:
                 action_label = _("Acesso à unidade reativado")
+        
             for field, label in self.PERMISSION_LABELS.items():
                 if current.get("active") is False:
                     if field in previous:
                         details.append({"label": label, "after": self._permission_text(previous[field]), "before": ""})
+        
                 elif field in current:
                     old = previous.get(field)
                     new = current[field]
+        
                     if previous.get("active") is True and field in previous and old == new:
                         continue
+        
                     before = self._permission_text(old) if previous.get("active") is True and field in previous else ""
                     details.append({"label": label, "before": before, "after": self._permission_text(new)})
+        
         elif change.action in {AccessChange.Action.ROLE_GRANTED, AccessChange.Action.ROLE_REVOKED}:
             role = current.get("role", previous.get("role"))
             details.append({"label": _("Função"), "before": "", "after": self._role_text(role)})
+        
         elif change.action == AccessChange.Action.WALLET_PERMISSION_UPDATED:
             permission = str(current.get("permission", previous.get("permission", "")))
             permission_label = {
@@ -554,6 +601,7 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
                 "Emissão": _("Issuance"),
                 "Issuance": _("Issuance"),
             }.get(permission, permission.lower())
+        
             action = str(current.get("action", ""))
             was_active = bool(previous.get("active", False))
             is_active = bool(current.get("active", False))
@@ -562,6 +610,7 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
                 if action == "grant" and is_active
                 else _("Permissão de %(permission)s revogada") % {"permission": permission_label}
             )
+        
             wallet = str(current.get("wallet", previous.get("wallet", "—")))
             details.extend(
                 (
@@ -624,6 +673,7 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
                 "membership__user"
             )
         }
+        
         attempts = list(
             UnitWalletPermissionAttempt.objects.filter(unit=self.object)
             .select_related(
@@ -634,6 +684,7 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
             )
             .order_by("-created_at", "-pk")
         )
+        
         latest_attempts: dict[tuple[str, str], UnitWalletPermissionAttempt] = {}
         for attempt in attempts:
             key = (attempt.permission_kind, attempt.wallet_address)
@@ -686,7 +737,9 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
                 membership = (
                     snapshot.membership if snapshot and snapshot.membership_id else None
                 ) or (attempt.membership if attempt else None)
+        
                 user_wallet = attempt.user_wallet if attempt else None
+        
                 if user_wallet is None and membership is not None:
                     user_wallet = (
                         UserWallet.objects.filter(
@@ -740,6 +793,7 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
             active=True,
             network__active=True,
         ).select_related("network").order_by("network__name")
+        
         for registry in registries:
             has_soja_coin = ContractInstance.objects.filter(
                 company=self.company,
@@ -747,6 +801,7 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
                 kind=ContractInstance.Kind.SOJA_COIN,
                 active=True,
             ).exists()
+        
             if has_soja_coin:
                 registry_rows.append(
                     {
@@ -795,12 +850,14 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
                 "receive",
             )
         )
+        
         issue_candidates: list[WalletPermissionCandidate] = (
             get_unit_wallet_permission_candidates(
                 self.object,
                 "issue",
             )
         )
+        
         context["receive_wallet_candidates"] = receive_candidates
         context["issue_wallet_candidates"] = issue_candidates
         permission_rows = context["wallet_permission_rows"]

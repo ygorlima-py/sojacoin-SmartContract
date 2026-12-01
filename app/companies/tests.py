@@ -415,12 +415,13 @@ class CompanyContextTests(TestCase):
         self.assertEqual(response.context["company"], self.second_company)
         self.assertEqual(self.client.session["active_company_id"], self.second_company.pk)
 
-    def test_company_list_does_not_choose_a_context_implicitly(self):
+    def test_company_list_requires_a_choice_when_user_has_multiple_memberships(self):
         response = self.client.get(reverse("companies:list"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.context["memberships"].count(), 3)
+        self.assertEqual(len(response.context["memberships"]), 3)
         self.assertNotIn("active_company_id", self.client.session)
+        self.assertContains(response, "Selecione uma empresa")
 
     def test_url_id_from_another_company_returns_not_found(self):
         self.client.force_login(self.other_user)

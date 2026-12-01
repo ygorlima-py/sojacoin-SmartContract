@@ -1,4 +1,5 @@
 import json
+from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
@@ -7,6 +8,7 @@ from django.http import Http404
 from django.http import HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
+from django.utils.translation import gettext_lazy as _
 from django.views import View
 
 from .forms import (
@@ -23,6 +25,10 @@ from .services.wallet_verification import (
     create_wallet_verification_challenge,
 )
 from blockchain.models import Network
+from companies.navigation import (
+    get_active_company_memberships,
+    get_selected_company_membership,
+)
 
 
 class AccountLoginView(auth_views.LoginView):
@@ -42,16 +48,24 @@ class AccountLogoutView(auth_views.LogoutView):
 class ProfileView(ActiveAccountRequiredMixin, View):
     """Display and update the current user's own profile."""
 
-    def get_context_data(self, request, form):
-        """Build read-only company and role context for the profile layout."""
-        membership = (
-            request.user.company_memberships.filter(active=True)
-            .select_related("company")
-            .prefetch_related("roles")
-            .first()
-        )
-        company_name = "Conta pessoal"
-        role_label = "Sem função atribuída"
+    def get_context_data(
+        self,
+        request: HttpRequest,
+        form: UserProfileForm,
+    ) -> dict[str, Any]:
+        """Build profile company context from the active navigation choice."""
+
+        memberships = list(get_active_company_memberships(request.user))
+        membership = get_selected_company_membership(request, memberships)
+        if len(memberships) > 1 and membership is None:
+            company_name = _("Selecione uma empresa")
+            role_label = _("Selecione uma empresa")
+        elif not memberships:
+            company_name = _("Nenhuma empresa vinculada")
+            role_label = _("Nenhuma empresa vinculada")
+        else:
+            company_name = ""
+            role_label = _("Sem função atribuída")
         if membership:
             company_name = membership.company.trade_name or membership.company.legal_name
             active_roles = [role for role in membership.roles.all() if role.active]
@@ -68,12 +82,12 @@ class ProfileView(ActiveAccountRequiredMixin, View):
             "wallet_networks": Network.objects.filter(active=True).order_by("name"),
         }
 
-    def get(self, request):
+    def get(self, request: HttpRequest) -> HttpResponse:
         """Display the current profile."""
         form = UserProfileForm(instance=request.user.profile)
         return render(request, "accounts/profile.html", self.get_context_data(request, form))
 
-    def post(self, request):
+    def post(self, request: HttpRequest) -> HttpResponse:
         """Validate and save permitted profile fields."""
         form = UserProfileForm(request.POST, instance=request.user.profile)
         if form.is_valid():

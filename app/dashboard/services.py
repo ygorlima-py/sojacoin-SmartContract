@@ -350,22 +350,6 @@ def _pending_tasks(
                     ),
                 )
             )
-        if batch_counts["legacy_approved"]:
-            tasks.append(
-                HomeTask(
-                    label=gettext("Lotes aprovados aguardando conclusão"),
-                    count=batch_counts["legacy_approved"],
-                    icon="fa-solid fa-boxes-stacked",
-                    tone="warning",
-                    url=(
-                        _company_url(
-                            "issuance_batches:list", company_id, "status=approved"
-                        )
-                        if issuance_url
-                        else None
-                    ),
-                )
-            )
     return tuple(tasks)
 
 
@@ -438,7 +422,6 @@ def build_home_snapshot(
         "expired": 0,
         "needs_review": 0,
         "transactions_pending": 0,
-        "legacy_approved": 0,
     }
     recent_issuances: tuple[HomeIssuance, ...] = ()
     if can_view_company_issuance:
@@ -477,7 +460,6 @@ def build_home_snapshot(
                     )
                 ),
             ),
-            legacy_approved=Count("pk", filter=Q(status=IssuanceBatch.Status.APPROVED)),
         )
         batch_counts = {key: int(value or 0) for key, value in batch_summary.items()}
         completed_batches = batch_queryset.filter(

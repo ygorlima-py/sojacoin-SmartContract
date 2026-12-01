@@ -3629,3 +3629,15 @@ msgstr "Total issued"
 
 msgid "Nenhuma emissão confirmada ainda."
 msgstr "No confirmed issuance yet."
+
+msgid "Nenhuma empresa vinculada"
+msgstr "No company linked"
+
+msgid "Selecione uma empresa para acessar esta área."
+msgstr "Select a company to access this area."
+
+msgid "Escolha a empresa que deseja acessar."
+msgstr "Choose the company you want to access."
+
+msgid "Sua conta ainda não está vinculada a uma empresa. Peça ao administrador responsável pelo acesso da sua empresa para vincular sua conta."
+msgstr "Your account is not linked to a company yet. Ask the person who manages your company's access to link your account."

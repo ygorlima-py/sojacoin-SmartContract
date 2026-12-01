@@ -44,7 +44,6 @@ class IssuanceBatch(NonDeletableModel):
         CREATION_SUBMITTED = "creation_submitted", _("Criação enviada")
         AWAITING_APPROVAL = "awaiting_approval", _("Aguardando aprovação")
         APPROVAL_SUBMITTED = "approval_submitted", _("Aprovação e emissão enviadas")
-        APPROVED = "approved", _("Aprovado")
         COMPLETED = "completed", _("Tokens emitidos")
         CANCEL_SUBMITTED = "cancel_submitted", _("Cancelamento enviado")
         CANCELED = "canceled", _("Cancelado")
@@ -197,27 +196,32 @@ class IssuanceBatch(NonDeletableModel):
                 or instance.network_id != self.network_id
                 or instance.kind != kind
             ):
+                
                 raise ValidationError("Os contratos precisam pertencer à empresa e à rede do lote.")
+            
         if self.chain_batch_id is not None and self.chain_batch_id < 1:
             raise ValidationError({"chain_batch_id": "O ID do lote na rede precisa ser positivo."})
+        
         if self.status in {
             self.Status.AWAITING_APPROVAL,
             self.Status.APPROVAL_SUBMITTED,
-            self.Status.APPROVED,
             self.Status.COMPLETED,
             self.Status.CANCEL_SUBMITTED,
             self.Status.CANCELED,
         } and self.chain_batch_id is None:
             raise ValidationError("Um lote criado na rede precisa ter seu ID confirmado pelo evento.")
+        
         saved_issuance_values = (
             self.issued_amount_sjc,
             self.participant_amount_sjc,
             self.token_decimals,
         )
+        
         if any(value is None for value in saved_issuance_values) and not all(
             value is None for value in saved_issuance_values
         ):
             raise ValidationError("As quantidades e a precisão do token precisam ser registradas juntas.")
+        
         if self.issued_amount_sjc is not None:
             if self.issued_amount_sjc < 1 or self.participant_amount_sjc > self.issued_amount_sjc:
                 raise ValidationError("As quantidades emitida e recebida são inconsistentes.")
@@ -225,6 +229,7 @@ class IssuanceBatch(NonDeletableModel):
                 raise ValidationError({"token_decimals": "A precisão do token é inválida."})
             if self.status not in {self.Status.COMPLETED, self.Status.NEEDS_REVIEW}:
                 raise ValidationError("As quantidades só podem ser salvas após a confirmação da emissão.")
+            
         if self.status == self.Status.COMPLETED and (
             self.chain_batch_id is None or self.issued_amount_sjc is None or self.token_decimals is None
         ):
@@ -266,14 +271,12 @@ class IssuanceBatch(NonDeletableModel):
                 (self.Status.AWAITING_APPROVAL, self.Status.CANCEL_SUBMITTED),
                 (self.Status.AWAITING_APPROVAL, self.Status.NEEDS_REVIEW),
                 (self.Status.APPROVAL_SUBMITTED, self.Status.AWAITING_APPROVAL),
-                (self.Status.APPROVAL_SUBMITTED, self.Status.APPROVED),
                 (self.Status.APPROVAL_SUBMITTED, self.Status.COMPLETED),
                 (self.Status.APPROVAL_SUBMITTED, self.Status.NEEDS_REVIEW),
                 (self.Status.CANCEL_SUBMITTED, self.Status.AWAITING_APPROVAL),
                 (self.Status.CANCEL_SUBMITTED, self.Status.CANCELED),
                 (self.Status.CANCEL_SUBMITTED, self.Status.NEEDS_REVIEW),
                 (self.Status.CANCELED, self.Status.NEEDS_REVIEW),
-                (self.Status.APPROVED, self.Status.NEEDS_REVIEW),
                 (self.Status.COMPLETED, self.Status.NEEDS_REVIEW),
                 (self.Status.NEEDS_REVIEW, self.Status.NEEDS_REVIEW),
             }
@@ -476,7 +479,6 @@ class IssuanceBatchApprovalLink(NonDeletableModel):
         if self.batch_id and self.batch.status not in {
             IssuanceBatch.Status.AWAITING_APPROVAL,
             IssuanceBatch.Status.APPROVAL_SUBMITTED,
-            IssuanceBatch.Status.APPROVED,
             IssuanceBatch.Status.COMPLETED,
             IssuanceBatch.Status.NEEDS_REVIEW,
             IssuanceBatch.Status.CANCELED,
@@ -518,84 +520,6 @@ class IssuanceBatchApprovalLink(NonDeletableModel):
         raise ValidationError("Links de aprovação devem permanecer no histórico.")
 
 
-class IssuanceBatchAuthorizationChallenge(NonDeletableModel):
-    """Persist the exact EIP-712 message shown to the participant's wallet."""
-
-    class Status(models.TextChoices):
-        """Track whether an exact typed-data challenge is pending, signed or void."""
-
-        PENDING = "pending", _( "Aguardando assinatura" )
-        SIGNED = "signed", _( "Assinado" )
-        INVALIDATED = "invalidated", _( "Invalidado" )
-
-    link = models.ForeignKey(
-        IssuanceBatchApprovalLink,
-        on_delete=models.PROTECT,
-        related_name="challenges",
-        verbose_name="Link de aprovação",
-    )
-    chain_nonce = models.PositiveBigIntegerField(
-        "Nonce do participante", help_text="Nonce lido do contrato no momento da preparação da assinatura."
-    )
-    deadline = models.PositiveBigIntegerField(
-        "Prazo assinado", help_text="Prazo do lote incorporado ao struct EIP-712."
-    )
-    digest = models.CharField(
-        "Digest EIP-712", max_length=66, help_text="Digest recalculado e comparado ao digest do contrato."
-    )
-    typed_data = models.JSONField(
-        "Dados tipados apresentados", help_text="Snapshot imutável do domínio e struct enviados à carteira."
-    )
-    status = models.CharField("Situação", max_length=16, choices=Status.choices, default=Status.PENDING)
-    signature = models.CharField("Assinatura EIP-712", max_length=132, blank=True)
-    signed_at = models.DateTimeField("Assinado em", null=True, blank=True)
-
-    class Meta:
-        """Keep the newest participant authorization challenges easy to inspect."""
-
-        ordering = ("-created_at", "-pk")
-        verbose_name = "desafio EIP-712 do lote"
-        verbose_name_plural = "desafios EIP-712 dos lotes"
-
-    def clean(self) -> None:
-        """Keep the signed challenge tied to its link, nonce and exact digest."""
-
-        super().clean()
-        self.digest = normalize_bytes32_hash(self.digest)
-        if not is_valid_bytes32_hash(self.digest):
-            raise ValidationError({"digest": "O digest EIP-712 é inválido."})
-        if self.deadline < 1 or self.chain_nonce < 0:
-            raise ValidationError("O nonce e o prazo da assinatura são inválidos.")
-        if self.status == self.Status.SIGNED and (not self.signature or self.signed_at is None):
-            raise ValidationError("Um desafio assinado precisa guardar assinatura e horário.")
-        if self.pk:
-            previous = type(self).objects.get(pk=self.pk)
-            immutable_fields = ("link_id", "chain_nonce", "deadline", "digest", "typed_data")
-            if any(getattr(previous, field) != getattr(self, field) for field in immutable_fields):
-                raise ValidationError("Os dados tipados apresentados não podem ser alterados.")
-            if previous.signature and previous.signature != self.signature:
-                raise ValidationError("Uma assinatura EIP-712 salva não pode ser substituída.")
-            allowed = {
-                (self.Status.PENDING, self.Status.SIGNED),
-                (self.Status.PENDING, self.Status.INVALIDATED),
-                (self.Status.SIGNED, self.Status.INVALIDATED),
-            }
-            if previous.status != self.status and (previous.status, self.status) not in allowed:
-                raise ValidationError("O desafio assinado ou invalidado não pode ser reaberto.")
-
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        """Validate the one-way challenge lifecycle before persistence."""
-
-        self.digest = normalize_bytes32_hash(self.digest)
-        self.full_clean()
-        super().save(*args, **kwargs)
-
-    def delete(self, *args: Any, **kwargs: Any) -> NoReturn:
-        """Keep signature challenges available for approval audit."""
-
-        raise ValidationError("Desafios de assinatura devem permanecer no histórico.")
-
-
 class IssuanceBatchAttempt(NonDeletableModel):
     """Record immutable calldata and the transaction lifecycle for one batch action."""
 
@@ -603,7 +527,6 @@ class IssuanceBatchAttempt(NonDeletableModel):
         """Distinguish transaction actions while sharing one recovery lifecycle."""
 
         CREATE = "create", _( "Criar lote" )
-        APPROVE = "approve", _( "Aprovar lote" )
         APPROVE_AND_ISSUE = "approve_issue", _( "Aprovar e emitir tokens" )
         CANCEL = "cancel", _( "Cancelar lote" )
 
@@ -635,14 +558,6 @@ class IssuanceBatchAttempt(NonDeletableModel):
         blank=True,
         verbose_name="Link participante",
     )
-    challenge = models.ForeignKey(
-        IssuanceBatchAuthorizationChallenge,
-        on_delete=models.PROTECT,
-        related_name="attempts",
-        null=True,
-        blank=True,
-        verbose_name="Desafio assinado",
-    )
     kind = models.CharField("Ação", max_length=16, choices=Kind.choices)
     sender_address = models.CharField("Carteira que envia", max_length=42)
     prepared_data = models.TextField(
@@ -651,9 +566,6 @@ class IssuanceBatchAttempt(NonDeletableModel):
     expected_arguments = models.JSONField(
         "Argumentos e snapshot esperados",
         help_text="IDs, hashes, prazo e valores usados para validar o evento e o estado on-chain.",
-    )
-    signature = models.CharField(
-        "Assinatura do participante", max_length=132, blank=True, help_text="Assinatura EIP-712 usada na chamada de aprovação."
     )
     submission_started_at = models.DateTimeField(
         "Envio iniciado em",
@@ -683,35 +595,34 @@ class IssuanceBatchAttempt(NonDeletableModel):
         super().clean()
         self.sender_address = normalize_wallet_address(self.sender_address)
         self.prepared_data = (self.prepared_data or "").strip().lower()
-        self.signature = (self.signature or "").strip().lower()
         if not is_valid_wallet_address(self.sender_address):
             raise ValidationError({"sender_address": "A carteira que envia é inválida."})
+
         if not re.fullmatch(r"0x(?:[0-9a-f]{2})+", self.prepared_data):
             raise ValidationError({"prepared_data": "O calldata preparado é inválido."})
+
         if not isinstance(self.expected_arguments, dict):
             raise ValidationError({"expected_arguments": "Os argumentos esperados são inválidos."})
-        if self.kind == self.Kind.APPROVE:
-            if self.link_id is None or self.challenge_id is None or not self.signature:
-                raise ValidationError("A aprovação precisa de link, desafio e assinatura do participante.")
-            if self.link.batch_id != self.batch_id or self.challenge.link_id != self.link_id:
-                raise ValidationError("O desafio e o link precisam pertencer a este lote.")
-            if self.sender_address != self.batch.participant.wallet_address_normalized:
-                raise ValidationError("A aprovação deve ser enviada pela carteira do participante.")
-        elif self.kind == self.Kind.APPROVE_AND_ISSUE:
-            if self.link_id is None or self.challenge_id is not None or self.signature:
-                raise ValidationError("A aprovação com emissão precisa do link, sem assinatura separada.")
+
+        if self.kind == self.Kind.APPROVE_AND_ISSUE:
+            if self.link_id is None:
+                raise ValidationError("A aprovação com emissão precisa estar ligada ao link do participante.")
+
             if self.link.batch_id != self.batch_id:
                 raise ValidationError("O link precisa pertencer a este lote.")
+
             if self.sender_address != self.batch.participant.wallet_address_normalized:
                 raise ValidationError("A aprovação deve ser enviada pela carteira do participante.")
+
         elif self.kind == self.Kind.CANCEL:
-            if self.challenge_id is not None or self.signature:
-                raise ValidationError("O cancelamento não pode conter desafio ou assinatura de aprovação.")
             if self.link_id is not None and self.link.batch_id != self.batch_id:
                 raise ValidationError("O link de cancelamento precisa pertencer ao lote da tentativa.")
-        elif self.link_id is not None or self.challenge_id is not None or self.signature:
+
+        elif self.link_id is not None:
             raise ValidationError("Somente a tentativa de aprovação guarda dados do participante.")
+
         record = self.transaction if self.transaction_id else None
+
         if record is not None:
             if (
                 record.operation_type != ISSUANCE_BATCH_OPERATION_TYPE
@@ -721,14 +632,18 @@ class IssuanceBatchAttempt(NonDeletableModel):
                 or record.sender_address != self.sender_address
             ):
                 raise ValidationError("A transação precisa corresponder ao lote, rede e carteira.")
+
             if self.submission_started_at is None and record.status != BlockchainTransaction.Status.PREPARED:
                 raise ValidationError("Uma transação transmitida precisa de horário de início salvo.")
+
             if record.status in {
                 BlockchainTransaction.Status.CONFIRMED,
                 BlockchainTransaction.Status.FAILED,
                 BlockchainTransaction.Status.REORGED,
             } and self.is_open:
+
                 raise ValidationError("Uma tentativa encerrada não pode continuar aberta.")
+
         if self.pk:
             previous = type(self).objects.get(pk=self.pk)
             immutable_fields = (
@@ -736,17 +651,18 @@ class IssuanceBatchAttempt(NonDeletableModel):
                 "transaction_id",
                 "requested_by_id",
                 "link_id",
-                "challenge_id",
                 "kind",
                 "sender_address",
                 "prepared_data",
                 "expected_arguments",
-                "signature",
             )
+
             if any(getattr(previous, field) != getattr(self, field) for field in immutable_fields):
                 raise ValidationError("Os dados preparados de uma tentativa são imutáveis.")
+
             if previous.submission_started_at and previous.submission_started_at != self.submission_started_at:
                 raise ValidationError("O início do envio não pode ser alterado.")
+
             if not previous.is_open and self.is_open:
                 raise ValidationError("Uma tentativa encerrada não pode ser reaberta.")
 
@@ -755,7 +671,6 @@ class IssuanceBatchAttempt(NonDeletableModel):
 
         self.sender_address = normalize_wallet_address(self.sender_address)
         self.prepared_data = (self.prepared_data or "").strip().lower()
-        self.signature = (self.signature or "").strip().lower()
         self.full_clean()
         super().save(*args, **kwargs)
 

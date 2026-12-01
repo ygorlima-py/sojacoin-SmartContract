@@ -215,9 +215,9 @@ O campo `crop_year_bytes32` deve seguir uma convenção única e reproduzível n
 
 ### `issuance`
 
-- **IssuanceBatch**: `company`, `producer`, `chain_batch_id`, `status`, `deadline_at`, `summary_hash`, `created_by`, `creation_transaction`, `approval_transaction`, `approved_at`. O prazo limita a assinatura; o estado do lote acompanha a rede.
+- **IssuanceBatch**: guarda empresa, participante, unidade, `chain_batch_id`, situação, `approval_deadline`, `summary_hash`, responsável, contratos da implantação, recebimentos e tentativas de transação. No SaaS, o prazo limita a transação única em que o participante aprova o lote e emite os tokens; a situação local acompanha os eventos confirmados na rede.
 - **IssuanceBatchReceipt**: `batch`, `receipt`, `issued_at`, `issuance_transaction`. Restrição única para `batch` + `receipt`; validar empresa e produtor e impedir incluir uma carga em lote ativo incompatível conforme o contrato.
-- **SignatureRequest**: `company`, `operation_type`, `expected_wallet`, `payload_version`, `digest`, `deadline_at`, `status` (pendente, assinada, expirada ou cancelada), `signed_at`, `signature`, `transaction`. O vínculo com termo, CPR ou lote deve ser explícito e validado: exatamente uma operação por solicitação. Registrar os dados necessários para reconstruir o conteúdo assinado e evitar reutilização em outra rede, contrato ou operação.
+- **SignatureRequest**: modelo conceitual para operações futuras que precisem de uma assinatura tipada. Não participa da aprovação de lote no fluxo atual: o participante envia uma transação `approveAndIssueBatch`, que aprova e emite atomicamente. O aceite de termos segue seu fluxo EIP-712 separado em `participants`.
 
 ## Integração com carteiras e rede
 

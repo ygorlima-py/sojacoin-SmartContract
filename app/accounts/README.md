@@ -171,10 +171,11 @@ deployed contract version when implementing integration.
    signature, deadline and nonce; another wallet may submit a valid signature.
    Creating a Django user or connecting a wallet does not register a participant
    or accept its terms on-chain.
-2. `GuaranteesModule.registerCPR` checks the producer's signature. The issuance
-   batch contract checks the producer's signature for `approveIssuanceBatch`.
-   Approval and `issueTokens` are separate calls. An authenticated Django user
-   is not automatically an authorized signer or sender.
+2. `GuaranteesModule.registerCPR` checks the producer's signature. The batch
+   contract retains `approveIssuanceBatch` for compatibility, while the SaaS
+   uses the participant's single `approveAndIssueBatch` transaction to approve
+   and issue atomically. An authenticated Django user is not automatically an
+   authorized signer or sender.
 3. `UnitRegistry.registerUnit`, `setPermissions` and `setUnitAuditor` require
    its owner. The SojaCoin owner and UnitRegistry owner must be checked
    separately; an application administrator does not become either owner just
@@ -359,10 +360,9 @@ checks belong to the company flow and must not trust a submitted company ID.
    access are active. Safe/ERC-1271 verification and the separate on-chain
    permission remain outside this profile flow.
 8. **Integrate participant and transaction flows.** The shared operation rules
-   are implemented. With `participants` and
-   `blockchain`, bind the correct user, wallet, company, network and contract
-   to each operation. Test terms, CPR and batch signatures against the deployed
-   contract and retain separate approval/issuance confirmations.
+   are implemented. Bind the correct user, wallet, company, network and contract
+   to each operation. Test term and CPR signatures against the deployed contract;
+   test batch approval through the participant-originated atomic transaction.
 
 Run Django checks and targeted automated tests for each completed step. Record
 what was implemented and what remains; do not mark a UI, verification or

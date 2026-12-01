@@ -252,7 +252,7 @@
                         {% if issuance_display %}
                             <span class="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF3EC] text-[#1E6B3C]" role="img" aria-label="{% translate issuance_batch_status_label %}"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
                         {% else %}
-                            <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold shadow-sm {% if issuance_batch.status == 'completed' or issuance_batch.status == 'approved' %}text-[#1E6B3C]{% elif issuance_batch.status == 'needs_review' %}text-[#A33C2E]{% else %}text-[#76530E]{% endif %}">{% translate issuance_batch_status_label %}</span>
+                            <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold shadow-sm {% if issuance_batch.status == 'completed' %}text-[#1E6B3C]{% elif issuance_batch.status == 'needs_review' %}text-[#A33C2E]{% else %}text-[#76530E]{% endif %}">{% translate issuance_batch_status_label %}</span>
                         {% endif %}
                     </div>
                     <dl class="mt-4 grid gap-3 sm:grid-cols-2">

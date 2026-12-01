@@ -41,11 +41,13 @@ the batch cancellation is confirmed on chain.
    fee. The SaaS confirms the receipt, events from both contracts, and final
    on-chain state before showing the issuance as complete.
 
-The participant does not sign a separate EIP-712 message in this SaaS flow. The
-contract's existing `approveIssuanceBatch(batchId, signature)` entry point is
-retained for compatibility, but the new page does not call it. A reverted
-issuance reverts the approval in the same transaction, so the batch remains
-pending and no partial issuance is recorded.
+The participant does not sign a separate EIP-712 message in this SaaS flow.
+Django creates no batch signature challenge; it saves the prepared transaction
+and asks MetaMask to send `approveAndIssueBatch`. The contract's existing
+`approveIssuanceBatch(batchId, signature)` entry point remains for compatibility,
+but the SaaS does not call it. A reverted issuance reverts the approval in the
+same transaction, so the batch remains pending and no partial issuance is
+recorded.
 
 ## Authorization and issuance rules
 

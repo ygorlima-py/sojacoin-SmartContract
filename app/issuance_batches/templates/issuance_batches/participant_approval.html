@@ -80,7 +80,6 @@
                 {% elif batch.status == 'canceled' %}<p class="mt-1 text-[11px] text-[#657268]">{% translate "O lote foi cancelado e o recebimento foi liberado após a confirmação." %}</p>
                 {% elif expired %}<p class="mt-1 text-[11px] text-[#76530E]">{% translate "O prazo de aprovação terminou. O lote ainda bloqueia a carga até que um cancelamento seja confirmado." %}</p>
                 {% elif batch.status == 'approval_submitted' %}<p class="mt-1 text-[11px] text-[#657268]">{% translate "Aguardando confirmação da aprovação e emissão." %}</p>
-                {% elif batch.status == 'approved' %}<p class="mt-1 text-[11px] text-[#657268]">{% translate "Este lote foi aprovado pelo fluxo anterior. Confira o histórico antes de prosseguir." %}</p>
                 {% else %}<p class="mt-1 text-[11px] text-[#657268]">{% translate "Confirme uma transação com a carteira indicada. A taxa é paga por essa carteira." %}</p>{% endif %}
             </div>
 
@@ -113,7 +112,7 @@
                             {% if attempt.transaction.error_message %}<p class="mt-1 text-[10px] text-[#A33C2E]">{% translate attempt.transaction.error_message %}</p>{% endif %}
                         </div>
                         <div class="flex shrink-0 flex-col gap-2">
-                            {% if attempt.transaction.status == 'submitted' and attempt.kind == 'approve' or attempt.transaction.status == 'submitted' and attempt.kind == 'approve_issue' or attempt.transaction.status == 'submitted' and attempt.kind == 'cancel' and attempt.link_id %}
+                            {% if attempt.transaction.status == 'submitted' and attempt.kind == 'approve_issue' or attempt.transaction.status == 'submitted' and attempt.kind == 'cancel' and attempt.link_id %}
                                 <button type="button" data-participant-confirm="{{ attempt.pk }}" class="inline-flex min-h-[40px] items-center justify-center rounded-[7px] border border-[#C7D9CB] bg-white px-4 text-[11px] font-semibold text-[#1E6B3C]">{% translate "Consultar confirmação" %}</button>
                             {% endif %}
                             {% if attempt.transaction.status == 'prepared' and attempt.submission_started_at and attempt.kind != 'create' %}

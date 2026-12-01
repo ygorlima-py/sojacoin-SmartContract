@@ -10,6 +10,7 @@ from django.shortcuts import get_object_or_404
 from accounts.rules.account_access import ActiveAccountRequiredMixin
 
 from companies.models import Company, CompanyMembership, MembershipRole
+from companies.navigation import remember_company_selection
 
 
 def get_membership_for_user(
@@ -51,7 +52,6 @@ class CompanyContextMixin:
     """Load company context only from a validated membership and URL id."""
 
     company_url_kwarg: str = "company_id"
-    company_session_key: str = "active_company_id"
     require_active_company: bool = False
     membership: CompanyMembership
     company: Company
@@ -76,9 +76,9 @@ class CompanyContextMixin:
             require_active_company(self.membership)
         self.check_company_permissions(request)
 
-        # The session is a convenience for the UI; the URL membership check
-        # above remains the authority for every request.
-        request.session[self.company_session_key] = self.company.pk
+        # Remember the validated context for navigation; the URL membership
+        # check above remains the authority for every request.
+        remember_company_selection(request, self.membership)
         return super().dispatch(request, *args, **kwargs)
 
     def check_company_permissions(self, request: HttpRequest) -> None:

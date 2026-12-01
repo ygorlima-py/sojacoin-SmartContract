@@ -190,8 +190,10 @@ class MembershipRole(TimestampedModel):
     )
     # SaaS function assigned to the membership.
     role = models.CharField("Função", max_length=32, choices=Role.choices)
+    
     # Inactive roles remain stored for audit but grant no application access.
     active = models.BooleanField("Ativa", default=True)
+    
     # User who granted or last re-granted this role.
     granted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -199,6 +201,7 @@ class MembershipRole(TimestampedModel):
         related_name="granted_membership_roles",
         verbose_name="Concedida por",
     )
+    
     # Time at which an inactive role was revoked; null while active.
     revoked_at = models.DateTimeField("Revogada em", null=True, blank=True)
 
@@ -224,6 +227,7 @@ class MembershipRole(TimestampedModel):
                 )
         if self.active:
             self.revoked_at = None
+        
         elif self.revoked_at is None:
             self.revoked_at = timezone.now()
 
@@ -252,18 +256,23 @@ class Unit(TimestampedModel):
     )
     # Human-readable name shown in the SaaS.
     name = models.CharField("Nome", max_length=200)
+
     # Company-scoped code used by operators and integrations.
     code = models.CharField("Código", max_length=64)
+
     # Address entered in the unit registration form and included in its hash.
     address = models.CharField("Endereço", max_length=300, blank=True)
+
     # Canonical CNPJ uniquely identifies the unit throughout the SaaS.
     cnpj = models.CharField("CNPJ da unidade", max_length=14, unique=True)
+
     # State registration entered in the form and included in its hash.
     state_registration = models.CharField(
         "Inscrição estadual",
         max_length=32,
         blank=True,
     )
+
     # Keccak-256 of the canonical registration fields sent to the unit registry.
     registration_hash = models.CharField(
         "Hash do registro",
@@ -271,8 +280,10 @@ class Unit(TimestampedModel):
         blank=True,
         editable=False,
     )
+
     # Inactive units remain queryable but cannot receive new operations.
     active = models.BooleanField("Ativa", default=True)
+
     # Unit ID returned by the on-chain unit registry after confirmation.
     chain_unit_id = models.PositiveBigIntegerField(
         "ID da unidade na rede",
@@ -305,10 +316,13 @@ class Unit(TimestampedModel):
         super().clean()
         self.code = (self.code or "").strip().upper()
         self.cnpj = normalize_cnpj(self.cnpj or "")
+
         if not self.code:
             raise ValidationError({"code": "Informe o código da unidade."})
+
         if not is_valid_cnpj(self.cnpj):
             raise ValidationError({"cnpj": "Informe um CNPJ válido."})
+
         self.registration_hash = (self.registration_hash or "").strip().lower()
         if self.registration_hash and not is_valid_bytes32_hash(self.registration_hash):
             raise ValidationError(
@@ -404,6 +418,7 @@ class UnitWalletPermission(TimestampedModel):
         related_name="wallet_permissions",
         verbose_name="Unidade",
     )
+    
     # The company member associated with this wallet; older rows may not have one.
     membership = models.ForeignKey(
         CompanyMembership,
@@ -413,8 +428,10 @@ class UnitWalletPermission(TimestampedModel):
         null=True,
         blank=True,
     )
+    
     # Public EVM address; private keys are never stored in this model.
     wallet = models.CharField("Carteira", max_length=42)
+    
     # Complete uint256 mask sent to the contract, stored as an exact decimal value.
     permission_mask = models.DecimalField(
         "Máscara de permissão",
@@ -422,8 +439,10 @@ class UnitWalletPermission(TimestampedModel):
         decimal_places=0,
         default=0,
     )
+    
     # Latest configuration transaction hash, when a transaction exists.
     transaction = models.CharField("Transação", max_length=66, blank=True)
+    
     # Local synchronization state; pending values are not treated as effective.
     sync_status = models.CharField(
         "Status da sincronização",
@@ -510,6 +529,7 @@ class AccessChange(ImmutableHistoryModel):
         related_name="access_changes",
         verbose_name="Empresa",
     )
+    
     # Membership affected by this access event.
     membership = models.ForeignKey(
         CompanyMembership,
@@ -517,6 +537,7 @@ class AccessChange(ImmutableHistoryModel):
         related_name="access_changes",
         verbose_name="Vínculo",
     )
+    
     # Optional unit scope for unit-specific changes.
     unit = models.ForeignKey(
         Unit,
@@ -526,6 +547,7 @@ class AccessChange(ImmutableHistoryModel):
         null=True,
         blank=True,
     )
+    
     # Django user who initiated or recorded the change.
     actor = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -533,14 +555,19 @@ class AccessChange(ImmutableHistoryModel):
         related_name="performed_access_changes",
         verbose_name="Responsável",
     )
+    
     # Kind of access change represented by this record.
     action = models.CharField("Ação", max_length=40, choices=Action.choices)
+    
     # Previous serialized values, kept for an auditable before/after view.
     previous_value = models.JSONField("Valor anterior", default=dict, blank=True)
+    
     # New serialized values, kept for an auditable before/after view.
     new_value = models.JSONField("Novo valor", default=dict, blank=True)
+    
     # Blockchain transaction hash when this event tracks an on-chain change.
     transaction = models.CharField("Transação", max_length=66, blank=True)
+    
     # Business time of the access event; unlike updated_at, it is not refreshed on edits.
     occurred_at = models.DateTimeField("Ocorrido em", default=timezone.now)
 

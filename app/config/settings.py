@@ -88,7 +88,7 @@ MIDDLEWARE = [
 ROOT_URLCONF = 'config.urls'
 
 LOGIN_URL = 'accounts:login'
-LOGIN_REDIRECT_URL = 'accounts:profile'
+LOGIN_REDIRECT_URL = 'companies:list'
 LOGOUT_REDIRECT_URL = 'accounts:login'
 
 TEMPLATES = [
@@ -102,6 +102,7 @@ TEMPLATES = [
                 'django.template.context_processors.i18n',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'companies.context_processors.company_navigation',
             ],
         },
     },

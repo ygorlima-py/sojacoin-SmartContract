@@ -17,6 +17,7 @@
   /** Display an accessible status message using the project's existing palette. */
   function showMessage(text, tone = "info") {
     if (!message) return;
+
     const styles = {
       info: "border-[#DCE4DC] bg-[#F7F9F6] text-[#46564A]",
       success: "border-[#CFE2D3] bg-[#F4F8F4] text-[#1E6B3C]",
@@ -29,8 +30,10 @@
 
   /** Send a CSRF-protected form request and normalize server error messages. */
   async function post(url, values = {}) {
+
     const body = new URLSearchParams();
     for (const [key, value] of Object.entries(values)) body.set(key, String(value));
+
     const response = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
@@ -41,21 +44,28 @@
       },
       body,
     });
+
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || gettext("Não foi possível concluir esta ação."));
+    
     return result;
   }
 
   /** Connect the operator wallet and ensure MetaMask is on the pinned receipt network. */
   async function connectWallet(expectedChainId) {
+
     if (!provider || typeof provider.request !== "function") {
       throw new Error(gettext("Abra esta página em um navegador com uma carteira EVM, como a MetaMask."));
     }
+
     const accounts = await provider.request({ method: "eth_requestAccounts" });
     const sender = Array.isArray(accounts) ? accounts[0] : "";
+
     if (!sender) throw new Error(gettext("A carteira não retornou uma conta conectada."));
+
     const chainHex = await provider.request({ method: "eth_chainId" });
     const chainId = Number.parseInt(chainHex, 16);
+
     if (chainId !== expectedChainId) {
       throw new Error(interpolate(
         gettext("A MetaMask está na rede %(chainId)s. Troque para a rede do recebimento (ID %(expected)s)."),
@@ -81,17 +91,22 @@
       window.location.reload();
       return;
     }
+
     if (prepared.status === "recover") {
       showMessage(gettext("O envio anterior ficou incerto. Use a mesma hash retornada pela carteira; não envie outra transação."), "warning");
       window.location.reload();
       return;
     }
+
     if (Number(prepared.chain_id) !== Number(root.dataset.chainId)) {
       throw new Error(gettext("A rede mudou entre a preparação e a abertura da carteira. Atualize a página."));
     }
+
     const endpoint = (action) => attemptUrl(prepared.batch_id, prepared.attempt_id, action);
     await post(endpoint("started"), { sender_address: sender });
+
     let transactionHash;
+    
     try {
       transactionHash = await provider.request({
         method: "eth_sendTransaction",

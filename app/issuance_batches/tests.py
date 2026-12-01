@@ -16,7 +16,6 @@ from django.urls import reverse
 from django.utils import timezone
 from eth_abi import encode as abi_encode
 from eth_account import Account
-from eth_account.messages import encode_typed_data
 from eth_utils import keccak
 from web3 import Web3
 
@@ -39,7 +38,6 @@ from .models import (
     IssuanceBatch,
     IssuanceBatchApprovalLink,
     IssuanceBatchAttempt,
-    IssuanceBatchAuthorizationChallenge,
     IssuanceBatchReceipt,
 )
 
@@ -53,7 +51,7 @@ TEST_TX_HASH = "0x" + "ef" * 32
 
 
 class IssuanceBatchEncodingTests(SimpleTestCase):
-    """Keep summary hashing and EIP-712 payloads aligned with Solidity."""
+    """Keep batch summary hashing and token amount formatting aligned with Solidity."""
 
     def test_single_receipt_summary_matches_solidity_abi_encoding(self) -> None:
         """Hash the length and every batch field in the exact Solidity order."""
@@ -92,69 +90,6 @@ class IssuanceBatchEncodingTests(SimpleTestCase):
             ),
         )
 
-    def test_typed_data_digest_matches_manual_eip712_domain_and_struct_hash(self) -> None:
-        """Calculate the same EIP-712 digest using independent ABI primitives."""
-
-        batch = SimpleNamespace(
-            network=SimpleNamespace(chain_id=31_337),
-            batches_contract=SimpleNamespace(address_normalized="0x" + "44" * 20),
-            chain_batch_id=9,
-            participant=SimpleNamespace(wallet_address_normalized=TEST_ACCOUNT.address.lower()),
-            summary_hash=TEST_SUMMARY_HASH,
-            total_net_weight_kg=24_750,
-            approval_deadline=1_900_000_000,
-        )
-        nonce = 7
-        typed_data = services._build_typed_data(batch=batch, nonce=nonce)
-        signable, actual_digest = services._typed_data_digest(typed_data)
-
-        domain_type_hash = keccak(
-            text="EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"
-        )
-        domain_separator = keccak(
-            abi_encode(
-                ["bytes32", "bytes32", "bytes32", "uint256", "address"],
-                [
-                    domain_type_hash,
-                    keccak(text="SojaCoin Token Issuance Batches"),
-                    keccak(text="1"),
-                    31_337,
-                    batch.batches_contract.address_normalized,
-                ],
-            )
-        )
-        struct_type_hash = keccak(
-            text=(
-                "IssuanceBatchAuthorization(uint256 batchId,address producer,bytes32 summaryHash,"
-                "uint256 totalNetWeightKg,uint256 nonce,uint256 deadline)"
-            )
-        )
-        struct_hash = keccak(
-            abi_encode(
-                ["bytes32", "uint256", "address", "bytes32", "uint256", "uint256", "uint256"],
-                [
-                    struct_type_hash,
-                    batch.chain_batch_id,
-                    batch.participant.wallet_address_normalized,
-                    bytes.fromhex(TEST_SUMMARY_HASH[2:]),
-                    batch.total_net_weight_kg,
-                    nonce,
-                    batch.approval_deadline,
-                ],
-            )
-        )
-        expected_digest = Web3.to_hex(keccak(b"\x19\x01" + domain_separator + struct_hash)).lower()
-
-        self.assertEqual(actual_digest, expected_digest)
-        signature = "0x" + Account.sign_message(signable, private_key=TEST_ACCOUNT.key).signature.hex()
-        self.assertEqual(services._recover_typed_data_signer(typed_data, signature), TEST_ACCOUNT.address.lower())
-        wrong_signature = Account.sign_message(
-            encode_typed_data(full_message=typed_data),
-            private_key=OTHER_ACCOUNT.key,
-        ).signature.hex()
-        wrong_signature = "0x" + wrong_signature
-        self.assertNotEqual(services._recover_typed_data_signer(typed_data, wrong_signature), TEST_ACCOUNT.address.lower())
-
     def test_summary_rejects_non_positive_ids_or_weight(self) -> None:
         """Reject values that cannot represent an eligible contract receipt."""
 
@@ -192,10 +127,16 @@ class IssuanceBatchEncodingTests(SimpleTestCase):
         self.assertIn('method: "eth_sendTransaction"', script)
         self.assertNotIn("eth_signTypedData_v4", script)
 
-    def test_approved_batch_remains_a_receipt_reservation(self) -> None:
-        """Keep an approved receipt locked until a later issuance or review flow."""
+    def test_service_api_has_no_legacy_signature_approval_path(self) -> None:
+        """Expose only the atomic participant approval flow to Django callers."""
 
-        self.assertIn(IssuanceBatch.Status.APPROVED, services.ACTIVE_BATCH_STATUSES)
+        self.assertTrue(callable(services.prepare_participant_approval_and_issue))
+        self.assertFalse(hasattr(services, "create_approval_challenge"))
+        self.assertFalse(hasattr(services, "prepare_participant_approval"))
+        self.assertFalse(hasattr(services, "BatchChallengeResult"))
+        self.assertNotIn("approve", IssuanceBatchAttempt.Kind.values)
+        self.assertNotIn("approved", IssuanceBatch.Status.values)
+
 
 
 class IssuanceBatchPersistenceTests(TestCase):
@@ -301,23 +242,6 @@ class IssuanceBatchPersistenceTests(TestCase):
             net_weight_kg=batch.total_net_weight_kg,
         )
 
-    def _challenge(
-        self,
-        *,
-        batch: IssuanceBatch,
-        link: IssuanceBatchApprovalLink,
-        deadline: int | None = None,
-    ) -> IssuanceBatchAuthorizationChallenge:
-        """Persist one challenge fixture with a stable nonce and digest."""
-
-        return IssuanceBatchAuthorizationChallenge.objects.create(
-            link=link,
-            chain_nonce=7,
-            deadline=deadline or batch.approval_deadline,
-            digest=TEST_SUMMARY_HASH,
-            typed_data={"message": {"batchId": batch.chain_batch_id, "nonce": 7}},
-        )
-
     def _transaction(self, batch: IssuanceBatch) -> BlockchainTransaction:
         """Create a prepared transaction for the batch module."""
 
@@ -330,41 +254,26 @@ class IssuanceBatchPersistenceTests(TestCase):
             status=BlockchainTransaction.Status.PREPARED,
         )
 
-    def test_approval_attempt_cannot_mix_another_batch_link_or_challenge(self) -> None:
-        """Bind signatures, links, challenges and calls to one immutable batch."""
+    def test_atomic_approval_attempt_rejects_a_link_from_another_batch(self) -> None:
+        """Bind the participant's current approve-and-issue attempt to its batch link."""
 
         batch = self._batch(status=IssuanceBatch.Status.AWAITING_APPROVAL)
         other_batch = self._batch(status=IssuanceBatch.Status.AWAITING_APPROVAL)
         expires_at = timezone.now() + timedelta(days=2)
-        link = IssuanceBatchApprovalLink.objects.create(
-            batch=batch,
-            token_hash="a1" * 32,
-            expires_at=expires_at,
-            created_by=self.user,
-        )
         other_link = IssuanceBatchApprovalLink.objects.create(
             batch=other_batch,
             token_hash="a2" * 32,
             expires_at=expires_at,
             created_by=self.user,
         )
-        challenge = IssuanceBatchAuthorizationChallenge.objects.create(
-            link=other_link,
-            chain_nonce=0,
-            deadline=batch.approval_deadline,
-            digest=TEST_SUMMARY_HASH,
-            typed_data={"message": {"batchId": batch.chain_batch_id}},
-        )
         attempt = IssuanceBatchAttempt(
             batch=batch,
             transaction=self._transaction(batch),
-            link=link,
-            challenge=challenge,
-            kind=IssuanceBatchAttempt.Kind.APPROVE,
+            link=other_link,
+            kind=IssuanceBatchAttempt.Kind.APPROVE_AND_ISSUE,
             sender_address=self.participant.wallet_address_normalized,
             prepared_data="0x12345678",
             expected_arguments={"batch_id": batch.chain_batch_id},
-            signature="0x" + "11" * 65,
         )
 
         with self.assertRaises(ValidationError):
@@ -488,7 +397,7 @@ class IssuanceBatchPersistenceTests(TestCase):
             "chainId": self.network.chain_id,
         }
 
-        with patch("issuance_batches.services.connect_to_rpc", return_value=rpc):
+        with patch("issuance_batches.services.transactions.connect_to_rpc", return_value=rpc):
             self.assertTrue(services._verify_transaction(attempt, TEST_TX_HASH))
             rpc.eth.get_transaction.return_value["input"] = "0xdeadbeef"
             with self.assertRaises(ValidationError):
@@ -510,12 +419,12 @@ class IssuanceBatchPersistenceTests(TestCase):
             submission_started_at=timezone.now(),
         )
         with (
-            patch("issuance_batches.services.require_issuance_access"),
+            patch("issuance_batches.services.transactions.require_issuance_access"),
             patch(
-                "issuance_batches.services._verified_operator_wallet",
+                "issuance_batches.services.transactions._verified_operator_wallet",
                 return_value=OTHER_ACCOUNT.address.lower(),
             ),
-            patch("issuance_batches.services._verify_transaction", side_effect=(False, True)),
+            patch("issuance_batches.services.transactions._verify_transaction", side_effect=(False, True)),
         ):
             not_indexed = services.register_batch_transaction_hash(
                 attempt=attempt,
@@ -562,10 +471,10 @@ class IssuanceBatchPersistenceTests(TestCase):
 
         with (
             patch(
-                "issuance_batches.services._get_batch_chain",
+                "issuance_batches.services.approval._get_batch_chain",
                 return_value=(web3, batch_contract, Mock(), Mock()),
             ),
-            patch("issuance_batches.services._check_pending_batch"),
+            patch("issuance_batches.services.approval._check_pending_batch"),
         ):
             prepared = services.prepare_participant_approval_and_issue(
                 token=raw_token,
@@ -582,8 +491,6 @@ class IssuanceBatchPersistenceTests(TestCase):
         self.assertEqual(prepared.attempt.kind, IssuanceBatchAttempt.Kind.APPROVE_AND_ISSUE)
         self.assertEqual(prepared.attempt.prepared_data, "0x1234abcd")
         self.assertEqual(prepared.attempt.expected_arguments["deposit_id"], row.deposit_id)
-        self.assertIsNone(prepared.attempt.challenge_id)
-        self.assertEqual(prepared.attempt.signature, "")
         self.assertEqual(
             BlockchainTransaction.objects.filter(
                 contract=self.batches_contract,
@@ -666,8 +573,8 @@ class IssuanceBatchPersistenceTests(TestCase):
         token.functions.decimals.return_value.call.return_value = 6
         token.functions.balanceOf.return_value.call.return_value = 123_456_789
         with (
-            patch("issuance_batches.services.connect_to_rpc", return_value=web3),
-            patch("issuance_batches.services.bind_contract_to_web3", return_value=token),
+            patch("issuance_batches.services.presentation.connect_to_rpc", return_value=web3),
+            patch("issuance_batches.services.presentation.bind_contract_to_web3", return_value=token),
         ):
             display = services.get_batch_issuance_display(batch)
 
@@ -842,152 +749,6 @@ class IssuanceBatchPersistenceTests(TestCase):
         self.assertEqual(batch.token_decimals, 6)
         self.assertIsNotNone(link.used_at)
 
-    def test_signature_validation_rejects_changed_nonce_and_wrong_signer(self) -> None:
-        """Invalidate stale EIP-712 data and reject a valid signature from another EOA."""
-
-        batch = self._batch(status=IssuanceBatch.Status.AWAITING_APPROVAL)
-        link = self._approval_link(batch)
-        challenge = self._challenge(batch=batch, link=link)
-        contract = MagicMock()
-        contract.functions.issuanceBatchAuthorizationHash.return_value.call.return_value = bytes.fromhex(
-            TEST_SUMMARY_HASH[2:]
-        )
-        typed_data = challenge.typed_data
-        signature = "0x" + "11" * 65
-        web3 = MagicMock()
-        web3.eth.get_block.return_value = {"timestamp": challenge.deadline - 1}
-
-        with patch("issuance_batches.services._check_pending_batch", return_value=8):
-            with self.assertRaises(ValidationError):
-                services._validate_signature(
-                    batch=batch,
-                    challenge=challenge,
-                    signature=signature,
-                    web3=web3,
-                    batch_contract=contract,
-                )
-        challenge.refresh_from_db()
-        self.assertEqual(challenge.status, IssuanceBatchAuthorizationChallenge.Status.INVALIDATED)
-
-        challenge = self._challenge(batch=batch, link=link)
-        with (
-            patch("issuance_batches.services._check_pending_batch", return_value=7),
-            patch("issuance_batches.services._build_typed_data", return_value=typed_data),
-            patch("issuance_batches.services._typed_data_digest", return_value=(None, TEST_SUMMARY_HASH)),
-            patch("issuance_batches.services._require_individual_wallet"),
-            patch("issuance_batches.services._recover_typed_data_signer", return_value=OTHER_ACCOUNT.address.lower()),
-        ):
-            with self.assertRaises(PermissionDenied):
-                services._validate_signature(
-                    batch=batch,
-                    challenge=challenge,
-                    signature=signature,
-                    web3=web3,
-                    batch_contract=contract,
-                )
-
-    def test_reissuing_approval_challenge_invalidates_previous_with_model_lifecycle(self) -> None:
-        """Replace a pending challenge through model saves, preserving lifecycle checks."""
-
-        batch = self._batch(status=IssuanceBatch.Status.AWAITING_APPROVAL)
-        raw_token = "participant-approval-link-secret-for-test"
-        link = IssuanceBatchApprovalLink.objects.create(
-            batch=batch,
-            token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
-            expires_at=timezone.now() + timedelta(days=3),
-            created_by=self.user,
-        )
-        web3 = MagicMock()
-        web3.eth.get_block.return_value = {"timestamp": batch.approval_deadline - 1}
-        batch_contract = MagicMock()
-        typed_data = services._build_typed_data(batch=batch, nonce=7)
-        _signable, expected_digest = services._typed_data_digest(typed_data)
-        batch_contract.functions.issuanceBatchAuthorizationHash.return_value.call.return_value = bytes.fromhex(
-            expected_digest[2:]
-        )
-
-        with (
-            patch("issuance_batches.services._get_batch_chain", return_value=(web3, batch_contract, MagicMock(), MagicMock())),
-            patch("issuance_batches.services._require_individual_wallet"),
-            patch("issuance_batches.services._check_pending_batch", return_value=7),
-        ):
-            first = services.create_approval_challenge(
-                token=raw_token,
-                wallet_address=self.participant.wallet_address,
-                wallet_chain_id=self.network.chain_id,
-            )
-            second = services.create_approval_challenge(
-                token=raw_token,
-                wallet_address=self.participant.wallet_address,
-                wallet_chain_id=self.network.chain_id,
-            )
-
-        first.challenge.refresh_from_db()
-        self.assertEqual(first.challenge.status, IssuanceBatchAuthorizationChallenge.Status.INVALIDATED)
-        self.assertEqual(second.challenge.status, IssuanceBatchAuthorizationChallenge.Status.PENDING)
-        self.assertEqual(
-            IssuanceBatchAuthorizationChallenge.objects.filter(
-                link=link,
-                status=IssuanceBatchAuthorizationChallenge.Status.PENDING,
-            ).count(),
-            1,
-        )
-
-    def test_signature_validation_uses_chain_timestamp_for_expiry(self) -> None:
-        """Invalidate a signature challenge at the deadline reported by the chain."""
-
-        batch = self._batch(status=IssuanceBatch.Status.AWAITING_APPROVAL)
-        link = self._approval_link(batch)
-        challenge = self._challenge(batch=batch, link=link)
-        web3 = MagicMock()
-        web3.eth.get_block.return_value = {"timestamp": challenge.deadline}
-
-        with self.assertRaises(ValidationError):
-            services._validate_signature(
-                batch=batch,
-                challenge=challenge,
-                signature="0x" + "11" * 65,
-                web3=web3,
-                batch_contract=MagicMock(),
-            )
-
-        challenge.refresh_from_db()
-        self.assertEqual(challenge.status, IssuanceBatchAuthorizationChallenge.Status.INVALIDATED)
-
-    def test_valid_participant_eip712_signature_is_accepted(self) -> None:
-        """Accept a genuine EIP-712 signature from the wallet saved on the participant."""
-
-        batch = self._batch(status=IssuanceBatch.Status.AWAITING_APPROVAL)
-        link = self._approval_link(batch)
-        typed_data = services._build_typed_data(batch=batch, nonce=7)
-        signable, digest = services._typed_data_digest(typed_data)
-        challenge = IssuanceBatchAuthorizationChallenge.objects.create(
-            link=link,
-            chain_nonce=7,
-            deadline=batch.approval_deadline,
-            digest=digest,
-            typed_data=typed_data,
-        )
-        signature = "0x" + Account.sign_message(signable, private_key=TEST_ACCOUNT.key).signature.hex()
-        web3 = MagicMock()
-        web3.eth.get_block.return_value = {"timestamp": batch.approval_deadline - 1}
-        web3.eth.get_code.return_value = b""
-        contract = MagicMock()
-        contract.functions.issuanceBatchAuthorizationHash.return_value.call.return_value = bytes.fromhex(
-            digest[2:]
-        )
-
-        with patch("issuance_batches.services._check_pending_batch", return_value=7):
-            accepted = services._validate_signature(
-                batch=batch,
-                challenge=challenge,
-                signature=signature,
-                web3=web3,
-                batch_contract=contract,
-            )
-
-        self.assertEqual(accepted, signature.lower())
-
     def test_expired_and_canceled_links_are_rejected(self) -> None:
         """Reject bearer links after their own expiry or an explicit revocation."""
 
@@ -1047,7 +808,7 @@ class IssuanceBatchPersistenceTests(TestCase):
             submission_started_at=timezone.now(),
         )
 
-        with patch("issuance_batches.services.require_issuance_access"):
+        with patch("issuance_batches.services.links.require_issuance_access"):
             with self.assertRaises(ValidationError):
                 services.cancel_approval_link(
                     user=self.user,

@@ -59,12 +59,15 @@
     if (!provider || typeof provider.request !== "function") {
       throw new Error(gettext("Abra o link em um navegador com a MetaMask ou outra carteira EVM."));
     }
+
     const accounts = await provider.request({ method: "eth_requestAccounts" });
     const wallet = Array.isArray(accounts) ? accounts[0] : "";
+    
     if (!wallet) throw new Error(gettext("A carteira não retornou uma conta conectada."));
 
     const chainHex = await provider.request({ method: "eth_chainId" });
     const chainId = Number.parseInt(chainHex, 16);
+    
     if (chainId !== Number(root.dataset.chainId)) {
       throw new Error(interpolate(
         gettext("Troque a carteira para a rede do lote (ID %(chainId)s)."),
@@ -72,6 +75,7 @@
         true,
       ));
     }
+    
     return wallet.toLowerCase();
   }
 
@@ -82,11 +86,13 @@
 
   /** Send an already-persisted request, or direct the participant to recovery. */
   async function submitPrepared(prepared, wallet) {
+    
     if (prepared.status === "submitted") {
       showMessage(gettext("A transação já foi enviada. Consulte a confirmação abaixo."), "warning");
       window.location.reload();
       return;
     }
+    
     if (prepared.status === "recover") {
       showMessage(gettext("O envio ficou incerto. Recupere a mesma hash; não envie outra transação."), "warning");
       window.location.reload();
@@ -95,6 +101,7 @@
 
     await post(attemptUrl(prepared.attempt_id, "started"), { sender_address: wallet });
     let transactionHash;
+    
     try {
       transactionHash = await provider.request({
         method: "eth_sendTransaction",
@@ -130,14 +137,17 @@
   /** Prepare and send the participant's single approve-and-issue transaction. */
   async function approveAndIssue(button) {
     button.disabled = true;
+    
     try {
       const wallet = await connectParticipantWallet();
       const prepared = await post(root.dataset.prepareUrl, {
         wallet_address: wallet,
         chain_id: Number(root.dataset.chainId),
       });
+    
       await submitPrepared(prepared, wallet);
     } catch (error) {
+    
       showMessage(error.message || gettext("Não foi possível preparar a transação."), "error");
     } finally {
       button.disabled = false;

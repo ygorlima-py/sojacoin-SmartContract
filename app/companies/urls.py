@@ -7,6 +7,11 @@ app_name = "companies"
 urlpatterns = [
     path("", views.CompanyListView.as_view(), name="list"),
     path(
+        "<int:company_id>/select/",
+        views.CompanySelectView.as_view(),
+        name="select",
+    ),
+    path(
         "<int:company_id>/edit/",
         views.CompanyUpdateView.as_view(),
         name="edit",

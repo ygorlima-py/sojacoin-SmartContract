@@ -527,3 +527,15 @@ msgstr "Total emitido"
 
 msgid "Nenhuma emissão confirmada ainda."
 msgstr "Nenhuma emissão confirmada ainda."
+
+msgid "Nenhuma empresa vinculada"
+msgstr "Nenhuma empresa vinculada"
+
+msgid "Selecione uma empresa para acessar esta área."
+msgstr "Selecione uma empresa para acessar esta área."
+
+msgid "Escolha a empresa que deseja acessar."
+msgstr "Escolha a empresa que deseja acessar."
+
+msgid "Sua conta ainda não está vinculada a uma empresa. Peça ao administrador responsável pelo acesso da sua empresa para vincular sua conta."
+msgstr "Sua conta ainda não está vinculada a uma empresa. Peça ao administrador responsável pelo acesso da sua empresa para vincular sua conta."

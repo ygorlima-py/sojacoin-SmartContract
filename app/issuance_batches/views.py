@@ -51,7 +51,6 @@ ISSUANCE_STATUS_FILTERS: tuple[tuple[str, str], ...] = (
     (IssuanceBatch.Status.AWAITING_APPROVAL, _("Aguardando participante")),
     ("expired", _("Prazo expirado")),
     (IssuanceBatch.Status.APPROVAL_SUBMITTED, _("Aprovação aguardando confirmação")),
-    (IssuanceBatch.Status.APPROVED, _("Aprovado")),
     (IssuanceBatch.Status.COMPLETED, _("Emitido")),
     (IssuanceBatch.Status.CANCEL_SUBMITTED, _("Cancelamento pendente")),
     (IssuanceBatch.Status.CANCELED, _("Cancelado")),
@@ -70,7 +69,6 @@ def _batch_status_presentation(batch: IssuanceBatch) -> tuple[str, str, bool]:
         IssuanceBatch.Status.CREATION_SUBMITTED: (gettext("Criação aguardando confirmação"), "warning"),
         IssuanceBatch.Status.AWAITING_APPROVAL: (gettext("Aguardando participante"), "warning"),
         IssuanceBatch.Status.APPROVAL_SUBMITTED: (gettext("Aprovação aguardando confirmação"), "warning"),
-        IssuanceBatch.Status.APPROVED: (gettext("Aprovado"), "success"),
         IssuanceBatch.Status.COMPLETED: (gettext("Emitido"), "success"),
         IssuanceBatch.Status.CANCEL_SUBMITTED: (gettext("Cancelamento pendente"), "warning"),
         IssuanceBatch.Status.CANCELED: (gettext("Cancelado"), "neutral"),
@@ -260,7 +258,7 @@ def _prepared_json(prepared: Any) -> JsonResponse:
 def _action_response(
     *, attempt: IssuanceBatchAttempt, status: str | None = None, pending_message: str = ""
 ) -> JsonResponse:
-    """Serialize a reconciled action without returning stored calldata or signatures."""
+    """Serialize reconciliation state without exposing prepared calldata."""
 
     # Refresh related rows too: reconciliation may have changed the transaction
     # and batch after this view loaded the attempt.

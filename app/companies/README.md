@@ -287,13 +287,21 @@ The rules are in `companies/rules/company_access.py`:
 - The selected company is stored in `active_company_id` only as a UI
   convenience. The URL membership query is repeated on every request and is
   the authorization source.
+- A user with one active membership is taken directly to that company's
+  dashboard. With multiple memberships, the header switcher lists the
+  available companies and `companies:select` validates the choice before
+  saving it to the session. A remembered choice is restored only while the
+  corresponding membership remains active.
+- An account without an active company membership sees instructions to ask
+  the person responsible for company access to link the account. Company
+  creation is not self-service in this application.
 - `CompanyAccessMixin` is for reads. `ActiveCompanyRequiredMixin` is for new
   operations and rejects an inactive company with `403`.
 - `CompanyAdministratorRequiredMixin` extends the active-company check and
   rejects members without an active administrator role with `403`.
-- The company list never picks the first membership automatically. A user
-  with multiple companies must choose one, and the selected context is then
-  explicit in the URL.
+- The company list automatically enters a sole or previously selected company;
+  otherwise it presents all of the user's active memberships. Every company
+  page still gets its scope from the URL and validates the membership again.
 
 All future operational models must have a required company relationship, and
 all company-scoped views must use one of these mixins before querying or
