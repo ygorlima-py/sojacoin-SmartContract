@@ -323,7 +323,7 @@ def _load_registry_contract(
             "O UnitRegistry não confirma os mesmos dados da unidade local ativa."
         )
     if owner_address != wallet_address:
-        raise ValidationError("Conecte a carteira dona do UnitRegistry para continuar.")
+        raise ValidationError("Conecte a carteira dona do contrato para continuar.")
 
     return contract, owner_address
 

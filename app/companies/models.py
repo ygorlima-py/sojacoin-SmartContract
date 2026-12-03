@@ -2,6 +2,7 @@ from typing import Any, NoReturn
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils import timezone
@@ -247,6 +248,37 @@ class MembershipRole(TimestampedModel):
 class Unit(TimestampedModel):
     """A warehouse or other registered physical unit of a company."""
 
+    class BrazilianState(models.TextChoices):
+        """Brazilian state abbreviations accepted by the unit address form."""
+
+        AC = "AC", "Acre"
+        AL = "AL", "Alagoas"
+        AP = "AP", "Amapá"
+        AM = "AM", "Amazonas"
+        BA = "BA", "Bahia"
+        CE = "CE", "Ceará"
+        DF = "DF", "Distrito Federal"
+        ES = "ES", "Espírito Santo"
+        GO = "GO", "Goiás"
+        MA = "MA", "Maranhão"
+        MT = "MT", "Mato Grosso"
+        MS = "MS", "Mato Grosso do Sul"
+        MG = "MG", "Minas Gerais"
+        PA = "PA", "Pará"
+        PB = "PB", "Paraíba"
+        PR = "PR", "Paraná"
+        PE = "PE", "Pernambuco"
+        PI = "PI", "Piauí"
+        RJ = "RJ", "Rio de Janeiro"
+        RN = "RN", "Rio Grande do Norte"
+        RS = "RS", "Rio Grande do Sul"
+        RO = "RO", "Rondônia"
+        RR = "RR", "Roraima"
+        SC = "SC", "Santa Catarina"
+        SP = "SP", "São Paulo"
+        SE = "SE", "Sergipe"
+        TO = "TO", "Tocantins"
+
     # Company that owns this unit and its operational history.
     company = models.ForeignKey(
         Company,
@@ -260,8 +292,37 @@ class Unit(TimestampedModel):
     # Company-scoped code used by operators and integrations.
     code = models.CharField("Código", max_length=64)
 
-    # Address entered in the unit registration form and included in its hash.
-    address = models.CharField("Endereço", max_length=300, blank=True)
+    # Structured location fields support both urban addresses and rural references.
+    postal_code = models.CharField("CEP", max_length=8, blank=True)
+    state = models.CharField(
+        "Estado",
+        max_length=2,
+        choices=BrazilianState.choices,
+        blank=True,
+    )
+    municipality = models.CharField("Município", max_length=150, blank=True)
+    neighborhood = models.CharField("Bairro ou localidade", max_length=150, blank=True)
+    street_address = models.CharField("Endereço", max_length=255, blank=True)
+    # A text value is intentional: rural sites may use S/N, a kilometer marker, etc.
+    address_number = models.CharField("Número ou referência", max_length=64, blank=True)
+    latitude = models.DecimalField(
+        "Latitude",
+        max_digits=8,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        validators=(MinValueValidator(-90), MaxValueValidator(90)),
+    )
+    longitude = models.DecimalField(
+        "Longitude",
+        max_digits=9,
+        decimal_places=6,
+        null=True,
+        blank=True,
+        validators=(MinValueValidator(-180), MaxValueValidator(180)),
+    )
+    contact_email = models.EmailField("E-mail da unidade", max_length=254, blank=True)
+    contact_phone = models.CharField("Telefone da unidade", max_length=32, blank=True)
 
     # Canonical CNPJ uniquely identifies the unit throughout the SaaS.
     cnpj = models.CharField("CNPJ da unidade", max_length=14, unique=True)
@@ -309,13 +370,53 @@ class Unit(TimestampedModel):
                 condition=Q(chain_unit_id__isnull=False),
                 name="uniq_company_chain_unit",
             ),
+            models.CheckConstraint(
+                condition=(
+                    Q(latitude__isnull=True, longitude__isnull=True)
+                    | Q(latitude__isnull=False, longitude__isnull=False)
+                ),
+                name="unit_coordinates_both_or_none",
+            ),
+            models.CheckConstraint(
+                condition=Q(latitude__isnull=True)
+                | Q(latitude__gte=-90, latitude__lte=90),
+                name="unit_latitude_in_range",
+            ),
+            models.CheckConstraint(
+                condition=Q(longitude__isnull=True)
+                | Q(longitude__gte=-180, longitude__lte=180),
+                name="unit_longitude_in_range",
+            ),
         ]
 
-    def clean(self):
-        """Normalize and validate the unit's code, CNPJ and registration hash."""
+    def clean(self) -> None:
+        """Normalize unit identifiers and validate the address coordinates."""
         super().clean()
         self.code = (self.code or "").strip().upper()
         self.cnpj = normalize_cnpj(self.cnpj or "")
+        self.postal_code = "".join(
+            character
+            for character in (self.postal_code or "")
+            if character in "0123456789"
+        )
+        self.state = (self.state or "").strip().upper()
+        self.municipality = " ".join((self.municipality or "").split())
+        self.neighborhood = " ".join((self.neighborhood or "").split())
+        self.street_address = " ".join((self.street_address or "").split())
+        self.address_number = " ".join((self.address_number or "").split())
+        self.contact_email = (self.contact_email or "").strip()
+        self.contact_phone = (self.contact_phone or "").strip()
+
+        if self.postal_code and len(self.postal_code) != 8:
+            raise ValidationError({"postal_code": "Informe um CEP com oito dígitos."})
+
+        if (self.latitude is None) != (self.longitude is None):
+            raise ValidationError(
+                {
+                    "latitude": "Informe latitude e longitude juntas.",
+                    "longitude": "Informe latitude e longitude juntas.",
+                }
+            )
 
         if not self.code:
             raise ValidationError({"code": "Informe o código da unidade."})
@@ -329,14 +430,38 @@ class Unit(TimestampedModel):
                 {"registration_hash": "Informe uma hash hexadecimal de 32 bytes válida."}
             )
 
-    def save(self, *args, **kwargs):
+    def save(self, *args: Any, **kwargs: Any) -> None:
         """Keep identifiers normalized for direct saves as well."""
         self.code = (self.code or "").strip().upper()
         self.cnpj = normalize_cnpj(self.cnpj or "")
+        self.postal_code = "".join(
+            character
+            for character in (self.postal_code or "")
+            if character in "0123456789"
+        )
+        self.state = (self.state or "").strip().upper()
+        self.municipality = " ".join((self.municipality or "").split())
+        self.neighborhood = " ".join((self.neighborhood or "").split())
+        self.street_address = " ".join((self.street_address or "").split())
+        self.address_number = " ".join((self.address_number or "").split())
+        self.contact_email = (self.contact_email or "").strip()
+        self.contact_phone = (self.contact_phone or "").strip()
         self.registration_hash = (self.registration_hash or "").strip().lower()
         return super().save(*args, **kwargs)
 
-    def __str__(self):
+    @property
+    def has_coordinates(self) -> bool:
+        """Return whether a complete map point is stored for the unit."""
+        return self.latitude is not None and self.longitude is not None
+
+    @property
+    def formatted_postal_code(self) -> str:
+        """Format the canonical eight-digit postal code for display."""
+        if len(self.postal_code) != 8:
+            return self.postal_code
+        return f"{self.postal_code[:5]}-{self.postal_code[5:]}"
+
+    def __str__(self) -> str:
         return f"{self.name} ({self.code})"
 
 
@@ -396,6 +521,219 @@ class UnitAccess(TimestampedModel):
 
     def __str__(self):
         return f"{self.membership} — {self.unit}"
+
+
+class CompanyInvitation(TimestampedModel):
+    """Store a company-scoped invitation until its recipient accepts it.
+
+    Only a SHA-256 digest of the one-time token is persisted. The plaintext
+    token is generated by the invitation service and is used only to build the
+    test email sent through Django's console email backend.
+    """
+
+    class Status(models.TextChoices):
+        """Lifecycle states for an invitation record."""
+
+        PENDING = "pending", _("Pending")
+        ACCEPTED = "accepted", _("Accepted")
+        REVOKED = "revoked", _("Revoked")
+        EXPIRED = "expired", _("Expired")
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.PROTECT,
+        related_name="invitations",
+        verbose_name="Empresa",
+    )
+    email = models.EmailField("E-mail", max_length=254)
+    invited_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="company_invitations_sent",
+        verbose_name="Convidado por",
+    )
+    token_digest = models.CharField(
+        "Hash do token",
+        max_length=64,
+        unique=True,
+        editable=False,
+    )
+    status = models.CharField(
+        "Situação",
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    expires_at = models.DateTimeField("Expira em")
+    email_sent_at = models.DateTimeField("E-mail impresso em", null=True, blank=True)
+    accepted_at = models.DateTimeField("Aceito em", null=True, blank=True)
+    accepted_membership = models.ForeignKey(
+        CompanyMembership,
+        on_delete=models.PROTECT,
+        related_name="accepted_invitations",
+        verbose_name="Vínculo criado pelo aceite",
+        null=True,
+        blank=True,
+    )
+    revoked_at = models.DateTimeField("Revogado em", null=True, blank=True)
+    expired_at = models.DateTimeField("Expirado em", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "convite de equipe"
+        verbose_name_plural = "convites de equipe"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "email"),
+                condition=Q(status="pending"),
+                name="uniq_pending_invite_email",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=("company", "status", "expires_at"),
+                name="company_invite_status_expiry",
+            ),
+        ]
+
+    def clean(self) -> None:
+        """Normalize the recipient and keep lifecycle timestamps consistent."""
+
+        super().clean()
+        self.email = (self.email or "").strip().casefold()
+        self.token_digest = (self.token_digest or "").strip().lower()
+        if len(self.token_digest) != 64 or any(
+            character not in "0123456789abcdef" for character in self.token_digest
+        ):
+            raise ValidationError({"token_digest": "Informe um digest SHA-256 hexadecimal válido."})
+
+        if self.status == self.Status.ACCEPTED:
+            if self.accepted_at is None or self.accepted_membership_id is None:
+                raise ValidationError(
+                    "Um convite aceito deve apontar para o vínculo criado no aceite."
+                )
+            if self.accepted_membership.company_id != self.company_id:
+                raise ValidationError(
+                    {"accepted_membership": "O vínculo aceito deve pertencer à mesma empresa."}
+                )
+        elif self.accepted_at is not None or self.accepted_membership_id is not None:
+            raise ValidationError(
+                "Somente convites aceitos podem ter vínculo e data de aceite."
+            )
+
+        if self.status == self.Status.REVOKED and self.revoked_at is None:
+            raise ValidationError({"revoked_at": "Informe quando o convite foi revogado."})
+        if self.status != self.Status.REVOKED and self.revoked_at is not None:
+            raise ValidationError("Somente convites revogados podem ter data de revogação.")
+        if self.status == self.Status.EXPIRED and self.expired_at is None:
+            raise ValidationError({"expired_at": "Informe quando o convite expirou."})
+        if self.status != self.Status.EXPIRED and self.expired_at is not None:
+            raise ValidationError("Somente convites expirados podem ter data de expiração.")
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Normalize and validate the invitation before persisting it."""
+
+        self.email = (self.email or "").strip().casefold()
+        self.token_digest = (self.token_digest or "").strip().lower()
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.email} — {self.company} ({self.get_status_display()})"
+
+
+class CompanyInvitationUnitAccess(TimestampedModel):
+    """Capture the initial SaaS permissions selected for one invited unit."""
+
+    invitation = models.ForeignKey(
+        CompanyInvitation,
+        on_delete=models.PROTECT,
+        related_name="unit_accesses",
+        verbose_name="Convite",
+    )
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.PROTECT,
+        related_name="invitation_accesses",
+        verbose_name="Unidade",
+    )
+    can_receive = models.BooleanField("Pode registrar recebimentos", default=False)
+    can_issue = models.BooleanField("Pode criar emissões", default=False)
+    can_audit = models.BooleanField("Pode registrar auditorias", default=False)
+
+    class Meta:
+        ordering = ["unit__name"]
+        verbose_name = "acesso inicial do convite à unidade"
+        verbose_name_plural = "acessos iniciais do convite às unidades"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("invitation", "unit"),
+                name="uniq_invite_unit_access",
+            ),
+            models.CheckConstraint(
+                condition=Q(can_receive=True) | Q(can_issue=True) | Q(can_audit=True),
+                name="invite_unit_access_has_perm",
+            ),
+        ]
+
+    def clean(self) -> None:
+        """Keep each invited unit inside the invitation's company."""
+
+        super().clean()
+        if self.invitation_id and self.unit_id:
+            if self.invitation.company_id != self.unit.company_id:
+                raise ValidationError(
+                    "A unidade e o convite devem pertencer à mesma empresa."
+                )
+            if self._state.adding and not self.unit.active:
+                raise ValidationError({"unit": "Não é possível convidar acesso a uma unidade inativa."})
+        if not any((self.can_receive, self.can_issue, self.can_audit)):
+            raise ValidationError("Selecione ao menos uma permissão para a unidade.")
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Validate the invitation and unit scope before saving the grant."""
+
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.invitation.email} — {self.unit}"
+
+
+class CompanyInvitationRole(TimestampedModel):
+    """Record each company-level role that will be granted after acceptance."""
+
+    invitation = models.ForeignKey(
+        CompanyInvitation,
+        on_delete=models.PROTECT,
+        related_name="roles",
+        verbose_name="Convite",
+    )
+    role = models.CharField(
+        "Função",
+        max_length=32,
+        choices=MembershipRole.Role.choices,
+    )
+
+    class Meta:
+        ordering = ["role"]
+        verbose_name = "função inicial do convite"
+        verbose_name_plural = "funções iniciais do convite"
+        constraints = [
+            models.UniqueConstraint(
+                fields=("invitation", "role"),
+                name="uniq_invitation_role",
+            ),
+        ]
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        """Validate the role choice before storing it with the invitation."""
+
+        self.full_clean()
+        return super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.invitation.email} — {self.get_role_display()}"
 
 
 class UnitWalletPermission(TimestampedModel):

@@ -322,9 +322,6 @@ msgstr "Ainda não enviada"
 msgid "An optional contact telephone number."
 msgstr "Telefone de contato opcional."
 
-msgid "As três transações do recebimento precisam estar confirmadas."
-msgstr "As três transações do recebimento precisam estar confirmadas."
-
 msgid "Ativa"
 msgstr "Ativa"
 
@@ -480,9 +477,6 @@ msgstr "Endereço"
 
 msgid "Endereço do contrato"
 msgstr "Endereço do contrato"
-
-msgid "Envia os campos do romaneio e a hash do PDF para confirmLoadReceipt."
-msgstr "Envia os campos do romaneio e a hash do PDF para confirmLoadReceipt."
 
 msgid "Envie este documento em um arquivo PDF."
 msgstr "Envie este documento em um arquivo PDF."
@@ -1437,3 +1431,33 @@ msgstr "emissão"
 
 msgid "recebimento"
 msgstr "recebimento"
+
+msgid "Esta transação já foi enviada. Consulte a confirmação existente."
+msgstr "Esta transação já foi enviada. Consulte a confirmação existente."
+
+msgid "O envio ficou incerto. Informe a hash retornada pela carteira para recuperar esta tentativa; ela não será enviada novamente."
+msgstr "O envio ficou incerto. Informe a hash retornada pela carteira para recuperar esta tentativa; ela não será enviada novamente."
+
+msgid "A carteira recusou a solicitação. Você pode tentar o registro novamente."
+msgstr "A carteira recusou a solicitação. Você pode tentar o registro novamente."
+
+msgid "A carteira não informou se transmitiu a transação. Não envie outra: recupere esta tentativa usando a hash, se ela aparecer na carteira."
+msgstr "A carteira não informou se transmitiu a transação. Não envie outra: recupere esta tentativa usando a hash, se ela aparecer na carteira."
+
+msgid "Não foi possível preparar o registro."
+msgstr "Não foi possível preparar o registro."
+
+msgid "A rede ainda não confirmou o recebimento. Consulte novamente depois."
+msgstr "A rede ainda não confirmou o recebimento. Consulte novamente depois."
+
+msgid "A transação foi revertida. Você pode tentar o registro novamente."
+msgstr "A transação foi revertida. Você pode tentar o registro novamente."
+
+msgid "Recebimento confirmado. ID na rede: %(depositId)s."
+msgstr "Recebimento confirmado. ID na rede: %(depositId)s."
+
+msgid "Recebimento confirmado na blockchain."
+msgstr "Recebimento confirmado na blockchain."
+
+msgid "A transação exige conferência: os dados confirmados diferem do esperado. O recebimento foi bloqueado."
+msgstr "A transação exige conferência: os dados confirmados diferem do esperado. O recebimento foi bloqueado."

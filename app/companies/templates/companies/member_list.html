@@ -12,7 +12,7 @@
         {% if can_manage_team %}
             <a href="{% url 'companies:member_new' company_id=company.pk %}" class="inline-flex h-[32px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
                 <i class="fa-solid fa-user-plus text-[11px]" aria-hidden="true"></i>
-                {% translate "Adicionar membro" %}
+                {% translate "Convidar funcionário" %}
             </a>
         {% endif %}
     </div>

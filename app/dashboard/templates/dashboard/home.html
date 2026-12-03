@@ -1,11 +1,22 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n static %}
 
 {% block title %}{% translate "Início | SojaCoin" %}{% endblock %}
 {% block page_title %}{% translate "Início" %}{% endblock %}
 {% block page_subtitle %}<p class="mt-0.5 text-[11.5px] text-[#7A867D]">{{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
 
+{% block extra_head %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'dashboard/wallet_onboarding.css' %}">
+{% endblock %}
+
 {% block content %}
+<div id="wallet-onboarding-slot"
+     hx-get="{% url 'dashboard:wallet_onboarding' company_id=company.pk %}"
+     hx-trigger="load"
+     hx-swap="innerHTML"
+     aria-live="polite"></div>
+
 <div class="mx-auto w-full max-w-[1440px] space-y-4">
     {% if not company.active %}
         <div class="rounded-[9px] border border-[#E2E5DE] bg-white px-4 py-3 text-[12px] text-[#657268]">{% translate "Esta empresa está inativa. As operações estão bloqueadas." %}</div>
@@ -185,4 +196,9 @@
         </section>
     {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+    <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg" crossorigin="anonymous" defer></script>
+    <script src="{% static 'dashboard/wallet_onboarding.js' %}" defer></script>
 {% endblock %}

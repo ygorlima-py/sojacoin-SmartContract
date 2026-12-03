@@ -22,9 +22,7 @@ from ..models import (
     UNIT_WALLET_PERMISSION_OPERATION_TYPE,
     UnitWalletPermissionAttempt,
     PARTICIPANT_REGISTRATION_OPERATION_TYPE,
-    RECEIPT_INVOICE_LINK_OPERATION_TYPE,
-    RECEIPT_OPEN_OPERATION_TYPE,
-    RECEIPT_WEIGHING_CONFIRMATION_OPERATION_TYPE,
+    RECEIPT_OPERATION_TYPES,
 )
 from utils.identifiers import normalize_transaction_hash
 
@@ -128,11 +126,7 @@ def _lock_receipt_blockchain_attempt(
 ) -> Any | None:
     """Lock the receipt action attached to a transaction, when it is one of ours."""
 
-    if record.operation_type not in {
-        RECEIPT_OPEN_OPERATION_TYPE,
-        RECEIPT_INVOICE_LINK_OPERATION_TYPE,
-        RECEIPT_WEIGHING_CONFIRMATION_OPERATION_TYPE,
-    }:
+    if record.operation_type not in RECEIPT_OPERATION_TYPES:
         return None
     attempt_model = apps.get_model("receipts", "ReceiptBlockchainAttempt")
     return (
@@ -316,11 +310,7 @@ def submit_transaction(
                 raise ValidationError(
                     "A tentativa do participante não está aguardando o envio da carteira."
                 )
-        if locked.operation_type in {
-            RECEIPT_OPEN_OPERATION_TYPE,
-            RECEIPT_INVOICE_LINK_OPERATION_TYPE,
-            RECEIPT_WEIGHING_CONFIRMATION_OPERATION_TYPE,
-        } and (
+        if locked.operation_type in RECEIPT_OPERATION_TYPES and (
             receipt_attempt is None
             or not receipt_attempt.is_open
             or receipt_attempt.submission_started_at is None
@@ -417,11 +407,7 @@ def confirm_transaction(
             and participant_attempt is None
         ):
             raise ValidationError("A tentativa do participante não foi encontrada.")
-        if locked.operation_type in {
-            RECEIPT_OPEN_OPERATION_TYPE,
-            RECEIPT_INVOICE_LINK_OPERATION_TYPE,
-            RECEIPT_WEIGHING_CONFIRMATION_OPERATION_TYPE,
-        } and receipt_attempt is None:
+        if locked.operation_type in RECEIPT_OPERATION_TYPES and receipt_attempt is None:
             raise ValidationError("A tentativa do recebimento não foi encontrada.")
         if locked.operation_type == "issuance_batch" and (
             issuance_batch_attempt is None or not issuance_batch_attempt.is_open
@@ -498,11 +484,7 @@ def fail_transaction(
             and participant_attempt is None
         ):
             raise ValidationError("A tentativa do participante não foi encontrada.")
-        if locked.operation_type in {
-            RECEIPT_OPEN_OPERATION_TYPE,
-            RECEIPT_INVOICE_LINK_OPERATION_TYPE,
-            RECEIPT_WEIGHING_CONFIRMATION_OPERATION_TYPE,
-        } and receipt_attempt is None:
+        if locked.operation_type in RECEIPT_OPERATION_TYPES and receipt_attempt is None:
             raise ValidationError("A tentativa do recebimento não foi encontrada.")
         if locked.operation_type == "issuance_batch" and (
             issuance_batch_attempt is None or not issuance_batch_attempt.is_open

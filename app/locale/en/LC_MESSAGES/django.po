@@ -349,9 +349,6 @@ msgstr "The network rejected the deployment. You can start a new attempt."
 msgid "A rede reverteu a chamada. Uma nova tentativa pode ser iniciada."
 msgstr "The network reverted the call. You can start a new attempt."
 
-msgid "A sequência exige até três transações: abrir o recebimento, confirmar romaneio e pesagem, e vincular a NF-e. A carteira conectada precisa estar verificada no seu perfil e autorizada para recebimento nesta unidade."
-msgstr "This process requires up to three transactions: open the receipt, confirm the weigh ticket and weighing details, and link the e-invoice. The connected wallet must be verified in your profile and authorized to receive at this unit."
-
 msgid "A solicitação de envio não foi aberta para esta tentativa."
 msgstr "The wallet submission request was not opened for this attempt."
 
@@ -651,12 +648,6 @@ msgstr "Accounts are created by the company administrator. If you have not recei
 
 msgid "As opções são limitadas à empresa da página e às unidades liberadas para seu usuário."
 msgstr "Options are limited to this company and the units available to your account."
-
-msgid "As três chamadas são acompanhadas separadamente. O recebimento só fica disponível para a próxima etapa depois da confirmação de todas."
-msgstr "The three calls are tracked separately. The receipt is available for the next step only after all three are confirmed."
-
-msgid "As três transações do recebimento precisam estar confirmadas."
-msgstr "All three receipt transactions must be confirmed."
 
 msgid "Assinado"
 msgstr "Signed"
@@ -1222,9 +1213,6 @@ msgstr "Sign in to your account"
 msgid "Entrar | SojaCoin"
 msgstr "Sign in | SojaCoin"
 
-msgid "Envia os campos do romaneio e a hash do PDF para confirmLoadReceipt."
-msgstr "Sends the weighing ticket fields and PDF hash to confirmLoadReceipt."
-
 msgid "Enviar instruções"
 msgstr "Send instructions"
 
@@ -1262,7 +1250,7 @@ msgid "Envio à blockchain em andamento"
 msgstr "Blockchain submission in progress"
 
 msgid "Equipe de"
-msgstr "Team role:"
+msgstr "Team at"
 
 msgid "Equipe e permissões"
 msgstr "Team and permissions"
@@ -1543,8 +1531,8 @@ msgstr "Summary hash"
 msgid "Hash do termo:"
 msgstr "Terms hash:"
 
-msgid "Hash local calculada"
-msgstr "Calculated local hash"
+msgid "Hash de identificação da unidade"
+msgstr "Unit identification hash"
 
 msgid "Hash recebida pela carteira. Conferindo a transação na rede…"
 msgstr "Hash received from the wallet. Checking the transaction on the network…"
@@ -2305,9 +2293,6 @@ msgstr "The link can only be created while the batch is waiting for approval."
 msgid "O lote deixou de aguardar aprovação."
 msgstr "The batch is no longer waiting for approval."
 
-msgid "O lote ficará disponível depois que as três chamadas do recebimento forem confirmadas na blockchain."
-msgstr "The batch will be available after all three receipt calls are confirmed on the blockchain."
-
 msgid "O lote foi cancelado e o recebimento foi liberado após a confirmação."
 msgstr "The batch was canceled and the receipt was released after confirmation."
 
@@ -2586,6 +2571,9 @@ msgstr "Access permissions"
 
 msgid "Permissões do SaaS"
 msgstr "SaaS permissions"
+
+msgid "Permissões na plataforma"
+msgstr "Platform permissions"
 
 msgid "Pesagem confirmada"
 msgstr "Weighing confirmed"
@@ -3411,6 +3399,96 @@ msgstr "| SojaCoin"
 msgid "· Abrir PDF"
 msgstr "· Open PDF"
 
+msgid "Convidar funcionário | SojaCoin"
+msgstr "Invite employee | SojaCoin"
+
+msgid "Convidar funcionário"
+msgstr "Invite employee"
+
+msgid "Dados do convite"
+msgstr "Invitation details"
+
+msgid "Informe o e-mail e escolha as ações para cada unidade."
+msgstr "Enter the email address and choose what this person can do at each unit."
+
+msgid "E-mail do funcionário"
+msgstr "Employee email"
+
+msgid "O convite será enviado para este endereço."
+msgstr "The invitation will be sent to this address."
+
+msgid "Quais poderes na empresa deseja dar a esse funcionário?"
+msgstr "What company-wide permissions would you like to grant this employee?"
+
+msgid "Administrar equipe e unidades"
+msgstr "Manage team and units"
+
+msgid "Cadastrar participantes"
+msgstr "Register participants"
+
+msgid "Acessos às unidades"
+msgstr "Unit access"
+
+msgid "Escolha o que essa pessoa poderá fazer em cada unidade."
+msgstr "Choose what this person can do at each unit."
+
+msgid "Registrar recebimentos"
+msgstr "Record receipts"
+
+msgid "Criar lotes de emissão"
+msgstr "Create issuance batches"
+
+msgid "Registrar auditorias"
+msgstr "Record audits"
+
+msgid "Unidade inativa; não é possível conceder acesso."
+msgstr "This unit is inactive; access cannot be granted."
+
+msgid "Os acessos são do SaaS. A autorização da carteira na blockchain é configurada separadamente."
+msgstr "These permissions apply to the SaaS. Wallet authorization on the blockchain is configured separately."
+
+msgid "E-mail de teste: a mensagem aparece no terminal do servidor. A tela de aceite será feita depois."
+msgstr "Test email: the message appears in the server terminal. The invitation acceptance page will be added later."
+
+msgid "Enviar convite"
+msgstr "Send invitation"
+
+msgid "Você não pode convidar o próprio e-mail."
+msgstr "You cannot invite your own email address."
+
+msgid "Este e-mail já pertence a uma pessoa vinculada a esta empresa."
+msgstr "This email already belongs to someone linked to this company."
+
+msgid "Já existe um convite pendente para este e-mail nesta empresa."
+msgstr "There is already a pending invitation for this email at this company."
+
+msgid "Escolha ao menos uma função da empresa ou uma ação em uma unidade."
+msgstr "Choose at least one company role or one action at a unit."
+
+msgid "Convite enviado com sucesso. No ambiente de teste, o e-mail aparece no terminal do servidor."
+msgstr "Invitation sent successfully. In the test environment, the email appears in the server terminal."
+
+msgid "Não é possível convidar pessoas para uma empresa inativa."
+msgstr "You cannot invite people to an inactive company."
+
+msgid "Informe o e-mail de quem será convidado."
+msgstr "Enter the email address of the person you want to invite."
+
+msgid "Uma função geral selecionada não é válida."
+msgstr "A selected company-wide role is not valid."
+
+msgid "O convite contém uma permissão de unidade inválida."
+msgstr "The invitation contains an invalid unit permission."
+
+msgid "Uma das unidades selecionadas não pertence à empresa ativa."
+msgstr "One of the selected units does not belong to the active company."
+
+msgid "Selecione ao menos uma função ou ação para o convite."
+msgstr "Select at least one role or action for the invitation."
+
+msgid "O backend de e-mail não confirmou a impressão do convite."
+msgstr "The email backend did not confirm that the invitation was printed."
+
 msgid "· CNPJ"
 msgstr "· Business tax ID"
 
@@ -3636,8 +3714,453 @@ msgstr "No company linked"
 msgid "Selecione uma empresa para acessar esta área."
 msgstr "Select a company to access this area."
 
+
 msgid "Escolha a empresa que deseja acessar."
 msgstr "Choose the company you want to access."
 
 msgid "Sua conta ainda não está vinculada a uma empresa. Peça ao administrador responsável pelo acesso da sua empresa para vincular sua conta."
 msgstr "Your account is not linked to a company yet. Ask the person who manages your company's access to link your account."
+
+msgid "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar."
+msgstr "A data mismatch or previous attempt needs to be reviewed before you continue."
+
+msgid "A confirmação do recebimento depende de uma única transação."
+msgstr "Receipt confirmation depends on a single transaction."
+
+msgid "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade."
+msgstr "One transaction records the participant, crop year, weigh ticket, weighing details, and invoice. Connect a verified wallet authorized to receive at this unit."
+
+msgid "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar."
+msgstr "The saved history does not allow this operation to be prepared safely. Review the receipt before continuing."
+
+msgid "Registro completo do recebimento"
+msgstr "Complete receipt registration"
+
+msgid "Pronto para enviar"
+msgstr "Ready to submit"
+
+msgid "Participante, safra, pesagem, romaneio e nota fiscal serão registrados juntos."
+msgstr "The participant, crop year, weighing details, weigh ticket, and invoice will be registered together."
+
+msgid "Tentar o registro novamente"
+msgstr "Try registration again"
+
+msgid "Conectar carteira e registrar"
+msgstr "Connect wallet and register"
+
+msgid "O lote ficará disponível depois que o registro completo for confirmado na blockchain."
+msgstr "The batch will be available after the complete registration is confirmed on the blockchain."
+
+msgid "Cadastro de unidade para"
+msgstr "Unit registration for"
+
+msgid "Voltar às unidades"
+msgstr "Back to units"
+
+msgid "Cadastro da unidade"
+msgstr "Unit registration"
+
+msgid "Endereço, localização e contatos serão salvos com os dados da unidade."
+msgstr "The address, location, and contact details will be saved with the unit."
+
+msgid "Clique no mapa para posicionar o marcador. Depois, você pode arrastá-lo."
+msgstr "Click the map to place the marker. You can drag it afterward."
+
+msgid "Posição selecionada. Arraste o marcador para ajustar."
+msgstr "Location selected. Drag the marker to adjust it."
+
+msgid "O mapa não carregou. Confira sua conexão e recarregue a página."
+msgstr "The map did not load. Check your connection and reload the page."
+
+msgid "Identificação da unidade"
+msgstr "Unit details"
+
+msgid "Dados usados no cadastro atual."
+msgstr "Details used in the current registration."
+
+msgid "Endereço e localização"
+msgstr "Address and location"
+
+msgid "Informe o endereço e, se quiser, marque a posição exata no mapa."
+msgstr "Enter the address and, if you want, mark the exact location on the map."
+
+msgid "Número ou referência"
+msgstr "Number or reference"
+
+msgid "Aceita S/N, km 12, lote ou outra referência."
+msgstr "Enter a number, S/N, km 12, a lot number, or another reference."
+
+msgid "CEP"
+msgstr "Postal code (CEP)"
+
+msgid "Rua, avenida, rodovia ou estrada"
+msgstr "Street, avenue, highway, or road"
+
+msgid "Ex.: 120, S/N ou km 12"
+msgstr "e.g. 120, no number, or km 12"
+
+msgid "Bairro"
+msgstr "Neighborhood"
+
+msgid "Bairro ou localidade"
+msgstr "Neighborhood or locality"
+
+msgid "Município"
+msgstr "Municipality"
+
+msgid "Nome do município"
+msgstr "Municipality name"
+
+msgid "Estado"
+msgstr "State"
+
+msgid "Selecione o estado"
+msgstr "Select a state"
+
+msgid "O ponto encontrado pelo CEP é aproximado. Confira e ajuste o marcador no mapa."
+msgstr "The location returned for the postal code is approximate. Check and adjust the marker on the map."
+
+msgid "Consultando o CEP…"
+msgstr "Looking up postal code…"
+
+msgid "CEP não encontrado. Preencha o endereço manualmente."
+msgstr "Postal code not found. Enter the address manually."
+
+msgid "Endereço preenchido pelo CEP. Confira os campos e o ponto no mapa."
+msgstr "Address filled from the postal code. Review the fields and map marker."
+
+msgid "Não foi possível consultar o CEP. Você pode preencher o endereço manualmente."
+msgstr "The postal code could not be looked up. You can enter the address manually."
+
+msgid "Após conferir o local, clique no mapa para marcar a unidade."
+msgstr "After checking the location, click the map to mark the unit."
+
+msgid "Mapa interativo para escolher a localização da unidade"
+msgstr "Interactive map to select the unit location"
+
+msgid "Latitude"
+msgstr "Latitude"
+
+msgid "Longitude"
+msgstr "Longitude"
+
+msgid "Limpar ponto"
+msgstr "Clear marker"
+
+msgid "Contatos da unidade"
+msgstr "Unit contacts"
+
+msgid "Contato direto com esta unidade."
+msgstr "Direct contact for this unit."
+
+msgid "E-mail da unidade"
+msgstr "Unit email"
+
+msgid "Telefone da unidade"
+msgstr "Unit phone"
+
+msgid "PRÓXIMA ETAPA"
+msgstr "NEXT STEP"
+
+msgid "Registre a unidade na blockchain"
+msgstr "Register the unit on the blockchain"
+
+msgid "O próximo passo é registrar a unidade na blockchain. Clique em “Prosseguir” e, na próxima etapa, em “Registrar unidade na blockchain”. Sua carteira será aberta para confirmar a transação. Use a carteira administradora do contrato."
+msgstr "The next step is to register the unit on the blockchain. Click “Continue” and then, on the next screen, click “Register unit on the blockchain”. Your wallet will open so you can confirm the transaction. Use the wallet that administers the contract."
+
+msgid "Prosseguir"
+msgstr "Continue"
+
+msgid "Fechar"
+msgstr "Close"
+
+msgid "Ações"
+msgstr "Actions"
+
+msgid "Registrada"
+msgstr "Registered"
+
+msgid "Não registrada"
+msgstr "Not registered"
+
+msgid "Aceite um convite para acessar uma empresa no SojaCoin."
+msgstr "Accept an invitation to access a company in SojaCoin."
+
+msgid "Aceitar convite | SojaCoin"
+msgstr "Accept invitation | SojaCoin"
+
+msgid "Convite para a equipe"
+msgstr "Team invitation"
+
+msgid "Convite da empresa"
+msgstr "Company invitation"
+
+msgid "Acesse a equipe"
+msgstr "Join the team"
+
+msgid "Você foi convidado para trabalhar na equipe de %(company)s."
+msgstr "You have been invited to join the %(company)s team."
+
+msgid "Convite enviado para"
+msgstr "Invitation sent to"
+
+msgid "Acesso incluído"
+msgstr "Included access"
+
+msgid "Este convite foi enviado para outro e-mail. Saia da conta atual e entre com a conta correspondente ao convite."
+msgstr "This invitation was sent to a different email. Sign out and use the account that matches the invitation."
+
+msgid "Sair e entrar com outra conta"
+msgstr "Sign out and use another account"
+
+msgid "Esta conta está inativa. Peça ao administrador da empresa para verificar o acesso."
+msgstr "This account is inactive. Ask the company administrator to review its access."
+
+msgid "Esta conta já tem um vínculo com a empresa. O convite não criará outro vínculo."
+msgstr "This account is already a member of the company. The invitation will not create a duplicate membership."
+
+msgid "Você está conectado com o e-mail correto. Confirme para entrar na empresa e receber os acessos acima."
+msgstr "You are signed in with the invited email. Confirm to join the company and receive the access listed above."
+
+msgid "Este e-mail já tem uma conta no SojaCoin. Entre nessa conta para aceitar o convite; nenhuma senha será solicitada por este link."
+msgstr "This email already has a SojaCoin account. Sign in to that account to accept; this link will not ask for your password."
+
+msgid "Entrar para aceitar"
+msgstr "Sign in to accept"
+
+msgid "Crie seu acesso"
+msgstr "Create your account"
+
+msgid "O e-mail do convite fica vinculado à conta e não pode ser alterado nesta página."
+msgstr "The invitation email is tied to this account and cannot be changed here."
+
+msgid "Ao aceitar, sua conta receberá somente os acessos listados acima."
+msgstr "Accepting gives your account only the access listed above."
+
+msgid "Criar conta e aceitar"
+msgstr "Create account and accept"
+
+msgid "Convite expirado"
+msgstr "Invitation expired"
+
+msgid "Peça ao administrador da empresa para enviar um novo convite."
+msgstr "Ask the company administrator to send a new invitation."
+
+msgid "Convite cancelado"
+msgstr "Invitation canceled"
+
+msgid "Peça ao administrador da empresa para verificar seu acesso."
+msgstr "Ask the company administrator to review your access."
+
+msgid "Convite já utilizado"
+msgstr "Invitation already used"
+
+msgid "Este convite já foi aceito e não pode ser usado novamente."
+msgstr "This invitation has already been accepted and cannot be used again."
+
+msgid "Empresa indisponível"
+msgstr "Company unavailable"
+
+msgid "O administrador da empresa precisa verificar este convite."
+msgstr "The company administrator needs to review this invitation."
+
+msgid "Convite indisponível"
+msgstr "Invitation unavailable"
+
+msgid "Este link é inválido. Peça ao administrador da empresa para enviar outro convite."
+msgstr "This link is invalid. Ask the company administrator to send another invitation."
+
+msgid "Ir para o login"
+msgstr "Go to sign in"
+
+msgid "O convite concede acesso ao SaaS. A carteira e as permissões na blockchain são configuradas separadamente."
+msgstr "This invitation grants SaaS access. Wallet verification and blockchain permissions are configured separately."
+
+msgid "Telefone (opcional)"
+msgstr "Phone (optional)"
+
+msgid "Nome de usuário"
+msgstr "Username"
+
+msgid "Confirme a senha"
+msgstr "Confirm password"
+
+msgid "Este convite não está disponível."
+msgstr "This invitation is unavailable."
+
+msgid "Este convite já foi utilizado."
+msgstr "This invitation has already been used."
+
+msgid "Este convite não está mais ativo."
+msgstr "This invitation is no longer active."
+
+msgid "A pessoa que enviou o convite não pode aceitá-lo para a própria conta."
+msgstr "The person who sent the invitation cannot accept it for their own account."
+
+msgid "Esta conta já está vinculada à empresa do convite."
+msgstr "This account is already a member of the invited company."
+
+msgid "A conta ou o vínculo mudou durante o aceite. Atualize a página e confira o convite."
+msgstr "The account or membership changed while accepting. Refresh the page and check the invitation."
+
+msgid "Este convite expirou. Peça um novo convite à empresa."
+msgstr "This invitation expired. Ask the company for a new invitation."
+
+msgid "Não foi possível concluir o aceite do convite."
+msgstr "The invitation could not be accepted."
+
+msgid "A empresa deste convite está inativa."
+msgstr "The company in this invitation is inactive."
+
+msgid "Este convite precisa ser renovado por um administrador."
+msgstr "An administrator must renew this invitation."
+
+msgid "O convite não contém funções para conceder."
+msgstr "The invitation does not contain any roles to grant."
+
+msgid "Entre com a conta que usa o e-mail informado no convite."
+msgstr "Sign in with the account that uses the email in the invitation."
+
+msgid "Informe os dados da nova conta."
+msgstr "Enter the new account details."
+
+msgid "Este e-mail já tem uma conta. Entre nela para aceitar o convite."
+msgstr "This email already has an account. Sign in to accept the invitation."
+
+msgid "Informe nome de usuário e senha."
+msgstr "Enter a username and password."
+
+msgid "Este nome de usuário já está em uso."
+msgstr "This username is already in use."
+
+msgid "Informe seu nome completo."
+msgstr "Enter your full name."
+
+msgid "Uma unidade do convite foi desativada. Peça ao administrador para enviar outro convite."
+msgstr "A unit in the invitation was deactivated. Ask the administrator to send a new invitation."
+
+msgid "E-mail de teste: a mensagem aparece no terminal do servidor. O link abre a página para aceitar o convite."
+msgstr "Test email: the message appears in the server terminal. The link opens the invitation acceptance page."
+
+msgid "E-mail de teste impresso no terminal do servidor. O link acima abre a página de aceite do convite."
+msgstr "Test email printed in the server terminal. The link above opens the invitation acceptance page."
+
+msgid "Este e-mail já pertence a uma conta inativa. Peça ao suporte para verificar a conta antes de aceitar o convite."
+msgstr "This email already belongs to an inactive account. Ask support to review the account before accepting the invitation."
+
+msgid "Escolha seu usuário"
+msgstr "Choose a username"
+
+msgid "Seu nome completo"
+msgstr "Enter your full name"
+
+msgid "Crie sua senha"
+msgstr "Create a password"
+
+msgid "Digite a senha novamente"
+msgstr "Re-enter your password"
+
+msgid "DDD + número"
+msgstr "Area code + number"
+
+msgid "Convites pendentes"
+msgstr "Pending invitations"
+
+msgid "Reenviar em {seconds}s"
+msgstr "Resend in {seconds}s"
+
+msgid "Reenviar convite"
+msgstr "Resend invitation"
+
+msgid "Este convite não está mais pendente ou expirou."
+msgstr "This invitation is no longer pending or has expired."
+
+msgid "Não foi possível reenviar o convite."
+msgstr "The invitation could not be resent."
+
+msgid "Convite reenviado. O e-mail de teste foi impresso no terminal."
+msgstr "Invitation resent. The test email was printed in the terminal."
+
+msgid "Informe um endereço e uma rede válidos."
+msgstr "Enter a valid wallet address and network."
+
+msgid "Os dados da assinatura estão incompletos ou inválidos."
+msgstr "The signature data is incomplete or invalid."
+
+msgid "Solicitação de verificação não encontrada."
+msgstr "Wallet verification request was not found."
+
+msgid "Carteira verificada e vinculada à sua conta."
+msgstr "Wallet verified and linked to your account."
+
+msgid "A rede da unidade mudou. Atualize a página e tente novamente."
+msgstr "The unit network changed. Refresh the page and try again."
+
+msgid "A verificação não foi confirmada. Conecte e tente novamente."
+msgstr "Verification was not confirmed. Connect and try again."
+
+msgid "Carteira conectada e verificada"
+msgstr "Wallet connected and verified"
+
+msgid "Continuar"
+msgstr "Continue"
+
+msgid "Conecte sua carteira"
+msgstr "Connect your wallet"
+
+msgid "Confirme que você controla sua carteira assinando uma mensagem. A assinatura não envia transação nem cobra taxa."
+msgstr "Confirm that you control your wallet by signing a message. This signature does not send a transaction or incur a network fee."
+
+msgid "As unidades liberadas para sua conta usam redes diferentes. Peça ao administrador para conferir o acesso antes de conectar a carteira."
+msgstr "The units assigned to your account use different networks. Ask the company administrator to review your access before connecting a wallet."
+
+msgid "Não encontrei uma rede ativa vinculada às unidades liberadas para sua conta. Peça ao administrador para conferir o cadastro da unidade."
+msgstr "No active network was found for the units assigned to your account. Ask the company administrator to check the unit setup."
+
+msgid "Agora não"
+msgstr "Not now"
+
+msgid "A MetaMask está em outra rede. Troque para a rede indicada e tente novamente."
+msgstr "MetaMask is on a different network. Switch to the indicated network and try again."
+
+msgid "Você recusou a solicitação na carteira. Nenhuma transação foi enviada."
+msgstr "You declined the wallet request. No transaction was sent."
+
+msgid "Conecte a carteira e confira o endereço selecionado."
+msgstr "Connect your wallet and check the selected address."
+
+msgid "Preparando a mensagem de verificação."
+msgstr "Preparing the verification message."
+
+msgid "Confira a mensagem na carteira e assine para provar que controla o endereço."
+msgstr "Review the wallet message and sign to prove you control the address."
+
+msgid "Não foi possível verificar a carteira. Tente novamente."
+msgstr "Could not verify the wallet. Please try again."
+
+msgid "A assinatura não corresponde a esta carteira."
+msgstr "The signature does not match this wallet."
+
+msgid "Esta solicitação expirou ou já foi usada. Tente conectar a carteira novamente."
+msgstr "This request expired or was already used. Connect your wallet again."
+
+msgid "Esta carteira não está aguardando verificação. Atualize a página e tente novamente."
+msgstr "This wallet is not waiting for verification. Refresh the page and try again."
+
+msgid "Sua conta está desativada."
+msgstr "Your account is inactive."
+
+msgid "Informe um endereço EVM válido."
+msgstr "Enter a valid EVM address."
+
+msgid "A rede selecionada não está ativa no SaaS."
+msgstr "The selected network is not active in the SaaS."
+
+msgid "Esta carteira já está verificada na sua conta."
+msgstr "This wallet is already verified on your account."
+
+msgid "Esta carteira foi revogada. Vincule outra carteira."
+msgstr "This wallet was revoked. Link another wallet."
+
+msgid "Esta carteira está desativada."
+msgstr "This wallet is disabled."

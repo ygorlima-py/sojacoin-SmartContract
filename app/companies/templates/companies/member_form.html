@@ -1,50 +1,133 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n static %}
 
-{% block title %}{% translate "Adicionar membro | SojaCoin" %}{% endblock %}
-{% block page_title %}{% translate "Adicionar membro" %}{% endblock %}
+{% block title %}{% translate "Convidar funcionário | SojaCoin" %}{% endblock %}
+{% block page_title %}{% translate "Convidar funcionário" %}{% endblock %}
 {% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Equipe de" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
 
 {% block content %}
-<section class="max-w-2xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-    <div class="border-b border-[#E2E5DE] px-4 py-3">
-        <h2 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Adicionar usuário à equipe" %}</h2>
-        <p class="mt-1 text-[11.5px] text-[#8A948B]">
-            {% translate "Selecione uma conta já criada no Django Admin. A conta será vinculada somente a esta empresa." %}
-        </p>
-    </div>
+<section class="max-w-4xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
+    <header class="flex items-start gap-3 border-b border-[#E2E5DE] px-5 py-4">
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[#E9F2EC] text-[#17211A]" aria-hidden="true">
+            <i class="fa-solid fa-user-plus text-[15px]"></i>
+        </span>
+        <div>
+            <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Dados do convite" %}</h2>
+            <p class="mt-1 text-[12px] leading-5 text-[#5C685E]">{% translate "Informe o e-mail e escolha as ações para cada unidade." %}</p>
+        </div>
+    </header>
 
-    <form method="post" class="space-y-4 p-4">
+    <form method="post" class="space-y-5 p-5" novalidate>
         {% csrf_token %}
 
         {% if form.non_field_errors %}
-            <div role="alert" class="rounded-[7px] border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
-                {% for error in form.non_field_errors %}<div>{% translate error %}</div>{% endfor %}
+            <div class="rounded-[8px] border border-[#E8C9C5] bg-[#FFF8F7] px-3.5 py-3 text-[12px] text-[#9B2F26]" role="alert">
+                {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
             </div>
         {% endif %}
 
-        <div>
-            <label for="{{ form.user.id_for_label }}" class="mb-1 block text-[12px] font-semibold text-[#5C685E]">
-                {% translate "Usuário" %}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span>
-            </label>
-            {{ form.user }}
-            {% for error in form.user.errors %}
-                <p class="mt-1 text-[11px] text-red-700">{% translate error %}</p>
-            {% endfor %}
-            <p class="mt-1 text-[11px] text-[#8A948B]">
-                {% translate "Somente contas ativas que ainda não pertencem a esta empresa aparecem na lista." %}
-            </p>
+        <div class="grid gap-4 md:grid-cols-2">
+            <div class="min-w-0">
+                <label for="{{ form.email.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">
+                    {{ form.email.label }}<span class="ml-1 text-[#AE3026]" aria-hidden="true">*</span>
+                </label>
+                {{ form.email }}
+                {% for error in form.email.errors %}<p class="mt-1.5 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+                <p class="mt-1.5 text-[11px] leading-4 text-[#8A948B]">{% translate "O convite será enviado para este endereço." %}</p>
+            </div>
+
+            <fieldset class="space-y-2">
+                <legend class="mb-1 text-[12px] font-semibold text-[#5C685E]">{% translate "Quais poderes na empresa deseja dar a esse funcionário?" %}</legend>
+                <label for="{{ form.can_manage_company.id_for_label }}" class="flex min-h-[42px] items-center gap-2.5 rounded-[7px] border border-[#E2E5DE] px-3 text-[12px] text-[#17211A]">
+                    {{ form.can_manage_company }}
+                    <span>{{ form.can_manage_company.label }}</span>
+                </label>
+                <label for="{{ form.can_register_participants.id_for_label }}" class="flex min-h-[42px] items-center gap-2.5 rounded-[7px] border border-[#E2E5DE] px-3 text-[12px] text-[#17211A]">
+                    {{ form.can_register_participants }}
+                    <span>{{ form.can_register_participants.label }}</span>
+                </label>
+            </fieldset>
         </div>
 
-        <div class="flex items-center gap-2 border-t border-[#E2E5DE] pt-4">
-            <button type="submit" class="inline-flex h-[38px] items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#185A32]">
-                <i class="fa-solid fa-user-plus text-[12px]" aria-hidden="true"></i>
-                {% translate "Adicionar membro" %}
-            </button>
-            <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex h-[38px] items-center justify-center rounded-[8px] border border-[#CCD3C9] px-3.5 text-[13px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
-                {% translate "Cancelar" %}
-            </a>
+        <section class="overflow-hidden rounded-[8px] border border-[#E2E5DE]" aria-labelledby="invite-unit-access-title">
+            <div class="border-b border-[#E2E5DE] px-4 py-3">
+                <h3 id="invite-unit-access-title" class="text-[12.5px] font-semibold text-[#17211A]">{% translate "Acessos às unidades" %}</h3>
+                <p class="mt-0.5 text-[11px] text-[#8A948B]">{% translate "Escolha o que essa pessoa poderá fazer em cada unidade." %}</p>
+            </div>
+
+            <div class="divide-y divide-[#E2E5DE]">
+                {% for access_row in form.unit_access_rows %}
+                    {% with unit=access_row.unit %}
+                        <fieldset class="space-y-3 px-4 py-3" {% if not unit.active %}disabled{% endif %}>
+                            <legend class="mb-1">
+                                <span class="inline-flex flex-col items-center">
+                                    <span class="relative top-1 inline-flex items-center rounded-[6px] border border-[#1E6B3C] bg-[#1E6B3C] px-2 py-1 text-[12px] font-semibold text-white">{{ unit.name }}</span>
+                                    <span class="mt-2 block text-[10.5px] font-normal text-[#8A948B]">{% translate "Código" %} {{ unit.code }}{% if not unit.active %} · {% translate "Inativa" %}{% endif %}</span>
+                                </span>
+                            </legend>
+                            {% if unit.active %}
+                                <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                                    {% for permission in access_row.permissions %}
+                                        <label for="{{ permission.field.id_for_label }}" class="flex min-h-[36px] items-center gap-2 rounded-[7px] border border-[#E2E5DE] px-2.5 text-[11px] text-[#5C685E]">
+                                            {{ permission.field }}
+                                            <span>{{ permission.label }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            {% else %}
+                                <p class="text-[11px] text-[#8A948B]">{% translate "Unidade inativa; não é possível conceder acesso." %}</p>
+                            {% endif %}
+                        </fieldset>
+                    {% endwith %}
+                {% empty %}
+                    <p class="px-4 py-4 text-[12px] text-[#8A948B]">{% translate "Nenhuma unidade cadastrada." %}</p>
+                {% endfor %}
+            </div>
+        </section>
+
+        <div class="flex items-start gap-2.5 rounded-[8px] border border-[#E2E5DE] bg-[#F9FAF7] px-3.5 py-3" role="note">
+            <i class="fa-solid fa-circle-info mt-0.5 text-[13px] text-[#5C685E]" aria-hidden="true"></i>
+            <p class="text-[11.5px] font-medium leading-5 text-[#5C685E]">{% translate "Os acessos são do SaaS. A autorização da carteira na blockchain é configurada separadamente." %}</p>
+        </div>
+
+        <div class="flex flex-col gap-3 border-t border-[#E2E5DE] pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p class="max-w-xl text-[11px] leading-5 text-[#8A5200]" role="status">
+                <i class="fa-solid fa-circle-info mr-1" aria-hidden="true"></i>
+                {% translate "E-mail de teste: a mensagem aparece no terminal do servidor. O link abre a página para aceitar o convite." %}
+            </p>
+            <div class="flex shrink-0 items-center gap-2">
+                <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex h-[40px] items-center justify-center rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+                    {% translate "Cancelar" %}
+                </a>
+                <button type="submit" class="inline-flex h-[40px] items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
+                    <i class="fa-solid fa-paper-plane text-[11px]" aria-hidden="true"></i>
+                    {% translate "Enviar convite" %}
+                </button>
+            </div>
         </div>
     </form>
 </section>
+{% if pending_invitations %}
+    <section class="mt-5 max-w-4xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
+        <header class="border-b border-[#E2E5DE] px-5 py-4">
+            <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Convites pendentes" %}</h2>
+        </header>
+        <div class="divide-y divide-[#E2E5DE]">
+            {% for invitation in pending_invitations %}
+                <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
+                    <span class="break-all text-[12px] font-medium text-[#17211A]">{{ invitation.email }}</span>
+                    <form method="post" action="{% url 'companies:invitation_resend' company_id=company.pk invitation_id=invitation.pk %}" data-invitation-resend data-sent-at="{{ invitation.email_sent_at|date:'U' }}" data-wait-label="{% translate 'Reenviar em {seconds}s' %}" data-ready-label="{% translate 'Reenviar convite' %}">
+                        {% csrf_token %}
+                        <button type="submit" class="inline-flex h-[40px] items-center justify-center rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7] disabled:cursor-not-allowed disabled:opacity-50">{% translate "Reenviar convite" %}</button>
+                    </form>
+                </div>
+            {% endfor %}
+        </div>
+    </section>
+{% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+    <script src="{% static 'companies/invitation_feedback.js' %}" defer></script>
+    <script src="{% static 'companies/invitation_resend.js' %}" defer></script>
 {% endblock %}

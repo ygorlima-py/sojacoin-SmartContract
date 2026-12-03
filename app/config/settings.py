@@ -55,6 +55,9 @@ DEBUG = True
 
 ALLOWED_HOSTS = []
 
+# Send the site origin to external map tile providers without exposing page paths.
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
 
 # Application definition
 

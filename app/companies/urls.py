@@ -5,6 +5,11 @@ from . import views
 app_name = "companies"
 
 urlpatterns = [
+    path(
+        "invitations/<str:token>/",
+        views.CompanyInvitationAcceptView.as_view(),
+        name="invitation_accept",
+    ),
     path("", views.CompanyListView.as_view(), name="list"),
     path(
         "<int:company_id>/select/",
@@ -25,6 +30,11 @@ urlpatterns = [
         "<int:company_id>/members/new/",
         views.MemberCreateView.as_view(),
         name="member_new",
+    ),
+    path(
+        "<int:company_id>/invitations/<int:invitation_id>/resend/",
+        views.CompanyInvitationResendView.as_view(),
+        name="invitation_resend",
     ),
     path(
         "<int:company_id>/members/<int:membership_id>/roles/new/",
@@ -65,6 +75,11 @@ urlpatterns = [
         "<int:company_id>/units/<int:unit_id>/edit/",
         views.UnitUpdateView.as_view(),
         name="unit_edit",
+    ),
+    path(
+        "<int:company_id>/units/<int:unit_id>/onboarding/blockchain/",
+        views.UnitBlockchainOnboardingView.as_view(),
+        name="unit_blockchain_onboarding",
     ),
     path(
         "<int:company_id>/units/<int:unit_id>/blockchain/prepare/",

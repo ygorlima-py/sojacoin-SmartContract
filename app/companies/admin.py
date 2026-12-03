@@ -37,7 +37,22 @@ class CompanyUnitInline(admin.TabularInline):
 
     model = Unit
     form = CompanyUnitInlineForm
-    fields = ("name", "code", "address", "cnpj", "state_registration")
+    fields = (
+        "name",
+        "code",
+        "cnpj",
+        "state_registration",
+        "postal_code",
+        "state",
+        "municipality",
+        "neighborhood",
+        "street_address",
+        "address_number",
+        "latitude",
+        "longitude",
+        "contact_email",
+        "contact_phone",
+    )
     extra = 1
     show_change_link = True
 

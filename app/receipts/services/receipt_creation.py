@@ -2,18 +2,13 @@
 
 from __future__ import annotations
 
-import logging
 import re
-from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from uuid import uuid4
 
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import ValidationError
-from django.core.files.base import ContentFile
 from django.core.files.uploadedfile import UploadedFile
-from django.core.files.storage import default_storage
 from django.db import transaction
 from django.utils import timezone
 from web3 import Web3
@@ -21,24 +16,16 @@ from web3 import Web3
 from companies.rules.role_access import require_receiving_access
 from participants.models import Participant, ParticipantTerms
 
-from .documents import ZERO_BYTES32, crop_year_to_bytes32, read_valid_receipt_pdf, receipt_pdf_hash
-from .models import Receipt, ReceiptDocument, TaxInvoice, WeighingTicket
+from .documents import ZERO_BYTES32, crop_year_to_bytes32
+from .document_storage import (
+    prepare_receipt_document,
+    remove_uncommitted_receipt_files,
+    store_receipt_document,
+)
+from ..models import Receipt, ReceiptDocument, TaxInvoice, WeighingTicket
 
 
-logger = logging.getLogger(__name__)
 INVOICE_ACCESS_KEY_RE = re.compile(r"[0-9]{44}\Z", re.ASCII)
-
-
-@dataclass(frozen=True)
-class ReceiptDocumentPayload:
-    """Hold a validated private PDF and its exact hash before database writes."""
-
-    kind: str
-    original_filename: str
-    content: bytes
-    content_hash: str
-
-
 def percentage_to_basis_points(value: Decimal) -> int:
     """Convert a decimal percentage to the contract's hundredths-of-percent unit.
 
@@ -56,67 +43,6 @@ def percentage_to_basis_points(value: Decimal) -> int:
     if scaled != scaled.to_integral_value():
         raise ValidationError("Use no máximo duas casas decimais no percentual.")
     return int(scaled)
-
-
-def _prepare_document(
-    *,
-    kind: str,
-    upload: UploadedFile | None,
-    required: bool,
-) -> ReceiptDocumentPayload | None:
-    """Read, validate and hash one upload without writing it to storage."""
-
-    if upload is None:
-        if required:
-            raise ValidationError("Envie todos os documentos obrigatórios em PDF.")
-        return None
-    content = read_valid_receipt_pdf(upload)
-    original_filename = upload.name.replace("\\", "/").rsplit("/", maxsplit=1)[-1][:255]
-    return ReceiptDocumentPayload(
-        kind=kind,
-        original_filename=original_filename,
-        content=content,
-        content_hash=receipt_pdf_hash(content),
-    )
-
-
-def _persist_document(
-    *,
-    receipt: Receipt,
-    payload: ReceiptDocumentPayload,
-    user: AbstractBaseUser,
-    stored_file_names: list[str],
-) -> ReceiptDocument:
-    """Write one validated PDF to private storage and create its immutable row."""
-
-    document = ReceiptDocument(
-        receipt=receipt,
-        kind=payload.kind,
-        original_filename=payload.original_filename,
-        file_hash=payload.content_hash,
-        size_bytes=len(payload.content),
-        uploaded_by=user,
-    )
-    # Save the file before its database row so its path can be tracked and
-    # removed if the encompassing transaction rolls back.
-    requested_name = (
-        f"receipts/company_{receipt.company_id}/receipt_{receipt.pk}/{uuid4().hex}.pdf"
-    )
-    stored_name = default_storage.save(requested_name, ContentFile(payload.content))
-    stored_file_names.append(stored_name)
-    document.pdf_file = stored_name
-    document.save()
-    return document
-
-
-def _remove_partial_files(file_names: list[str]) -> None:
-    """Best-effort cleanup for storage writes rolled back by a DB error."""
-
-    for file_name in file_names:
-        try:
-            default_storage.delete(file_name)
-        except OSError:
-            logger.exception("Could not remove a receipt PDF after database rollback.")
 
 
 def create_receipt(
@@ -233,17 +159,17 @@ def create_receipt(
         raise ValidationError("A tara e os descontos precisam deixar peso líquido maior que zero.")
 
     document_payloads = [
-        _prepare_document(
+        prepare_receipt_document(
             kind=ReceiptDocument.Kind.WEIGHING_TICKET,
             upload=weighing_ticket_pdf,
             required=True,
         ),
-        _prepare_document(
+        prepare_receipt_document(
             kind=ReceiptDocument.Kind.CLASSIFICATION_REPORT,
             upload=classification_report_pdf,
             required=False,
         ),
-        _prepare_document(
+        prepare_receipt_document(
             kind=ReceiptDocument.Kind.TAX_INVOICE,
             upload=invoice_pdf,
             required=True,
@@ -266,7 +192,7 @@ def create_receipt(
 
             document_rows: dict[str, ReceiptDocument] = {}
             for payload in prepared_documents:
-                document = _persist_document(
+                document = store_receipt_document(
                     receipt=receipt,
                     payload=payload,
                     user=user,
@@ -304,5 +230,5 @@ def create_receipt(
             )
             return receipt
     except Exception:
-        _remove_partial_files(stored_file_names)
+        remove_uncommitted_receipt_files(stored_file_names)
         raise

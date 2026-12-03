@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from pathlib import Path
 from decimal import Decimal
@@ -10,7 +11,8 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.core.files.storage import default_storage
+from django.db import DEFAULT_DB_ALIAS, models, transaction
 from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -21,9 +23,7 @@ from blockchain.models import (
     ContractInstance,
     Network,
     NonDeletableModel,
-    RECEIPT_INVOICE_LINK_OPERATION_TYPE,
-    RECEIPT_OPEN_OPERATION_TYPE,
-    RECEIPT_WEIGHING_CONFIRMATION_OPERATION_TYPE,
+    RECEIPT_COMPLETE_OPERATION_TYPE,
 )
 from companies.models import Company, Unit
 from participants.models import Participant
@@ -34,7 +34,7 @@ from utils.identifiers import (
     normalize_wallet_address,
 )
 
-from .documents import (
+from .services.documents import (
     ZERO_BYTES32,
     crop_year_to_bytes32,
     read_valid_receipt_pdf,
@@ -52,6 +52,56 @@ class TimestampedModel(models.Model):
         abstract = True
 
 
+logger = logging.getLogger(__name__)
+
+
+def _delete_private_file_after_commit(file_name: str) -> None:
+    """Remove a private receipt file without undoing a committed database delete."""
+
+    try:
+        default_storage.delete(file_name)
+    except Exception:
+        logger.exception("Could not remove a private receipt file after commit.")
+
+
+def _lock_deletable_draft(*, receipt_id: int, using: str) -> Receipt:
+    """Lock and validate a draft parent before changing its local record set."""
+
+    receipt = (
+        Receipt.objects.using(using)
+        .select_for_update()
+        .filter(pk=receipt_id)
+        .first()
+    )
+    if receipt is None:
+        raise ValidationError("O rascunho não foi encontrado.")
+    if receipt.status != Receipt.Status.DRAFT:
+        raise ValidationError("Somente um rascunho pode ser alterado ou excluído.")
+    if ReceiptBlockchainOperation.objects.using(using).filter(receipt_id=receipt_id).exists():
+        raise ValidationError("Um recebimento com histórico blockchain não pode ser alterado ou excluído.")
+    return receipt
+
+
+class GuardedDeleteQuerySet(models.QuerySet):
+    """Route bulk deletion through per-record draft lifecycle validation."""
+
+    def delete(self) -> tuple[int, dict[str, int]]:
+        """Delete records individually so bulk ORM calls cannot bypass draft rules."""
+
+        total_deleted = 0
+        deleted_by_model: dict[str, int] = {}
+        with transaction.atomic(using=self.db):
+            for instance in self.order_by("pk"):
+                deleted, details = instance.delete()
+                total_deleted += deleted
+                for model_label, count in details.items():
+                    deleted_by_model[model_label] = deleted_by_model.get(model_label, 0) + count
+        return total_deleted, deleted_by_model
+
+
+GuardedDeleteManager = models.Manager.from_queryset(GuardedDeleteQuerySet)
+
+
 def receipt_document_upload_path(instance: ReceiptDocument, filename: str) -> str:
     """Store PDFs under random names inside the configured private media root."""
 
@@ -65,6 +115,7 @@ class Receipt(TimestampedModel):
     """A locally recorded soybean load awaiting the later blockchain workflow."""
 
     class Status(models.TextChoices):
+        DRAFT = "draft", _("Rascunho")
         READY_FOR_BLOCKCHAIN = "ready_for_blockchain", _("Aguardando envio à blockchain")
         BLOCKCHAIN_IN_PROGRESS = "blockchain_in_progress", _("Envio à blockchain em andamento")
         BLOCKCHAIN_CONFIRMED = "blockchain_confirmed", _("Confirmado na blockchain")
@@ -106,6 +157,7 @@ class Receipt(TimestampedModel):
         related_name="created_receipts",
         verbose_name="Criado por",
     )
+    objects = GuardedDeleteManager()
 
     class Meta:
         ordering = ("-created_at", "-pk")
@@ -135,8 +187,28 @@ class Receipt(TimestampedModel):
             raise ValidationError({"status": "A situação do recebimento é inválida."})
 
         if self.pk:
-            previous_status = type(self).objects.only("status").get(pk=self.pk).status
+            previous = type(self).objects.only(
+                "company_id",
+                "participant_id",
+                "unit_id",
+                "crop_year",
+                "status",
+            ).get(pk=self.pk)
+            previous_status = previous.status
+            if ReceiptBlockchainOperation.objects.filter(receipt_id=self.pk).exists():
+                immutable_fields = (
+                    "company_id",
+                    "participant_id",
+                    "unit_id",
+                    "crop_year",
+                )
+                if any(getattr(previous, field) != getattr(self, field) for field in immutable_fields):
+                    raise ValidationError(
+                        "Os dados de identificação de um recebimento com histórico blockchain são imutáveis."
+                    )
             allowed_transitions = {
+                (self.Status.DRAFT, self.Status.BLOCKCHAIN_IN_PROGRESS),
+                (self.Status.DRAFT, self.Status.NEEDS_REVIEW),
                 (self.Status.READY_FOR_BLOCKCHAIN, self.Status.BLOCKCHAIN_IN_PROGRESS),
                 (self.Status.BLOCKCHAIN_IN_PROGRESS, self.Status.BLOCKCHAIN_CONFIRMED),
                 (self.Status.BLOCKCHAIN_IN_PROGRESS, self.Status.NEEDS_REVIEW),
@@ -155,10 +227,15 @@ class Receipt(TimestampedModel):
         self.full_clean()
         super().save(*args, **kwargs)
 
-    def delete(self, *args: Any, **kwargs: Any) -> NoReturn:
-        """Keep operational evidence from being removed through ordinary ORM calls."""
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        """Allow removal only for an unsent draft with no blockchain history."""
 
-        raise ValidationError("Recebimentos e seus documentos não podem ser apagados.")
+        using = kwargs.get("using") or self._state.db or DEFAULT_DB_ALIAS
+        if self.pk is None:
+            raise ValidationError("Um recebimento ainda não salvo não pode ser excluído.")
+        with transaction.atomic(using=using):
+            _lock_deletable_draft(receipt_id=self.pk, using=using)
+            return super().delete(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"Recebimento #{self.pk} — {self.participant.name} — {self.unit.name}"
@@ -189,6 +266,7 @@ class ReceiptDocument(TimestampedModel):
         related_name="uploaded_receipt_documents",
         verbose_name="Enviado por",
     )
+    objects = GuardedDeleteManager()
 
     class Meta:
         ordering = ("kind", "pk")
@@ -240,10 +318,22 @@ class ReceiptDocument(TimestampedModel):
         self.full_clean()
         super().save(*args, **kwargs)
 
-    def delete(self, *args: Any, **kwargs: Any) -> NoReturn:
-        """Preserve source PDFs as supporting evidence for the receipt."""
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        """Allow draft document cleanup while retaining files used by a chain action."""
 
-        raise ValidationError("Documentos do recebimento não podem ser apagados.")
+        using = kwargs.get("using") or self._state.db or DEFAULT_DB_ALIAS
+        if self.pk is None:
+            raise ValidationError("Um documento ainda não salvo não pode ser excluído.")
+        with transaction.atomic(using=using):
+            _lock_deletable_draft(receipt_id=self.receipt_id, using=using)
+            stored_name = self.pdf_file.name
+            result = super().delete(*args, **kwargs)
+            if stored_name:
+                transaction.on_commit(
+                    lambda: _delete_private_file_after_commit(stored_name),
+                    using=using,
+                )
+            return result
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} — recebimento #{self.receipt_id}"
@@ -282,6 +372,8 @@ class WeighingTicket(TimestampedModel):
         ordering = ("-weighed_at", "-pk")
         verbose_name = "romaneio de pesagem"
         verbose_name_plural = "romaneios de pesagem"
+
+    objects = GuardedDeleteManager()
 
     @property
     def total_deductions_kg(self) -> int:
@@ -345,12 +437,46 @@ class WeighingTicket(TimestampedModel):
             self.report_hash
         ):
             raise ValidationError("Hashes dos documentos precisam ter 32 bytes.")
+        if self.pk and ReceiptBlockchainOperation.objects.filter(
+            receipt_id=self.receipt_id
+        ).exists():
+            previous = type(self).objects.get(pk=self.pk)
+            immutable_fields = (
+                "receipt_id",
+                "gross_weight_kg",
+                "tare_weight_kg",
+                "net_weight_kg",
+                "moisture_bps",
+                "impurities_bps",
+                "damaged_grain_bps",
+                "moisture_deduction_kg",
+                "impurities_deduction_kg",
+                "damaged_grain_deduction_kg",
+                "other_deductions_kg",
+                "weighing_ticket_hash",
+                "report_hash",
+                "weighed_at",
+            )
+            if any(getattr(previous, field) != getattr(self, field) for field in immutable_fields):
+                raise ValidationError(
+                    "A pesagem de um recebimento com histórico blockchain é imutável."
+                )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Recompute derived weight and hashes before each database write."""
 
         self.full_clean()
         super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        """Allow removal only while the parent is an unsent draft."""
+
+        using = kwargs.get("using") or self._state.db or DEFAULT_DB_ALIAS
+        if self.pk is None:
+            raise ValidationError("Uma pesagem ainda não salva não pode ser apagada.")
+        with transaction.atomic(using=using):
+            _lock_deletable_draft(receipt_id=self.receipt_id, using=using)
+            return super().delete(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"Romaneio — recebimento #{self.receipt_id}"
@@ -387,6 +513,8 @@ class TaxInvoice(TimestampedModel):
         verbose_name = "nota fiscal do recebimento"
         verbose_name_plural = "notas fiscais dos recebimentos"
 
+    objects = GuardedDeleteManager()
+
     def clean(self) -> None:
         """Validate the Brazilian 44-digit access key and matching private PDF."""
 
@@ -401,12 +529,36 @@ class TaxInvoice(TimestampedModel):
             ):
                 raise ValidationError("O PDF da nota precisa pertencer a este recebimento.")
         self.access_key_hash = Web3.to_hex(Web3.keccak(text=self.access_key)).lower()
+        if self.pk and ReceiptBlockchainOperation.objects.filter(
+            receipt_id=self.receipt_id
+        ).exists():
+            previous = type(self).objects.get(pk=self.pk)
+            immutable_fields = (
+                "receipt_id",
+                "access_key",
+                "access_key_hash",
+                "document_id",
+            )
+            if any(getattr(previous, field) != getattr(self, field) for field in immutable_fields):
+                raise ValidationError(
+                    "A nota fiscal de um recebimento com histórico blockchain é imutável."
+                )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Keep the on-chain key hash derived from the exact normalized key."""
 
         self.full_clean()
         super().save(*args, **kwargs)
+
+    def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
+        """Allow removal only while the parent is an unsent draft."""
+
+        using = kwargs.get("using") or self._state.db or DEFAULT_DB_ALIAS
+        if self.pk is None:
+            raise ValidationError("Uma nota ainda não salva não pode ser apagada.")
+        with transaction.atomic(using=using):
+            _lock_deletable_draft(receipt_id=self.receipt_id, using=using)
+            return super().delete(*args, **kwargs)
 
     def __str__(self) -> str:
         return f"NF-e do recebimento #{self.receipt_id}"
@@ -451,7 +603,7 @@ class ReceiptBlockchainOperation(NonDeletableModel):
         verbose_name="Iniciado por",
     )
     # These values are snapshots: retries must keep the original on-chain intent.
-    opening_sender_address = models.CharField("Carteira que abriu o recebimento", max_length=42)
+    sender_address = models.CharField("Carteira que enviou o registro", max_length=42)
     participant_address = models.CharField("Carteira do participante", max_length=42)
     participant_terms_hash = models.CharField("Hash dos termos aceitos", max_length=66)
     unit_chain_id = models.PositiveBigIntegerField("ID da unidade na rede")
@@ -485,13 +637,13 @@ class ReceiptBlockchainOperation(NonDeletableModel):
         """Validate all deployment references and canonical public identifiers."""
 
         super().clean()
-        self.opening_sender_address = normalize_wallet_address(self.opening_sender_address)
+        self.sender_address = normalize_wallet_address(self.sender_address)
         self.participant_address = normalize_wallet_address(self.participant_address)
         self.participant_terms_hash = normalize_bytes32_hash(self.participant_terms_hash)
         self.crop_year_bytes32 = normalize_bytes32_hash(self.crop_year_bytes32)
 
-        if not is_valid_wallet_address(self.opening_sender_address):
-            raise ValidationError({"opening_sender_address": "Informe uma carteira EVM válida."})
+        if not is_valid_wallet_address(self.sender_address):
+            raise ValidationError({"sender_address": "Informe uma carteira EVM válida."})
         if not is_valid_wallet_address(self.participant_address):
             raise ValidationError({"participant_address": "A carteira do participante é inválida."})
         for field_name in ("participant_terms_hash", "crop_year_bytes32"):
@@ -531,7 +683,7 @@ class ReceiptBlockchainOperation(NonDeletableModel):
                 "soja_coin_id",
                 "unit_registry_id",
                 "started_by_id",
-                "opening_sender_address",
+                "sender_address",
                 "participant_address",
                 "participant_terms_hash",
                 "unit_chain_id",
@@ -547,7 +699,7 @@ class ReceiptBlockchainOperation(NonDeletableModel):
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Normalize snapshots and validate the operation before persisting."""
 
-        self.opening_sender_address = normalize_wallet_address(self.opening_sender_address)
+        self.sender_address = normalize_wallet_address(self.sender_address)
         self.participant_address = normalize_wallet_address(self.participant_address)
         self.participant_terms_hash = normalize_bytes32_hash(self.participant_terms_hash)
         self.crop_year_bytes32 = normalize_bytes32_hash(self.crop_year_bytes32)
@@ -564,12 +716,7 @@ class ReceiptBlockchainOperation(NonDeletableModel):
 
 
 class ReceiptBlockchainAttempt(NonDeletableModel):
-    """Keep one immutable calldata snapshot for a single contract call."""
-
-    class CallKind(models.TextChoices):
-        OPEN = "open", _("Abrir recebimento")
-        LINK_INVOICE = "link_invoice", _("Vincular nota fiscal")
-        CONFIRM_WEIGHING = "confirm_weighing", _("Confirmar pesagem")
+    """Keep an immutable calldata snapshot for atomic receipt registration."""
 
     operation = models.ForeignKey(
         ReceiptBlockchainOperation,
@@ -589,8 +736,7 @@ class ReceiptBlockchainAttempt(NonDeletableModel):
         related_name="requested_receipt_blockchain_attempts",
         verbose_name="Preparada por",
     )
-    call_kind = models.CharField("Chamada", max_length=24, choices=CallKind.choices)
-    sender_address = models.CharField("Carteira que enviou esta chamada", max_length=42)
+    sender_address = models.CharField("Carteira que enviou a transação", max_length=42)
     prepared_data = models.TextField("Calldata preparada")
     expected_arguments = models.JSONField("Argumentos preparados")
     is_open = models.BooleanField("Tentativa aberta", default=True)
@@ -602,14 +748,14 @@ class ReceiptBlockchainAttempt(NonDeletableModel):
         verbose_name_plural = "tentativas blockchain do recebimento"
         constraints = [
             models.UniqueConstraint(
-                fields=("operation", "call_kind"),
+                fields=("operation",),
                 condition=Q(is_open=True),
-                name="uniq_open_receipt_chain_attempt",
+                name="uniq_open_atomic_receipt_attempt",
             ),
         ]
 
     def clean(self) -> None:
-        """Enforce matching company, network, deployment, sender, and call type."""
+        """Enforce matching company, network, deployment, and transaction sender."""
 
         super().clean()
         self.sender_address = normalize_wallet_address(self.sender_address)
@@ -624,25 +770,16 @@ class ReceiptBlockchainAttempt(NonDeletableModel):
         if self.operation_id and self.transaction_id:
             operation = self.operation
             record = self.transaction
-            expected_operation_type = {
-                self.CallKind.OPEN: RECEIPT_OPEN_OPERATION_TYPE,
-                self.CallKind.LINK_INVOICE: RECEIPT_INVOICE_LINK_OPERATION_TYPE,
-                self.CallKind.CONFIRM_WEIGHING: RECEIPT_WEIGHING_CONFIRMATION_OPERATION_TYPE,
-            }.get(self.call_kind)
             if (
-                expected_operation_type is None
-                or record.operation_type != expected_operation_type
+                record.operation_type != RECEIPT_COMPLETE_OPERATION_TYPE
                 or record.company_id != operation.receipt.company_id
                 or record.network_id != operation.network_id
                 or record.contract_id != operation.soja_coin_id
                 or record.sender_address != self.sender_address
             ):
                 raise ValidationError("A tentativa deve usar o contrato, rede e carteira da operação.")
-            if (
-                self.call_kind == self.CallKind.OPEN
-                and self.sender_address != operation.opening_sender_address
-            ):
-                raise ValidationError("A abertura deve usar a carteira salva na operação.")
+            if self.sender_address != operation.sender_address:
+                raise ValidationError("A carteira deve corresponder à operação salva.")
             if self.submission_started_at is None and record.status != BlockchainTransaction.Status.PREPARED:
                 raise ValidationError("Uma transação enviada precisa ter horário de início salvo.")
             if record.status in {
@@ -658,7 +795,6 @@ class ReceiptBlockchainAttempt(NonDeletableModel):
                 "operation_id",
                 "transaction_id",
                 "requested_by_id",
-                "call_kind",
                 "sender_address",
                 "prepared_data",
                 "expected_arguments",
@@ -690,4 +826,4 @@ class ReceiptBlockchainAttempt(NonDeletableModel):
         return self.transaction.status
 
     def __str__(self) -> str:
-        return f"{self.get_call_kind_display()} — {self.transaction}"
+        return f"Registro completo — {self.transaction}"

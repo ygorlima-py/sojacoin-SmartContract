@@ -34,9 +34,8 @@ CONTRACT_CONFIGURATION_OPERATION_TYPE = "contract_configuration"
 UNIT_REGISTRATION_OPERATION_TYPE = "unit_registration"
 UNIT_WALLET_PERMISSION_OPERATION_TYPE = "unit_wallet_permission"
 PARTICIPANT_REGISTRATION_OPERATION_TYPE = "participant_registration"
-RECEIPT_OPEN_OPERATION_TYPE = "receipt_open"
-RECEIPT_INVOICE_LINK_OPERATION_TYPE = "receipt_invoice_link"
-RECEIPT_WEIGHING_CONFIRMATION_OPERATION_TYPE = "receipt_weighing_confirmation"
+RECEIPT_COMPLETE_OPERATION_TYPE = "receipt_complete"
+RECEIPT_OPERATION_TYPES = frozenset({RECEIPT_COMPLETE_OPERATION_TYPE})
 
 
 class NonDeletableQuerySet(models.QuerySet):

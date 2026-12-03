@@ -6,9 +6,12 @@
 {% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Unidades de" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
 
 {% block content %}
-<section class="max-w-4xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
+<section class="max-w-6xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
     <div class="flex items-center justify-between gap-4 border-b border-[#E2E5DE] px-4 pb-4 pt-3">
-        <h2 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Unidades cadastradas" %}</h2>
+        <h2 class="flex items-center gap-2 text-[13.5px] font-semibold text-[#17211A]">
+            <i class="fa-solid fa-warehouse text-[14px] text-[#17211A]" aria-hidden="true"></i>
+            {% translate "Unidades cadastradas" %}
+        </h2>
         {% if units and can_manage_units %}
             <a href="{% url 'companies:unit_new' company_id=company.pk %}" class="inline-flex h-[30px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-2.5 text-[11px] font-semibold text-white transition hover:bg-[#185A32]">
                 <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
@@ -17,20 +20,65 @@
         {% endif %}
     </div>
     {% if units %}
-        <div class="divide-y divide-[#E2E5DE]">
-            {% for unit in units %}
-                <a href="{% url 'companies:unit_detail' company_id=company.pk unit_id=unit.pk %}" class="flex items-center justify-between gap-4 px-4 py-3 transition hover:bg-[#F9FAF7]">
-                    <span class="min-w-0">
-                        <span class="block truncate text-[13px] font-semibold text-[#17211A]">{{ unit.name }}</span>
-                        <span class="block text-[11px] text-[#8A948B]">{% translate "Código" %} {{ unit.code }} {% translate "· CNPJ" %} {{ unit.cnpj }}</span>
-                    </span>
-                    {% if unit.active %}
-                        <span class="shrink-0 text-[11px] font-semibold text-[#1E6B3C]">{% translate "Ativa" %}</span>
-                    {% else %}
-                        <span class="shrink-0 text-[11px] font-semibold text-[#8A948B]">{% translate "Inativa" %}</span>
-                    {% endif %}
-                </a>
-            {% endfor %}
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[860px] table-fixed border-collapse">
+                <colgroup>
+                    <col class="w-[34%]">
+                    <col class="w-[21%]">
+                    <col class="w-[21%]">
+                    <col class="w-[14%]">
+                    <col class="w-[10%]">
+                </colgroup>
+                <thead class="bg-[#F9FAF7]">
+                    <tr class="border-b border-[#E2E5DE] text-[10px] font-semibold uppercase tracking-[0.45px] text-[#657168]">
+                        <th scope="col" class="px-4 py-3 text-left">{% translate "Nome" %}</th>
+                        <th scope="col" class="px-4 py-3 text-left">{% translate "CNPJ" %}</th>
+                        <th scope="col" class="px-4 py-3 text-center">{% translate "Blockchain" %}</th>
+                        <th scope="col" class="px-4 py-3 text-center">{% translate "Situação" %}</th>
+                        <th scope="col" class="px-3 py-3"><span class="sr-only">{% translate "Ações" %}</span></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E2E5DE]">
+                    {% for unit in units %}
+                        <tr class="transition hover:bg-[#FBFCFA]">
+                            <td class="px-4 py-3 text-left">
+                                <a href="{% url 'companies:unit_detail' company_id=company.pk unit_id=unit.pk %}" class="block min-w-0 rounded-[5px] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+                                    <span class="block truncate text-[13px] font-semibold text-[#17211A]">{{ unit.name }}</span>
+                                    <span class="mt-0.5 block truncate text-[11px] text-[#8A948B]">{% translate "Código" %} {{ unit.code }}</span>
+                                </a>
+                            </td>
+                            <td class="px-4 py-3 text-left font-mono text-[12px] text-[#344238]">{{ unit.cnpj }}</td>
+                            <td class="px-4 py-3 text-center">
+                                {% if unit.chain_unit_id %}
+                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#1E6B3C] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#1E6B3C]">{% translate "Registrada" %}</span>
+                                {% elif unit.latest_blockchain_registration_status == "submitted" %}
+                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#D9B579] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#8A5200]">{% translate "Aguardando confirmação" %}</span>
+                                {% elif unit.latest_blockchain_registration_status == "prepared" %}
+                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#D9B579] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#8A5200]">{% translate "Preparada" %}</span>
+                                {% elif unit.latest_blockchain_registration_status == "confirmed" or unit.latest_blockchain_registration_status == "reorged" %}
+                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#D9B579] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#8A5200]">{% translate "Precisa de conferência" %}</span>
+                                {% else %}
+                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#CCD3C9] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#69756B]">{% translate "Não registrada" %}</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-4 py-3 text-center">
+                                {% if unit.active %}
+                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#1E6B3C] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#1E6B3C]">{% translate "Ativa" %}</span>
+                                {% else %}
+                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#CCD3C9] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#69756B]">{% translate "Inativa" %}</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-3 py-3 text-right">
+                                <a href="{% url 'companies:unit_detail' company_id=company.pk unit_id=unit.pk %}"
+                                   class="inline-flex min-h-[32px] items-center justify-center gap-1 rounded-[7px] bg-[#1E6B3C] px-2.5 text-[10.5px] font-semibold text-white transition hover:bg-[#185832] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/25 focus:ring-offset-2">
+                                    {% translate "Abrir" %}
+                                    <i class="fa-solid fa-arrow-right text-[9px]" aria-hidden="true"></i>
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
     {% else %}
         <div class="flex flex-col items-center gap-3 px-4 py-8 text-center">

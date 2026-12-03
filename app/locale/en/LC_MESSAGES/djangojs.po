@@ -436,9 +436,6 @@ msgstr "An optional contact telephone number."
 msgid "Aprovação e emissão confirmadas."
 msgstr "Approval and issuance confirmed."
 
-msgid "As três transações do recebimento precisam estar confirmadas."
-msgstr "All three receipt transactions must be confirmed."
-
 msgid "Ativa"
 msgstr "Active"
 
@@ -654,9 +651,6 @@ msgstr "Address"
 
 msgid "Endereço do contrato"
 msgstr "Contract address"
-
-msgid "Envia os campos do romaneio e a hash do PDF para confirmLoadReceipt."
-msgstr "Sends the weighing ticket fields and PDF hash to confirmLoadReceipt."
 
 msgid "Envie este documento em um arquivo PDF."
 msgstr "Upload this document as a PDF file."
@@ -1866,3 +1860,33 @@ msgstr "issuance"
 
 msgid "recebimento"
 msgstr "receiving"
+
+msgid "Esta transação já foi enviada. Consulte a confirmação existente."
+msgstr "This transaction was already submitted. Check its existing confirmation."
+
+msgid "O envio ficou incerto. Informe a hash retornada pela carteira para recuperar esta tentativa; ela não será enviada novamente."
+msgstr "The submission result is uncertain. Enter the hash returned by your wallet to recover this attempt; it will not be sent again."
+
+msgid "A carteira recusou a solicitação. Você pode tentar o registro novamente."
+msgstr "The wallet declined the request. You can try the registration again."
+
+msgid "A carteira não informou se transmitiu a transação. Não envie outra: recupere esta tentativa usando a hash, se ela aparecer na carteira."
+msgstr "The wallet did not report whether it submitted the transaction. Do not send another one; recover this attempt with its hash if it appears in your wallet."
+
+msgid "Não foi possível preparar o registro."
+msgstr "The registration request could not be prepared."
+
+msgid "A rede ainda não confirmou o recebimento. Consulte novamente depois."
+msgstr "The network has not confirmed the receipt yet. Check again later."
+
+msgid "A transação foi revertida. Você pode tentar o registro novamente."
+msgstr "The transaction reverted. You can try the registration again."
+
+msgid "Recebimento confirmado. ID na rede: %(depositId)s."
+msgstr "Receipt confirmed. Network ID: %(depositId)s."
+
+msgid "Recebimento confirmado na blockchain."
+msgstr "Receipt confirmed on the blockchain."
+
+msgid "A transação exige conferência: os dados confirmados diferem do esperado. O recebimento foi bloqueado."
+msgstr "This transaction needs review: the confirmed data differs from what was expected. The receipt has been blocked."

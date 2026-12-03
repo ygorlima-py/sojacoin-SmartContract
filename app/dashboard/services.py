@@ -11,6 +11,13 @@ from django.utils.formats import get_format, number_format
 from django.utils import timezone
 from django.utils.translation import gettext
 
+from blockchain.models import (
+    BlockchainTransaction,
+    ContractInstance,
+    Network,
+    UnitRegistrationAttempt,
+    UNIT_REGISTRATION_OPERATION_TYPE,
+)
 from companies.models import Company, CompanyMembership, MembershipRole, Unit, UnitAccess
 from issuance_batches.models import IssuanceBatch
 from participants.models import Participant
@@ -18,6 +25,46 @@ from receipts.models import Receipt
 
 
 Tone = Literal["neutral", "success", "warning", "danger"]
+WalletNetworkState = Literal["ready", "missing", "ambiguous"]
+
+
+def resolve_wallet_onboarding_network(
+    membership: CompanyMembership,
+) -> tuple[Network | None, WalletNetworkState]:
+    """Find the one active network used by units assigned to this member.
+
+    Only confirmed unit registrations count. A missing or mixed network is
+    returned as an explicit state so the browser never guesses which chain to
+    ask the employee to sign on.
+    """
+
+    assigned_unit_ids = UnitAccess.objects.filter(
+        membership=membership,
+        active=True,
+        unit__active=True,
+    ).values_list("unit_id", flat=True)
+    network_ids = (
+        UnitRegistrationAttempt.objects.filter(
+            unit_id__in=assigned_unit_ids,
+            unit__company_id=membership.company_id,
+            unit__chain_unit_id__isnull=False,
+            transaction__company_id=membership.company_id,
+            transaction__operation_type=UNIT_REGISTRATION_OPERATION_TYPE,
+            transaction__status=BlockchainTransaction.Status.CONFIRMED,
+            transaction__network__active=True,
+            transaction__contract__active=True,
+            transaction__contract__kind=ContractInstance.Kind.UNIT_REGISTRY,
+        )
+        .values_list("transaction__network_id", flat=True)
+        .distinct()
+    )
+    networks = list(Network.objects.filter(pk__in=network_ids, active=True))
+
+    if len(networks) == 1:
+        return networks[0], "ready"
+    if not networks:
+        return None, "missing"
+    return None, "ambiguous"
 
 
 @dataclass(frozen=True)

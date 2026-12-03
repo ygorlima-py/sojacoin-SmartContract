@@ -1,0 +1,196 @@
+{% load i18n static %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{% translate 'Aceite um convite para acessar uma empresa no SojaCoin.' %}">
+    <title>{% translate "Aceitar convite | SojaCoin" %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body class="min-h-screen bg-[#F6F7F4] px-4 py-6 font-[Inter,system-ui,sans-serif] text-[#17211A] sm:px-6 sm:py-10">
+    <main class="mx-auto max-w-3xl">
+        <header class="mb-5 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                {% include "includes/brand_logo.html" with logo_class="h-11 w-auto object-contain" only %}
+                <div>
+                    <p class="text-[12px] text-[#78837A]">{% translate "Convite para a equipe" %}</p>
+                </div>
+            </div>
+            {% include "includes/language_switcher.html" %}
+        </header>
+
+        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white shadow-sm">
+            {% if invitation_usable %}
+                <div class="border-b border-[#E2E5DE] px-5 py-5 sm:px-7">
+                    <p class="text-[10px] font-semibold uppercase tracking-[.08em] text-[#78837A]">{% translate "Convite da empresa" %}</p>
+                    <h1 class="mt-1 text-[21px] font-semibold text-[#17211A]">{% translate "Acesse a equipe" %}</h1>
+                    <p class="mt-2 text-[12px] leading-5 text-[#647166]">
+                        {% blocktranslate with company=company_display_name %}Você foi convidado para trabalhar na equipe de {{ company }}.{% endblocktranslate %}
+                    </p>
+                </div>
+
+                <div class="grid gap-4 border-b border-[#E2E5DE] bg-[#FAFBF9] px-5 py-4 sm:grid-cols-2 sm:px-7">
+                    <div>
+                        <p class="text-[10px] font-semibold uppercase tracking-wide text-[#78837A]">{% translate "Empresa" %}</p>
+                        <p class="mt-1 text-[13px] font-semibold">{{ invitation.company.trade_name|default:invitation.company.legal_name }}</p>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-semibold uppercase tracking-wide text-[#78837A]">{% translate "Convite enviado para" %}</p>
+                        <p class="mt-1 break-all text-[13px] font-medium">{{ invitation.email }}</p>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <p class="text-[10px] font-semibold uppercase tracking-wide text-[#78837A]">{% translate "Acesso incluído" %}</p>
+                        <div class="mt-2 flex flex-wrap gap-2">
+                            {% for role in roles %}
+                                <span class="rounded-full border border-[#D7DDD4] bg-white px-2.5 py-1 text-[11px] text-[#344238]">{{ role.get_role_display }}</span>
+                            {% endfor %}
+                        </div>
+                    </div>
+                    {% if unit_accesses %}
+                        <div class="sm:col-span-2">
+                            <div class="space-y-2">
+                                {% for access in unit_accesses %}
+                                    <div class="rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2.5">
+                                        <p class="text-[12px] font-semibold">{{ access.unit.name }}</p>
+                                        <p class="mt-1 text-[11px] leading-5 text-[#647166]">
+                                            {% if access.can_receive %}{% translate "Registrar recebimentos" %}{% endif %}
+                                            {% if access.can_issue %}{% if access.can_receive %} · {% endif %}{% translate "Criar lotes de emissão" %}{% endif %}
+                                            {% if access.can_audit %}{% if access.can_receive or access.can_issue %} · {% endif %}{% translate "Registrar auditorias" %}{% endif %}
+                                        </p>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="space-y-4 px-5 py-5 sm:px-7">
+                    {% if action_error %}
+                        <div class="rounded-[8px] border border-[#E8C9C5] bg-[#FFF8F7] px-3.5 py-3 text-[12px] text-[#9B2F26]" role="alert">{{ action_error }}</div>
+                    {% endif %}
+
+                    {% if request.user.is_authenticated %}
+                        {% if not request_email_matches %}
+                            <div class="rounded-[8px] border border-[#F0D79A] bg-[#FFF9E9] px-4 py-3 text-[12px] leading-5 text-[#75520A]" role="alert">
+                                {% translate "Este convite foi enviado para outro e-mail. Saia da conta atual e entre com a conta correspondente ao convite." %}
+                            </div>
+                            <form method="post" action="{% url 'accounts:logout' %}">
+                                {% csrf_token %}
+                                <button type="submit" class="inline-flex min-h-[42px] items-center justify-center rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#344238] hover:bg-[#F9FAF7]">{% translate "Sair e entrar com outra conta" %}</button>
+                            </form>
+                        {% elif not request_user_active %}
+                            <p class="rounded-[8px] border border-[#E8C9C5] bg-[#FFF8F7] px-4 py-3 text-[12px] text-[#9B2F26]" role="alert">{% translate "Esta conta está inativa. Peça ao administrador da empresa para verificar o acesso." %}</p>
+                        {% elif already_member %}
+                            <p class="rounded-[8px] border border-[#D7DDD4] bg-[#F9FAF7] px-4 py-3 text-[12px] leading-5 text-[#455148]">{% translate "Esta conta já tem um vínculo com a empresa. O convite não criará outro vínculo." %}</p>
+                        {% else %}
+                            <p class="text-[12px] leading-5 text-[#647166]">{% translate "Você está conectado com o e-mail correto. Confirme para entrar na empresa e receber os acessos acima." %}</p>
+                            <form method="post" class="border-t border-[#E2E5DE] pt-4">
+                                {% csrf_token %}
+                                <button type="submit" class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185A32] sm:w-auto">
+                                    <i class="fa-solid fa-user-check text-[12px]" aria-hidden="true"></i>
+                                    {% translate "Aceitar convite" %}
+                                </button>
+                            </form>
+                        {% endif %}
+                    {% elif matching_account and matching_account_active %}
+                        <div class="rounded-[8px] border border-[#D7DDD4] bg-[#F9FAF7] px-4 py-3 text-[12px] leading-5 text-[#455148]">
+                            {% translate "Este e-mail já tem uma conta no SojaCoin. Entre nessa conta para aceitar o convite; nenhuma senha será solicitada por este link." %}
+                        </div>
+                        <a href="{{ login_url }}" class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185A32] sm:w-auto">
+                            <i class="fa-solid fa-right-to-bracket text-[12px]" aria-hidden="true"></i>
+                            {% translate "Entrar para aceitar" %}
+                        </a>
+                    {% elif matching_account %}
+                        <p class="rounded-[8px] border border-[#F0D79A] bg-[#FFF9E9] px-4 py-3 text-[12px] leading-5 text-[#75520A]" role="alert">{% translate "Este e-mail já pertence a uma conta inativa. Peça ao suporte para verificar a conta antes de aceitar o convite." %}</p>
+                    {% else %}
+                        <div>
+                            <h2 class="text-[14px] font-semibold">{% translate "Crie seu acesso" %}</h2>
+                            <p class="mt-1 text-[11.5px] leading-5 text-[#647166]">{% translate "O e-mail do convite fica vinculado à conta e não pode ser alterado nesta página." %}</p>
+                        </div>
+
+                        <form method="post" class="space-y-4" novalidate>
+                            {% csrf_token %}
+                            {% if form.non_field_errors %}
+                                <div class="rounded-[8px] border border-[#E8C9C5] bg-[#FFF8F7] px-3.5 py-3 text-[12px] text-[#9B2F26]" role="alert">
+                                    {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+                                </div>
+                            {% endif %}
+
+                            <div class="grid gap-4 sm:grid-cols-2">
+                                <div class="sm:col-span-2">
+                                    <label class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">{% translate "E-mail" %}</label>
+                                    <div class="flex min-h-[38px] items-center rounded-[7px] border border-[#E2E5DE] bg-[#F9FAF7] px-[11px] text-[13px] text-[#5C685E]">{{ invitation.email }}</div>
+                                </div>
+
+                                <div class="min-w-0">
+                                    <label for="{{ form.username.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">{{ form.username.label }}<span class="ml-1 text-[#AE3026]" aria-hidden="true">*</span></label>
+                                    {{ form.username }}
+                                    {% for error in form.username.errors %}<p class="mt-1.5 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+                                </div>
+                                <div class="min-w-0">
+                                    <label for="{{ form.full_name.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">{{ form.full_name.label }}<span class="ml-1 text-[#AE3026]" aria-hidden="true">*</span></label>
+                                    {{ form.full_name }}
+                                    {% for error in form.full_name.errors %}<p class="mt-1.5 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+                                </div>
+                                <div class="min-w-0">
+                                    <label for="{{ form.password1.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">{{ form.password1.label }}<span class="ml-1 text-[#AE3026]" aria-hidden="true">*</span></label>
+                                    {{ form.password1 }}
+                                    {% for error in form.password1.errors %}<p class="mt-1.5 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+                                </div>
+                                <div class="min-w-0">
+                                    <label for="{{ form.password2.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">{{ form.password2.label }}<span class="ml-1 text-[#AE3026]" aria-hidden="true">*</span></label>
+                                    {{ form.password2 }}
+                                    {% for error in form.password2.errors %}<p class="mt-1.5 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+                                </div>
+                                <div class="min-w-0 sm:col-span-2">
+                                    <label for="{{ form.phone.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">{{ form.phone.label }}</label>
+                                    {{ form.phone }}
+                                    {% for error in form.phone.errors %}<p class="mt-1.5 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="flex flex-col gap-3 border-t border-[#E2E5DE] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                                <p class="text-[11px] leading-5 text-[#78837A]">{% translate "Ao aceitar, sua conta receberá somente os acessos listados acima." %}</p>
+                                <button type="submit" class="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white transition hover:bg-[#185A32]">
+                                    <i class="fa-solid fa-user-plus text-[12px]" aria-hidden="true"></i>
+                                    {% translate "Criar conta e aceitar" %}
+                                </button>
+                            </div>
+                        </form>
+                    {% endif %}
+                </div>
+            {% else %}
+                <div class="flex min-h-[250px] flex-col items-center justify-center px-6 py-10 text-center">
+                    <span class="flex h-11 w-11 items-center justify-center rounded-full bg-[#F9FAF7] text-[#5C685E]" aria-hidden="true">
+                        <i class="fa-solid fa-link-slash text-[16px]"></i>
+                    </span>
+                    {% if invitation_state == "expired" %}
+                        <h1 class="mt-3 text-[17px] font-semibold">{% translate "Convite expirado" %}</h1>
+                        <p class="mt-1 max-w-md text-[12px] leading-5 text-[#647166]">{% translate "Peça ao administrador da empresa para enviar um novo convite." %}</p>
+                    {% elif invitation_state == "revoked" %}
+                        <h1 class="mt-3 text-[17px] font-semibold">{% translate "Convite cancelado" %}</h1>
+                        <p class="mt-1 max-w-md text-[12px] leading-5 text-[#647166]">{% translate "Peça ao administrador da empresa para verificar seu acesso." %}</p>
+                    {% elif invitation_state == "accepted" %}
+                        <h1 class="mt-3 text-[17px] font-semibold">{% translate "Convite já utilizado" %}</h1>
+                        <p class="mt-1 max-w-md text-[12px] leading-5 text-[#647166]">{% translate "Este convite já foi aceito e não pode ser usado novamente." %}</p>
+                    {% elif invitation_state == "inactive_company" %}
+                        <h1 class="mt-3 text-[17px] font-semibold">{% translate "Empresa indisponível" %}</h1>
+                        <p class="mt-1 max-w-md text-[12px] leading-5 text-[#647166]">{% translate "O administrador da empresa precisa verificar este convite." %}</p>
+                    {% else %}
+                        <h1 class="mt-3 text-[17px] font-semibold">{% translate "Convite indisponível" %}</h1>
+                        <p class="mt-1 max-w-md text-[12px] leading-5 text-[#647166]">{% translate "Este link é inválido. Peça ao administrador da empresa para enviar outro convite." %}</p>
+                    {% endif %}
+                    <a href="{% url 'accounts:login' %}" class="mt-5 inline-flex min-h-[40px] items-center justify-center rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#344238] hover:bg-[#F9FAF7]">{% translate "Ir para o login" %}</a>
+                </div>
+            {% endif %}
+        </section>
+
+        <p class="mt-4 text-center text-[10px] leading-5 text-[#78837A]">{% translate "O convite concede acesso ao SaaS. A carteira e as permissões na blockchain são configuradas separadamente." %}</p>
+    </main>
+</body>
+</html>

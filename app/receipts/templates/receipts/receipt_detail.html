@@ -21,12 +21,12 @@
         <div class="min-w-0 flex-1">
             {% if blockchain_operation.status == 'confirmed' %}
                 <div class="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1"><span class="text-[13px] font-semibold text-[#1E6B3C]">{% translate "Recebimento confirmado na blockchain" %}</span><span class="rounded-full bg-white/70 px-2.5 py-1 text-[11px] font-medium text-[#536057]">{% translate "ID do recebimento na SojaCoin:" %} #{{ blockchain_operation.deposit_id }}</span></div>
-            {% elif blockchain_operation.status == 'needs_review' %}
+            {% elif blockchain_operation.status == 'needs_review' or blockchain_attempt_status == 'needs_review' %}
                 <div class="text-[13px] font-semibold text-[#76530E]">{% translate "Recebimento precisa de conferência" %}</div>
-                <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "Uma confirmação anterior foi reorganizada ou divergiu. Não continue até revisar o histórico." %}</p>
+                <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar." %}</p>
             {% elif blockchain_operation %}
                 <div class="text-[13px] font-semibold text-[#76530E]">{% translate "Envio à blockchain em andamento" %}</div>
-                <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "As três chamadas são acompanhadas separadamente. O recebimento só fica disponível para a próxima etapa depois da confirmação de todas." %}</p>
+                <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "A confirmação do recebimento depende de uma única transação." %}</p>
             {% else %}
                 <div class="text-[13px] font-semibold text-[#536057]">{{ receipt.get_status_display }}</div>
                 <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "Registro salvo no SaaS. Nenhuma transação foi enviada à blockchain." %}</p>
@@ -126,14 +126,14 @@
             <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-link"></i></span>
             <div>
                 <h2 class="text-[15px] font-semibold">{% translate "Registrar o recebimento na blockchain" %}</h2>
-                <p class="mt-1 max-w-[850px] text-[11px] leading-5 text-[#657268]">{% translate "A sequência exige até três transações: abrir o recebimento, confirmar romaneio e pesagem, e vincular a NF-e. A carteira conectada precisa estar verificada no seu perfil e autorizada para recebimento nesta unidade." %}</p>
+                <p class="mt-1 max-w-[850px] text-[11px] leading-5 text-[#657268]">{% translate "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade." %}</p>
             </div>
         </div>
         <div class="space-y-5 p-5">
-            {% if blockchain_operation.status == 'needs_review' %}
+            {% if blockchain_attempt_status == 'needs_review' %}
                 <div class="rounded-[8px] bg-white px-4 py-3 text-[12px] leading-5 text-[#8F3429] shadow-sm" role="alert">
                     <strong class="font-semibold">{% translate "Operação precisa de conferência." %}</strong>
-                    {% translate "Uma transação confirmada divergiu dos dados preparados ou foi reorganizada. O sistema bloqueou novas chamadas para evitar duplicar ou avançar uma carga inconsistente." %}
+                    {% translate "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar." %}
                 </div>
             {% endif %}
             {% if not blockchain_operation %}
@@ -165,59 +165,46 @@
             <form class="hidden" aria-hidden="true">{% csrf_token %}</form>
             <div id="receipt-blockchain-message" class="hidden rounded-[7px] border px-3 py-2 text-[12px]" role="status" aria-live="polite"></div>
 
-            <ol class="grid gap-3 lg:grid-cols-3">
-                {% for step in blockchain_steps %}
-                    <li class="flex h-full min-w-0 flex-col rounded-[10px] bg-white p-4 shadow-sm">
-                        <div class="flex flex-1 flex-col gap-3">
-                            <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                                    <div class="flex min-w-0 items-center gap-2">
-                                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] bg-[#EAF3EC] text-[11px] text-[#1E6B3C]" aria-hidden="true">
-                                            {% if step.kind == 'open' %}<i class="fa-solid fa-box-open"></i>{% elif step.kind == 'confirm_weighing' %}<i class="fa-solid fa-weight-scale"></i>{% else %}<i class="fa-solid fa-file-invoice"></i>{% endif %}
-                                        </span>
-                                        <h3 class="text-[12px] font-semibold text-[#17211A]">{{ forloop.counter }}. {% translate step.label %}</h3>
-                                    </div>
-                                    {% if step.status == 'confirmed' %}<span class="text-[10px] font-semibold text-[#1E6B3C]">{% translate "Confirmada" %}</span>
-                                    {% elif step.status == 'submitted' %}<span class="text-[10px] font-semibold text-[#8A5C14]">{% translate "Aguardando confirmação" %}</span>
-                                    {% elif step.status == 'recover' %}<span class="text-[10px] font-semibold text-[#8A5C14]">{% translate "Envio incerto — informe a hash" %}</span>
-                                    {% elif step.status == 'failed' %}<span class="text-[10px] font-semibold text-[#A33C2E]">{% translate "Falhou" %}</span>
-                                    {% elif step.status == 'needs_review' %}<span class="text-[10px] font-semibold text-[#A33C2E]">{% translate "Precisa de conferência" %}</span>
-                                    {% elif step.is_current %}<span class="text-[10px] font-semibold text-[#657268]">{% translate "Pronta" %}</span>
-                                    {% else %}<span class="text-[10px] text-[#7A867D]">{% translate "Aguardando etapa anterior" %}</span>{% endif %}
-                                </div>
-                                <p class="mt-1 text-[11px] leading-5 text-[#657268]">{% translate step.description %}</p>
-                                {% if step.attempt %}
-                                    {% if step.attempt.transaction.transaction_hash %}
-                                        <details class="mt-2">
-                                            <summary class="cursor-pointer text-[10px] font-medium text-[#1E6B3C]">{% translate "Hash da transação" %}</summary>
-                                            <code class="mt-1 block break-all font-mono text-[10px] text-[#657268]">{{ step.attempt.transaction.transaction_hash }}</code>
-                                        </details>
-                                    {% endif %}
-                                    {% if step.attempt.transaction.error_message %}<p class="mt-2 text-[11px] text-[#A33C2E]">{% translate step.attempt.transaction.error_message %}</p>{% endif %}
-                                {% endif %}
-                            </div>
+            <div class="rounded-[10px] bg-white p-4 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#EAF3EC] text-[12px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-file-circle-check"></i></span>
+                        <h3 class="text-[12px] font-semibold text-[#17211A]">{% translate "Registro completo do recebimento" %}</h3>
+                    </div>
+                    {% if blockchain_attempt_status == 'confirmed' %}<span class="text-[10px] font-semibold text-[#1E6B3C]">{% translate "Confirmado" %}</span>
+                    {% elif blockchain_attempt_status == 'submitted' %}<span class="text-[10px] font-semibold text-[#8A5C14]">{% translate "Aguardando confirmação" %}</span>
+                    {% elif blockchain_attempt_status == 'recover' %}<span class="text-[10px] font-semibold text-[#8A5C14]">{% translate "Envio incerto — informe a hash" %}</span>
+                    {% elif blockchain_attempt_status == 'failed' %}<span class="text-[10px] font-semibold text-[#A33C2E]">{% translate "Falhou" %}</span>
+                    {% elif blockchain_attempt_status == 'needs_review' %}<span class="text-[10px] font-semibold text-[#A33C2E]">{% translate "Precisa de conferência" %}</span>
+                    {% else %}<span class="text-[10px] font-semibold text-[#657268]">{% translate "Pronto para enviar" %}</span>{% endif %}
+                </div>
+                <p class="mt-2 text-[11px] leading-5 text-[#657268]">{% translate "Participante, safra, pesagem, romaneio e nota fiscal serão registrados juntos." %}</p>
+                {% if blockchain_attempt and blockchain_attempt.transaction.transaction_hash %}
+                    <details class="mt-2">
+                        <summary class="cursor-pointer text-[10px] font-medium text-[#1E6B3C]">{% translate "Hash da transação" %}</summary>
+                        <code class="mt-1 block break-all font-mono text-[10px] text-[#657268]">{{ blockchain_attempt.transaction.transaction_hash }}</code>
+                    </details>
+                {% endif %}
+                {% if blockchain_attempt and blockchain_attempt.transaction.error_message %}<p class="mt-2 text-[11px] text-[#A33C2E]">{% translate blockchain_attempt.transaction.error_message %}</p>{% endif %}
 
-                            <div class="w-full shrink-0">
-                                {% if step.action_mode == 'send' %}
-                                    <button type="button" data-receipt-send class="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white hover:bg-[#195C33] disabled:cursor-not-allowed disabled:opacity-50" {% if not blockchain_networks or blockchain_operation.status == 'needs_review' %}disabled{% endif %}>
-                                        <i class="fa-solid fa-wallet" aria-hidden="true"></i>{% if step.status == 'failed' %}{% translate "Tentar esta etapa novamente" %}{% else %}{% translate "Conectar carteira e enviar" %}{% endif %}
-                                    </button>
-                                {% elif step.action_mode == 'confirm' %}
-                                    <button type="button" data-receipt-confirm="{{ step.attempt.pk }}" class="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[7px] bg-white px-4 text-[12px] font-semibold text-[#1E6B3C] shadow-sm hover:bg-[#EAF3EC]">
-                                        <i class="fa-solid fa-rotate" aria-hidden="true"></i>{% translate "Consultar confirmação" %}
-                                    </button>
-                                {% elif step.action_mode == 'recover' %}
-                                    <form data-receipt-hash-form="{{ step.attempt.pk }}" class="flex w-full flex-col gap-2 sm:w-[300px]">
-                                        <label class="text-[10px] font-medium text-[#657268]" for="receipt-hash-{{ step.attempt.pk }}">{% translate "Hash retornada pela carteira" %}</label>
-                                        <input id="receipt-hash-{{ step.attempt.pk }}" name="transaction_hash" inputmode="text" autocomplete="off" placeholder="0x…" class="h-[40px] w-full rounded-[7px] border border-[#D7DDD4] px-3 font-mono text-[10px] outline-none focus:border-[#1E6B3C]" required>
-                                        <button type="submit" class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[7px] bg-white px-4 text-[11px] font-semibold text-[#1E6B3C] shadow-sm hover:bg-[#EAF3EC]">{% translate "Conferir hash" %}</button>
-                                    </form>
-                                {% endif %}
-                            </div>
-                        </div>
-                    </li>
-                {% endfor %}
-            </ol>
+                <div class="mt-4">
+                    {% if blockchain_attempt_action == 'send' %}
+                        <button type="button" data-receipt-send class="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white hover:bg-[#195C33] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto" {% if not blockchain_networks %}disabled{% endif %}>
+                            <i class="fa-solid fa-wallet" aria-hidden="true"></i>{% if blockchain_attempt_status == 'failed' %}{% translate "Tentar o registro novamente" %}{% else %}{% translate "Conectar carteira e registrar" %}{% endif %}
+                        </button>
+                    {% elif blockchain_attempt_action == 'confirm' %}
+                        <button type="button" data-receipt-confirm="{{ blockchain_attempt.pk }}" class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[7px] bg-white px-4 text-[12px] font-semibold text-[#1E6B3C] shadow-sm hover:bg-[#EAF3EC]">
+                            <i class="fa-solid fa-rotate" aria-hidden="true"></i>{% translate "Consultar confirmação" %}
+                        </button>
+                    {% elif blockchain_attempt_action == 'recover' %}
+                        <form data-receipt-hash-form="{{ blockchain_attempt.pk }}" class="flex w-full flex-col gap-2 sm:w-[340px]">
+                            <label class="text-[10px] font-medium text-[#657268]" for="receipt-hash-{{ blockchain_attempt.pk }}">{% translate "Hash retornada pela carteira" %}</label>
+                            <input id="receipt-hash-{{ blockchain_attempt.pk }}" name="transaction_hash" inputmode="text" autocomplete="off" placeholder="0x…" class="h-[40px] w-full rounded-[7px] border border-[#D7DDD4] px-3 font-mono text-[10px] outline-none focus:border-[#1E6B3C]" required>
+                            <button type="submit" class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[7px] bg-white px-4 text-[11px] font-semibold text-[#1E6B3C] shadow-sm hover:bg-[#EAF3EC]">{% translate "Conferir hash" %}</button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
         </div>
     </section>
     {% endif %}
@@ -380,7 +367,7 @@
                 </div>
             {% else %}
                 <div class="rounded-[8px] bg-white p-4 text-[11px] leading-5 text-[#657268] shadow-sm">
-                    {% if receipt.status != 'blockchain_confirmed' %}{% translate "O lote ficará disponível depois que as três chamadas do recebimento forem confirmadas na blockchain." %}{% elif not issuance_batch_eligible_locally %}{% translate "Este recebimento já está reservado por um lote ou requer conferência." %}{% else %}{% translate "Este recebimento ainda não pode entrar em um lote." %}{% endif %}
+                    {% if receipt.status != 'blockchain_confirmed' %}{% translate "O lote ficará disponível depois que o registro completo for confirmado na blockchain." %}{% elif not issuance_batch_eligible_locally %}{% translate "Este recebimento já está reservado por um lote ou requer conferência." %}{% else %}{% translate "Este recebimento ainda não pode entrar em um lote." %}{% endif %}
                 </div>
             {% endif %}
         </div>

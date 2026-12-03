@@ -23,10 +23,14 @@ def company_navigation(request: HttpRequest) -> dict[str, Any]:
             for role in selected_membership.roles.all()
         )
     )
+    company_has_units = bool(
+        selected_membership and selected_membership.company.units.exists()
+    )
     return {
         "company_memberships": memberships,
         "selected_company_membership": selected_membership,
         "has_multiple_companies": len(memberships) > 1,
+        "company_has_units": company_has_units,
         # This controls navigation visibility only; company views enforce roles.
         "can_manage_company": can_manage_company,
     }

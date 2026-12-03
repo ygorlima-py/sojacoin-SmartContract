@@ -13,7 +13,11 @@ from django.utils.translation import gettext_lazy as _
 from companies.models import CompanyMembership, Unit, UnitAccess
 from participants.models import Participant, ParticipantTerms
 
-from .documents import crop_year_to_bytes32, read_valid_receipt_pdf, receipt_pdf_max_size
+from .services.documents import (
+    crop_year_to_bytes32,
+    read_valid_receipt_pdf,
+    receipt_pdf_max_size,
+)
 
 
 INPUT_CLASSES = (
@@ -167,13 +171,15 @@ class ReceiptCreateForm(forms.Form):
         *args: Any,
         company_id: int,
         membership: CompanyMembership,
+        draft_mode: bool = False,
         **kwargs: Any,
     ) -> None:
-        """Restrict selectable participants and units to this authorized operator."""
+        """Restrict choices and optionally permit an incomplete draft payload."""
 
         super().__init__(*args, **kwargs)
         self.company_id = company_id
         self.membership = membership
+        self.draft_mode = draft_mode
         self.fields["participant"].queryset = (
             Participant.objects.filter(
                 company_id=company_id,
@@ -194,6 +200,10 @@ class ReceiptCreateForm(forms.Form):
             "%Y-%m-%dT%H:%M"
         )
 
+        if self.draft_mode:
+            for field_name in self._draft_optional_fields():
+                self.fields[field_name].required = False
+
         for field_name, field in self.fields.items():
             if isinstance(field.widget, forms.FileInput):
                 field.widget.attrs["class"] = FILE_CLASSES
@@ -213,7 +223,9 @@ class ReceiptCreateForm(forms.Form):
     def clean_invoice_access_key(self) -> str:
         """Accept only the 44 decimal digits used by a Brazilian NF-e key."""
 
-        access_key = self.cleaned_data["invoice_access_key"].strip()
+        access_key = (self.cleaned_data.get("invoice_access_key") or "").strip()
+        if self.draft_mode and not access_key:
+            return ""
         if len(access_key) != 44 or not access_key.isascii() or not access_key.isdigit():
             raise forms.ValidationError("A chave de acesso da NF-e deve ter exatamente 44 dígitos.")
         return access_key
@@ -224,11 +236,29 @@ class ReceiptCreateForm(forms.Form):
         return self.cleaned_data.get("other_deductions_kg") or 0
 
     def clean(self) -> dict[str, Any]:
-        """Validate combined weights and inspect every uploaded PDF before saving."""
+        """Validate complete ticket groups and every supplied PDF before saving."""
 
         cleaned_data = super().clean()
         gross = cleaned_data.get("gross_weight_kg")
         tare = cleaned_data.get("tare_weight_kg")
+        weighing_fields = (
+            "gross_weight_kg",
+            "tare_weight_kg",
+            "moisture_percent",
+            "moisture_deduction_kg",
+            "impurities_percent",
+            "impurities_deduction_kg",
+            "damaged_grain_percent",
+            "damaged_grain_deduction_kg",
+            "other_deductions_kg",
+            "weighed_at",
+            "weighing_ticket_pdf",
+        )
+        if self.draft_mode and self.has_weighing_data():
+            for field_name in weighing_fields:
+                if cleaned_data.get(field_name) in (None, ""):
+                    self.add_error(field_name, "Complete os dados da pesagem para salvar o romaneio.")
+
         deduction_fields = (
             "moisture_deduction_kg",
             "impurities_deduction_kg",
@@ -247,6 +277,12 @@ class ReceiptCreateForm(forms.Form):
             else:
                 cleaned_data["net_weight_kg"] = gross - tare - deductions
 
+        has_invoice_key = bool(cleaned_data.get("invoice_access_key"))
+        has_invoice_pdf = cleaned_data.get("invoice_pdf") is not None
+        if self.draft_mode and has_invoice_key != has_invoice_pdf:
+            missing_field = "invoice_pdf" if has_invoice_key else "invoice_access_key"
+            self.add_error(missing_field, "Informe a chave e envie o PDF da nota fiscal juntos.")
+
         for field_name in (
             "weighing_ticket_pdf",
             "classification_report_pdf",
@@ -260,6 +296,60 @@ class ReceiptCreateForm(forms.Form):
             except ValidationError as error:
                 self.add_error(field_name, error.messages[0])
         return cleaned_data
+
+    @staticmethod
+    def _draft_optional_fields() -> tuple[str, ...]:
+        """Return fields that may be omitted until a draft is completed."""
+
+        return (
+            "gross_weight_kg",
+            "tare_weight_kg",
+            "moisture_percent",
+            "moisture_deduction_kg",
+            "impurities_percent",
+            "impurities_deduction_kg",
+            "damaged_grain_percent",
+            "damaged_grain_deduction_kg",
+            "other_deductions_kg",
+            "weighed_at",
+            "weighing_ticket_pdf",
+            "classification_report_pdf",
+            "invoice_access_key",
+            "invoice_pdf",
+        )
+
+    def has_weighing_data(self) -> bool:
+        """Detect whether a draft request includes any weighing field or PDF."""
+
+        weighing_values = (
+            "gross_weight_kg",
+            "tare_weight_kg",
+            "moisture_percent",
+            "moisture_deduction_kg",
+            "impurities_percent",
+            "impurities_deduction_kg",
+            "damaged_grain_percent",
+            "damaged_grain_deduction_kg",
+            "other_deductions_kg",
+            "weighed_at",
+        )
+        return any(
+            (self.data.get(field_name) or "").strip()
+            for field_name in weighing_values
+        ) or any(
+            self.files.get(field_name)
+            for field_name in ("weighing_ticket_pdf", "classification_report_pdf")
+        )
+
+
+class ReceiptDraftForm(ReceiptCreateForm):
+    """Validate a draft with required identity and optional complete document groups."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Enable draft-only optional fields without weakening final receipt validation."""
+
+        kwargs["draft_mode"] = True
+        super().__init__(*args, **kwargs)
 
     @staticmethod
     def maximum_pdf_size_label() -> str:

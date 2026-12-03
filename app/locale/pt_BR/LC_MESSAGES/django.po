@@ -534,8 +534,375 @@ msgstr "Nenhuma empresa vinculada"
 msgid "Selecione uma empresa para acessar esta área."
 msgstr "Selecione uma empresa para acessar esta área."
 
+
 msgid "Escolha a empresa que deseja acessar."
 msgstr "Escolha a empresa que deseja acessar."
 
 msgid "Sua conta ainda não está vinculada a uma empresa. Peça ao administrador responsável pelo acesso da sua empresa para vincular sua conta."
 msgstr "Sua conta ainda não está vinculada a uma empresa. Peça ao administrador responsável pelo acesso da sua empresa para vincular sua conta."
+
+msgid "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar."
+msgstr "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar."
+
+msgid "A confirmação do recebimento depende de uma única transação."
+msgstr "A confirmação do recebimento depende de uma única transação."
+
+msgid "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade."
+msgstr "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade."
+
+msgid "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar."
+msgstr "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar."
+
+msgid "Registro completo do recebimento"
+msgstr "Registro completo do recebimento"
+
+msgid "Pronto para enviar"
+msgstr "Pronto para enviar"
+
+msgid "Participante, safra, pesagem, romaneio e nota fiscal serão registrados juntos."
+msgstr "Participante, safra, pesagem, romaneio e nota fiscal serão registrados juntos."
+
+msgid "Tentar o registro novamente"
+msgstr "Tentar o registro novamente"
+
+msgid "Conectar carteira e registrar"
+msgstr "Conectar carteira e registrar"
+
+msgid "O lote ficará disponível depois que o registro completo for confirmado na blockchain."
+msgstr "O lote ficará disponível depois que o registro completo for confirmado na blockchain."
+
+msgid "PRÓXIMA ETAPA"
+msgstr "PRÓXIMA ETAPA"
+
+msgid "Registre a unidade na blockchain"
+msgstr "Registre a unidade na blockchain"
+
+msgid "O próximo passo é registrar a unidade na blockchain. Clique em “Prosseguir” e, na próxima etapa, em “Registrar unidade na blockchain”. Sua carteira será aberta para confirmar a transação. Use a carteira administradora do contrato."
+msgstr "O próximo passo é registrar a unidade na blockchain. Clique em “Prosseguir” e, na próxima etapa, em “Registrar unidade na blockchain”. Sua carteira será aberta para confirmar a transação. Use a carteira administradora do contrato."
+
+msgid "Prosseguir"
+msgstr "Prosseguir"
+
+msgid "Fechar"
+msgstr "Fechar"
+
+msgid "Ações"
+msgstr "Ações"
+
+msgid "Registrada"
+msgstr "Registrada"
+
+msgid "Não registrada"
+msgstr "Não registrada"
+
+msgid "Hash de identificação da unidade"
+msgstr "Hash de identificação da unidade"
+
+msgid "Ações"
+msgstr "Ações"
+
+msgid "Aceite um convite para acessar uma empresa no SojaCoin."
+msgstr "Aceite um convite para acessar uma empresa no SojaCoin."
+
+msgid "Aceitar convite | SojaCoin"
+msgstr "Aceitar convite | SojaCoin"
+
+msgid "Convite para a equipe"
+msgstr "Convite para a equipe"
+
+msgid "Convite da empresa"
+msgstr "Convite da empresa"
+
+msgid "Acesse a equipe"
+msgstr "Acesse a equipe"
+
+msgid "Você foi convidado para trabalhar na equipe de %(company)s."
+msgstr "Você foi convidado para trabalhar na equipe de %(company)s."
+
+msgid "Convite enviado para"
+msgstr "Convite enviado para"
+
+msgid "Acesso incluído"
+msgstr "Acesso incluído"
+
+msgid "Este convite foi enviado para outro e-mail. Saia da conta atual e entre com a conta correspondente ao convite."
+msgstr "Este convite foi enviado para outro e-mail. Saia da conta atual e entre com a conta correspondente ao convite."
+
+msgid "Sair e entrar com outra conta"
+msgstr "Sair e entrar com outra conta"
+
+msgid "Esta conta está inativa. Peça ao administrador da empresa para verificar o acesso."
+msgstr "Esta conta está inativa. Peça ao administrador da empresa para verificar o acesso."
+
+msgid "Esta conta já tem um vínculo com a empresa. O convite não criará outro vínculo."
+msgstr "Esta conta já tem um vínculo com a empresa. O convite não criará outro vínculo."
+
+msgid "Você está conectado com o e-mail correto. Confirme para entrar na empresa e receber os acessos acima."
+msgstr "Você está conectado com o e-mail correto. Confirme para entrar na empresa e receber os acessos acima."
+
+msgid "Este e-mail já tem uma conta no SojaCoin. Entre nessa conta para aceitar o convite; nenhuma senha será solicitada por este link."
+msgstr "Este e-mail já tem uma conta no SojaCoin. Entre nessa conta para aceitar o convite; nenhuma senha será solicitada por este link."
+
+msgid "Entrar para aceitar"
+msgstr "Entrar para aceitar"
+
+msgid "Crie seu acesso"
+msgstr "Crie seu acesso"
+
+msgid "O e-mail do convite fica vinculado à conta e não pode ser alterado nesta página."
+msgstr "O e-mail do convite fica vinculado à conta e não pode ser alterado nesta página."
+
+msgid "Ao aceitar, sua conta receberá somente os acessos listados acima."
+msgstr "Ao aceitar, sua conta receberá somente os acessos listados acima."
+
+msgid "Criar conta e aceitar"
+msgstr "Criar conta e aceitar"
+
+msgid "Convite expirado"
+msgstr "Convite expirado"
+
+msgid "Peça ao administrador da empresa para enviar um novo convite."
+msgstr "Peça ao administrador da empresa para enviar um novo convite."
+
+msgid "Convite cancelado"
+msgstr "Convite cancelado"
+
+msgid "Peça ao administrador da empresa para verificar seu acesso."
+msgstr "Peça ao administrador da empresa para verificar seu acesso."
+
+msgid "Convite já utilizado"
+msgstr "Convite já utilizado"
+
+msgid "Este convite já foi aceito e não pode ser usado novamente."
+msgstr "Este convite já foi aceito e não pode ser usado novamente."
+
+msgid "Empresa indisponível"
+msgstr "Empresa indisponível"
+
+msgid "O administrador da empresa precisa verificar este convite."
+msgstr "O administrador da empresa precisa verificar este convite."
+
+msgid "Convite indisponível"
+msgstr "Convite indisponível"
+
+msgid "Este link é inválido. Peça ao administrador da empresa para enviar outro convite."
+msgstr "Este link é inválido. Peça ao administrador da empresa para enviar outro convite."
+
+msgid "Ir para o login"
+msgstr "Ir para o login"
+
+msgid "O convite concede acesso ao SaaS. A carteira e as permissões na blockchain são configuradas separadamente."
+msgstr "O convite concede acesso ao SaaS. A carteira e as permissões na blockchain são configuradas separadamente."
+
+msgid "Telefone (opcional)"
+msgstr "Telefone (opcional)"
+
+msgid "Usuário"
+msgstr "Usuário"
+
+msgid "Confirme a senha"
+msgstr "Confirme a senha"
+
+msgid "Este convite não está disponível."
+msgstr "Este convite não está disponível."
+
+msgid "Este convite já foi utilizado."
+msgstr "Este convite já foi utilizado."
+
+msgid "Este convite não está mais ativo."
+msgstr "Este convite não está mais ativo."
+
+msgid "A pessoa que enviou o convite não pode aceitá-lo para a própria conta."
+msgstr "A pessoa que enviou o convite não pode aceitá-lo para a própria conta."
+
+msgid "Esta conta já está vinculada à empresa do convite."
+msgstr "Esta conta já está vinculada à empresa do convite."
+
+msgid "A conta ou o vínculo mudou durante o aceite. Atualize a página e confira o convite."
+msgstr "A conta ou o vínculo mudou durante o aceite. Atualize a página e confira o convite."
+
+msgid "Este convite expirou. Peça um novo convite à empresa."
+msgstr "Este convite expirou. Peça um novo convite à empresa."
+
+msgid "Não foi possível concluir o aceite do convite."
+msgstr "Não foi possível concluir o aceite do convite."
+
+msgid "A empresa deste convite está inativa."
+msgstr "A empresa deste convite está inativa."
+
+msgid "Este convite precisa ser renovado por um administrador."
+msgstr "Este convite precisa ser renovado por um administrador."
+
+msgid "O convite não contém funções para conceder."
+msgstr "O convite não contém funções para conceder."
+
+msgid "Entre com a conta que usa o e-mail informado no convite."
+msgstr "Entre com a conta que usa o e-mail informado no convite."
+
+msgid "Esta conta está inativa."
+msgstr "Esta conta está inativa."
+
+msgid "Informe os dados da nova conta."
+msgstr "Informe os dados da nova conta."
+
+msgid "Este e-mail já tem uma conta. Entre nela para aceitar o convite."
+msgstr "Este e-mail já tem uma conta. Entre nela para aceitar o convite."
+
+msgid "Informe nome de usuário e senha."
+msgstr "Informe nome de usuário e senha."
+
+msgid "Este nome de usuário já está em uso."
+msgstr "Este nome de usuário já está em uso."
+
+msgid "Informe seu nome completo."
+msgstr "Informe seu nome completo."
+
+msgid "Uma unidade do convite foi desativada. Peça ao administrador para enviar outro convite."
+msgstr "Uma unidade do convite foi desativada. Peça ao administrador para enviar outro convite."
+
+msgid "E-mail de teste: a mensagem aparece no terminal do servidor. O link abre a página para aceitar o convite."
+msgstr "E-mail de teste: a mensagem aparece no terminal do servidor. O link abre a página para aceitar o convite."
+
+msgid "E-mail de teste impresso no terminal do servidor. O link acima abre a página de aceite do convite."
+msgstr "E-mail de teste impresso no terminal do servidor. O link acima abre a página de aceite do convite."
+
+msgid "Este e-mail já pertence a uma conta inativa. Peça ao suporte para verificar a conta antes de aceitar o convite."
+msgstr "Este e-mail já pertence a uma conta inativa. Peça ao suporte para verificar a conta antes de aceitar o convite."
+
+msgid "Convites pendentes"
+msgstr "Convites pendentes"
+
+msgid "Reenviar em {seconds}s"
+msgstr "Reenviar em {seconds}s"
+
+msgid "Reenviar convite"
+msgstr "Reenviar convite"
+
+msgid "Este convite não está mais pendente ou expirou."
+msgstr "Este convite não está mais pendente ou expirou."
+
+msgid "Não foi possível reenviar o convite."
+msgstr "Não foi possível reenviar o convite."
+
+msgid "Convite reenviado. O e-mail de teste foi impresso no terminal."
+msgstr "Convite reenviado. O e-mail de teste foi impresso no terminal."
+
+msgid "Convite enviado com sucesso. No ambiente de teste, o e-mail aparece no terminal do servidor."
+msgstr "Convite enviado com sucesso. No ambiente de teste, o e-mail aparece no terminal do servidor."
+
+msgid "Permissões na plataforma"
+msgstr "Permissões na plataforma"
+
+msgid "Escolha seu usuário"
+msgstr "Escolha seu usuário"
+
+msgid "Seu nome completo"
+msgstr "Seu nome completo"
+
+msgid "Crie sua senha"
+msgstr "Crie sua senha"
+
+msgid "Digite a senha novamente"
+msgstr "Digite a senha novamente"
+
+msgid "DDD + número"
+msgstr "DDD + número"
+
+msgid "Informe um endereço e uma rede válidos."
+msgstr "Informe um endereço e uma rede válidos."
+
+msgid "Os dados da assinatura estão incompletos ou inválidos."
+msgstr "Os dados da assinatura estão incompletos ou inválidos."
+
+msgid "Solicitação de verificação não encontrada."
+msgstr "Solicitação de verificação não encontrada."
+
+msgid "Carteira verificada e vinculada à sua conta."
+msgstr "Carteira verificada e vinculada à sua conta."
+
+msgid "A rede da unidade mudou. Atualize a página e tente novamente."
+msgstr "A rede da unidade mudou. Atualize a página e tente novamente."
+
+msgid "A verificação não foi confirmada. Conecte e tente novamente."
+msgstr "A verificação não foi confirmada. Conecte e tente novamente."
+
+msgid "Carteira conectada e verificada"
+msgstr "Carteira conectada e verificada"
+
+msgid "Continuar"
+msgstr "Continuar"
+
+msgid "Conecte sua carteira"
+msgstr "Conecte sua carteira"
+
+msgid "Carteira"
+msgstr "Carteira"
+
+msgid "Confirme que você controla sua carteira assinando uma mensagem. A assinatura não envia transação nem cobra taxa."
+msgstr "Confirme que você controla sua carteira assinando uma mensagem. A assinatura não envia transação nem cobra taxa."
+
+msgid "As unidades liberadas para sua conta usam redes diferentes. Peça ao administrador para conferir o acesso antes de conectar a carteira."
+msgstr "As unidades liberadas para sua conta usam redes diferentes. Peça ao administrador para conferir o acesso antes de conectar a carteira."
+
+msgid "Não encontrei uma rede ativa vinculada às unidades liberadas para sua conta. Peça ao administrador para conferir o cadastro da unidade."
+msgstr "Não encontrei uma rede ativa vinculada às unidades liberadas para sua conta. Peça ao administrador para conferir o cadastro da unidade."
+
+msgid "Conectar carteira"
+msgstr "Conectar carteira"
+
+msgid "Agora não"
+msgstr "Agora não"
+
+msgid "Abra esta página em um navegador com uma carteira EVM, como a MetaMask."
+msgstr "Abra esta página em um navegador com uma carteira EVM, como a MetaMask."
+
+msgid "Nenhuma conta foi selecionada na carteira."
+msgstr "Nenhuma conta foi selecionada na carteira."
+
+msgid "A MetaMask está em outra rede. Troque para a rede indicada e tente novamente."
+msgstr "A MetaMask está em outra rede. Troque para a rede indicada e tente novamente."
+
+msgid "Você recusou a solicitação na carteira. Nenhuma transação foi enviada."
+msgstr "Você recusou a solicitação na carteira. Nenhuma transação foi enviada."
+
+msgid "Conecte a carteira e confira o endereço selecionado."
+msgstr "Conecte a carteira e confira o endereço selecionado."
+
+msgid "Preparando a mensagem de verificação."
+msgstr "Preparando a mensagem de verificação."
+
+msgid "Confira a mensagem na carteira e assine para provar que controla o endereço."
+msgstr "Confira a mensagem na carteira e assine para provar que controla o endereço."
+
+msgid "Verificando a assinatura."
+msgstr "Verificando a assinatura."
+
+msgid "Não foi possível verificar a carteira. Tente novamente."
+msgstr "Não foi possível verificar a carteira. Tente novamente."
+
+msgid "A assinatura não corresponde a esta carteira."
+msgstr "A assinatura não corresponde a esta carteira."
+
+msgid "Esta solicitação expirou ou já foi usada. Tente conectar a carteira novamente."
+msgstr "Esta solicitação expirou ou já foi usada. Tente conectar a carteira novamente."
+
+msgid "Esta carteira não está aguardando verificação. Atualize a página e tente novamente."
+msgstr "Esta carteira não está aguardando verificação. Atualize a página e tente novamente."
+
+msgid "Sua conta está desativada."
+msgstr "Sua conta está desativada."
+
+msgid "Informe um endereço EVM válido."
+msgstr "Informe um endereço EVM válido."
+
+msgid "A rede selecionada não está ativa no SaaS."
+msgstr "A rede selecionada não está ativa no SaaS."
+
+msgid "Esta carteira já está verificada na sua conta."
+msgstr "Esta carteira já está verificada na sua conta."
+
+msgid "Esta carteira foi revogada. Vincule outra carteira."
+msgstr "Esta carteira foi revogada. Vincule outra carteira."
+
+msgid "Esta carteira está desativada."
+msgstr "Esta carteira está desativada."

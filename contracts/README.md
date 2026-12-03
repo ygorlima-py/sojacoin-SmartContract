@@ -171,6 +171,15 @@ submit the final transaction without holding the producer's private key.
 
 ### 6. Open and confirm the load receipt
 
+The contract also provides `registerCompleteReceipt(producer, unitId, cropYear,
+weighingTicket, taxInvoiceKeyHash, taxInvoicePdfHash)` to open a receipt, confirm
+the weighing and link the invoice in one transaction. `taxInvoiceKeyHash`
+identifies the invoice access key, while `taxInvoicePdfHash` identifies the
+exact PDF bytes. The same invoice can cover multiple receipts, but a weighing
+ticket hash can only be used once. A failed validation reverts the complete
+operation. The SaaS integration must be updated to use this function; the
+individual calls below remain available.
+
 The truck arrives at unit 1. In SojaCoin, select Account1 and call this function. The third argument is the crop-year `bytes32` identifier; use the same value when registering CPRs for this crop year:
 
 ```text

@@ -157,6 +157,15 @@ enviar a última transação sem guardar a chave privada do producer.
 
 ### 6. Abra e confirme o recebimento da carga
 
+O contrato também oferece `registerCompleteReceipt(producer, unitId, cropYear,
+weighingTicket, taxInvoiceKeyHash, taxInvoicePdfHash)`, que abre o recebimento,
+confirma a pesagem e vincula a nota em uma única transação. O parâmetro
+`taxInvoiceKeyHash` identifica a chave de acesso da NF-e; `taxInvoicePdfHash`
+identifica os bytes do PDF. A mesma nota pode ser vinculada a várias cargas,
+mas a hash de romaneio só pode ser usada uma vez. Se alguma validação falhar,
+toda a operação é revertida. A integração com o SaaS deve ser atualizada para
+utilizar esta função; as chamadas individuais abaixo continuam disponíveis.
+
 O caminhão chega à unit 1. No SojaCoin, selecione Account1 e chame. O terceiro argumento é o identificador bytes32 da safra; use o mesmo valor ao registrar CPRs para essa safra:
 
 ```text

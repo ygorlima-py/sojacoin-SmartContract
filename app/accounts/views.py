@@ -119,7 +119,7 @@ class WalletChallengeCreateView(ActiveAccountRequiredMixin, View):
             )
         except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
             return JsonResponse(
-                {"error": "Informe um endereço e uma rede válidos."},
+                {"error": str(_("Informe um endereço e uma rede válidos."))},
                 status=400,
             )
         except ValidationError as error:
@@ -160,7 +160,11 @@ class WalletChallengeVerifyView(ActiveAccountRequiredMixin, View):
             )
         except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
             return JsonResponse(
-                {"error": "Os dados da assinatura estão incompletos ou inválidos."},
+                {
+                    "error": str(
+                        _("Os dados da assinatura estão incompletos ou inválidos.")
+                    )
+                },
                 status=400,
             )
         except ValidationError as error:
@@ -169,7 +173,7 @@ class WalletChallengeVerifyView(ActiveAccountRequiredMixin, View):
             return JsonResponse({"error": _wallet_error_message(error)}, status=400)
         except Http404:
             return JsonResponse(
-                {"error": "Solicitação de verificação não encontrada."},
+                {"error": str(_("Solicitação de verificação não encontrada."))},
                 status=404,
             )
 
@@ -177,7 +181,7 @@ class WalletChallengeVerifyView(ActiveAccountRequiredMixin, View):
             {
                 "status": "verified",
                 "address": challenge.user_wallet.wallet.address_normalized,
-                "message": "Carteira verificada e vinculada à sua conta.",
+                "message": str(_("Carteira verificada e vinculada à sua conta.")),
             }
         )
 
@@ -196,8 +200,20 @@ def _wallet_error_message(error: ValidationError | PermissionDenied) -> str:
         ),
         "The wallet is inactive.": "Esta carteira está desativada.",
         "The account is inactive.": "Sua conta está desativada.",
+        "Informe um endereço EVM válido.": "Informe um endereço EVM válido.",
+        "A rede selecionada não está ativa no SaaS.": "A rede selecionada não está ativa no SaaS.",
+        "Esta carteira já está verificada na sua conta.": (
+            "Esta carteira já está verificada na sua conta."
+        ),
+        "Esta carteira foi revogada. Vincule outra carteira.": (
+            "Esta carteira foi revogada. Vincule outra carteira."
+        ),
+        "Esta carteira está desativada.": "Esta carteira está desativada.",
     }
-    return "; ".join(translations.get(message, message) for message in raw_messages)
+    return "; ".join(
+        str(_(translations[message])) if message in translations else message
+        for message in raw_messages
+    )
 
 
 class AccountPasswordChangeView(ActiveAccountRequiredMixin, auth_views.PasswordChangeView):

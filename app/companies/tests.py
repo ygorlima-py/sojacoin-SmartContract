@@ -1,10 +1,17 @@
+import hashlib
+import secrets
+from datetime import timedelta
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.contrib.admin.sites import AdminSite
+from django.core import mail
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
 from django.http import Http404, HttpRequest
 from django.test import RequestFactory, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from blockchain.models import BlockchainTransaction
 
@@ -24,6 +31,9 @@ from .forms import (
 from .models import (
     AccessChange,
     Company,
+    CompanyInvitation,
+    CompanyInvitationRole,
+    CompanyInvitationUnitAccess,
     CompanyMembership,
     MembershipRole,
     Unit,
@@ -47,6 +57,299 @@ from .services.unit_registration import (
 
 
 User = get_user_model()
+
+
+class InvitationAcceptanceTests(TestCase):
+    """Protect the public invitation flow and its access boundaries."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.grantor = User.objects.create_user(username="grantor", password="safepassword#19")
+        cls.admin = User.objects.create_user(
+            username="inviter", email="inviter@example.com", password="safepassword#19"
+        )
+        cls.company = Company.objects.create(
+            legal_name="Invitation Company", cnpj="11444777000323"
+        )
+        cls.other_company = Company.objects.create(
+            legal_name="Other Company", cnpj="11444777000676"
+        )
+        cls.admin_membership = CompanyMembership.objects.create(
+            company=cls.company, user=cls.admin
+        )
+        cls.admin_role = MembershipRole.objects.create(
+            membership=cls.admin_membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            granted_by=cls.grantor,
+        )
+        cls.unit = Unit.objects.create(
+            company=cls.company, name="Main unit", code="MAIN", cnpj="11444777000404"
+        )
+        cls.other_unit = Unit.objects.create(
+            company=cls.other_company, name="Other unit", code="OTHER", cnpj="11444777000757"
+        )
+
+    def setUp(self) -> None:
+        self.token = secrets.token_urlsafe(32)
+        self.invitation = CompanyInvitation.objects.create(
+            company=self.company,
+            email="member@example.com",
+            invited_by=self.admin,
+            token_digest=hashlib.sha256(self.token.encode()).hexdigest(),
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+        CompanyInvitationRole.objects.create(
+            invitation=self.invitation, role=MembershipRole.Role.RECEIVING
+        )
+        CompanyInvitationUnitAccess.objects.create(
+            invitation=self.invitation, unit=self.unit, can_receive=True
+        )
+        self.url = reverse("companies:invitation_accept", kwargs={"token": self.token})
+        self.registration = {
+            "username": "newmember",
+            "full_name": "New Member",
+            "phone": "11999999999",
+            "password1": "A_secure_passphrase_484!",
+            "password2": "A_secure_passphrase_484!",
+        }
+
+    def test_new_account_accepts_with_only_invited_access(self) -> None:
+        """A crafted POST cannot add roles, units, or alter the invited email."""
+
+        response = self.client.get(self.url)
+        self.assertContains(response, "member@example.com")
+        self.assertNotContains(response, self.other_unit.name)
+
+        response = self.client.post(
+            self.url,
+            {
+                **self.registration,
+                "email": "other@example.com",
+                "role": "administrator",
+                "can_issue": "on",
+                "unit": self.other_unit.pk,
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        user = User.objects.get(username="newmember")
+        self.assertEqual(user.email, "member@example.com")
+        self.assertEqual(user.profile.full_name, "New Member")
+        self.assertTrue(user.check_password(self.registration["password1"]))
+        self.assertEqual(int(self.client.session["_auth_user_id"]), user.pk)
+
+        membership = CompanyMembership.objects.get(user=user, company=self.company)
+        self.assertEqual(
+            list(membership.roles.values_list("role", flat=True)),
+            [MembershipRole.Role.RECEIVING],
+        )
+        access = membership.unit_accesses.get(unit=self.unit)
+        self.assertTrue(access.can_receive)
+        self.assertFalse(access.can_issue)
+        self.assertFalse(membership.unit_accesses.filter(unit=self.other_unit).exists())
+        self.assertSetEqual(
+            set(AccessChange.objects.filter(membership=membership).values_list("action", flat=True)),
+            {
+                AccessChange.Action.MEMBERSHIP_GRANTED,
+                AccessChange.Action.ROLE_GRANTED,
+                AccessChange.Action.UNIT_ACCESS_UPDATED,
+            },
+        )
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.status, CompanyInvitation.Status.ACCEPTED)
+        self.assertEqual(self.invitation.accepted_membership, membership)
+
+        self.client.post(self.url, self.registration)
+        self.assertEqual(CompanyMembership.objects.filter(user=user, company=self.company).count(), 1)
+
+    def test_invitation_form_orders_username_name_and_password_pair(self) -> None:
+        """Keep account fields in the requested scan order on the public form."""
+
+        response = self.client.get(self.url)
+        html = response.content.decode()
+        field_positions = [
+            html.index('for="id_username"'),
+            html.index('for="id_full_name"'),
+            html.index('for="id_password1"'),
+            html.index('for="id_password2"'),
+            html.index('for="id_phone"'),
+        ]
+
+        self.assertEqual(field_positions, sorted(field_positions))
+        self.assertContains(response, "Usuário")
+        for placeholder in (
+            "Escolha seu usuário",
+            "Seu nome completo",
+            "Crie sua senha",
+            "Digite a senha novamente",
+            "DDD + número",
+        ):
+            with self.subTest(placeholder=placeholder):
+                self.assertContains(response, f'placeholder="{placeholder}"')
+
+    def test_existing_account_must_sign_in_before_accepting(self) -> None:
+        user = User.objects.create_user(
+            username="existing", email="MEMBER@example.com", password="validpassword#19"
+        )
+        response = self.client.post(self.url, self.registration)
+        self.assertContains(response, "Entrar para aceitar")
+        self.assertFalse(User.objects.filter(username="newmember").exists())
+        self.assertFalse(CompanyMembership.objects.filter(user=user, company=self.company).exists())
+
+        self.client.force_login(user)
+        response = self.client.post(self.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(CompanyMembership.objects.filter(user=user, company=self.company).exists())
+
+    def test_different_signed_in_user_cannot_accept(self) -> None:
+        user = User.objects.create_user(username="wrong", email="wrong@example.com")
+        self.client.force_login(user)
+        response = self.client.post(self.url, self.registration)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(CompanyMembership.objects.filter(user=user, company=self.company).exists())
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.status, CompanyInvitation.Status.PENDING)
+
+    def test_invalid_expired_and_revoked_invitation_cannot_create_account(self) -> None:
+        invalid = reverse("companies:invitation_accept", kwargs={"token": "invalid-token"})
+        self.assertContains(self.client.post(invalid, self.registration), "Convite indisponível")
+
+        self.invitation.expires_at = timezone.now() - timedelta(seconds=1)
+        self.invitation.save(update_fields=("expires_at", "updated_at"))
+        self.assertContains(self.client.post(self.url, self.registration), "Convite expirado")
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.status, CompanyInvitation.Status.EXPIRED)
+        self.assertFalse(User.objects.filter(username="newmember").exists())
+
+        self.invitation.status = CompanyInvitation.Status.REVOKED
+        self.invitation.expired_at = None
+        self.invitation.revoked_at = timezone.now()
+        self.invitation.save()
+        self.assertContains(self.client.post(self.url, self.registration), "Convite cancelado")
+        self.assertFalse(User.objects.filter(username="newmember").exists())
+
+    def test_deactivated_unit_rolls_back_account_and_grants(self) -> None:
+        self.unit.active = False
+        self.unit.save()
+        response = self.client.post(self.url, self.registration)
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(username="newmember").exists())
+        self.assertFalse(CompanyMembership.objects.filter(user__email="member@example.com").exists())
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.status, CompanyInvitation.Status.PENDING)
+
+    def test_inviter_losing_administrator_access_blocks_acceptance(self) -> None:
+        self.admin_role.active = False
+        self.admin_role.save()
+        response = self.client.post(self.url, self.registration)
+        self.assertContains(response, "precisa ser renovado por um administrador")
+        self.assertFalse(User.objects.filter(username="newmember").exists())
+
+    def test_invalid_passwords_and_duplicate_username_are_rejected(self) -> None:
+        cases = [
+            {"password1": "123", "password2": "123"},
+            {"password2": "different_password_444!"},
+            {"username": self.admin.username},
+        ]
+        for changes in cases:
+            with self.subTest(changes=changes):
+                response = self.client.post(self.url, {**self.registration, **changes})
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.context["form"].errors)
+                self.assertFalse(User.objects.filter(username="newmember").exists())
+
+    def test_administrator_can_send_invitation_with_unit_permissions(self) -> None:
+        """The sending form exposes selected unit flags to the email service."""
+
+        self.client.force_login(self.admin)
+        response = self.client.post(
+            reverse("companies:member_new", kwargs={"company_id": self.company.pk}),
+            {"email": "second@example.com", f"unit_{self.unit.pk}_receive": "on"},
+        )
+        self.assertEqual(response.status_code, 302)
+        invitation = CompanyInvitation.objects.get(email="second@example.com")
+        self.assertTrue(invitation.unit_accesses.get(unit=self.unit).can_receive)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("/companies/invitations/", mail.outbox[0].body)
+        self.assertNotIn(invitation.token_digest, mail.outbox[0].body)
+
+    def test_resend_replaces_token_and_preserves_invited_permissions(self) -> None:
+        """A new email invalidates the old link without changing unit grants."""
+
+        old_digest = self.invitation.token_digest
+        old_expiry = self.invitation.expires_at
+        self.client.force_login(self.admin)
+        url = reverse("companies:invitation_resend", kwargs={
+            "company_id": self.company.pk, "invitation_id": self.invitation.pk,
+        })
+        response = self.client.post(url, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertRedirects(response, reverse("companies:member_new", kwargs={"company_id": self.company.pk}))
+        self.assertContains(response, 'data-auto-dismiss="true"')
+        self.invitation.refresh_from_db()
+        self.assertNotEqual(self.invitation.token_digest, old_digest)
+        self.assertEqual(self.invitation.expires_at, old_expiry)
+        self.assertTrue(self.invitation.unit_accesses.get(unit=self.unit).can_receive)
+        self.assertEqual(len(mail.outbox), 1)
+        link = next(line.split(": ", 1)[1] for line in mail.outbox[0].body.splitlines() if "/companies/invitations/" in line)
+        token = link.rstrip("/").rsplit("/", 1)[-1]
+        self.assertEqual(hashlib.sha256(token.encode()).hexdigest(), self.invitation.token_digest)
+        self.assertContains(self.client.get(self.url), "Convite indisponível")
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("companies:invitation_accept", kwargs={"token": token})), "member@example.com")
+
+    def test_pending_invitation_is_visible_on_administrator_invite_page(self) -> None:
+        self.invitation.email_sent_at = timezone.now()
+        self.invitation.save(update_fields=("email_sent_at", "updated_at"))
+        self.client.force_login(self.admin)
+        response = self.client.get(reverse("companies:member_new", kwargs={"company_id": self.company.pk}))
+        self.assertContains(response, self.invitation.email)
+        self.assertContains(response, 'data-invitation-resend')
+        self.assertContains(response, str(int(self.invitation.email_sent_at.timestamp())))
+
+    def test_resend_failure_keeps_previous_link(self) -> None:
+        old_digest = self.invitation.token_digest
+        self.client.force_login(self.admin)
+        url = reverse("companies:invitation_resend", kwargs={
+            "company_id": self.company.pk, "invitation_id": self.invitation.pk,
+        })
+        with patch("companies.services.invitations.send_company_invitation_email", side_effect=OSError("mail unavailable")):
+            response = self.client.post(url)
+        self.assertEqual(response.status_code, 302)
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.token_digest, old_digest)
+
+    def test_resend_requires_admin_and_company_scope(self) -> None:
+        outsider = User.objects.create_user(username="resend-nonadmin")
+        CompanyMembership.objects.create(company=self.company, user=outsider)
+        url = reverse("companies:invitation_resend", kwargs={
+            "company_id": self.company.pk, "invitation_id": self.invitation.pk,
+        })
+        self.client.force_login(outsider)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.client.force_login(self.admin)
+        foreign = CompanyInvitation.objects.create(
+            company=self.other_company, email="foreign@example.com", invited_by=self.admin,
+            token_digest=hashlib.sha256(b"foreign").hexdigest(),
+            expires_at=timezone.now() + timedelta(days=1),
+        )
+        foreign_url = reverse("companies:invitation_resend", kwargs={
+            "company_id": self.company.pk, "invitation_id": foreign.pk,
+        })
+        self.assertEqual(self.client.post(foreign_url).status_code, 404)
+        self.assertEqual(len(getattr(mail, "outbox", [])), 0)
+
+    def test_expired_invitation_cannot_be_resent(self) -> None:
+        self.invitation.expires_at = timezone.now() - timedelta(seconds=1)
+        self.invitation.save(update_fields=("expires_at", "updated_at"))
+        old_digest = self.invitation.token_digest
+        self.client.force_login(self.admin)
+        url = reverse("companies:invitation_resend", kwargs={
+            "company_id": self.company.pk, "invitation_id": self.invitation.pk,
+        })
+        self.assertEqual(self.client.post(url).status_code, 302)
+        self.invitation.refresh_from_db()
+        self.assertEqual(self.invitation.token_digest, old_digest)
+        self.assertEqual(len(getattr(mail, "outbox", [])), 0)
 
 
 class CompanyFormTests(TestCase):
@@ -154,7 +457,11 @@ class UnitFormTests(TestCase):
 
         self.assertEqual(
             set(form.fields),
-            {"name", "code", "address", "cnpj", "state_registration"},
+            {
+                "name", "code", "cnpj", "state_registration", "postal_code", "state",
+                "municipality", "neighborhood", "street_address", "address_number",
+                "latitude", "longitude", "contact_email", "contact_phone",
+            },
         )
         self.assertNotIn("company", form.fields)
         self.assertNotIn("registration_hash", form.fields)
@@ -166,7 +473,11 @@ class UnitFormTests(TestCase):
             {
                 "name": "Armazém Primavera",
                 "code": " prim ",
-                "address": "Rua das Flores, 10",
+                "postal_code": "76801-000",
+                "state": "RO",
+                "municipality": "Porto Velho",
+                "street_address": "Rua das Flores",
+                "address_number": "10",
                 "cnpj": "11.222.333/0001-81",
                 "state_registration": "123456789",
             },
@@ -184,7 +495,10 @@ class UnitFormTests(TestCase):
             {
                 "name": "Invalid Unit",
                 "code": "INVALID",
-                "address": "Rua das Flores, 10",
+                "state": "RO",
+                "municipality": "Porto Velho",
+                "street_address": "Rua das Flores",
+                "address_number": "10",
                 "cnpj": "11.222.333/0001-80",
                 "state_registration": "123456789",
             },
@@ -199,13 +513,18 @@ class UnitFormTests(TestCase):
             company=self.company,
             name="Existing Unit",
             code="EXISTING",
+            state="RO",
+            municipality="Porto Velho",
             cnpj="11222333000181",
         )
         form = UnitForm(
             {
                 "name": "Duplicate Unit",
                 "code": "DUPLICATE",
-                "address": "Rua das Flores, 10",
+                "state": "RO",
+                "municipality": "Porto Velho",
+                "street_address": "Rua das Flores",
+                "address_number": "10",
                 "cnpj": "11.222.333/0001-81",
                 "state_registration": "123456789",
             },
@@ -220,7 +539,10 @@ class UnitFormTests(TestCase):
             company=self.company,
             name="Existing Unit",
             code="EXISTING",
-            address="Rua antiga, 1",
+            state="RO",
+            municipality="Porto Velho",
+            street_address="Rua antiga",
+            address_number="1",
             cnpj="11222333000181",
             state_registration="987654321",
             registration_hash="0x" + ("a" * 64),
@@ -231,7 +553,10 @@ class UnitFormTests(TestCase):
             {
                 "name": "Updated Unit",
                 "code": "UPDATED",
-                "address": "Rua nova, 2",
+                "state": "RO",
+                "municipality": "Porto Velho",
+                "street_address": "Rua nova",
+                "address_number": "2",
                 "cnpj": "11.222.333/0001-81",
                 "state_registration": "123456789",
                 "registration_hash": "0x" + ("b" * 64),
@@ -266,7 +591,12 @@ class UnitRegistrationPersistenceTests(TestCase):
         return {
             "name": "  Armazém   Primavera  ",
             "code": " prim ",
-            "address": " Rua das Flores, 10 ",
+            "postal_code": "76801-000",
+            "state": "ro",
+            "municipality": " Porto Velho ",
+            "neighborhood": " Centro ",
+            "street_address": " Rua das Flores ",
+            "address_number": " 10 ",
             "cnpj": "11.222.333/0001-81",
             "state_registration": " sp-123 ",
         }
@@ -282,7 +612,9 @@ class UnitRegistrationPersistenceTests(TestCase):
 
         self.assertEqual(saved.name, "Armazém Primavera")
         self.assertEqual(saved.code, "PRIM")
-        self.assertEqual(saved.address, "Rua das Flores, 10")
+        self.assertEqual(saved.street_address, "Rua das Flores")
+        self.assertEqual(saved.address_number, "10")
+        self.assertEqual(saved.postal_code, "76801000")
         self.assertEqual(saved.state_registration, "SP-123")
         self.assertEqual(saved.registration_hash, calculate_unit_registration_hash(data))
         self.assertIsNone(saved.chain_unit_id)
@@ -293,7 +625,10 @@ class UnitRegistrationPersistenceTests(TestCase):
             company=self.company,
             name="Armazém Antigo",
             code="OLD",
-            address="Rua antiga, 1",
+            state="RO",
+            municipality="Porto Velho",
+            street_address="Rua antiga",
+            address_number="1",
             cnpj="11444777000323",
             state_registration="RJ-456",
         )
@@ -644,7 +979,8 @@ class UnitViewTests(TestCase):
             company=cls.company,
             name="Main Unit",
             code="MAIN",
-            address="Main Street, 1",
+            street_address="Main Street",
+            address_number="1",
             cnpj="11444777000404",
             state_registration="SP-100",
         )
@@ -652,7 +988,8 @@ class UnitViewTests(TestCase):
             company=cls.other_company,
             name="Outside Unit",
             code="OUTSIDE",
-            address="Outside Street, 2",
+            street_address="Outside Street",
+            address_number="2",
             cnpj="11444777000757",
             state_registration="SP-200",
         )
@@ -701,7 +1038,10 @@ class UnitViewTests(TestCase):
         data = {
             "name": "New Unit",
             "code": "NEW",
-            "address": "New Street, 3",
+            "state": "RO",
+            "municipality": "Ariquemes",
+            "street_address": "New Street",
+            "address_number": "3",
             "cnpj": "11.222.333/0001-81",
             "state_registration": "SP-300",
         }
@@ -727,6 +1067,32 @@ class UnitViewTests(TestCase):
         self.assertNotContains(response, outside.user.username)
         self.assertContains(response, reverse("companies:member_detail", kwargs={"company_id": self.company.pk, "membership_id": member.pk}))
 
+    def test_non_administrator_member_list_shows_only_their_own_membership(self) -> None:
+        """Keep the team page available while hiding other members from staff."""
+
+        member_membership = CompanyMembership.objects.get(
+            company=self.company,
+            user=self.member_user,
+        )
+        MembershipRole.objects.create(
+            membership=member_membership,
+            role=MembershipRole.Role.RECEIVING,
+            granted_by=self.admin_user,
+        )
+        MembershipRole.objects.create(
+            membership=member_membership,
+            role=MembershipRole.Role.ISSUANCE,
+            granted_by=self.admin_user,
+        )
+        self.client.force_login(self.member_user)
+        url = reverse("companies:member_list", kwargs={"company_id": self.company.pk})
+
+        response = self.client.get(url)
+
+        self.assertContains(response, self.member_user.username)
+        self.assertNotContains(response, self.admin_user.username)
+        self.assertNotContains(response, "Convidar funcionário")
+
     def test_member_pages_require_active_membership_and_scope_details(self) -> None:
         """Reject anonymous users, nonmembers, and cross-company detail IDs."""
 
@@ -742,14 +1108,30 @@ class UnitViewTests(TestCase):
         self.admin_membership.save()
         self.assertEqual(self.client.get(list_url).status_code, 404)
 
-    def test_member_detail_shows_company_member(self) -> None:
-        """Allow an active member to open a company-scoped member detail."""
+    def test_member_can_open_own_detail_but_not_another_members_detail(self) -> None:
+        """Enforce the self-only detail rule even when a membership ID is guessed."""
 
         self.client.force_login(self.member_user)
-        url = reverse("companies:member_detail", kwargs={"company_id": self.company.pk, "membership_id": self.admin_membership.pk})
-        response = self.client.get(url)
-        self.assertContains(response, self.admin_user.username)
-        self.assertContains(response, "Administrador")
+        member_membership = CompanyMembership.objects.get(
+            company=self.company,
+            user=self.member_user,
+        )
+        own_url = reverse(
+            "companies:member_detail",
+            kwargs={"company_id": self.company.pk, "membership_id": member_membership.pk},
+        )
+        other_url = reverse(
+            "companies:member_detail",
+            kwargs={"company_id": self.company.pk, "membership_id": self.admin_membership.pk},
+        )
+
+        own_response = self.client.get(own_url)
+
+        self.assertEqual(own_response.status_code, 200)
+        self.assertContains(own_response, self.member_user.username)
+        self.assertContains(own_response, "Permissões na plataforma")
+        self.assertNotContains(own_response, self.admin_user.username)
+        self.assertEqual(self.client.get(other_url).status_code, 404)
 
     def test_unit_list_is_scoped_to_the_company(self) -> None:
         self.client.force_login(self.admin_user)
@@ -767,6 +1149,46 @@ class UnitViewTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
+    def test_wallet_permission_panel_has_an_htmx_only_response(self) -> None:
+        """Refresh the wallet panel independently while preserving the full page route."""
+
+        self.client.force_login(self.admin_user)
+        detail_url = self.detail_url(self.unit.pk)
+
+        panel_response = self.client.get(
+            detail_url,
+            {"fragment": "wallet-permissions"},
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_TARGET="unit-wallet-permissions",
+        )
+
+        self.assertEqual(panel_response.status_code, 200)
+        self.assertTemplateUsed(
+            panel_response,
+            "companies/_unit_wallet_permissions.html",
+        )
+        self.assertContains(panel_response, 'id="unit-wallet-permissions"')
+        self.assertNotContains(panel_response, "Dados da unidade")
+
+        full_page_response = self.client.get(
+            detail_url,
+            {"fragment": "wallet-permissions"},
+        )
+        mismatched_target_response = self.client.get(
+            detail_url,
+            {"fragment": "wallet-permissions"},
+            HTTP_HX_REQUEST="true",
+            HTTP_HX_TARGET="main-content",
+        )
+
+        self.assertEqual(full_page_response.status_code, 200)
+        self.assertTemplateUsed(full_page_response, "companies/unit_detail.html")
+        self.assertContains(full_page_response, "Dados da unidade")
+        self.assertTemplateUsed(
+            mismatched_target_response,
+            "companies/unit_detail.html",
+        )
+
     def test_user_without_company_membership_cannot_access_units(self) -> None:
         self.client.force_login(self.grantor)
 
@@ -783,7 +1205,7 @@ class UnitViewTests(TestCase):
 
         response = self.client.get(self.detail_url(self.unit.pk))
 
-        self.assertContains(response, "Hash local calculada")
+        self.assertContains(response, "Hash de identificação da unidade")
         self.assertContains(response, self.unit.registration_hash)
         self.assertContains(response, "Aguardando registro na blockchain")
         self.assertContains(response, "chain_unit_id")
@@ -882,7 +1304,7 @@ class UnitViewTests(TestCase):
 
 
 class MemberCreateViewTests(TestCase):
-    """Verify that administrators can add existing accounts to one company."""
+    """Verify company-scoped invitations and membership validation."""
 
     @classmethod
     def setUpTestData(cls) -> None:
@@ -900,6 +1322,7 @@ class MemberCreateViewTests(TestCase):
         )
         cls.target_user = User.objects.create_user(
             username="membership-target",
+            email="target@example.com",
             password="secure-membership-password",
         )
         cls.inactive_user = User.objects.create_user(
@@ -956,24 +1379,25 @@ class MemberCreateViewTests(TestCase):
         self.assertNotIn(self.member_user, form.fields["user"].queryset)
         self.assertNotIn(self.inactive_user, form.fields["user"].queryset)
 
-    def test_administrator_can_add_existing_user_to_company(self) -> None:
+    def test_administrator_can_invite_existing_user_to_company(self) -> None:
         self.client.force_login(self.admin_user)
 
         response = self.client.post(
             self.new_url(),
-            {"user": self.target_user.pk},
+            {"email": self.target_user.email, "can_register_participants": "on"},
+            follow=True,
         )
 
-        self.assertRedirects(response, self.list_url())
-        membership = CompanyMembership.objects.get(
+        self.assertRedirects(response, self.new_url())
+        self.assertContains(response, "Convite enviado com sucesso.")
+        self.assertContains(response, 'data-auto-dismiss="true"')
+        invitation = CompanyInvitation.objects.get(
             company=self.company,
-            user=self.target_user,
+            email=self.target_user.email,
         )
-        self.assertTrue(membership.active)
-        history = AccessChange.objects.get(membership=membership)
-        self.assertEqual(history.actor, self.admin_user)
-        self.assertEqual(history.action, AccessChange.Action.MEMBERSHIP_GRANTED)
-        self.assertContains(self.client.get(self.list_url()), self.target_user.username)
+        self.assertEqual(invitation.invited_by, self.admin_user)
+        self.assertFalse(CompanyMembership.objects.filter(company=self.company, user=self.target_user).exists())
+        self.assertTrue(invitation.roles.filter(role=MembershipRole.Role.REGISTRATION).exists())
 
     def test_duplicate_membership_is_rejected(self) -> None:
         CompanyMembership.objects.create(
@@ -984,7 +1408,7 @@ class MemberCreateViewTests(TestCase):
 
         response = self.client.post(
             self.new_url(),
-            {"user": self.target_user.pk},
+            {"email": self.target_user.email, "can_register_participants": "on"},
         )
 
         self.assertEqual(response.status_code, 200)
@@ -995,7 +1419,8 @@ class MemberCreateViewTests(TestCase):
             ).count(),
             1,
         )
-        self.assertIn("user", response.context["form"].errors)
+        self.assertIn("email", response.context["form"].errors)
+        self.assertFalse(CompanyInvitation.objects.filter(email=self.target_user.email).exists())
 
     def test_company_is_taken_from_url_not_from_posted_data(self) -> None:
         self.client.force_login(self.admin_user)
@@ -1003,22 +1428,23 @@ class MemberCreateViewTests(TestCase):
         response = self.client.post(
             self.new_url(),
             {
-                "user": self.target_user.pk,
+                "email": self.target_user.email,
+                "can_register_participants": "on",
                 "company": self.other_company.pk,
             },
         )
 
-        self.assertRedirects(response, self.list_url())
+        self.assertRedirects(response, self.new_url())
         self.assertTrue(
-            CompanyMembership.objects.filter(
+            CompanyInvitation.objects.filter(
                 company=self.company,
-                user=self.target_user,
+                email=self.target_user.email,
             ).exists()
         )
         self.assertFalse(
-            CompanyMembership.objects.filter(
+            CompanyInvitation.objects.filter(
                 company=self.other_company,
-                user=self.target_user,
+                email=self.target_user.email,
             ).exists()
         )
 

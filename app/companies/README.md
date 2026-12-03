@@ -205,6 +205,40 @@ the first team-management flow:
   administrator. Hiding the link is only a UI convenience; the server check is
   mandatory.
 
+## Accept a staff invitation — implemented
+
+`CompanyInvitationAcceptView` serves `/companies/invitations/<token>/`. The
+invitation email is currently printed by Django's console email backend, so
+the developer copies the link from the server terminal during this MVP phase.
+The link expires after seven days and the database stores only its SHA-256
+digest.
+
+- A new recipient enters a full name, username, optional phone number and
+  password. The email address comes from the invitation and is not editable.
+- If that email already belongs to an account, the recipient signs in to that
+  account before accepting. The invitation cannot create a second account for
+  the same email.
+- The page displays company roles and unit permissions captured when the
+  invitation was sent. Submitted form data cannot add or change those grants.
+- `companies.services.invitation_acceptance.accept_company_invitation` locks
+  the invitation and creates the account (when needed), company membership,
+  roles, unit grants, immutable access-history entries and accepted state in a
+  single database transaction.
+- The administrator who sent the invitation remains the recorded actor of
+  each grant. The inviter must still be an active company administrator when
+  the invitation is accepted. Each operational unit grant includes `can_view`
+  so the member can open the relevant unit pages.
+- Accepting the invitation grants SaaS access only. Wallet verification and
+  on-chain permissions are separate workflows and are not changed here.
+- After acceptance, the new member is signed in and sent to the selected
+  company's landing page. The selected company is stored only as navigation
+  state; each company-scoped request still checks membership independently.
+- The invite page lists unexpired pending invitations for administrators. Its
+  resend button displays a 60-second browser countdown from the last email time.
+  Resending replaces the token, invalidates the previous link, preserves the
+  selected permissions and original expiry, and prints the new email through
+  the console backend. The countdown is a UI timer, not a server rate limit.
+
 ## Manage membership roles — implemented
 
 `MembershipRoleForm`, `MemberRoleCreateView` and `MemberRoleRevokeView` manage
