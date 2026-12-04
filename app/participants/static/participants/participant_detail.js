@@ -216,33 +216,27 @@
     linkForm?.addEventListener("submit", async (event) => {
         event.preventDefault();
         const button = linkForm.querySelector("button");
+        const emailInput = linkForm.elements.email;
         if (button) button.disabled = true;
         try {
-            const result = await postJson(linkForm.dataset.createUrl, {});
-            linkResult.innerHTML = "";
+            const result = await postJson(linkForm.dataset.sendUrl, {
+                email: emailInput.value.trim(),
+            });
+            linkResult.replaceChildren();
             const label = document.createElement("p");
             label.className = "font-semibold text-[#1E6B3C]";
-            const localizedExpiry = interpolate(
-                gettext("Expires on %(date)s."),
-                { date: new Date(result.expires_at).toLocaleString(document.documentElement.lang || undefined) },
-                true,
-            );
-            label.textContent = `${result.message} ${localizedExpiry}`;
-            const input = document.createElement("input");
-            input.className = "mt-2 w-full rounded-[7px] border border-[#C9DFD0] bg-white px-3 py-2 font-mono text-[10px]";
-            input.readOnly = true;
-            input.value = result.url;
-            input.setAttribute("aria-label", gettext("Link de aceite para copiar"));
-            const copy = document.createElement("button");
-            copy.type = "button";
-            copy.className = "mt-2 min-h-[36px] rounded-[7px] bg-[#1E6B3C] px-3 text-[11px] font-semibold text-white";
-            copy.textContent = gettext("Copiar link");
-            copy.addEventListener("click", async () => {
-                await navigator.clipboard.writeText(result.url);
-                copy.textContent = gettext("Link copiado");
-            });
-            linkResult.append(label, input, copy);
+            label.textContent = result.message;
+            linkResult.append(label);
             linkResult.classList.remove("hidden");
+            document.querySelector("#participant-active-link")?.classList.add("hidden");
+            const buttonIcon = button.querySelector("i");
+            if (buttonIcon) {
+                button.replaceChildren(buttonIcon);
+                const resendLabel = gettext("Reenviar link de aceite por e-mail");
+                button.append(document.createTextNode(` ${resendLabel}`));
+            } else {
+                button.textContent = gettext("Reenviar link de aceite por e-mail");
+            }
         } catch (error) {
             showMessage(error.message, "error");
         } finally {

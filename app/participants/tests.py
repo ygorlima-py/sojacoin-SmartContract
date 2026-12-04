@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import re
+import tempfile
 from datetime import datetime, timedelta, timezone as datetime_timezone
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
+from django.core import mail
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.test import Client, TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from eth_account import Account
@@ -30,6 +35,7 @@ from blockchain.services.transactions import (
 from companies.models import Company, CompanyMembership, MembershipRole
 
 from . import services
+from .forms import ParticipantForm
 from .models import (
     Participant,
     ParticipantAcceptanceChallenge,
@@ -92,6 +98,9 @@ class ParticipantFlowTestCase(TestCase):
     """Build one authorized company, one SojaCoin and two test wallets."""
 
     def setUp(self) -> None:
+        self.media_directory = tempfile.TemporaryDirectory()
+        self.media_settings = override_settings(MEDIA_ROOT=Path(self.media_directory.name))
+        self.media_settings.enable()
         self.company = Company.objects.create(
             legal_name="Campo Claro Armazens Ltda.",
             trade_name="Campo Claro",
@@ -100,6 +109,19 @@ class ParticipantFlowTestCase(TestCase):
         self.grantor = User.objects.create_user(
             username="company-admin",
             password="test-password",
+        )
+        role_grantor = User.objects.create_user(
+            username="role-grantor",
+            password="test-password",
+        )
+        administrator_membership = CompanyMembership.objects.create(
+            company=self.company,
+            user=self.grantor,
+        )
+        MembershipRole.objects.create(
+            membership=administrator_membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            granted_by=role_grantor,
         )
         self.operator = User.objects.create_user(
             username="registration-operator",
@@ -113,6 +135,16 @@ class ParticipantFlowTestCase(TestCase):
             membership=membership,
             role=MembershipRole.Role.REGISTRATION,
             granted_by=self.grantor,
+        )
+        self.terms_document = services.publish_participant_terms_pdf(
+            user=self.grantor,
+            company_id=self.company.pk,
+            uploaded_file=SimpleUploadedFile(
+                "participant-terms.pdf",
+                b"%PDF-1.4\nSojaCoin participant test terms.\n%%EOF",
+                content_type="application/pdf",
+            ),
+            company_approval_confirmed=True,
         )
         self.network = Network.objects.create(
             name="Anvil local",
@@ -130,11 +162,19 @@ class ParticipantFlowTestCase(TestCase):
             user=self.operator,
             company_id=self.company.pk,
             name="Produtor de Teste",
+            email="produtor@example.com",
             wallet_address=PRODUCER_ACCOUNT.address,
         )
         self.web3 = Mock()
         self.web3.eth.get_code.return_value = b""
         self.contract = self.make_contract()
+
+    def tearDown(self) -> None:
+        """Remove test PDFs and restore the project media configuration."""
+
+        self.media_settings.disable()
+        self.media_directory.cleanup()
+        super().tearDown()
 
     def make_contract(
         self,
@@ -294,18 +334,48 @@ class ParticipantFlowTestCase(TestCase):
 class ParticipantRecordsAndViewsTests(ParticipantFlowTestCase):
     """Cover company scoping, wallet uniqueness, immutable terms and public links."""
 
-    def test_create_saves_normalized_wallet_and_reproducible_test_term_hash(self) -> None:
-        """The text users see hashes to the exact value kept for the proposal."""
+    def test_create_saves_wallet_email_and_published_pdf_hash(self) -> None:
+        """The participant references the published PDF and its exact hash."""
 
         self.assertEqual(
             self.participant.wallet_address_normalized,
             PRODUCER_ACCOUNT.address.lower(),
         )
-        self.assertEqual(
-            self.terms.terms_hash,
-            Web3.to_hex(Web3.keccak(text=self.terms.content)),
+        self.assertEqual(self.terms.document_id, self.terms_document.pk)
+        self.assertEqual(self.terms.terms_hash, self.terms_document.terms_hash)
+        self.assertEqual(self.participant.email, "produtor@example.com")
+
+    def test_participant_form_requires_a_valid_email_for_new_records(self) -> None:
+        """The employee must provide a delivery address when creating a participant."""
+
+        form = ParticipantForm(
+            data={
+                "name": "Novo Participante",
+                "wallet_address": OTHER_ACCOUNT.address,
+            },
+            company_id=self.company.pk,
         )
-        self.assertIn("TERMO DE TESTE — SEM VALIDADE JURÍDICA", self.terms.content)
+        self.assertFalse(form.is_valid())
+        self.assertIn("email", form.errors)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_acceptance_email_is_blocked_until_proposal_is_confirmed(self) -> None:
+        """A participant cannot receive an acceptance link before the chain proposal."""
+
+        client = Client()
+        client.force_login(self.operator)
+        response = client.post(
+            reverse(
+                "participants:acceptance_email",
+                args=[self.company.pk, self.participant.pk],
+            ),
+            data='{"email":"producer@example.com"}',
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(ParticipantAcceptanceLink.objects.count(), 0)
+        self.assertEqual(mail.outbox, [])
 
     def test_same_wallet_is_rejected_case_insensitively_within_company(self) -> None:
         """A checksum variation cannot create a second company producer."""
@@ -604,7 +674,8 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
         self.assertEqual(link.terms.content, self.terms.content)
         response = Client().get(reverse("participants:accept", args=[self.token]))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, self.terms.content.splitlines()[0])
+        self.assertContains(response, self.terms_document.original_filename)
+        self.assertContains(response, self.terms_document.terms_hash)
         self.assertContains(response, PRODUCER_ACCOUNT.address.lower())
 
     def test_cancelled_and_expired_links_cannot_be_opened(self) -> None:
@@ -639,6 +710,62 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
         with self.assertRaises(ValidationError):
             services.get_participant_acceptance_link(self.token)
         self.assertEqual(services.get_participant_acceptance_link(new_token).pk, new_link.pk)
+
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
+    def test_acceptance_email_sends_link_and_records_recipient(self) -> None:
+        """The email backend receives the individual link and its recipient snapshot."""
+
+        client = Client()
+        client.force_login(self.operator)
+        response = client.post(
+            reverse(
+                "participants:acceptance_email",
+                args=[self.company.pk, self.participant.pk],
+            ),
+            data='{"email":"Producer.New@Example.com"}',
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(mail.outbox[-1].to, ["producer.new@example.com"])
+        self.assertIn("http://testserver/participants/accept/", mail.outbox[-1].body)
+        token_match = re.search(r"/participants/accept/([A-Za-z0-9_-]+)/", mail.outbox[-1].body)
+        self.assertIsNotNone(token_match)
+
+        self.link.refresh_from_db()
+        self.assertIsNotNone(self.link.canceled_at)
+        sent_link = ParticipantAcceptanceLink.objects.get(email_sent_at__isnull=False)
+        self.assertEqual(sent_link.email_recipient, "producer.new@example.com")
+        self.assertIsNotNone(sent_link.email_sent_at)
+        self.assertEqual(
+            sent_link.token_hash,
+            services._token_digest(token_match.group(1)),
+        )
+        self.assertEqual(
+            Participant.objects.get(pk=self.participant.pk).email,
+            "producer.new@example.com",
+        )
+
+    def test_email_backend_failure_keeps_existing_link_usable(self) -> None:
+        """A failed replacement email does not cancel the link already sent."""
+
+        with patch("participants.services.send_mail", side_effect=OSError("mail unavailable")):
+            with self.assertRaises(services.ParticipantAcceptanceEmailDeliveryError):
+                services.send_participant_acceptance_email(
+                    user=self.operator,
+                    company_id=self.company.pk,
+                    participant_id=self.participant.pk,
+                    email="new@example.com",
+                    public_base_url="https://example.test",
+                )
+
+        self.link.refresh_from_db()
+        self.assertIsNone(self.link.canceled_at)
+        self.assertEqual(ParticipantAcceptanceLink.objects.count(), 1)
+        self.assertEqual(
+            Participant.objects.get(pk=self.participant.pk).email,
+            "produtor@example.com",
+        )
 
     def test_eip712_digest_matches_contract_view_and_acceptance_is_prepared(self) -> None:
         """The producer signs the contract's digest, then a separate tx is saved."""

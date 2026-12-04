@@ -1461,3 +1461,6 @@ msgstr "Recebimento confirmado na blockchain."
 
 msgid "A transação exige conferência: os dados confirmados diferem do esperado. O recebimento foi bloqueado."
 msgstr "A transação exige conferência: os dados confirmados diferem do esperado. O recebimento foi bloqueado."
+
+msgid "Reenviar link de aceite por e-mail"
+msgstr "Reenviar link de aceite por e-mail"

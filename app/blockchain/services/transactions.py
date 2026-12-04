@@ -18,6 +18,8 @@ from ..models import (
     DeploymentConfigurationAttempt,
     DeploymentProcess,
     UNIT_REGISTRATION_OPERATION_TYPE,
+    UNIT_AUDITOR_ASSIGNMENT_OPERATION_TYPE,
+    UNIT_AUDIT_SUBMISSION_OPERATION_TYPE,
     UnitRegistrationAttempt,
     UNIT_WALLET_PERMISSION_OPERATION_TYPE,
     UnitWalletPermissionAttempt,
@@ -105,6 +107,66 @@ def _lock_unit_wallet_permission_attempt(
         .filter(transaction_id=record.pk)
         .first()
     )
+
+
+def _lock_unit_auditor_assignment_attempt(
+    record: BlockchainTransaction,
+) -> Any | None:
+    """Lock an audit assignment so it follows the shared transaction lifecycle."""
+
+    if record.operation_type != UNIT_AUDITOR_ASSIGNMENT_OPERATION_TYPE:
+        return None
+    attempt_model = apps.get_model("audits", "UnitAuditorAssignmentAttempt")
+    return (
+        attempt_model.objects.select_for_update()
+        .filter(transaction_id=record.pk)
+        .first()
+    )
+
+
+def _lock_unit_audit_submission_attempt(record: BlockchainTransaction) -> Any | None:
+    """Lock an audit-report attempt before changing its linked transaction."""
+
+    if record.operation_type != UNIT_AUDIT_SUBMISSION_OPERATION_TYPE:
+        return None
+    attempt_model = apps.get_model("audits", "UnitAuditTransactionAttempt")
+    return (
+        attempt_model.objects.select_for_update()
+        .select_related("report")
+        .filter(transaction_id=record.pk)
+        .first()
+    )
+
+
+def _close_failed_unit_audit_attempt(attempt: Any | None) -> None:
+    """Release the unit's audit-send lock and restore its report to draft."""
+
+    if attempt is None:
+        return
+    if attempt.is_open:
+        attempt.is_open = False
+        attempt.save(update_fields=("is_open", "updated_at"))
+    report_model = apps.get_model("audits", "UnitAuditReport")
+    report = report_model.objects.select_for_update().get(pk=attempt.report_id)
+    if report.status == "prepared":
+        report.status = "draft"
+        report.save(update_fields=("status", "updated_at"))
+
+
+def _mark_unit_audit_attempt_for_review(attempt: Any | None, reason: str) -> None:
+    """Keep a reorganized audit from being shown as confirmed."""
+
+    if attempt is None:
+        return
+    attempt.needs_review = True
+    attempt.review_reason = reason.strip()[:500] or "A transação foi reorganizada pela rede."
+    attempt.is_open = False
+    attempt.save(update_fields=("needs_review", "review_reason", "is_open", "updated_at"))
+    report_model = apps.get_model("audits", "UnitAuditReport")
+    report = report_model.objects.select_for_update().get(pk=attempt.report_id)
+    if report.status == "confirmed":
+        report.status = "needs_review"
+        report.save(update_fields=("status", "updated_at"))
 
 
 def _lock_participant_registration_attempt(
@@ -244,6 +306,8 @@ def submit_transaction(
             if record.operation_type == UNIT_WALLET_PERMISSION_OPERATION_TYPE
             else None
         )
+        auditor_assignment_attempt = _lock_unit_auditor_assignment_attempt(record)
+        unit_audit_attempt = _lock_unit_audit_submission_attempt(record)
         participant_attempt = (
             _lock_participant_registration_attempt(record)
             if record.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
@@ -298,6 +362,22 @@ def submit_transaction(
                 raise ValidationError(
                     "A tentativa de permissão não está aguardando o envio da carteira."
                 )
+        if locked.operation_type == UNIT_AUDITOR_ASSIGNMENT_OPERATION_TYPE and (
+            auditor_assignment_attempt is None
+            or not auditor_assignment_attempt.is_open
+            or auditor_assignment_attempt.submission_started_at is None
+        ):
+            raise ValidationError(
+                "A designação do auditor não está aguardando o envio da carteira."
+            )
+        if locked.operation_type == UNIT_AUDIT_SUBMISSION_OPERATION_TYPE and (
+            unit_audit_attempt is None
+            or not unit_audit_attempt.is_open
+            or unit_audit_attempt.submission_started_at is None
+        ):
+            raise ValidationError(
+                "O relatório de auditoria não está aguardando o envio da carteira."
+            )
         if locked.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE:
             if participant_attempt is None:
                 raise ValidationError(
@@ -379,6 +459,8 @@ def confirm_transaction(
             if record.operation_type == UNIT_WALLET_PERMISSION_OPERATION_TYPE
             else None
         )
+        auditor_assignment_attempt = _lock_unit_auditor_assignment_attempt(record)
+        unit_audit_attempt = _lock_unit_audit_submission_attempt(record)
         participant_attempt = (
             _lock_participant_registration_attempt(record)
             if record.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
@@ -403,6 +485,15 @@ def confirm_transaction(
         ):
             raise ValidationError("A tentativa de permissão da carteira não foi encontrada.")
         if (
+            locked.operation_type == UNIT_AUDITOR_ASSIGNMENT_OPERATION_TYPE
+            and auditor_assignment_attempt is None
+        ):
+            raise ValidationError("A tentativa de designação do auditor não foi encontrada.")
+        if locked.operation_type == UNIT_AUDIT_SUBMISSION_OPERATION_TYPE and (
+            unit_audit_attempt is None or not unit_audit_attempt.is_open
+        ):
+            raise ValidationError("A tentativa de auditoria não está aberta para confirmação.")
+        if (
             locked.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
             and participant_attempt is None
         ):
@@ -422,6 +513,12 @@ def confirm_transaction(
         if receipt_attempt is not None and receipt_attempt.is_open:
             receipt_attempt.is_open = False
             receipt_attempt.save(update_fields=("is_open", "updated_at"))
+        if auditor_assignment_attempt is not None and auditor_assignment_attempt.is_open:
+            auditor_assignment_attempt.is_open = False
+            auditor_assignment_attempt.save(update_fields=("is_open", "updated_at"))
+        if unit_audit_attempt is not None and unit_audit_attempt.is_open:
+            unit_audit_attempt.is_open = False
+            unit_audit_attempt.save(update_fields=("is_open", "updated_at"))
         if issuance_batch_attempt is not None and issuance_batch_attempt.is_open:
             issuance_batch_attempt.is_open = False
             issuance_batch_attempt.save(update_fields=("is_open", "updated_at"))
@@ -454,6 +551,8 @@ def fail_transaction(
             if record.operation_type == UNIT_WALLET_PERMISSION_OPERATION_TYPE
             else None
         )
+        auditor_assignment_attempt = _lock_unit_auditor_assignment_attempt(record)
+        unit_audit_attempt = _lock_unit_audit_submission_attempt(record)
         participant_attempt = (
             _lock_participant_registration_attempt(record)
             if record.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
@@ -479,6 +578,15 @@ def fail_transaction(
             and wallet_permission_attempt is None
         ):
             raise ValidationError("A tentativa de permissão da carteira não foi encontrada.")
+        if (
+            locked.operation_type == UNIT_AUDITOR_ASSIGNMENT_OPERATION_TYPE
+            and auditor_assignment_attempt is None
+        ):
+            raise ValidationError("A tentativa de designação do auditor não foi encontrada.")
+        if locked.operation_type == UNIT_AUDIT_SUBMISSION_OPERATION_TYPE and (
+            unit_audit_attempt is None or not unit_audit_attempt.is_open
+        ):
+            raise ValidationError("A tentativa de auditoria não pode ser encerrada neste estado.")
         if (
             locked.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
             and participant_attempt is None
@@ -509,6 +617,10 @@ def fail_transaction(
         if wallet_permission_attempt is not None and wallet_permission_attempt.is_open:
             wallet_permission_attempt.is_open = False
             wallet_permission_attempt.save(update_fields=("is_open", "updated_at"))
+        if auditor_assignment_attempt is not None and auditor_assignment_attempt.is_open:
+            auditor_assignment_attempt.is_open = False
+            auditor_assignment_attempt.save(update_fields=("is_open", "updated_at"))
+        _close_failed_unit_audit_attempt(unit_audit_attempt)
         if participant_attempt is not None and participant_attempt.is_open:
             participant_attempt.is_open = False
             participant_attempt.save(update_fields=("is_open", "updated_at"))
@@ -542,12 +654,16 @@ def mark_transaction_reorged(
         )
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
+        auditor_assignment_attempt = _lock_unit_auditor_assignment_attempt(record)
+        unit_audit_attempt = _lock_unit_audit_submission_attempt(record)
         locked = _lock_transaction(record)
         if locked.status == BlockchainTransaction.Status.REORGED:
             _mark_deployment_process_for_review(locked)
             _mark_participant_terms_for_review(participant_attempt)
             _mark_receipt_operation_for_review(receipt_attempt)
             _mark_issuance_batch_for_review(issuance_batch_attempt, reason)
+            _mark_auditor_assignment_for_review(auditor_assignment_attempt, reason)
+            _mark_unit_audit_attempt_for_review(unit_audit_attempt, reason)
             return locked
         if locked.status != BlockchainTransaction.Status.CONFIRMED:
             raise ValidationError("Only a confirmed transaction can be reorged.")
@@ -559,7 +675,23 @@ def mark_transaction_reorged(
         _mark_participant_terms_for_review(participant_attempt)
         _mark_receipt_operation_for_review(receipt_attempt)
         _mark_issuance_batch_for_review(issuance_batch_attempt, reason)
+        _mark_auditor_assignment_for_review(auditor_assignment_attempt, reason)
+        _mark_unit_audit_attempt_for_review(unit_audit_attempt, reason)
         return locked
+
+
+def _mark_auditor_assignment_for_review(attempt: Any | None, reason: str) -> None:
+    """Mark a formerly confirmed auditor assignment for review after a reorg."""
+
+    if attempt is None:
+        return
+    attempt.needs_review = True
+    attempt.review_reason = reason.strip()[:500] or "A transação foi reorganizada pela rede."
+    if attempt.is_open:
+        attempt.is_open = False
+    attempt.save(
+        update_fields=("needs_review", "review_reason", "is_open", "updated_at")
+    )
 
 
 def _mark_participant_terms_for_review(attempt: Any | None) -> None:

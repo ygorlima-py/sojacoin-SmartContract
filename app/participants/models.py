@@ -54,6 +54,7 @@ class Participant(TimestampedModel):
         verbose_name="Empresa",
     )
     name = models.CharField("Nome do participante", max_length=200)
+    email = models.EmailField("E-mail do participante", max_length=254, blank=True)
     wallet_address = models.CharField("Carteira", max_length=42)
     wallet_address_normalized = models.CharField(
         "Carteira normalizada",
@@ -83,6 +84,7 @@ class Participant(TimestampedModel):
 
         super().clean()
         self.name = (self.name or "").strip()
+        self.email = (self.email or "").strip().casefold()
         self.wallet_address = (self.wallet_address or "").strip()
         self.wallet_address_normalized = normalize_wallet_address(self.wallet_address)
         if not self.name:
@@ -405,6 +407,8 @@ class ParticipantAcceptanceLink(TimestampedModel):
     )
     token_hash = models.CharField("Hash do código", max_length=64, unique=True)
     expires_at = models.DateTimeField("Expira em")
+    email_recipient = models.EmailField("E-mail destinatário", max_length=254, blank=True)
+    email_sent_at = models.DateTimeField("E-mail enviado ao backend em", null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -423,6 +427,9 @@ class ParticipantAcceptanceLink(TimestampedModel):
         super().clean()
         if not re.fullmatch(r"[0-9a-f]{64}", self.token_hash or ""):
             raise ValidationError({"token_hash": "A hash do link é inválida."})
+        self.email_recipient = (self.email_recipient or "").strip().casefold()
+        if self.email_sent_at and not self.email_recipient:
+            raise ValidationError("O envio registrado precisa ter um destinatário.")
         if self.used_at and self.canceled_at:
             raise ValidationError("Um link usado não pode estar cancelado.")
 
@@ -439,11 +446,16 @@ class ParticipantAcceptanceLink(TimestampedModel):
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Keep link identity fixed and allow only one-way lifecycle timestamps."""
 
+        self.email_recipient = (self.email_recipient or "").strip().casefold()
         if self.pk:
             previous = type(self).objects.get(pk=self.pk)
             immutable_fields = ("terms_id", "token_hash", "expires_at", "created_by_id")
             if any(getattr(previous, field) != getattr(self, field) for field in immutable_fields):
                 raise ValidationError("Os dados de identificação do link são imutáveis.")
+            if previous.email_recipient and previous.email_recipient != self.email_recipient:
+                raise ValidationError("O destinatário do link enviado não pode ser alterado.")
+            if previous.email_sent_at and previous.email_sent_at != self.email_sent_at:
+                raise ValidationError("A data de envio do link não pode ser alterada.")
             if previous.used_at and previous.used_at != self.used_at:
                 raise ValidationError("A data de uso do link não pode ser alterada.")
             if previous.canceled_at and previous.canceled_at != self.canceled_at:

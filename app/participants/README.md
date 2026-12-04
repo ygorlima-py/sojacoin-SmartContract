@@ -32,16 +32,16 @@ certify that it has legal approval.
 
 ## What is stored
 
-- The participant's company, display name, normalized public wallet address and
-  record creator.
+- The participant's company, display name, e-mail address, normalized public
+  wallet address and record creator. Existing participants can keep a blank
+  e-mail until an employee supplies one on the detail page.
 - The immutable PDF version associated with that participant, its Keccak-256 hash,
   proposal state and any later acceptance state. Legacy text-test records remain
   readable and are not rewritten by the migration.
 - The selected network and SojaCoin instance, each proposal and acceptance
   attempt, prepared call data and associated `BlockchainTransaction`.
-- A random, time-limited acceptance link as a SHA-256 digest. The original
-  secret is returned to the employee only when the link is created and is not
-  stored in the database.
+- A random, time-limited acceptance link as a SHA-256 digest. The raw link is
+  included in the outgoing email and is never stored in the database.
 - The participant's EIP-712 challenge, deadline and signature, so an interrupted
   acceptance can be checked against the exact message that was signed.
 
@@ -77,8 +77,9 @@ its reported chain ID before using it.
 1. A company administrator publishes the company's current terms PDF as
    described above.
 2. Open **Participantes** under the company in the SaaS.
-3. Create a participant using their name and public wallet address. The form shows
-   the exact current version and hash; that version is saved with the participant.
+3. Create a participant using their name, e-mail and public wallet address. The
+   form shows the exact current version and hash; that version is saved with the
+   participant.
 4. Open the participant record, choose the network containing the company's active
    SojaCoin and select **Conectar carteira dona e propor cadastro**.
 5. Connect the current SojaCoin owner wallet in that browser. The owner confirms
@@ -88,9 +89,10 @@ its reported chain ID before using it.
    **Consultar confirmação**. The app checks the receipt, the
    `ParticipantRegistrationProposed` event and the pending proposal and PDF hash
    in the contract.
-7. Once the proposal is confirmed, create an acceptance link. Copy it and give
-   it to the participant yourself. The app does not send the link by email or
-   message.
+7. Once the proposal is confirmed, review the participant's e-mail and choose
+   **Enviar link de aceite por e-mail**. The current Django console backend
+   prints the message, recipient and individual link in the server terminal.
+   Forward that link to the participant. The raw link is not stored in the database.
 
 ## Participant flow
 
@@ -135,9 +137,9 @@ signs one message and sends one transaction to accept it.
 If the wallet returns a transaction hash but Django cannot record it, enter
 that same hash on the existing attempt. An uncertain wallet response keeps the
 attempt open; it does not automatically create or send another transaction. An
-unused acceptance link can be canceled. Creating a replacement link cancels the
-previous unused link, and the complete URL is shown only once. Links expire
-after seven days.
+unused acceptance link can be canceled. When a replacement email is accepted by
+the configured backend, its new link replaces the previous unused link. With the
+console backend, copy the URL from the server terminal. Links expire after seven days.
 
 ## Public link and phone testing
 

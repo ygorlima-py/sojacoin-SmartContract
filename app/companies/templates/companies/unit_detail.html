@@ -21,13 +21,22 @@
             <i class="fa-solid fa-warehouse text-[14px]" aria-hidden="true"></i>
             {% translate "Dados da unidade" %}
         </h2>
-        {% if can_manage_units %}
-            <a href="{% url 'companies:unit_edit' company_id=company.pk unit_id=unit.pk %}"
-               class="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2">
-                <i class="fa-solid fa-pen-to-square text-[12px] text-[#17211A]" aria-hidden="true"></i>
-                {% translate "Editar unidade" %}
-            </a>
-        {% endif %}
+        <div class="flex shrink-0 items-center gap-2">
+            {% if can_view_unit_audit %}
+                <a href="{% url 'companies:audits:unit_detail' company_id=company.pk unit_id=unit.pk %}"
+                   class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2">
+                    <i class="fa-solid fa-clipboard-check text-[12px] text-[#17211A]" aria-hidden="true"></i>
+                    {% translate "Auditoria" %}
+                </a>
+            {% endif %}
+            {% if can_manage_units %}
+                <a href="{% url 'companies:unit_edit' company_id=company.pk unit_id=unit.pk %}"
+                   class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2">
+                    <i class="fa-solid fa-pen-to-square text-[12px] text-[#17211A]" aria-hidden="true"></i>
+                    {% translate "Editar unidade" %}
+                </a>
+            {% endif %}
+        </div>
     </div>
     <dl class="grid gap-4 p-4 text-[13px] sm:grid-cols-2">
         <div>

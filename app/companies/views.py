@@ -1109,6 +1109,21 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
                 )
 
         context["can_manage_units"] = can_manage_units
+        context["can_view_unit_audit"] = bool(
+            can_manage_units
+            or (
+                self.membership.roles.filter(
+                    role=MembershipRole.Role.AUDITOR,
+                    active=True,
+                ).exists()
+                and UnitAccess.objects.filter(
+                    membership=self.membership,
+                    unit=self.object,
+                    active=True,
+                    can_audit=True,
+                ).exists()
+            )
+        )
         context["show_unit_blockchain_onboarding"] = bool(
             can_manage_units
             and self.company.active

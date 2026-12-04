@@ -56,6 +56,11 @@ urlpatterns = [
         name="acceptance_link_create",
     ),
     path(
+        "<int:company_id>/<int:participant_id>/acceptance-email/",
+        views.ParticipantAcceptanceEmailView.as_view(),
+        name="acceptance_email",
+    ),
+    path(
         "<int:company_id>/<int:participant_id>/acceptance-links/<int:link_id>/cancel/",
         views.ParticipantAcceptanceLinkCancelView.as_view(),
         name="acceptance_link_cancel",

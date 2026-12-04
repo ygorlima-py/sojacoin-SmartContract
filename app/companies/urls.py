@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from . import views
 
@@ -75,6 +75,10 @@ urlpatterns = [
         "<int:company_id>/units/<int:unit_id>/edit/",
         views.UnitUpdateView.as_view(),
         name="unit_edit",
+    ),
+    path(
+        "<int:company_id>/units/<int:unit_id>/audits/",
+        include(("audits.urls", "audits"), namespace="audits"),
     ),
     path(
         "<int:company_id>/units/<int:unit_id>/onboarding/blockchain/",

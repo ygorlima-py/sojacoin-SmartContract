@@ -634,9 +634,6 @@ msgstr "Approval and issuance submitted"
 msgid "Arquivo"
 msgstr "File"
 
-msgid "Arquivo publicado pela empresa:"
-msgstr "File published by the company:"
-
 msgid "Arquivos PDF privados, até"
 msgstr "Private PDF files, up to"
 
@@ -992,7 +989,7 @@ msgid "Confirmo que a empresa aprovou este PDF para uso com seus participantes."
 msgstr "I confirm that the company approved this PDF for use with its participants."
 
 msgid "Consulta no bloco"
-msgstr "Block lookup"
+msgstr "Read at block"
 
 msgid "Consultando a confirmação da rede…"
 msgstr "Checking network confirmation…"
@@ -2263,9 +2260,6 @@ msgstr "The approval link is no longer active."
 msgid "O link expirou, foi cancelado ou não está mais associado a um lote que possa ser consultado."
 msgstr "The link expired, was canceled, or is no longer associated with a batch that can be viewed."
 
-msgid "O link mostra somente esta proposta. Ele não cria uma conta no SaaS nem dá acesso a dados de outras pessoas."
-msgstr "This link only shows this proposal. It does not create a SaaS account or grant access to other people's data."
-
 msgid "O link não autoriza esta tentativa."
 msgstr "This link does not authorize this attempt."
 
@@ -3094,11 +3088,18 @@ msgstr "Try again with this same hash."
 msgid "Termo apresentado ao participante"
 msgstr "Terms shown to the participant"
 
+msgid "Termo exato associado à proposta"
+msgstr "Exact terms linked to the proposal"
+
 msgid "Termo exato associado à proposta · versão"
 msgstr "Exact terms linked to the proposal · version"
 
 msgid "Termo versão"
 msgstr "Terms version"
+
+msgid "Hash do termo de adesão"
+msgstr "Participation terms hash"
+
 
 msgid "Termos do participante"
 msgstr "Participant terms"
@@ -4164,3 +4165,913 @@ msgstr "This wallet was revoked. Link another wallet."
 
 msgid "Esta carteira está desativada."
 msgstr "This wallet is disabled."
+
+msgid "E-mail do participante"
+msgstr "Participant email"
+
+msgid "Link para aceite do cadastro no SojaCoin"
+msgstr "SojaCoin registration acceptance link"
+
+msgid "O link de aceite será enviado para este endereço."
+msgstr "The acceptance link will be sent to this address."
+
+msgid "nome@exemplo.com"
+msgstr "name@example.com"
+
+msgid "Informe o e-mail para enviar o link de aceite após a proposta ser confirmada."
+msgstr "Enter the email address for the acceptance link after the proposal is confirmed."
+
+msgid "E-mail para aceite"
+msgstr "Acceptance email"
+
+msgid "Link enviado ao backend de e-mail"
+msgstr "Link sent to the email backend"
+
+msgid "Processado em"
+msgstr "Processed on"
+
+msgid "válido até"
+msgstr "valid until"
+
+msgid "Enviar link para este e-mail"
+msgstr "Send the link to this email"
+
+msgid "Reenviar link de aceite por e-mail"
+msgstr "Resend acceptance link by email"
+
+msgid "Enviar link de aceite por e-mail"
+msgstr "Send acceptance link by email"
+
+msgid "E-mail enviado."
+msgstr "Email sent."
+
+msgid "Informe o e-mail do participante antes de enviar o link."
+msgstr "Enter the participant's email before sending the link."
+
+msgid "Configure um endereço público para gerar o link de aceite."
+msgstr "Configure a public URL to generate the acceptance link."
+
+msgid "O termo do participante não foi encontrado."
+msgstr "The participant's terms were not found."
+
+msgid "Informe um e-mail válido para o participante."
+msgstr "Enter a valid email address for the participant."
+
+msgid "O backend de e-mail não conseguiu processar a mensagem."
+msgstr "The email backend could not process the message."
+
+msgid "O backend de e-mail não confirmou o processamento da mensagem."
+msgstr "The email backend did not confirm that it processed the message."
+
+msgid "Olá"
+msgstr "Hello"
+
+msgid "{{ company_name }} enviou para você o termo de aceite do cadastro como participante no SojaCoin."
+msgstr "{{ company_name }} sent you the terms to accept your registration as a SojaCoin participant."
+
+msgid "Confira se esta é a carteira que você usa no SojaCoin"
+msgstr "Check that this is the wallet you use in SojaCoin"
+
+msgid "Leia o termo e aceite pelo link individual abaixo"
+msgstr "Read the terms and accept them using your individual link below"
+
+msgid "O link é válido até"
+msgstr "The link is valid until"
+
+msgid "Proposta registrada"
+msgstr "Proposal recorded"
+
+msgid "Auditoria da unidade"
+msgstr "Unit audit"
+
+msgid "Consulta dos dados registrados na BNB Smart Chain Testnet."
+msgstr "View the data recorded on BNB Smart Chain Testnet."
+
+msgid "Voltar à unidade"
+msgstr "Back to unit"
+
+msgid "Unidade ainda não registrada na blockchain"
+msgstr "Unit is not registered on the blockchain yet"
+
+msgid "Registre a unidade na blockchain antes de consultar a auditoria."
+msgstr "Register the unit on the blockchain before checking its audit."
+
+msgid "Registro confirmado não localizado"
+msgstr "Confirmed registration not found"
+
+msgid "Não foi possível localizar no SaaS o registro confirmado usado por esta unidade."
+msgstr "The SaaS could not find the confirmed registration used by this unit."
+
+msgid "Registro da unidade precisa de conferência"
+msgstr "Unit registration needs review"
+
+msgid "A tentativa de registro mais recente não está confirmada na blockchain."
+msgstr "The latest registration attempt is not confirmed on the blockchain."
+
+msgid "Unidade vinculada a outra rede"
+msgstr "Unit is linked to another network"
+
+msgid "Esta consulta usa a BNB Smart Chain Testnet (ID 97). A unidade está vinculada a outra rede."
+msgstr "This page checks BNB Smart Chain Testnet (ID 97). The unit is linked to another network."
+
+msgid "Consulta indisponível"
+msgstr "Audit data unavailable"
+
+msgid "Não foi possível consultar a BNB Smart Chain Testnet. Tente novamente mais tarde."
+msgstr "Could not query BNB Smart Chain Testnet. Try again later."
+
+msgid "Vínculo dos contratos precisa de conferência"
+msgstr "Contract connection needs review"
+
+msgid "Os dados da unidade ou a ligação entre UnitRegistry e SojaCoin não correspondem ao registro salvo."
+msgstr "The unit data or the link between UnitRegistry and SojaCoin does not match the saved registration."
+
+msgid "Rede do registro"
+msgstr "Registration network"
+
+msgid "ID da unidade na rede"
+msgstr "On-chain unit ID"
+
+msgid "Auditoria desta unidade"
+msgstr "Audit for this unit"
+
+msgid "Dados consultados diretamente no contrato da BNB."
+msgstr "Data read directly from the BNB contract."
+
+msgid "Válida"
+msgstr "Valid"
+
+msgid "Próxima do vencimento"
+msgstr "Expiring soon"
+
+msgid "Vencida"
+msgstr "Expired"
+
+msgid "Aguardando primeira auditoria"
+msgstr "Waiting for first audit"
+
+msgid "Última auditoria"
+msgstr "Last audit"
+
+msgid "Validade até"
+msgstr "Valid until"
+
+msgid "Estoque registrado"
+msgstr "Registered inventory"
+
+msgid "Estoque e validade"
+msgstr "Inventory and audit validity"
+
+msgid "Auditor designado"
+msgstr "Assigned auditor"
+
+msgid "Nenhum auditor designado"
+msgstr "No auditor assigned"
+
+msgid "Registro da unidade"
+msgstr "Unit record"
+
+msgid "Situação na blockchain"
+msgstr "Blockchain status"
+
+msgid "Contratos vinculados"
+msgstr "Linked contracts"
+
+msgid "Hash do último relatório"
+msgstr "Latest report hash"
+
+msgid "Auditoria geral das unidades ativas"
+msgstr "Overall audit status for active units"
+
+msgid "Todas as auditorias estão em dia"
+msgstr "All audits are current"
+
+msgid "Há auditoria pendente ou vencida em uma unidade ativa"
+msgstr "An active unit has a pending or expired audit"
+
+msgid "Período definido pelo contrato:"
+msgstr "Period set by the contract:"
+
+msgid "dias"
+msgstr "days"
+
+msgid "Auditoria mais antiga das unidades ativas"
+msgstr "Oldest audit among active units"
+
+msgid "O contrato exige auditoria válida em todas as unidades ativas para permitir a criação de lotes."
+msgstr "The contract requires current audits for every active unit before allowing batch creation."
+
+msgid "Unidade inativa"
+msgstr "Inactive unit"
+
+msgid "Não exigida enquanto a unidade estiver inativa"
+msgstr "Not required while the unit is inactive"
+
+msgid "Nenhuma unidade ativa no registro"
+msgstr "No active unit in the registry"
+
+msgid "Unidade ainda não conectada à rede"
+msgstr "Unit is not connected to the network yet"
+
+msgid "Conecte a unidade à rede antes de consultar a auditoria."
+msgstr "Connect the unit to the network before checking its audit."
+
+msgid "Cadastro da unidade não localizado na rede"
+msgstr "Unit registration not found on the network"
+
+msgid "Peça ao administrador para conferir o cadastro desta unidade."
+msgstr "Ask an administrator to check this unit's registration."
+
+msgid "Cadastro da unidade aguardando confirmação"
+msgstr "Unit registration awaiting confirmation"
+
+msgid "Aguarde a confirmação do cadastro antes de consultar a auditoria."
+msgstr "Wait for the registration to be confirmed before checking its audit."
+
+msgid "Unidade cadastrada em outra rede"
+msgstr "Unit registered on a different network"
+
+msgid "Peça ao administrador para conferir a rede usada no cadastro."
+msgstr "Ask an administrator to check the network used for registration."
+
+msgid "Cadastro da unidade precisa de conferência"
+msgstr "Unit registration needs review"
+
+msgid "Os dados salvos não correspondem às informações encontradas na rede. Peça ao administrador para conferir o cadastro."
+msgstr "The saved details do not match the information on the network. Ask an administrator to check the registration."
+
+msgid "Rede consultada"
+msgstr "Network checked"
+
+msgid "Informações atualizadas diretamente na rede BNB."
+msgstr "Information updated directly from the BNB network."
+
+msgid "A carteira anterior é inválida."
+msgstr "The previous wallet address is invalid."
+
+msgid "A carteira difere do vínculo selecionado."
+msgstr "The wallet address does not match the selected profile."
+
+msgid "A carteira dona recusou a designação."
+msgstr "The contract owner rejected the assignment."
+
+msgid "A carteira foi aberta. Se a solicitação chegou a ser enviada, informe a hash da atividade para recuperar esta mesma tentativa."
+msgstr "The wallet opened. If the request was sent, enter its transaction hash to recover this attempt."
+
+msgid "A carteira já estava designada antes do envio desta tentativa."
+msgstr "This wallet had already been assigned before this attempt was sent."
+
+msgid "A carteira não pertence ao auditor selecionado."
+msgstr "This wallet does not belong to the selected auditor."
+
+msgid "A carteira recusou a designação. Você pode tentar novamente."
+msgstr "The wallet rejected the assignment. You can try again."
+
+msgid "A carteira selecionada já está designada."
+msgstr "The selected wallet is already assigned."
+
+msgid "A chamada enviada difere dos dados preparados."
+msgstr "The sent call does not match the prepared data."
+
+msgid "A consulta à rede está indisponível. Tente novamente."
+msgstr "The network is unavailable. Try again."
+
+msgid "A conta do administrador precisa estar ativa."
+msgstr "The administrator account must be active."
+
+msgid "A conta do auditor selecionado está inativa."
+msgstr "The selected auditor's account is inactive."
+
+msgid "A designação de auditor está disponível na BNB Testnet."
+msgstr "Auditor assignment is available on BNB Testnet."
+
+msgid "A designação não pode transferir saldo nativo."
+msgstr "The assignment must not transfer native currency."
+
+msgid "A designação precisa de conferência antes de continuar."
+msgstr "The assignment needs review before you continue."
+
+msgid "A empresa ou unidade foi desativada. Atualize a página."
+msgstr "The company or unit was deactivated. Refresh the page."
+
+msgid "A empresa, unidade e rede precisam estar ativas."
+msgstr "The company, unit, and network must be active."
+
+msgid "A hash retornada pela carteira não pode ser trocada."
+msgstr "The hash returned by the wallet cannot be changed."
+
+msgid "A hash retornada pela carteira é inválida."
+msgstr "The hash returned by the wallet is invalid."
+
+msgid "A pessoa, a carteira ou a rede é inválida."
+msgstr "The person, wallet, or network is invalid."
+
+msgid "A rede ainda não confirmou a designação. Consulte novamente em instantes."
+msgstr "The network has not confirmed the assignment yet. Check again shortly."
+
+msgid "A rede ainda não encontrou esta hash. Consulte novamente com a mesma hash."
+msgstr "The network has not found this hash yet. Check again using the same hash."
+
+msgid "A rede retornou dados de chamada inválidos."
+msgstr "The network returned invalid call data."
+
+msgid "A rede retornou outra hash de transação."
+msgstr "The network returned a different transaction hash."
+
+msgid "A transação chama outro contrato."
+msgstr "The transaction calls a different contract."
+
+msgid "A transação falhou na rede. Você pode iniciar outra tentativa."
+msgstr "The transaction failed on the network. You can start another attempt."
+
+msgid "A transação foi incluída, mas o evento não corresponde à designação preparada."
+msgstr "The transaction was included, but its event does not match the prepared assignment."
+
+msgid "A transação precisa usar o registro da unidade e a rede correspondentes."
+msgstr "The transaction must use the matching unit registration and network."
+
+msgid "A unidade não pertence à empresa selecionada."
+msgstr "The unit does not belong to the selected company."
+
+msgid "Administrador responsável"
+msgstr "Responsible administrator"
+
+msgid "Apenas o administrador pode designar o auditor."
+msgstr "Only an administrator can assign the auditor."
+
+msgid "Auditor atual"
+msgstr "Current auditor"
+
+msgid "Auditor da unidade"
+msgstr "Unit auditor"
+
+msgid "Auditor designado e confirmado na rede."
+msgstr "Auditor assigned and confirmed on the network."
+
+msgid "Auditor externo"
+msgstr "External auditor"
+
+msgid "Auditor selecionado"
+msgstr "Selected auditor"
+
+msgid "Carteira anteriormente designada"
+msgstr "Previously assigned wallet"
+
+msgid "Carteira designada"
+msgstr "Assigned wallet"
+
+msgid "A carteira designada não está verificada no seu perfil."
+msgstr "The assigned wallet is not verified in your profile."
+
+msgid "Carteira verificada"
+msgstr "Verified wallet"
+
+msgid "Conceda acesso de auditoria à unidade e peça ao membro para verificar a carteira."
+msgstr "Grant this member audit access to the unit and ask them to verify a wallet."
+
+msgid "Conclua ou confira a designação que já está aberta antes de escolher outra pessoa."
+msgstr "Complete or check the open assignment before choosing another person."
+
+msgid "Conecte a carteira dona do contrato."
+msgstr "Connect the contract owner's wallet."
+
+msgid "Conecte a unidade à rede antes de designar um auditor."
+msgstr "Connect the unit to the network before assigning an auditor."
+
+msgid "Continuar designação"
+msgstr "Continue assignment"
+
+msgid "Dados preparados da chamada"
+msgstr "Prepared call data"
+
+msgid "Designar auditor"
+msgstr "Assign auditor"
+
+msgid "Designação em andamento"
+msgstr "Assignment in progress"
+
+msgid "Esta carteira já pode receber, emitir ou movimentar estoque. Remova essa permissão ou escolha outro auditor."
+msgstr "This wallet can already receive, issue tokens, or move inventory. Remove that permission or choose another auditor."
+
+msgid "Esta designação não está aguardando a carteira."
+msgstr "This assignment is not waiting for the wallet."
+
+msgid "Esta designação não está aguardando uma hash."
+msgstr "This assignment is not waiting for a hash."
+
+msgid "Esta designação não pode ser enviada neste estado."
+msgstr "This assignment cannot be sent in its current state."
+
+msgid "Esta designação não pode ser enviada novamente."
+msgstr "This assignment cannot be sent again."
+
+msgid "Esta pessoa já está designada como auditora desta unidade."
+msgstr "This person is already assigned as the unit's auditor."
+
+msgid "Esta tentativa já está ligada a outra transação."
+msgstr "This attempt is already linked to another transaction."
+
+msgid "Esta tentativa já guarda outra hash. Use a mesma hash."
+msgstr "This attempt already has a saved hash. Use the same hash."
+
+msgid "Esta transação ainda não foi enviada pela carteira."
+msgstr "This transaction has not been sent from the wallet yet."
+
+msgid "Hash a conferir"
+msgstr "Hash to check"
+
+msgid "Histórico de designações"
+msgstr "Assignment history"
+
+msgid "Informe por que esta tentativa precisa de conferência."
+msgstr "Explain why this attempt needs review."
+
+msgid "Informe uma carteira válida."
+msgstr "Enter a valid wallet address."
+
+msgid "Já existe uma designação aberta. Atualize a página e confira a situação."
+msgstr "An assignment is already open. Refresh the page and check its status."
+
+msgid "Motivo da conferência"
+msgstr "Review reason"
+
+msgid "Nenhuma designação registrada."
+msgstr "No assignments recorded."
+
+msgid "Não foi encontrado o registro confirmado desta unidade."
+msgstr "The confirmed registration for this unit was not found."
+
+msgid "Não foi possível conferir as permissões da carteira na BNB."
+msgstr "Could not check the wallet's permissions on BNB."
+
+msgid "Não foi possível consultar a transação na BNB."
+msgstr "Could not find the transaction on BNB."
+
+msgid "Não foi possível consultar o registro da unidade na BNB."
+msgstr "Could not check the unit registration on BNB."
+
+msgid "Não foi possível preparar a designação do auditor."
+msgstr "Could not prepare the auditor assignment."
+
+msgid "Não foi possível preparar a designação."
+msgstr "Could not prepare the assignment."
+
+msgid "O ID da unidade na tentativa mudou."
+msgstr "The unit ID in this attempt changed."
+
+msgid "O administrador escolhe a pessoa. A carteira dona confirma a designação na rede."
+msgstr "The administrator selects the person. The contract owner's wallet confirms the assignment on the network."
+
+msgid "O auditor e a unidade devem pertencer à mesma empresa."
+msgstr "The auditor and unit must belong to the same company."
+
+msgid "O cadastro local da unidade mudou. Confira o registro na rede."
+msgstr "The unit's saved details changed. Check its network registration."
+
+msgid "O contrato não aceita esta designação. Confira a unidade e as permissões da carteira."
+msgstr "The contract rejected this assignment. Check the unit and the wallet's permissions."
+
+msgid "O evento confirmado não corresponde à designação preparada."
+msgstr "The confirmed event does not match the prepared assignment."
+
+msgid "O evento de designação está incompleto ou sem tentativa correspondente."
+msgstr "The assignment event is incomplete or has no matching attempt."
+
+msgid "O início do envio não pode ser alterado."
+msgstr "The submission start time cannot be changed."
+
+msgid "O membro não tem acesso de auditoria a esta unidade."
+msgstr "The member does not have audit access to this unit."
+
+msgid "O registro confirmado pertence a outra unidade."
+msgstr "The confirmed registration belongs to another unit."
+
+msgid "O registro da unidade na rede precisa de conferência antes da designação."
+msgstr "The unit's network registration needs review before assignment."
+
+msgid "O registro da unidade precisa ser conferido pelo administrador."
+msgstr "An administrator needs to check the unit registration."
+
+msgid "Os dados preparados desta tentativa não podem mudar."
+msgstr "The prepared data for this attempt cannot be changed."
+
+msgid "Os dados preparados são inválidos."
+msgstr "The prepared data is invalid."
+
+msgid "Pronta para envio"
+msgstr "Ready to send"
+
+msgid "Registro confirmado da unidade"
+msgstr "Confirmed unit registration"
+
+msgid "Selecione um auditor"
+msgstr "Select an auditor"
+
+msgid "Selecione um auditor e uma carteira verificada."
+msgstr "Select an auditor and a verified wallet."
+
+msgid "Solicitação aberta na carteira em"
+msgstr "Wallet request opened at"
+
+msgid "Substituir auditor"
+msgstr "Replace auditor"
+
+msgid "Tentativa aberta"
+msgstr "Open attempt"
+
+msgid "Tentativa de designação não encontrada."
+msgstr "Assignment attempt not found."
+
+msgid "Transação blockchain"
+msgstr "Blockchain transaction"
+
+msgid "Troque a carteira para a rede %(network)s e tente novamente."
+msgstr "Switch the wallet to %(network)s and try again."
+
+msgid "Uma tentativa em conferência não pode ser reaberta."
+msgstr "An attempt under review cannot be reopened."
+
+msgid "Uma tentativa encerrada não pode ser reaberta."
+msgstr "A closed attempt cannot be reopened."
+
+msgid "Uma transação enviada não pode ser marcada como recusada."
+msgstr "A submitted transaction cannot be marked as rejected."
+
+msgid "Válida até"
+msgstr "Valid until"
+
+msgid "tentativa de designação de auditor"
+msgstr "auditor assignment attempt"
+
+msgid "tentativas de designação de auditor"
+msgstr "auditor assignment attempts"
+
+msgid "Rascunho"
+msgstr "Draft"
+
+msgid "Aguardando envio"
+msgstr "Awaiting submission"
+
+msgid "Arquivada"
+msgstr "Archived"
+
+msgid "Carteira do auditor"
+msgstr "Auditor wallet"
+
+msgid "Estoque contado (kg)"
+msgstr "Counted inventory (kg)"
+
+msgid "Hash enviada"
+msgstr "Submitted report hash"
+
+msgid "PDF desta tentativa"
+msgstr "PDF snapshot for this attempt"
+
+msgid "Data da auditoria no bloco"
+msgstr "Audit time in the block"
+
+msgid "Relatório"
+msgstr "Report"
+
+msgid "Solicitado por"
+msgstr "Requested by"
+
+msgid "A unidade e a autoria do relatório não podem mudar."
+msgstr "The report's unit and author cannot be changed."
+
+msgid "A situação deste relatório não pode voltar para um estado anterior."
+msgstr "A report cannot move back to an earlier state."
+
+msgid "Os dados enviados de um relatório não podem mudar."
+msgstr "Submitted report data cannot be changed."
+
+msgid "O registro blockchain pertence a outra unidade."
+msgstr "The blockchain registration belongs to another unit."
+
+msgid "A hash do relatório é inválida."
+msgstr "The report hash is invalid."
+
+msgid "O PDF precisa ter nome, tamanho e hash registrados."
+msgstr "The PDF must have a recorded name, size, and hash."
+
+msgid "Informe o estoque e anexe o PDF antes do envio."
+msgstr "Enter the inventory and attach the PDF before submission."
+
+msgid "Uma auditoria confirmada precisa da data do bloco."
+msgstr "A confirmed audit must have a block timestamp."
+
+msgid "Informe quando o rascunho foi arquivado."
+msgstr "Record when the draft was archived."
+
+msgid "A carteira do auditor é inválida."
+msgstr "The auditor wallet is invalid."
+
+msgid "A tentativa não corresponde à versão preparada do relatório."
+msgstr "The attempt does not match the prepared report version."
+
+msgid "A carteira não corresponde ao auditor desta tentativa."
+msgstr "The wallet does not match this attempt's auditor."
+
+msgid "A transação não corresponde ao registro desta unidade."
+msgstr "The transaction does not match this unit's registration."
+
+msgid "Contagens e relatórios"
+msgstr "Counts and reports"
+
+msgid "O estoque é registrado em kg inteiros. O PDF fica privado no SaaS."
+msgstr "Inventory is recorded in whole kilograms. The PDF stays private in the SaaS."
+
+msgid "Novo rascunho"
+msgstr "New draft"
+
+msgid "Auditoria confirmada"
+msgstr "Audit confirmed"
+
+msgid "Rascunho de auditoria"
+msgstr "Audit draft"
+
+msgid "Estoque contado"
+msgstr "Counted inventory"
+
+msgid "Diferença para o registrado"
+msgstr "Difference from recorded inventory"
+
+msgid "Estoque registrado na rede"
+msgstr "Inventory recorded on-chain"
+
+msgid "Contagem registrada no bloco em"
+msgstr "Count recorded in the block at"
+
+msgid "Editar rascunho"
+msgstr "Edit draft"
+
+msgid "Descartar rascunho"
+msgstr "Discard draft"
+
+msgid "Selecione sua carteira"
+msgstr "Select your wallet"
+
+msgid "Enviar auditoria"
+msgstr "Submit audit"
+
+msgid "Informe o estoque e anexe o PDF para enviar."
+msgstr "Enter the inventory and attach the PDF to submit."
+
+msgid "A consulta à rede precisa estar disponível para preparar o envio."
+msgstr "The network must be available to prepare the submission."
+
+msgid "Envio da auditoria"
+msgstr "Audit submission"
+
+msgid "Recuperar hash"
+msgstr "Recover transaction hash"
+
+msgid "Consultar a mesma hash"
+msgstr "Check the same hash"
+
+msgid "A hash foi guardada e será consultada novamente no mesmo envio."
+msgstr "The hash was saved and will be checked again for this same submission."
+
+msgid "Nenhuma contagem registrada"
+msgstr "No inventory count recorded"
+
+msgid "Crie um rascunho quando a contagem física e o relatório estiverem disponíveis."
+msgstr "Create a draft when the physical count and report are available."
+
+msgid "A contagem usa o horário do bloco como corte. Confira cargas e retiradas pendentes até a confirmação da transação."
+msgstr "The block time is the inventory cutoff. Check pending receipts and withdrawals until the transaction is confirmed."
+
+msgid "Editar rascunho de auditoria"
+msgstr "Edit audit draft"
+
+msgid "Novo rascunho de auditoria"
+msgstr "New audit draft"
+
+msgid "Voltar à auditoria"
+msgstr "Back to audit"
+
+msgid "Contagem física"
+msgstr "Physical count"
+
+msgid "Estoque físico contado"
+msgstr "Counted inventory"
+
+msgid "Relatório de auditoria"
+msgstr "Audit report"
+
+msgid "Selecionar PDF"
+msgstr "Choose PDF"
+
+#, python-format
+msgid "PDF de até %(max_size)s"
+msgstr "PDF up to %(max_size)s"
+
+msgid "Limpar seleção"
+msgstr "Clear selection"
+
+msgid "Selecione um PDF por vez."
+msgstr "Choose one PDF at a time."
+
+msgid "PDF salvo"
+msgstr "Saved PDF"
+
+msgid "Anexe o PDF para salvar o rascunho."
+msgstr "Attach the PDF to save the draft."
+
+msgid "Informe o total encontrado na unidade e anexe o relatório em PDF."
+msgstr "Enter the total found at the unit and attach the PDF report."
+
+msgid "Use quilogramas inteiros. Zero é permitido."
+msgstr "Use whole kilograms. Zero is allowed."
+
+msgid "PDF de até 10 MB. A hash é calculada sobre os bytes exatos do arquivo."
+msgstr "PDF up to 10 MB. The hash is calculated from the exact file bytes."
+
+msgid "O rascunho pode ser editado ou descartado. Ao iniciar o envio pela carteira, peso e PDF ficam fixos naquela tentativa."
+msgstr "The draft can be edited or discarded. Once the wallet submission starts, the weight and PDF are fixed for that attempt."
+
+msgid "Salvar rascunho"
+msgstr "Save draft"
+
+msgid "Rascunho salvo."
+msgstr "Draft saved."
+
+msgid "Rascunho descartado."
+msgstr "Draft discarded."
+
+msgid "Apenas o administrador ou auditor pode abrir este PDF."
+msgstr "Only the company administrator or unit auditor can open this PDF."
+
+msgid "O PDF desta auditoria não está disponível."
+msgstr "This audit PDF is unavailable."
+
+msgid "Selecione uma carteira verificada."
+msgstr "Select a verified wallet."
+
+msgid "Abra esta página em um navegador com uma carteira EVM."
+msgstr "Open this page in a browser with an EVM wallet."
+
+msgid "Conecte a carteira verificada e designada como auditora desta unidade."
+msgstr "Connect the verified wallet designated as this unit's auditor."
+
+msgid "Troque a carteira para a rede BNB Smart Chain Testnet."
+msgstr "Switch the wallet to BNB Smart Chain Testnet."
+
+msgid "Conferindo o rascunho e preparando a transação…"
+msgstr "Checking the draft and preparing the transaction…"
+
+msgid "Já existe uma tentativa. Consulte a confirmação ou recupere a hash antes de iniciar outro envio."
+msgstr "An attempt already exists. Check its confirmation or recover its hash before starting another submission."
+
+msgid "A carteira conectada não corresponde à carteira auditora."
+msgstr "The connected wallet does not match the auditor wallet."
+
+msgid "Transação enviada. Conferindo a confirmação…"
+msgstr "Transaction sent. Checking confirmation…"
+
+msgid "A carteira não retornou a hash da transação."
+msgstr "The wallet did not return a transaction hash."
+
+msgid "Informe a hash da transação."
+msgstr "Enter the transaction hash."
+
+msgid "Conferindo essa mesma hash na rede…"
+msgstr "Checking this same hash on the network…"
+
+msgid "A tentativa foi preservada para conferência."
+msgstr "The attempt was preserved for review."
+
+msgid "O quadro não foi atualizado. Recarregue a página para conferir."
+msgstr "The panel could not be refreshed. Reload the page to check it."
+
+msgid "O servidor não retornou o quadro de auditorias."
+msgstr "The server did not return the audit panel."
+
+msgid "Não foi possível enviar a auditoria."
+msgstr "Could not submit the audit."
+
+msgid "O rascunho não está mais disponível para edição."
+msgstr "This draft is no longer available for editing."
+
+msgid "A unidade foi alterada. Atualize a página."
+msgstr "The unit changed. Refresh the page."
+
+msgid "O estoque não pode ser negativo."
+msgstr "Inventory cannot be negative."
+
+msgid "Envie um novo PDF ou remova o atual, não os dois."
+msgstr "Upload a new PDF or remove the current one, not both."
+
+msgid "O registro da unidade mudou. Crie um novo rascunho após conferi-lo."
+msgstr "The unit registration changed. Check it and create a new draft."
+
+msgid "Somente um rascunho pode ser descartado."
+msgstr "Only a draft can be discarded."
+
+msgid "O envio da auditoria está configurado para a BNB Testnet."
+msgstr "Audit submission is configured for BNB Testnet."
+
+msgid "Troque a carteira para a rede %(network)s."
+msgstr "Switch the wallet to %(network)s."
+
+msgid "A carteira conectada não é a carteira verificada deste auditor."
+msgstr "The connected wallet is not this auditor's verified wallet."
+
+msgid "O relatório pertence a outro registro da unidade."
+msgstr "The report belongs to another unit registration."
+
+msgid "Este relatório não pode ser enviado neste estado."
+msgstr "This report cannot be submitted in its current state."
+
+msgid "A carteira verificada não é a designada como auditora desta unidade."
+msgstr "The verified wallet is not designated as this unit's auditor."
+
+msgid "Já existe um envio de auditoria em andamento para esta unidade. Confira-o antes de iniciar outro."
+msgstr "An audit submission is already in progress for this unit. Check it before starting another."
+
+msgid "Informe o estoque contado e anexe o PDF antes de enviar."
+msgstr "Enter the counted inventory and attach the PDF before submitting."
+
+msgid "O relatório já está sendo enviado."
+msgstr "The report is already being submitted."
+
+msgid "Não foi possível preparar o envio da auditoria."
+msgstr "Could not prepare the audit submission."
+
+msgid "Não foi possível preparar a conexão com a BNB."
+msgstr "Could not prepare the BNB connection."
+
+msgid "O PDF deste rascunho não está disponível no armazenamento."
+msgstr "This draft's PDF is unavailable in storage."
+
+msgid "O PDF do rascunho mudou. Edite e salve o arquivo novamente."
+msgstr "The draft PDF changed. Edit and save the file again."
+
+msgid "O rascunho mudou durante a preparação. Atualize a página."
+msgstr "The draft changed during preparation. Refresh the page."
+
+msgid "Já existe um envio de auditoria em andamento para esta unidade. Atualize a página."
+msgstr "An audit submission is already in progress for this unit. Refresh the page."
+
+msgid "A unidade foi desativada. Atualize a página."
+msgstr "The unit was deactivated. Refresh the page."
+
+msgid "Esta auditoria não pode ser enviada neste estado."
+msgstr "This audit cannot be submitted in its current state."
+
+msgid "Esta auditoria não pode ser enviada novamente."
+msgstr "This audit cannot be submitted again."
+
+msgid "A designação ou o contrato mudou. Prepare a auditoria novamente."
+msgstr "The auditor assignment or contract changed. Prepare the audit again."
+
+msgid "Tentativa de auditoria não encontrada."
+msgstr "Audit attempt not found."
+
+msgid "Esta auditoria não está aguardando a carteira."
+msgstr "This audit is not waiting for wallet approval."
+
+msgid "O auditor recusou o envio na carteira."
+msgstr "The auditor rejected the submission in the wallet."
+
+msgid "Esta auditoria não está aguardando uma hash."
+msgstr "This audit is not waiting for a hash."
+
+msgid "A auditoria não pode transferir saldo nativo."
+msgstr "The audit cannot transfer native currency."
+
+msgid "O evento de auditoria está incompleto ou sem tentativa correspondente."
+msgstr "The audit event is incomplete or has no matching attempt."
+
+msgid "O evento confirmado não corresponde à auditoria preparada."
+msgstr "The confirmed event does not match the prepared audit."
+
+msgid "O relatório não está aguardando confirmação."
+msgstr "The report is not waiting for confirmation."
+
+msgid "O bloco da transação foi reorganizado pela rede."
+msgstr "The transaction's block was reorganized by the network."
+
+msgid "A confirmação da auditoria não possui dados de bloco completos."
+msgstr "The audit confirmation is missing complete block data."
+
+msgid "Não foi possível verificar o bloco da auditoria na BNB."
+msgstr "Could not verify the audit block on BNB."
+
+msgid "A rede ainda não confirmou a auditoria. Consulte novamente em instantes."
+msgstr "The network has not confirmed the audit yet. Check again shortly."
+
+msgid "A transação falhou na rede. Edite o rascunho e inicie outra tentativa."
+msgstr "The transaction failed on the network. Edit the draft and start another attempt."
+
+msgid "Auditoria confirmada na rede."
+msgstr "Audit confirmed on the network."
+
+msgid "A auditoria precisa de conferência antes de continuar."
+msgstr "The audit needs review before continuing."
+
+msgid "A carteira recusou o envio. O rascunho pode ser editado e enviado novamente."
+msgstr "The wallet rejected the submission. The draft can be edited and submitted again."
+
+msgid "Auditoria em conferência"
+msgstr "Audit under review"

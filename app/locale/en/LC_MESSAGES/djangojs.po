@@ -1890,3 +1890,48 @@ msgstr "Receipt confirmed on the blockchain."
 
 msgid "A transação exige conferência: os dados confirmados diferem do esperado. O recebimento foi bloqueado."
 msgstr "This transaction needs review: the confirmed data differs from what was expected. The receipt has been blocked."
+
+msgid "Reenviar link de aceite por e-mail"
+msgstr "Resend acceptance link by email"
+
+msgid "A tentativa foi mantida para conferência."
+msgstr "The attempt was kept for review."
+
+msgid "Abra esta página em um navegador com uma carteira EVM."
+msgstr "Open this page in a browser with an EVM wallet."
+
+msgid "Conecte a carteira dona do contrato."
+msgstr "Connect the contract owner's wallet."
+
+msgid "Conferindo a mesma hash na rede…"
+msgstr "Checking the same hash on the network…"
+
+msgid "Conferindo o auditor e preparando a transação…"
+msgstr "Checking the auditor and preparing the transaction…"
+
+msgid "Confirme a designação na carteira dona."
+msgstr "Confirm the assignment with the contract owner's wallet."
+
+msgid "Informe a hash da atividade da carteira."
+msgstr "Enter the transaction hash from the wallet activity."
+
+msgid "Já existe uma tentativa aberta. Confira a hash ou a confirmação antes de continuar."
+msgstr "An attempt is already open. Check its hash or confirmation before continuing."
+
+msgid "Não foi possível concluir a designação."
+msgstr "Could not complete the assignment."
+
+msgid "Não foi possível saber se a solicitação foi enviada. Confira a atividade da carteira e recupere esta tentativa pela hash."
+msgstr "It is unclear whether the request was sent. Check the wallet activity and recover this attempt using its hash."
+
+msgid "O quadro não foi atualizado. Recarregue a página para conferir."
+msgstr "The panel was not updated. Reload the page to check it."
+
+msgid "O servidor não retornou o quadro de designação."
+msgstr "The server did not return the assignment panel."
+
+msgid "Selecione uma pessoa e uma carteira verificadas."
+msgstr "Select a person and a verified wallet."
+
+msgid "Troque a carteira para a rede BNB Smart Chain Testnet."
+msgstr "Switch the wallet to BNB Smart Chain Testnet."

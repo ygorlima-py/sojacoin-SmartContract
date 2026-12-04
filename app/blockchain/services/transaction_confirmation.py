@@ -39,6 +39,10 @@ TransactionEventHandler = Callable[
 ]
 
 
+class RequiredContractEventMissing(ValidationError):
+    """Signal that a successful receipt omitted an operation's required event."""
+
+
 def _decode_receipt_events(
     contract: Contract,
     receipt: TxReceipt,
@@ -228,7 +232,7 @@ def confirm_transaction_from_chain(
         }
         if missing_event_names:
             missing_names = ", ".join(sorted(missing_event_names))
-            raise ValidationError(
+            raise RequiredContractEventMissing(
                 f"The successful receipt is missing required event(s): {missing_names}."
             )
 

@@ -17,6 +17,7 @@ from django.db.models import QuerySet
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.translation import gettext as _
 from django.views import View
 from django.views.generic import CreateView, DetailView, FormView, ListView
 from web3.exceptions import Web3Exception
@@ -38,6 +39,7 @@ from .models import (
     ParticipantTermsDocument,
 )
 from .services import (
+    ParticipantAcceptanceEmailDeliveryError,
     confirm_participant_attempt,
     cancel_participant_acceptance_link,
     create_participant,
@@ -57,6 +59,7 @@ from .services import (
     publish_participant_terms_pdf,
     register_participant_transaction_hash,
     reject_participant_attempt,
+    send_participant_acceptance_email,
 )
 
 
@@ -239,6 +242,7 @@ class ParticipantCreateView(CompanyAccessMixin, FormView):
                 user=self.request.user,
                 company_id=self.company.pk,
                 name=form.cleaned_data["name"],
+                email=form.cleaned_data["email"],
                 wallet_address=form.cleaned_data["wallet_address"],
                 terms_document_id=form.cleaned_data.get("terms_document_id"),
             )
@@ -554,6 +558,43 @@ class ParticipantAcceptanceLinkCreateView(ParticipantOperatorActionMixin, View):
             )
         except (PermissionDenied, ValidationError) as error:
             return _json_error(error)
+
+
+class ParticipantAcceptanceEmailView(ParticipantOperatorActionMixin, View):
+    """Send the confirmed participant proposal link through Django's email backend."""
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        participant_id: int,
+    ) -> JsonResponse:
+        """Validate the reviewed address and send a newly generated acceptance link."""
+
+        try:
+            data = _request_data(request)
+            public_base_url = getattr(settings, "PARTICIPANT_PUBLIC_BASE_URL", "").strip()
+            if not public_base_url:
+                public_base_url = request.build_absolute_uri("/").rstrip("/")
+            link = send_participant_acceptance_email(
+                user=request.user,
+                company_id=self.company.pk,
+                participant_id=participant_id,
+                email=str(data.get("email", "")),
+                public_base_url=public_base_url,
+            )
+        except (PermissionDenied, ValidationError) as error:
+            return _json_error(error)
+        except ParticipantAcceptanceEmailDeliveryError as error:
+            return JsonResponse({"error": str(error)}, status=502)
+
+        return JsonResponse(
+            {
+                "email": link.email_recipient,
+                "expires_at": link.expires_at.isoformat(),
+                "message": _("E-mail enviado."),
+            }
+        )
 
 
 class ParticipantAcceptanceLinkCancelView(ParticipantOperatorActionMixin, View):

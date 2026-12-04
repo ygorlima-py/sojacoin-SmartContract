@@ -28,15 +28,22 @@ class ParticipantForm(forms.ModelForm):
         required=False,
         widget=forms.HiddenInput,
     )
+    email = forms.EmailField(
+        label=_("E-mail do participante"),
+        required=True,
+        widget=forms.EmailInput(attrs={"autocomplete": "email"}),
+    )
 
     class Meta:
         model = Participant
-        fields = ("name", "wallet_address")
+        fields = ("name", "email", "wallet_address")
         labels = {
             "name": "Nome do participante",
+            "email": "E-mail do participante",
             "wallet_address": "Carteira pública do participante",
         }
         help_texts = {
+            "email": "O link de aceite será enviado para este endereço.",
             "wallet_address": "Informe o endereço público. Nunca informe uma chave privada.",
         }
 
@@ -49,6 +56,9 @@ class ParticipantForm(forms.ModelForm):
             field.widget.attrs["class"] = INPUT_CLASSES
         self.fields["name"].widget.attrs.update(
             {"autocomplete": "name", "placeholder": _("Nome completo")}
+        )
+        self.fields["email"].widget.attrs.update(
+            {"placeholder": _("nome@exemplo.com")}
         )
         self.fields["wallet_address"].widget.attrs.update(
             {
@@ -66,6 +76,11 @@ class ParticipantForm(forms.ModelForm):
         if not name:
             raise forms.ValidationError("Informe o nome do participante.")
         return name
+
+    def clean_email(self) -> str:
+        """Normalize the participant's delivery address for later link messages."""
+
+        return self.cleaned_data["email"].strip().casefold()
 
     def clean_wallet_address(self) -> str:
         """Normalize EVM addresses and reject duplicates for this company."""

@@ -82,10 +82,13 @@ class Wallet(models.Model):
         choices=WalletType.choices,
         default=WalletType.INDIVIDUAL,
     )
+
     # Deactivation preserves history while preventing new use in the SaaS.
     active = models.BooleanField("Active", default=True)
+
     # Timestamp set when the wallet record is first created.
     created_at = models.DateTimeField(auto_now_add=True)
+
     # Timestamp refreshed whenever Django saves the wallet record.
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -145,12 +148,16 @@ class UserWallet(models.Model):
     )
     # Time at which this user-wallet link was verified, if ever.
     verified_at = models.DateTimeField(null=True, blank=True)
+
     # Time at which access to this link was revoked.
     revoked_at = models.DateTimeField(null=True, blank=True)
+
     # Human-readable reason retained for the audit trail.
     revocation_reason = models.CharField(max_length=500, blank=True)
+
     # Timestamp set when this relationship is first created.
     created_at = models.DateTimeField(auto_now_add=True)
+
     # Timestamp refreshed whenever Django saves this relationship.
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -228,10 +235,13 @@ class WalletVerificationChallenge(models.Model):
     )
     # Exact versioned text shown to the user before signing.
     message = models.TextField()
+
     # Hash of the exact message used for later audit and comparison.
     digest = models.CharField(max_length=66)
+
     # Random one-time identifier; it prevents replay of an old challenge.
     nonce = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+
     # Why this signature is being requested.
     purpose = models.CharField(
         max_length=32,
@@ -240,28 +250,38 @@ class WalletVerificationChallenge(models.Model):
     )
     # Application domain included in the signed payload.
     domain = models.CharField(max_length=120)
+
     # Version of the message format used to create the challenge.
     payload_version = models.PositiveSmallIntegerField(default=1)
+
     # EVM network on which the signature is valid; this is mandatory.
     chain_id = models.PositiveBigIntegerField()
+
     # Time after which a pending challenge cannot be consumed.
     expires_at = models.DateTimeField()
+
     # Lifecycle state; expiration is derived from expires_at while pending.
     status = models.CharField(
         max_length=16,
         choices=Status.choices,
         default=Status.PENDING,
     )
+
     # Signature submitted by the wallet, when a challenge is consumed.
     signature = models.TextField(blank=True)
+
     # Time at which a signature was accepted by the verification service.
     consumed_at = models.DateTimeField(null=True, blank=True)
+
     # Time at which this challenge was cancelled.
     cancelled_at = models.DateTimeField(null=True, blank=True)
+
     # Human-readable cancellation reason retained for the audit trail.
     cancellation_reason = models.CharField(max_length=500, blank=True)
+
     # Timestamp set when this challenge is first created.
     created_at = models.DateTimeField(auto_now_add=True)
+
     # Timestamp refreshed whenever Django saves this challenge.
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -336,6 +356,7 @@ class WalletVerificationChallenge(models.Model):
                 "status",
                 flat=True,
             ).first()
+
             if previous_status in {self.Status.CONSUMED, self.Status.CANCELLED}:
                 if self.status != previous_status:
                     raise ValidationError(

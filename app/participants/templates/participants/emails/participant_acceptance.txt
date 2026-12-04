@@ -1,0 +1,13 @@
+{% load i18n %}{% autoescape off %}
+{% translate "Olá" %} {{ participant.name }},
+
+{% blocktranslate with company_name=company_name %}{{ company_name }} enviou para você o termo de aceite do cadastro como participante no SojaCoin.{% endblocktranslate %}
+
+{% translate "Confira se esta é a carteira que você usa no SojaCoin" %}
+{{ participant.wallet_address_normalized }}
+
+{% translate "Leia o termo e aceite pelo link individual abaixo" %}
+{{ acceptance_url }}
+
+{% translate "O link é válido até" %} {{ expires_at|date:"d/m/Y H:i" }}.
+{% endautoescape %}

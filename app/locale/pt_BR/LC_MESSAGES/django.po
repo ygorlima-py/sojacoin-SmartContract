@@ -906,3 +906,85 @@ msgstr "Esta carteira foi revogada. Vincule outra carteira."
 
 msgid "Esta carteira está desativada."
 msgstr "Esta carteira está desativada."
+
+msgid "E-mail do participante"
+msgstr "E-mail do participante"
+
+msgid "Hash do termo de adesão"
+msgstr "Hash do termo de adesão"
+
+
+msgid "Link para aceite do cadastro no SojaCoin"
+msgstr "Link para aceite do cadastro no SojaCoin"
+
+msgid "O link de aceite será enviado para este endereço."
+msgstr "O link de aceite será enviado para este endereço."
+
+msgid "nome@exemplo.com"
+msgstr "nome@exemplo.com"
+
+msgid "Informe o e-mail para enviar o link de aceite após a proposta ser confirmada."
+msgstr "Informe o e-mail para enviar o link de aceite após a proposta ser confirmada."
+
+msgid "E-mail para aceite"
+msgstr "E-mail para aceite"
+
+msgid "Link enviado ao backend de e-mail"
+msgstr "Link enviado ao backend de e-mail"
+
+msgid "Processado em"
+msgstr "Processado em"
+
+msgid "válido até"
+msgstr "válido até"
+
+msgid "Enviar link para este e-mail"
+msgstr "Enviar link para este e-mail"
+
+msgid "Reenviar link de aceite por e-mail"
+msgstr "Reenviar link de aceite por e-mail"
+
+msgid "Enviar link de aceite por e-mail"
+msgstr "Enviar link de aceite por e-mail"
+
+msgid "E-mail enviado."
+msgstr "E-mail enviado."
+
+msgid "Termo exato associado à proposta"
+msgstr "Termo exato associado à proposta"
+
+msgid "Informe o e-mail do participante antes de enviar o link."
+msgstr "Informe o e-mail do participante antes de enviar o link."
+
+msgid "Configure um endereço público para gerar o link de aceite."
+msgstr "Configure um endereço público para gerar o link de aceite."
+
+msgid "O termo do participante não foi encontrado."
+msgstr "O termo do participante não foi encontrado."
+
+msgid "Informe um e-mail válido para o participante."
+msgstr "Informe um e-mail válido para o participante."
+
+msgid "O backend de e-mail não conseguiu processar a mensagem."
+msgstr "O backend de e-mail não conseguiu processar a mensagem."
+
+msgid "O backend de e-mail não confirmou o processamento da mensagem."
+msgstr "O backend de e-mail não confirmou o processamento da mensagem."
+
+msgid "Olá"
+msgstr "Olá"
+
+msgid "{{ company_name }} enviou para você o termo de aceite do cadastro como participante no SojaCoin."
+msgstr "{{ company_name }} enviou para você o termo de aceite do cadastro como participante no SojaCoin."
+
+msgid "Confira se esta é a carteira que você usa no SojaCoin"
+msgstr "Confira se esta é a carteira que você usa no SojaCoin"
+
+msgid "Leia o termo e aceite pelo link individual abaixo"
+msgstr "Leia o termo e aceite pelo link individual abaixo"
+
+msgid "O link é válido até"
+msgstr "O link é válido até"
+
+msgid "Proposta registrada"
+msgstr "Proposta registrada"

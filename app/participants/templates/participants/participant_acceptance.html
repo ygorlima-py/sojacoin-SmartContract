@@ -32,9 +32,12 @@
             data-confirm-template="{% url 'participants:acceptance_confirm' token=token attempt_id=0 %}"
             class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white shadow-sm">
             <div class="border-b border-[#E2E5DE] px-5 py-4 sm:px-7">
-                <p class="text-[11px] font-semibold uppercase tracking-[.08em] text-[#78837A]">{% translate "Proposta de cadastro" %}</p>
-                <h1 class="mt-1 flex items-center gap-2 text-[21px] font-semibold"><span class="inline-flex text-current">{% include "includes/page_category_icon.html" with icon_width="w-[18px]" icon_size="text-[17px]" %}</span>{% translate "Leia o termo antes de assinar" %}</h1>
-                <p class="mt-2 text-[12px] leading-5 text-[#647166]">{% translate "O link mostra somente esta proposta. Ele não cria uma conta no SaaS nem dá acesso a dados de outras pessoas." %}</p>
+                <div class="grid grid-cols-[18px_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
+                    <span aria-hidden="true"></span>
+                    <p class="text-[11px] font-semibold uppercase tracking-[.08em] text-[#78837A]">{% translate "Proposta de cadastro" %}</p>
+                    <i class="fa-solid fa-pen-nib text-[16px]" aria-hidden="true"></i>
+                    <h1 class="text-[21px] font-semibold">{% translate "Leia o termo antes de assinar" %}</h1>
+                </div>
             </div>
 
             <dl class="grid gap-4 border-b border-[#E2E5DE] bg-[#FAFBF9] px-5 py-4 sm:grid-cols-2 sm:px-7">
@@ -42,15 +45,14 @@
                 <div><dt class="text-[10px] font-semibold uppercase tracking-wide text-[#78837A]">{% translate "Participante" %}</dt><dd class="mt-1 text-[13px] font-medium">{{ link.terms.participant.name }}</dd></div>
                 <div class="sm:col-span-2"><dt class="text-[10px] font-semibold uppercase tracking-wide text-[#78837A]">{% translate "Carteira que precisa assinar" %}</dt><dd class="mt-1 break-all font-mono text-[11px]">{{ link.terms.participant.wallet_address_normalized }}</dd></div>
                 <div><dt class="text-[10px] font-semibold uppercase tracking-wide text-[#78837A]">{% translate "Rede" %}</dt><dd class="mt-1 text-[12px]">{{ network.name }} {% translate "(ID" %} {{ network.chain_id }})</dd></div>
-                <div><dt class="text-[10px] font-semibold uppercase tracking-wide text-[#78837A]">SojaCoin</dt><dd class="mt-1 break-all font-mono text-[10px]">{{ contract_address }}</dd></div>
+                <div><dt class="text-[10px] font-semibold uppercase tracking-wide text-[#78837A]">{% translate "Endereço do contrato" %}</dt><dd class="mt-1 break-all font-mono text-[10px]">{{ contract_address }}</dd></div>
             </dl>
 
             <div class="px-5 py-5 sm:px-7">
-                <h2 class="text-[13px] font-semibold">{% translate "Termo exato associado à proposta · versão" %} {{ link.terms.version }}</h2>
+                <h2 class="text-[13px] font-semibold">{% translate "Termo exato associado à proposta" %}</h2>
                 {% if link.terms.document %}
-                    <p class="mt-2 break-all text-[11px] text-[#647166]">{% translate "Arquivo publicado pela empresa:" %} {{ link.terms.document.original_filename }}</p>
                     <a href="{% url 'participants:acceptance_terms_pdf' token=token %}" target="_blank" rel="noopener" class="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-[7px] border border-[#D7DDD4] px-4 text-[12px] font-semibold text-[#344238] hover:bg-[#F9FAF7]"><i class="fa-solid fa-file-pdf text-[#1E6B3C]" aria-hidden="true"></i>{% translate "Abrir PDF em outra aba" %}</a>
-                    <iframe src="{% url 'participants:acceptance_terms_pdf' token=token %}" title="Termo do participante versão {{ link.terms.version }}" class="mt-3 h-[68vh] min-h-[560px] w-full rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] sm:h-[74vh] sm:min-h-[680px] lg:h-[78vh] lg:min-h-[720px]"></iframe>
+                    <iframe src="{% url 'participants:acceptance_terms_pdf' token=token %}" title="{% translate 'Termo apresentado ao participante' %}" class="mt-3 h-[68vh] min-h-[560px] w-full rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] sm:h-[74vh] sm:min-h-[680px] lg:h-[78vh] lg:min-h-[720px]"></iframe>
                 {% else %}
                     <pre class="mt-3 max-h-[420px] overflow-auto whitespace-pre-wrap rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] p-4 font-sans text-[12px] leading-6 text-[#344238]">{{ link.terms.content }}</pre>
                 {% endif %}

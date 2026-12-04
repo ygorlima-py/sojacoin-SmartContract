@@ -74,6 +74,7 @@ INSTALLED_APPS = [
     'participants.apps.ParticipantsConfig',
     'receipts.apps.ReceiptsConfig',
     'issuance_batches.apps.IssuanceBatchesConfig',
+    'audits.apps.AuditsConfig',
     'dashboard.apps.DashboardConfig',
 ]
 
