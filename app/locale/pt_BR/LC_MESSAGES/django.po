@@ -239,7 +239,7 @@ msgid "Recebimento"
 msgstr "Recebimento"
 
 msgid "Recebimento salvo no SaaS. Nenhuma transação foi enviada à blockchain."
-msgstr "Recebimento salvo no SaaS. Nenhuma transação foi enviada à blockchain."
+msgstr "Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."
 
 msgid "Receiving"
 msgstr "Recebimento"
@@ -548,7 +548,28 @@ msgid "A confirmação do recebimento depende de uma única transação."
 msgstr "A confirmação do recebimento depende de uma única transação."
 
 msgid "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade."
-msgstr "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade."
+msgstr "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira."
+
+msgid "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira."
+msgstr "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira."
+
+msgid "Editar"
+msgstr "Editar"
+
+msgid "Editar recebimento"
+msgstr "Editar recebimento"
+
+msgid "Voltar ao recebimento"
+msgstr "Voltar ao recebimento"
+
+msgid "Salvar"
+msgstr "Salvar"
+
+msgid "PDF atual:"
+msgstr "PDF atual:"
+
+msgid "Este recebimento não está mais disponível para edição."
+msgstr "Este recebimento não está mais disponível para edição."
 
 msgid "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar."
 msgstr "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar."
@@ -558,9 +579,6 @@ msgstr "Registro completo do recebimento"
 
 msgid "Pronto para enviar"
 msgstr "Pronto para enviar"
-
-msgid "Participante, safra, pesagem, romaneio e nota fiscal serão registrados juntos."
-msgstr "Participante, safra, pesagem, romaneio e nota fiscal serão registrados juntos."
 
 msgid "Tentar o registro novamente"
 msgstr "Tentar o registro novamente"
@@ -988,3 +1006,60 @@ msgstr "O link é válido até"
 
 msgid "Proposta registrada"
 msgstr "Proposta registrada"
+
+msgid "Registro salvo no SaaS. Nenhuma transação foi enviada à blockchain."
+msgstr "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+
+msgid "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+msgstr "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+
+msgid "Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+msgstr "Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual do SaaS."
+msgstr "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+msgstr "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+
+msgid "A versão de termos confirmada no SaaS difere da autorização atual na blockchain."
+msgstr "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+
+msgid "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+msgstr "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+
+msgid "Os eventos do recebimento divergem dos dados preparados no SaaS."
+msgstr "Os eventos do recebimento divergem dos dados preparados na plataforma."
+
+msgid "Os eventos do recebimento divergem dos dados preparados na plataforma."
+msgstr "Os eventos do recebimento divergem dos dados preparados na plataforma."
+
+msgid "O evento BatchCreated diverge do lote preparado pelo SaaS."
+msgstr "O evento BatchCreated diverge do lote preparado pela plataforma."
+
+msgid "O evento BatchCreated diverge do lote preparado pela plataforma."
+msgstr "O evento BatchCreated diverge do lote preparado pela plataforma."
+
+msgid "Os eventos de aprovação e emissão divergem do lote salvo no SaaS."
+msgstr "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+
+msgid "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+msgstr "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+
+msgid "O lote salvo no SaaS diverge do estado atual na blockchain."
+msgstr "O lote salvo na plataforma diverge do estado atual na blockchain."
+
+msgid "O lote salvo na plataforma diverge do estado atual na blockchain."
+msgstr "O lote salvo na plataforma diverge do estado atual na blockchain."
+
+msgid "O lote na rede não corresponde ao recebimento salvo no SaaS."
+msgstr "O lote na rede não corresponde ao recebimento salvo na plataforma."
+
+msgid "O lote na rede não corresponde ao recebimento salvo na plataforma."
+msgstr "O lote na rede não corresponde ao recebimento salvo na plataforma."
+
+msgid "Os dados enviados diferem da chamada salva no SaaS."
+msgstr "Os dados enviados diferem da chamada salva na plataforma."
+
+msgid "Os dados enviados diferem da chamada salva na plataforma."
+msgstr "Os dados enviados diferem da chamada salva na plataforma."

@@ -115,7 +115,7 @@ def _validate_receipt_events(
         == normalize_bytes32_hash(expected["tax_invoice_pdf_hash"]),
     )
     if not all(common_event_checks):
-        raise ValidationError("Os eventos do recebimento divergem dos dados preparados no SaaS.")
+        raise ValidationError("Os eventos do recebimento divergem dos dados preparados na plataforma.")
 
     state = _read_deposit_at_block(
         contract=contract,

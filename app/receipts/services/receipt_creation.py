@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from web3 import Web3
 
 from companies.rules.role_access import require_receiving_access
@@ -26,6 +27,8 @@ from ..models import Receipt, ReceiptDocument, TaxInvoice, WeighingTicket
 
 
 INVOICE_ACCESS_KEY_RE = re.compile(r"[0-9]{44}\Z", re.ASCII)
+
+
 def percentage_to_basis_points(value: Decimal) -> int:
     """Convert a decimal percentage to the contract's hundredths-of-percent unit.
 
@@ -45,7 +48,7 @@ def percentage_to_basis_points(value: Decimal) -> int:
     return int(scaled)
 
 
-def create_receipt(
+def save_complete_receipt(
     *,
     user: AbstractBaseUser,
     company_id: int,
@@ -63,20 +66,20 @@ def create_receipt(
     other_deductions_kg: int,
     weighed_at: datetime,
     invoice_access_key: str,
-    weighing_ticket_pdf: UploadedFile,
-    invoice_pdf: UploadedFile,
+    weighing_ticket_pdf: UploadedFile | None,
+    invoice_pdf: UploadedFile | None,
     classification_report_pdf: UploadedFile | None = None,
+    receipt_id: int | None = None,
 ) -> Receipt:
-    """Create a complete company-scoped receipt without sending a blockchain transaction.
+    """Create or update a complete receipt without sending a blockchain transaction.
 
-    The user must have the receiving role and active unit access. The selected
-    unit must already have a confirmed on-chain unit ID, and the participant
-    must have completed the SojaCoin registration flow. Database rows are
-    committed together; PDF files written before a database error are removed
-    on a best-effort basis because filesystem storage cannot join a SQL transaction.
+    Updates lock the existing receipt and check access to its current unit and
+    the selected unit. Once an operation exists, the receipt cannot be edited.
+    On update, an omitted upload retains the saved PDF. Receipt data and hashes
+    are committed together, and new files are cleaned up if the write fails.
 
     Args:
-        user: Authenticated operator creating the SaaS record.
+        user: Authenticated operator saving the receipt.
         company_id: Company taken from the authorized URL context.
         participant_id: Company participant whose registered wallet received the load.
         unit_id: Active, registered unit accessible to the operator.
@@ -92,16 +95,17 @@ def create_receipt(
         other_deductions_kg: Other applied deductions in whole kilograms.
         weighed_at: Time shown on the weighing ticket; it must not be in the future.
         invoice_access_key: Brazilian NF-e's 44-digit access key.
-        weighing_ticket_pdf: Required source weighing-ticket PDF.
-        invoice_pdf: Required source invoice PDF.
+        weighing_ticket_pdf: Source weighing-ticket PDF, required on creation.
+        invoice_pdf: Source invoice PDF, required on creation.
         classification_report_pdf: Optional classification report PDF.
+        receipt_id: Existing receipt ID on update, or None on creation.
 
     Returns:
         The saved ``Receipt`` with its ``WeighingTicket``, ``TaxInvoice`` and documents.
 
     Raises:
         PermissionDenied: If the user lacks the receiving role or unit grant.
-        ValidationError: If company scope, participant, unit, weights or documents are invalid.
+        ValidationError: If the receipt is no longer editable or the data is invalid.
     """
 
     _membership, unit, _unit_access = require_receiving_access(user, company_id, unit_id)
@@ -162,7 +166,7 @@ def create_receipt(
         prepare_receipt_document(
             kind=ReceiptDocument.Kind.WEIGHING_TICKET,
             upload=weighing_ticket_pdf,
-            required=True,
+            required=receipt_id is None,
         ),
         prepare_receipt_document(
             kind=ReceiptDocument.Kind.CLASSIFICATION_REPORT,
@@ -172,7 +176,7 @@ def create_receipt(
         prepare_receipt_document(
             kind=ReceiptDocument.Kind.TAX_INVOICE,
             upload=invoice_pdf,
-            required=True,
+            required=receipt_id is None,
         ),
     ]
     prepared_documents = [payload for payload in document_payloads if payload is not None]
@@ -180,53 +184,68 @@ def create_receipt(
     stored_file_names: list[str] = []
     try:
         with transaction.atomic():
-            receipt = Receipt(
-                company_id=company_id,
-                participant=participant,
-                unit=unit,
-                crop_year=crop_year,
-                status=Receipt.Status.READY_FOR_BLOCKCHAIN,
-                created_by=user,
-            )
+            if receipt_id is None:
+                receipt = Receipt(
+                    company_id=company_id,
+                    status=Receipt.Status.READY_FOR_BLOCKCHAIN,
+                    created_by=user,
+                )
+                document_rows = {}
+            else:
+                receipt = (
+                    Receipt.objects.select_for_update()
+                    .filter(company_id=company_id, pk=receipt_id)
+                    .first()
+                )
+                if receipt is None or not receipt.can_edit_before_blockchain():
+                    raise ValidationError(_("Este recebimento não está mais disponível para edição."))
+                require_receiving_access(user, company_id, receipt.unit_id)
+                document_rows = {document.kind: document for document in receipt.documents.all()}
+
+            receipt.participant = participant
+            receipt.unit = unit
+            receipt.crop_year = crop_year
             receipt.save()
 
-            document_rows: dict[str, ReceiptDocument] = {}
             for payload in prepared_documents:
-                document = store_receipt_document(
+                document_rows[payload.kind] = store_receipt_document(
                     receipt=receipt,
                     payload=payload,
                     user=user,
                     stored_file_names=stored_file_names,
+                    existing_document=document_rows.get(payload.kind),
                 )
-                document_rows[payload.kind] = document
 
-            WeighingTicket.objects.create(
+            ticket_document = document_rows.get(ReceiptDocument.Kind.WEIGHING_TICKET)
+            invoice_document = document_rows.get(ReceiptDocument.Kind.TAX_INVOICE)
+            report_document = document_rows.get(ReceiptDocument.Kind.CLASSIFICATION_REPORT)
+            if ticket_document is None or invoice_document is None:
+                raise ValidationError("Envie todos os documentos obrigatórios em PDF.")
+
+            WeighingTicket.objects.update_or_create(
                 receipt=receipt,
-                gross_weight_kg=gross_weight_kg,
-                tare_weight_kg=tare_weight_kg,
-                net_weight_kg=gross_weight_kg - tare_weight_kg - deductions,
-                moisture_bps=percentages["moisture_bps"],
-                impurities_bps=percentages["impurities_bps"],
-                damaged_grain_bps=percentages["damaged_grain_bps"],
-                moisture_deduction_kg=moisture_deduction_kg,
-                impurities_deduction_kg=impurities_deduction_kg,
-                damaged_grain_deduction_kg=damaged_grain_deduction_kg,
-                other_deductions_kg=other_deductions_kg,
-                weighing_ticket_hash=document_rows[
-                    ReceiptDocument.Kind.WEIGHING_TICKET
-                ].file_hash,
-                report_hash=(
-                    document_rows[ReceiptDocument.Kind.CLASSIFICATION_REPORT].file_hash
-                    if ReceiptDocument.Kind.CLASSIFICATION_REPORT in document_rows
-                    else ZERO_BYTES32
-                ),
-                weighed_at=weighed_at,
+                defaults={
+                    "gross_weight_kg": gross_weight_kg,
+                    "tare_weight_kg": tare_weight_kg,
+                    "net_weight_kg": gross_weight_kg - tare_weight_kg - deductions,
+                    **percentages,
+                    "moisture_deduction_kg": moisture_deduction_kg,
+                    "impurities_deduction_kg": impurities_deduction_kg,
+                    "damaged_grain_deduction_kg": damaged_grain_deduction_kg,
+                    "other_deductions_kg": other_deductions_kg,
+                    "weighing_ticket_hash": ticket_document.file_hash,
+                    "report_hash": report_document.file_hash if report_document else ZERO_BYTES32,
+                    "weighed_at": weighed_at,
+                },
             )
-            TaxInvoice.objects.create(
+            access_key = invoice_access_key.strip()
+            TaxInvoice.objects.update_or_create(
                 receipt=receipt,
-                access_key=invoice_access_key.strip(),
-                access_key_hash=Web3.to_hex(Web3.keccak(text=invoice_access_key.strip())).lower(),
-                document=document_rows[ReceiptDocument.Kind.TAX_INVOICE],
+                defaults={
+                    "access_key": access_key,
+                    "access_key_hash": Web3.to_hex(Web3.keccak(text=access_key)).lower(),
+                    "document": invoice_document,
+                },
             )
             return receipt
     except Exception:

@@ -188,6 +188,7 @@ class ReceiptCreateForm(forms.Form):
             .distinct()
             .order_by("name", "pk")
         )
+        
         self.fields["unit"].queryset = Unit.objects.filter(
             company_id=company_id,
             active=True,
@@ -196,6 +197,7 @@ class ReceiptCreateForm(forms.Form):
             access_grants__active=True,
             access_grants__can_receive=True,
         ).order_by("name", "code")
+        
         self.fields["weighed_at"].initial = timezone.localtime(timezone.now()).strftime(
             "%Y-%m-%dT%H:%M"
         )

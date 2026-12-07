@@ -32,8 +32,7 @@ def _load_env_file(path: Path) -> None:
         os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
 
 
-# Load the former global RPC setting only so migration 0009 can copy it into
-# existing Network rows. Runtime connections now use each database row's URL.
+# Load local environment settings while preserving values set by the process.
 _load_env_file(BASE_DIR / ".env")
 
 # This old global URL is only used once by migration 0009 to backfill existing
@@ -42,6 +41,9 @@ LEGACY_BLOCKCHAIN_RPC_URL = os.environ.get("BLOCKCHAIN_RPC_URL", "")
 PARTICIPANT_PUBLIC_BASE_URL = os.environ.get(
     "PARTICIPANT_PUBLIC_BASE_URL", ""
 ).rstrip("/")
+
+OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
+OPENROUTER_OCR_MODEL = os.environ.get("OPENROUTER_OCR_MODEL", "").strip()
 
 
 # Quick-start development settings - unsuitable for production

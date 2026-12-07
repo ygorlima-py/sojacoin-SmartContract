@@ -287,7 +287,7 @@ def _validate_unit_on_chain(
         or int(registry_contract.functions.unitIdByCode(code).call()) != int(unit_id)
     ):
         raise ValidationError(
-            "O registro da unidade na rede não corresponde ao cadastro atual do SaaS."
+            "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
         )
 
 
@@ -418,7 +418,7 @@ def _validate_call_context(
     )
     if on_chain_terms_hash != normalize_bytes32_hash(terms.terms_hash):
         raise ValidationError(
-            "A versão de termos confirmada no SaaS difere da autorização atual na blockchain."
+            "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
         )
     if operation is not None and (
         operation.participant_terms_hash != on_chain_terms_hash

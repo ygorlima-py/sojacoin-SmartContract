@@ -227,6 +227,13 @@ class Receipt(TimestampedModel):
         self.full_clean()
         super().save(*args, **kwargs)
 
+    def can_edit_before_blockchain(self) -> bool:
+        """Allow changes to a complete receipt until its blockchain operation exists."""
+
+        return self.status == self.Status.READY_FOR_BLOCKCHAIN and not hasattr(
+            self, "blockchain_operation"
+        )
+
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Allow removal only for an unsent draft with no blockchain history."""
 
@@ -242,7 +249,7 @@ class Receipt(TimestampedModel):
 
 
 class ReceiptDocument(TimestampedModel):
-    """An immutable private PDF attached to one receipt."""
+    """A private PDF attached to a receipt and frozen once a blockchain operation exists."""
 
     class Kind(models.TextChoices):
         WEIGHING_TICKET = "weighing_ticket", _("Romaneio")
@@ -317,6 +324,26 @@ class ReceiptDocument(TimestampedModel):
                 raise ValidationError("O PDF do recebimento não pode ser substituído.")
         self.full_clean()
         super().save(*args, **kwargs)
+
+    def replace_pdf_before_blockchain(self) -> None:
+        """Write a replacement PDF under the receipt lock and clean up the old file on commit."""
+
+        using = self._state.db or DEFAULT_DB_ALIAS
+        with transaction.atomic(using=using):
+            receipt = Receipt.objects.using(using).select_for_update().get(pk=self.receipt_id)
+            if not receipt.can_edit_before_blockchain():
+                raise ValidationError(_("Este recebimento não está mais disponível para edição."))
+            previous = type(self).objects.using(using).get(
+                pk=self.pk, receipt_id=self.receipt_id, kind=self.kind
+            )
+            self.full_clean()
+            super().save(using=using)
+            old_name = previous.pdf_file.name
+            if old_name and old_name != self.pdf_file.name:
+                transaction.on_commit(
+                    lambda: _delete_private_file_after_commit(old_name),
+                    using=using,
+                )
 
     def delete(self, *args: Any, **kwargs: Any) -> tuple[int, dict[str, int]]:
         """Allow draft document cleanup while retaining files used by a chain action."""

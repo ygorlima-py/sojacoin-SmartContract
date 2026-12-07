@@ -13,6 +13,50 @@ msgstr ". This exact text is the one represented by the recorded hash."
 msgid "44 dígitos"
 msgstr "44 digits"
 
+msgid "Cadastre e confirme um participante antes de registrar o recebimento."
+msgstr "Register and confirm a participant before creating the receipt."
+
+msgid "Classificação"
+msgstr "Grading"
+
+msgid "Confira os campos destacados."
+msgstr "Review the highlighted fields."
+
+msgid "Confira os pesos e descontos."
+msgstr "Check the weights and deductions."
+
+msgid "Desconto (kg)"
+msgstr "Deduction (kg)"
+
+msgid "Exemplo de safra: 2026/2027."
+msgstr "Crop year example: 2026/2027."
+
+#, python-format
+msgid "Fuso do sistema (%(weighing_timezone)s)"
+msgstr "System time zone (%(weighing_timezone)s)"
+
+#, python-format
+msgid "PDF de até %(size)s MB por arquivo."
+msgstr "PDF only, up to %(size)s MB per file."
+
+msgid "Selecione novamente os PDFs antes de salvar."
+msgstr "Select the PDFs again before saving."
+
+msgid "Você precisa de acesso de recebimento a uma unidade ativa e registrada na blockchain. Peça ao administrador para conferir seus acessos."
+msgstr "You need receiving access to an active unit registered on the blockchain. Ask your administrator to review your access."
+
+msgid "Obrigatórios"
+msgstr "Required"
+
+msgid "Opcional"
+msgstr "Optional"
+
+msgid "Arraste ou selecione um PDF"
+msgstr "Drop or select a PDF"
+
+msgid "Trocar"
+msgstr "Replace"
+
 msgid "A MetaMask está na rede %(chainId)s. Troque para a rede do processo (ID %(expected)s)."
 msgstr "MetaMask is on network %(chainId)s. Switch to the process network (ID %(expected)s)."
 
@@ -2219,7 +2263,7 @@ msgid "O evento BatchCanceled não corresponde à carteira autorizada."
 msgstr "The BatchCanceled event does not match the authorized wallet."
 
 msgid "O evento BatchCreated diverge do lote preparado pelo SaaS."
-msgstr "The BatchCreated event differs from the batch prepared by the SaaS."
+msgstr "The BatchCreated event differs from the batch prepared on the platform."
 
 msgid "O evento BatchCreated não corresponde ao estado das cargas no bloco."
 msgstr "The BatchCreated event does not match the load state at that block."
@@ -2297,7 +2341,7 @@ msgid "O lote já tem uma aprovação ou cancelamento em andamento."
 msgstr "An approval or cancellation is already in progress for this batch."
 
 msgid "O lote na rede não corresponde ao recebimento salvo no SaaS."
-msgstr "The on-chain batch does not match the receipt saved in the SaaS."
+msgstr "The on-chain batch does not match the receipt saved on the platform."
 
 msgid "O lote não aparece aprovado no estado da blockchain deste bloco."
 msgstr "The batch is not approved in the blockchain state at this block."
@@ -2312,7 +2356,7 @@ msgid "O lote não pertence à empresa selecionada."
 msgstr "The batch does not belong to the selected company."
 
 msgid "O lote salvo no SaaS diverge do estado atual na blockchain."
-msgstr "The batch saved in the SaaS differs from its current blockchain state."
+msgstr "The batch saved on the platform differs from its current blockchain state."
 
 msgid "O módulo de lotes está ligado a outra SojaCoin."
 msgstr "The batch module is linked to a different SojaCoin contract."
@@ -2432,7 +2476,7 @@ msgid "Os PDFs são privados e só aparecem para pessoas com acesso de recebimen
 msgstr "PDFs are private and visible only to people with receiving or issuance access at this unit."
 
 msgid "Os dados enviados diferem da chamada salva no SaaS."
-msgstr "The submitted data differs from the call saved in the SaaS."
+msgstr "The submitted data differs from the call saved on the platform."
 
 msgid "Os dados enviados não correspondem à chamada preparada."
 msgstr "The submitted data does not match the prepared call."
@@ -2450,7 +2494,7 @@ msgid "Os eventos ERC-20 não correspondem à quantidade de TokensIssued."
 msgstr "The ERC-20 events do not match the TokensIssued amount."
 
 msgid "Os eventos de aprovação e emissão divergem do lote salvo no SaaS."
-msgstr "The approval and issuance events differ from the batch saved in the SaaS."
+msgstr "The approval and issuance events differ from the batch saved on the platform."
 
 msgid "Outra solicitação já iniciou um lote para esta carga."
 msgstr "Another request has already started a batch for this load."
@@ -2729,7 +2773,7 @@ msgid "Recebimento precisa de conferência"
 msgstr "Receipt needs review"
 
 msgid "Recebimento salvo no SaaS. Nenhuma transação foi enviada à blockchain."
-msgstr "Receipt saved in the SaaS. No transaction was sent to the blockchain."
+msgstr "Receipt saved on the platform. No transaction was sent to the blockchain."
 
 msgid "Recebimentos"
 msgstr "Receipts"
@@ -2807,7 +2851,7 @@ msgid "Registro local de uma carga recebida por"
 msgstr "Local record of a load received by"
 
 msgid "Registro salvo no SaaS. Nenhuma transação foi enviada à blockchain."
-msgstr "Record saved in the SaaS. No blockchain transaction was submitted."
+msgstr "Record saved on the platform. No blockchain transaction was submitted."
 
 msgid "Resolva a tentativa aberta do participante antes de gerar outro link."
 msgstr "Resolve the participant’s open attempt before creating another link."
@@ -3729,7 +3773,28 @@ msgid "A confirmação do recebimento depende de uma única transação."
 msgstr "Receipt confirmation depends on a single transaction."
 
 msgid "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade."
-msgstr "One transaction records the participant, crop year, weigh ticket, weighing details, and invoice. Connect a verified wallet authorized to receive at this unit."
+msgstr "Review the receipt details. If everything is correct, select an available network, connect a wallet verified and authorized to receive at this unit, and approve the transaction in your wallet."
+
+msgid "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira."
+msgstr "Review the receipt details. If everything is correct, select an available network, connect a wallet verified and authorized to receive at this unit, and approve the transaction in your wallet."
+
+msgid "Editar"
+msgstr "Edit"
+
+msgid "Editar recebimento"
+msgstr "Edit receipt"
+
+msgid "Voltar ao recebimento"
+msgstr "Back to receipt"
+
+msgid "Salvar"
+msgstr "Save"
+
+msgid "PDF atual:"
+msgstr "Current PDF:"
+
+msgid "Este recebimento não está mais disponível para edição."
+msgstr "This receipt can no longer be edited."
 
 msgid "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar."
 msgstr "The saved history does not allow this operation to be prepared safely. Review the receipt before continuing."
@@ -3739,9 +3804,6 @@ msgstr "Complete receipt registration"
 
 msgid "Pronto para enviar"
 msgstr "Ready to submit"
-
-msgid "Participante, safra, pesagem, romaneio e nota fiscal serão registrados juntos."
-msgstr "The participant, crop year, weighing details, weigh ticket, and invoice will be registered together."
 
 msgid "Tentar o registro novamente"
 msgstr "Try registration again"
@@ -5075,3 +5137,42 @@ msgstr "The wallet rejected the submission. The draft can be edited and submitte
 
 msgid "Auditoria em conferência"
 msgstr "Audit under review"
+
+msgid "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+msgstr "Record saved on the platform. No blockchain transaction was submitted."
+
+msgid "Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+msgstr "Receipt saved on the platform. No transaction was sent to the blockchain."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual do SaaS."
+msgstr "The unit's on-chain registration does not match the platform's current record."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+msgstr "The unit's on-chain registration does not match the platform's current record."
+
+msgid "A versão de termos confirmada no SaaS difere da autorização atual na blockchain."
+msgstr "The terms version confirmed on the platform differs from the current blockchain authorization."
+
+msgid "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+msgstr "The terms version confirmed on the platform differs from the current blockchain authorization."
+
+msgid "Os eventos do recebimento divergem dos dados preparados no SaaS."
+msgstr "The receipt events differ from the data prepared on the platform."
+
+msgid "Os eventos do recebimento divergem dos dados preparados na plataforma."
+msgstr "The receipt events differ from the data prepared on the platform."
+
+msgid "O evento BatchCreated diverge do lote preparado pela plataforma."
+msgstr "The BatchCreated event differs from the batch prepared on the platform."
+
+msgid "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+msgstr "The approval and issuance events differ from the batch saved on the platform."
+
+msgid "O lote salvo na plataforma diverge do estado atual na blockchain."
+msgstr "The batch saved on the platform differs from its current blockchain state."
+
+msgid "O lote na rede não corresponde ao recebimento salvo na plataforma."
+msgstr "The on-chain batch does not match the receipt saved on the platform."
+
+msgid "Os dados enviados diferem da chamada salva na plataforma."
+msgstr "The submitted data differs from the call saved on the platform."

@@ -77,7 +77,7 @@ def _check_pending_batch(batch: IssuanceBatch, contract: Contract) -> None:
         or int(chain_batch[5]) != batch.approval_deadline
         or normalize_bytes32_hash(Web3.to_hex(chain_batch[6])) != batch.summary_hash
     ):
-        raise ValidationError("O lote salvo no SaaS diverge do estado atual na blockchain.")
+        raise ValidationError("O lote salvo na plataforma diverge do estado atual na blockchain.")
 
 
 
@@ -124,7 +124,7 @@ def prepare_participant_approval_and_issue(
     local_deposit_ids = _batch_deposit_ids(batch)
 
     if chain_deposit_ids != local_deposit_ids or len(chain_deposit_ids) != 1:
-        raise ValidationError("O lote na rede não corresponde ao recebimento salvo no SaaS.")
+        raise ValidationError("O lote na rede não corresponde ao recebimento salvo na plataforma.")
 
     if int(web3.eth.get_block("latest")["timestamp"]) >= batch.approval_deadline:
         raise ValidationError("O prazo deste lote expirou.")

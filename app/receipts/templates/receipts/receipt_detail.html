@@ -29,7 +29,7 @@
                 <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "A confirmação do recebimento depende de uma única transação." %}</p>
             {% else %}
                 <div class="text-[13px] font-semibold text-[#536057]">{{ receipt.get_status_display }}</div>
-                <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "Registro salvo no SaaS. Nenhuma transação foi enviada à blockchain." %}</p>
+                <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain." %}</p>
             {% endif %}
         </div>
     </div>
@@ -92,7 +92,7 @@
                             <div class="text-[12px] font-semibold text-[#17211A]">{{ document.get_kind_display }}</div>
                             <div class="mt-1 truncate text-[11px] text-[#657268]">{{ document.original_filename }}</div>
                             <details class="mt-1">
-                                <summary class="cursor-pointer text-[10px] font-medium text-[#1E6B3C]">Keccak-256</summary>
+                                <summary class="cursor-pointer text-[10px] font-medium text-[#1E6B3C]">Hash</summary>
                                 <code class="mt-1 block break-all font-mono text-[9px] text-[#7A867D]">{{ document.file_hash }}</code>
                             </details>
                         </div>
@@ -108,7 +108,7 @@
                 <summary class="cursor-pointer text-[11px] font-medium text-[#1E6B3C]">{% translate "Chave de acesso da NF-e" %}</summary>
                 <code class="mt-2 block break-all font-mono text-[10px] text-[#465349]">{{ receipt.tax_invoice.access_key }}</code>
                 <details class="mt-2">
-                    <summary class="cursor-pointer text-[10px] text-[#657268]">Keccak-256</summary>
+                    <summary class="cursor-pointer text-[10px] text-[#657268]">Hash</summary>
                     <code class="mt-1 block break-all font-mono text-[9px] text-[#7A867D]">{{ receipt.tax_invoice.access_key_hash }}</code>
                 </details>
             </details>
@@ -126,7 +126,7 @@
             <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-link"></i></span>
             <div>
                 <h2 class="text-[15px] font-semibold">{% translate "Registrar o recebimento na blockchain" %}</h2>
-                <p class="mt-1 max-w-[850px] text-[11px] leading-5 text-[#657268]">{% translate "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade." %}</p>
+                <p class="mt-1 max-w-[850px] text-[11px] leading-5 text-[#657268]">{% translate "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira." %}</p>
             </div>
         </div>
         <div class="space-y-5 p-5">
@@ -178,7 +178,6 @@
                     {% elif blockchain_attempt_status == 'needs_review' %}<span class="text-[10px] font-semibold text-[#A33C2E]">{% translate "Precisa de conferência" %}</span>
                     {% else %}<span class="text-[10px] font-semibold text-[#657268]">{% translate "Pronto para enviar" %}</span>{% endif %}
                 </div>
-                <p class="mt-2 text-[11px] leading-5 text-[#657268]">{% translate "Participante, safra, pesagem, romaneio e nota fiscal serão registrados juntos." %}</p>
                 {% if blockchain_attempt and blockchain_attempt.transaction.transaction_hash %}
                     <details class="mt-2">
                         <summary class="cursor-pointer text-[10px] font-medium text-[#1E6B3C]">{% translate "Hash da transação" %}</summary>
@@ -372,6 +371,15 @@
             {% endif %}
         </div>
     </section>
+    {% endif %}
+
+    {% if can_edit_receipt %}
+        <div class="flex justify-end">
+            <a href="{% url 'receipts:update' company_id=company.pk receipt_id=receipt.pk %}" class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#185832]">
+                <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
+                {% translate "Editar" %}
+            </a>
+        </div>
     {% endif %}
 </div>
 {% endblock %}

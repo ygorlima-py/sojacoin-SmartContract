@@ -941,7 +941,7 @@ msgid "O evento BatchCanceled não corresponde à carteira autorizada."
 msgstr "O evento BatchCanceled não corresponde à carteira autorizada."
 
 msgid "O evento BatchCreated diverge do lote preparado pelo SaaS."
-msgstr "O evento BatchCreated diverge do lote preparado pelo SaaS."
+msgstr "O evento BatchCreated diverge do lote preparado pela plataforma."
 
 msgid "O evento BatchCreated não corresponde ao estado das cargas no bloco."
 msgstr "O evento BatchCreated não corresponde ao estado das cargas no bloco."
@@ -1007,7 +1007,7 @@ msgid "O lote já tem uma aprovação ou cancelamento em andamento."
 msgstr "O lote já tem uma aprovação ou cancelamento em andamento."
 
 msgid "O lote na rede não corresponde ao recebimento salvo no SaaS."
-msgstr "O lote na rede não corresponde ao recebimento salvo no SaaS."
+msgstr "O lote na rede não corresponde ao recebimento salvo na plataforma."
 
 msgid "O lote não aparece aprovado no estado da blockchain deste bloco."
 msgstr "O lote não aparece aprovado no estado da blockchain deste bloco."
@@ -1022,7 +1022,7 @@ msgid "O lote não pertence à empresa selecionada."
 msgstr "O lote não pertence à empresa selecionada."
 
 msgid "O lote salvo no SaaS diverge do estado atual na blockchain."
-msgstr "O lote salvo no SaaS diverge do estado atual na blockchain."
+msgstr "O lote salvo na plataforma diverge do estado atual na blockchain."
 
 msgid "O módulo de lotes está ligado a outra SojaCoin."
 msgstr "O módulo de lotes está ligado a outra SojaCoin."
@@ -1106,7 +1106,7 @@ msgid "Opcional. Se enviado, seu hash também ficará vinculado ao recebimento."
 msgstr "Opcional. Se enviado, seu hash também ficará vinculado ao recebimento."
 
 msgid "Os dados enviados diferem da chamada salva no SaaS."
-msgstr "Os dados enviados diferem da chamada salva no SaaS."
+msgstr "Os dados enviados diferem da chamada salva na plataforma."
 
 msgid "Os dados enviados não correspondem à chamada preparada."
 msgstr "Os dados enviados não correspondem à chamada preparada."
@@ -1124,7 +1124,7 @@ msgid "Os eventos ERC-20 não correspondem à quantidade de TokensIssued."
 msgstr "Os eventos ERC-20 não correspondem à quantidade de TokensIssued."
 
 msgid "Os eventos de aprovação e emissão divergem do lote salvo no SaaS."
-msgstr "Os eventos de aprovação e emissão divergem do lote salvo no SaaS."
+msgstr "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
 
 msgid "Outra solicitação já iniciou um lote para esta carga."
 msgstr "Outra solicitação já iniciou um lote para esta carga."
@@ -1464,3 +1464,36 @@ msgstr "A transação exige conferência: os dados confirmados diferem do espera
 
 msgid "Reenviar link de aceite por e-mail"
 msgstr "Reenviar link de aceite por e-mail"
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual do SaaS."
+msgstr "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+msgstr "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+
+msgid "A versão de termos confirmada no SaaS difere da autorização atual na blockchain."
+msgstr "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+
+msgid "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+msgstr "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+
+msgid "Os eventos do recebimento divergem dos dados preparados no SaaS."
+msgstr "Os eventos do recebimento divergem dos dados preparados na plataforma."
+
+msgid "Os eventos do recebimento divergem dos dados preparados na plataforma."
+msgstr "Os eventos do recebimento divergem dos dados preparados na plataforma."
+
+msgid "O evento BatchCreated diverge do lote preparado pela plataforma."
+msgstr "O evento BatchCreated diverge do lote preparado pela plataforma."
+
+msgid "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+msgstr "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+
+msgid "O lote salvo na plataforma diverge do estado atual na blockchain."
+msgstr "O lote salvo na plataforma diverge do estado atual na blockchain."
+
+msgid "O lote na rede não corresponde ao recebimento salvo na plataforma."
+msgstr "O lote na rede não corresponde ao recebimento salvo na plataforma."
+
+msgid "Os dados enviados diferem da chamada salva na plataforma."
+msgstr "Os dados enviados diferem da chamada salva na plataforma."

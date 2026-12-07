@@ -57,24 +57,25 @@ def store_receipt_document(
     payload: ReceiptDocumentPayload,
     user: AbstractBaseUser,
     stored_file_names: list[str],
+    existing_document: ReceiptDocument | None = None,
 ) -> ReceiptDocument:
-    """Write a validated PDF to private storage and persist its immutable row."""
+    """Store a validated PDF and create or replace its receipt document."""
 
-    document = ReceiptDocument(
-        receipt=receipt,
-        kind=payload.kind,
-        original_filename=payload.original_filename,
-        file_hash=payload.content_hash,
-        size_bytes=len(payload.content),
-        uploaded_by=user,
-    )
+    document = existing_document or ReceiptDocument(receipt=receipt, kind=payload.kind)
     requested_name = (
         f"receipts/company_{receipt.company_id}/receipt_{receipt.pk}/{uuid4().hex}.pdf"
     )
     stored_name = default_storage.save(requested_name, ContentFile(payload.content))
     stored_file_names.append(stored_name)
+    document.original_filename = payload.original_filename
+    document.file_hash = payload.content_hash
+    document.size_bytes = len(payload.content)
+    document.uploaded_by = user
     document.pdf_file = stored_name
-    document.save()
+    if existing_document is None:
+        document.save()
+    else:
+        document.replace_pdf_before_blockchain()
     return document
 
 

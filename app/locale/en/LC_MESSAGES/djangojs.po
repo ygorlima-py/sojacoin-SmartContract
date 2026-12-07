@@ -1298,7 +1298,7 @@ msgid "O evento BatchCanceled não corresponde à carteira autorizada."
 msgstr "The BatchCanceled event does not match the authorized wallet."
 
 msgid "O evento BatchCreated diverge do lote preparado pelo SaaS."
-msgstr "The BatchCreated event differs from the batch prepared by the SaaS."
+msgstr "The BatchCreated event differs from the batch prepared on the platform."
 
 msgid "O evento BatchCreated não corresponde ao estado das cargas no bloco."
 msgstr "The BatchCreated event does not match the load state at that block."
@@ -1364,7 +1364,7 @@ msgid "O lote já tem uma aprovação ou cancelamento em andamento."
 msgstr "An approval or cancellation is already in progress for this batch."
 
 msgid "O lote na rede não corresponde ao recebimento salvo no SaaS."
-msgstr "The on-chain batch does not match the receipt saved in the SaaS."
+msgstr "The on-chain batch does not match the receipt saved on the platform."
 
 msgid "O lote não aparece aprovado no estado da blockchain deste bloco."
 msgstr "The batch is not approved in the blockchain state at this block."
@@ -1379,7 +1379,7 @@ msgid "O lote não pertence à empresa selecionada."
 msgstr "The batch does not belong to the selected company."
 
 msgid "O lote salvo no SaaS diverge do estado atual na blockchain."
-msgstr "The batch saved in the SaaS differs from its current blockchain state."
+msgstr "The batch saved on the platform differs from its current blockchain state."
 
 msgid "O módulo de lotes está ligado a outra SojaCoin."
 msgstr "The batch module is linked to a different SojaCoin contract."
@@ -1475,7 +1475,7 @@ msgid "Opcional. Se enviado, seu hash também ficará vinculado ao recebimento."
 msgstr "Optional. If uploaded, its hash will also be linked to the receipt."
 
 msgid "Os dados enviados diferem da chamada salva no SaaS."
-msgstr "The submitted data differs from the call saved in the SaaS."
+msgstr "The submitted data differs from the call saved on the platform."
 
 msgid "Os dados enviados não correspondem à chamada preparada."
 msgstr "The submitted data does not match the prepared call."
@@ -1493,7 +1493,7 @@ msgid "Os eventos ERC-20 não correspondem à quantidade de TokensIssued."
 msgstr "The ERC-20 events do not match the TokensIssued amount."
 
 msgid "Os eventos de aprovação e emissão divergem do lote salvo no SaaS."
-msgstr "The approval and issuance events differ from the batch saved in the SaaS."
+msgstr "The approval and issuance events differ from the batch saved on the platform."
 
 msgid "Outra solicitação já iniciou um lote para esta carga."
 msgstr "Another request has already started a batch for this load."
@@ -1935,3 +1935,36 @@ msgstr "Select a person and a verified wallet."
 
 msgid "Troque a carteira para a rede BNB Smart Chain Testnet."
 msgstr "Switch the wallet to BNB Smart Chain Testnet."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual do SaaS."
+msgstr "The unit's on-chain registration does not match the platform's current record."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+msgstr "The unit's on-chain registration does not match the platform's current record."
+
+msgid "A versão de termos confirmada no SaaS difere da autorização atual na blockchain."
+msgstr "The terms version confirmed on the platform differs from the current blockchain authorization."
+
+msgid "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+msgstr "The terms version confirmed on the platform differs from the current blockchain authorization."
+
+msgid "Os eventos do recebimento divergem dos dados preparados no SaaS."
+msgstr "The receipt events differ from the data prepared on the platform."
+
+msgid "Os eventos do recebimento divergem dos dados preparados na plataforma."
+msgstr "The receipt events differ from the data prepared on the platform."
+
+msgid "O evento BatchCreated diverge do lote preparado pela plataforma."
+msgstr "The BatchCreated event differs from the batch prepared on the platform."
+
+msgid "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+msgstr "The approval and issuance events differ from the batch saved on the platform."
+
+msgid "O lote salvo na plataforma diverge do estado atual na blockchain."
+msgstr "The batch saved on the platform differs from its current blockchain state."
+
+msgid "O lote na rede não corresponde ao recebimento salvo na plataforma."
+msgstr "The on-chain batch does not match the receipt saved on the platform."
+
+msgid "Os dados enviados diferem da chamada salva na plataforma."
+msgstr "The submitted data differs from the call saved on the platform."

@@ -83,7 +83,7 @@ def _validate_created_event_state(
         or _event_hash(event, "summaryHash") != expected["summary_hash"]
         or _event_integer(event, "deadline") != int(expected["deadline"])
     ):
-        raise ValidationError("O evento BatchCreated diverge do lote preparado pelo SaaS.")
+        raise ValidationError("O evento BatchCreated diverge do lote preparado pela plataforma.")
 
     state = batch_contract.functions.batches(batch_id).call(block_identifier=event.block_number)
     chain_deposit_ids = [
@@ -250,7 +250,7 @@ def _validate_automatic_issuance_events(
         or _event_address(issued, "issuedBy") != creator
         or issued_amount < 1
     ):
-        raise ValidationError("Os eventos de aprovação e emissão divergem do lote salvo no SaaS.")
+        raise ValidationError("Os eventos de aprovação e emissão divergem do lote salvo na plataforma.")
 
     minted_total = 0
     participant_amount = 0

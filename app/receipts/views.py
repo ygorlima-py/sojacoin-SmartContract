@@ -3,21 +3,27 @@
 from __future__ import annotations
 
 import logging
+from base64 import b64encode
 from datetime import datetime, timedelta
 from typing import Any
 
 from django.contrib import messages
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db import IntegrityError
 from django.db.models import QuerySet
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django.views import View
 from django.views.generic import DetailView, FormView, ListView
+from httpx import RequestError
+from openrouter.errors import OpenRouterError
+from pydantic import ValidationError as OCRValidationError
 from web3.exceptions import Web3Exception
 
+from accounts.rules.account_access import ActiveAccountRequiredMixin
 from companies.models import CompanyMembership, UnitAccess
 from companies.rules.company_access import CompanyAccessMixin
 from companies.rules.role_access import (
@@ -26,6 +32,7 @@ from companies.rules.role_access import (
     require_issuance_access,
     require_receiving_access,
 )
+from integrations.ocr import OCRDocumentType, extract_document_fields
 
 from .services.blockchain import (
     get_receipt_blockchain_context,
@@ -34,7 +41,7 @@ from .services.blockchain import (
     reject_receipt_call,
 )
 from .services.confirmation import confirm_receipt_attempt
-from .services.documents import receipt_pdf_max_size
+from .services.documents import read_valid_receipt_pdf, receipt_pdf_max_size
 from .services.drafts import (
     DraftInvoiceData,
     DraftWeighingData,
@@ -46,11 +53,92 @@ from .services.drafts import (
 from .forms import ReceiptCreateForm, ReceiptDraftForm
 from .models import Receipt, ReceiptDocument, TaxInvoice, WeighingTicket
 from .services.preparation import prepare_receipt_call
-from .services.receipt_creation import create_receipt
+from .services.receipt_creation import save_complete_receipt
 from issuance_batches.services import get_batch_status_label, get_receipt_issuance_context
 
 
 logger = logging.getLogger(__name__)
+
+
+def _validation_error_json(error: ValidationError) -> JsonResponse:
+    """Convert a domain validation error into a stable JSON response."""
+
+    if hasattr(error, "message_dict"):
+        details = [message for field_errors in error.message_dict.values() for message in field_errors]
+    else:
+        details = error.messages
+    return JsonResponse({"error": " ".join(details)}, status=400)
+
+
+def _serialize_receipt_draft(receipt: Receipt) -> dict[str, Any]:
+    """Return editable draft data and private-document links without file bytes."""
+
+    documents = {
+        document.kind: {
+            "id": document.pk,
+            "filename": document.original_filename,
+            "hash": document.file_hash,
+            "size_bytes": document.size_bytes,
+            "url": reverse(
+                "receipts:document",
+                kwargs={
+                    "company_id": receipt.company_id,
+                    "receipt_id": receipt.pk,
+                    "document_id": document.pk,
+                },
+            ),
+        }
+        for document in receipt.documents.all()
+    }
+    weighing_data: dict[str, Any] | None = None
+    try:
+        ticket: WeighingTicket = receipt.weighing_ticket
+    except WeighingTicket.DoesNotExist:
+        pass
+    else:
+        weighing_data = {
+            "gross_weight_kg": ticket.gross_weight_kg,
+            "tare_weight_kg": ticket.tare_weight_kg,
+            "net_weight_kg": ticket.net_weight_kg,
+            "moisture_percent": str(ticket.moisture_percent),
+            "moisture_deduction_kg": ticket.moisture_deduction_kg,
+            "impurities_percent": str(ticket.impurities_percent),
+            "impurities_deduction_kg": ticket.impurities_deduction_kg,
+            "damaged_grain_percent": str(ticket.damaged_grain_percent),
+            "damaged_grain_deduction_kg": ticket.damaged_grain_deduction_kg,
+            "other_deductions_kg": ticket.other_deductions_kg,
+            "weighed_at": ticket.weighed_at.isoformat(),
+        }
+
+    invoice_data: dict[str, Any] | None = None
+    try:
+        invoice: TaxInvoice = receipt.tax_invoice
+    except TaxInvoice.DoesNotExist:
+        pass
+    else:
+        invoice_data = {
+            "access_key": invoice.access_key,
+            "document": documents.get(ReceiptDocument.Kind.TAX_INVOICE),
+        }
+
+    return {
+        "receipt_id": receipt.pk,
+        "status": receipt.status,
+        "participant": {"id": receipt.participant_id, "name": receipt.participant.name},
+        "unit": {"id": receipt.unit_id, "name": receipt.unit.name},
+        "crop_year": receipt.crop_year,
+        "weighing": weighing_data,
+        "invoice": invoice_data,
+        "documents": {
+            "weighing_ticket": documents.get(ReceiptDocument.Kind.WEIGHING_TICKET),
+            "classification_report": documents.get(
+                ReceiptDocument.Kind.CLASSIFICATION_REPORT
+            ),
+            "tax_invoice": documents.get(ReceiptDocument.Kind.TAX_INVOICE),
+        },
+        "created_at": receipt.created_at.isoformat(),
+        "updated_at": receipt.updated_at.isoformat(),
+    }
 
 
 class ReceivingCompanyAccessMixin(CompanyAccessMixin):
@@ -226,11 +314,13 @@ class ReceiptListView(ReceiptBrowsingAccessMixin, ListView):
         return context
 
 
-class ReceiptCreateView(ReceivingCompanyAccessMixin, FormView):
-    """Collect weighing, crop, participant and document details for one local load."""
+class ReceiptFormView(ReceivingCompanyAccessMixin, FormView):
+    """Share the complete receipt form and its save flow."""
 
     template_name = "receipts/receipt_form.html"
     form_class = ReceiptCreateForm
+    receipt: Receipt | None = None
+    saved_receipt: Receipt
 
     def get_form_kwargs(self) -> dict[str, Any]:
         """Pass only URL-validated company context into restricted choice fields."""
@@ -256,13 +346,11 @@ class ReceiptCreateView(ReceivingCompanyAccessMixin, FormView):
         return context
 
     def get_success_url(self) -> str:
-        """Return to the newly created receipt's company-scoped detail page."""
+        """Return to the detail page of the receipt that was saved."""
 
-        if not hasattr(self, "created_receipt"):
-            raise RuntimeError("The receipt must be saved before resolving its detail URL.")
         return reverse(
             "receipts:detail",
-            kwargs={"company_id": self.company.pk, "receipt_id": self.created_receipt.pk},
+            kwargs={"company_id": self.company.pk, "receipt_id": self.saved_receipt.pk},
         )
 
     def form_valid(self, form: ReceiptCreateForm) -> HttpResponse:
@@ -270,9 +358,10 @@ class ReceiptCreateView(ReceivingCompanyAccessMixin, FormView):
 
         data = form.cleaned_data
         try:
-            self.created_receipt = create_receipt(
+            self.saved_receipt = save_complete_receipt(
                 user=self.request.user,
                 company_id=self.company.pk,
+                receipt_id=self.receipt.pk if self.receipt is not None else None,
                 participant_id=data["participant"].pk,
                 unit_id=data["unit"].pk,
                 crop_year=data["crop_year"],
@@ -303,9 +392,139 @@ class ReceiptCreateView(ReceivingCompanyAccessMixin, FormView):
 
         messages.success(
             self.request,
-            "Recebimento salvo no SaaS. Nenhuma transação foi enviada à blockchain.",
+            _("Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."),
         )
         return redirect(self.get_success_url())
+
+
+class ReceiptCreateView(ReceiptFormView):
+    """Register a new complete receipt and open its detail page."""
+
+
+class ReceiptUpdateView(ReceiptFormView):
+    """Edit an existing complete receipt before any blockchain operation.
+
+    GET renders the registration form with saved values and links to the
+    current PDFs. POST validates the same form, updates the existing receipt,
+    and redirects to its detail page. The save service checks eligibility
+    again under a lock so blockchain preparation cannot race with the update.
+    """
+
+    def check_company_permissions(self, request: HttpRequest) -> None:
+        """Require receiving access to the receipt's current unit."""
+
+        super().check_company_permissions(request)
+        self.receipt = get_object_or_404(
+            Receipt.objects.select_related("weighing_ticket", "tax_invoice").prefetch_related(
+                "documents"
+            ),
+            pk=self.kwargs["receipt_id"],
+            company=self.company,
+        )
+        require_receiving_access(request.user, self.company.pk, self.receipt.unit_id)
+        if not self.receipt.can_edit_before_blockchain():
+            raise Http404(_("Este recebimento não está mais disponível para edição."))
+
+    def get_initial(self) -> dict[str, Any]:
+        """Prefill receipt identity, weighing and invoice fields."""
+
+        initial = super().get_initial()
+        initial.update(
+            participant=self.receipt.participant_id,
+            unit=self.receipt.unit_id,
+            crop_year=self.receipt.crop_year,
+        )
+        ticket = getattr(self.receipt, "weighing_ticket", None)
+        if ticket is not None:
+            for name in (
+                "gross_weight_kg",
+                "tare_weight_kg",
+                "weighed_at",
+                "moisture_percent",
+                "moisture_deduction_kg",
+                "impurities_percent",
+                "impurities_deduction_kg",
+                "damaged_grain_percent",
+                "damaged_grain_deduction_kg",
+                "other_deductions_kg",
+            ):
+                initial[name] = getattr(ticket, name)
+        invoice = getattr(self.receipt, "tax_invoice", None)
+        if invoice is not None:
+            initial["invoice_access_key"] = invoice.access_key
+        return initial
+
+    def get_form(self, form_class: type[ReceiptCreateForm] | None = None) -> ReceiptCreateForm:
+        """Require a PDF upload only where a required document is missing."""
+
+        form = super().get_form(form_class)
+        for document in self.receipt.documents.all():
+            match document.kind:
+                case ReceiptDocument.Kind.WEIGHING_TICKET:
+                    form.fields["weighing_ticket_pdf"].required = False
+                case ReceiptDocument.Kind.TAX_INVOICE:
+                    form.fields["invoice_pdf"].required = False
+        return form
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        """Provide saved document links and the return destination."""
+
+        context = super().get_context_data(**kwargs)
+        context["editing_receipt"] = self.receipt
+        context["existing_documents"] = {
+            document.kind: document for document in self.receipt.documents.all()
+        }
+        return context
+
+
+class ReceiptDocumentOCRView(ActiveAccountRequiredMixin, View):
+    """Extract receipt fields from a PDF uploaded by an authenticated user."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest) -> JsonResponse:
+        if request.content_type != "multipart/form-data":
+            return JsonResponse(
+                {"error": "Envie o PDF usando multipart/form-data."}, status=415
+            )
+
+        pdf = request.FILES.get("pdf")
+        if pdf is None:
+            return JsonResponse({"error": "Envie um arquivo no campo pdf."}, status=400)
+
+        try:
+            document_type = OCRDocumentType(request.POST.get("document_type", ""))
+        except ValueError:
+            return JsonResponse(
+                {"error": "Use weighing_ticket ou tax_invoice em document_type."},
+                status=400,
+            )
+
+        try:
+            pdf_base64 = b64encode(read_valid_receipt_pdf(pdf)).decode("ascii")
+        except ValidationError as error:
+            return _validation_error_json(error)
+
+        try:
+            result = extract_document_fields(pdf_base64, document_type)
+        except ImproperlyConfigured:
+            logger.error("Receipt OCR is not configured.")
+            return JsonResponse(
+                {"error": "O serviço de OCR está indisponível."}, status=503
+            )
+        except (
+            OpenRouterError,
+            RequestError,
+            OSError,
+            RuntimeError,
+            OCRValidationError,
+        ) as error:
+            logger.warning("Receipt OCR failed (%s).", type(error).__name__)
+            return JsonResponse(
+                {"error": "Não foi possível extrair os dados do PDF."}, status=502
+            )
+
+        return JsonResponse(result.model_dump(mode="json"))
 
 
 class ReceiptDraftSaveView(ReceivingCompanyAccessMixin, View):
@@ -448,77 +667,6 @@ class ReceiptDraftSaveView(ReceivingCompanyAccessMixin, View):
         )
 
 
-def _serialize_receipt_draft(receipt: Receipt) -> dict[str, Any]:
-    """Return editable draft data and private-document links without file bytes."""
-
-    documents = {
-        document.kind: {
-            "id": document.pk,
-            "filename": document.original_filename,
-            "hash": document.file_hash,
-            "size_bytes": document.size_bytes,
-            "url": reverse(
-                "receipts:document",
-                kwargs={
-                    "company_id": receipt.company_id,
-                    "receipt_id": receipt.pk,
-                    "document_id": document.pk,
-                },
-            ),
-        }
-        for document in receipt.documents.all()
-    }
-    weighing_data: dict[str, Any] | None = None
-    try:
-        ticket: WeighingTicket = receipt.weighing_ticket
-    except WeighingTicket.DoesNotExist:
-        pass
-    else:
-        weighing_data = {
-            "gross_weight_kg": ticket.gross_weight_kg,
-            "tare_weight_kg": ticket.tare_weight_kg,
-            "net_weight_kg": ticket.net_weight_kg,
-            "moisture_percent": str(ticket.moisture_percent),
-            "moisture_deduction_kg": ticket.moisture_deduction_kg,
-            "impurities_percent": str(ticket.impurities_percent),
-            "impurities_deduction_kg": ticket.impurities_deduction_kg,
-            "damaged_grain_percent": str(ticket.damaged_grain_percent),
-            "damaged_grain_deduction_kg": ticket.damaged_grain_deduction_kg,
-            "other_deductions_kg": ticket.other_deductions_kg,
-            "weighed_at": ticket.weighed_at.isoformat(),
-        }
-
-    invoice_data: dict[str, Any] | None = None
-    try:
-        invoice: TaxInvoice = receipt.tax_invoice
-    except TaxInvoice.DoesNotExist:
-        pass
-    else:
-        invoice_data = {
-            "access_key": invoice.access_key,
-            "document": documents.get(ReceiptDocument.Kind.TAX_INVOICE),
-        }
-
-    return {
-        "receipt_id": receipt.pk,
-        "status": receipt.status,
-        "participant": {"id": receipt.participant_id, "name": receipt.participant.name},
-        "unit": {"id": receipt.unit_id, "name": receipt.unit.name},
-        "crop_year": receipt.crop_year,
-        "weighing": weighing_data,
-        "invoice": invoice_data,
-        "documents": {
-            "weighing_ticket": documents.get(ReceiptDocument.Kind.WEIGHING_TICKET),
-            "classification_report": documents.get(
-                ReceiptDocument.Kind.CLASSIFICATION_REPORT
-            ),
-            "tax_invoice": documents.get(ReceiptDocument.Kind.TAX_INVOICE),
-        },
-        "created_at": receipt.created_at.isoformat(),
-        "updated_at": receipt.updated_at.isoformat(),
-    }
-
-
 class ReceiptDraftDeleteView(ReceivingCompanyAccessMixin, View):
     """Delete a saved draft while it still has no blockchain operation."""
 
@@ -543,16 +691,6 @@ class ReceiptDraftDeleteView(ReceivingCompanyAccessMixin, View):
         except PermissionDenied as error:
             return JsonResponse({"error": str(error)}, status=403)
         return JsonResponse({"status": "deleted", "receipt_id": receipt_id})
-
-
-def _validation_error_json(error: ValidationError) -> JsonResponse:
-    """Convert a domain validation error into a stable JSON response."""
-
-    if hasattr(error, "message_dict"):
-        details = [message for field_errors in error.message_dict.values() for message in field_errors]
-    else:
-        details = error.messages
-    return JsonResponse({"error": " ".join(details)}, status=400)
 
 
 class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
@@ -593,6 +731,13 @@ class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
         context["can_manage_receipt_blockchain"] = self.receiving_membership is not None
         if self.receiving_membership is not None:
             context.update(get_receipt_blockchain_context(self.object))
+            if self.object.can_edit_before_blockchain():
+                try:
+                    require_receiving_access(self.request.user, self.company.pk, self.object.unit_id)
+                except PermissionDenied:
+                    pass
+                else:
+                    context["can_edit_receipt"] = True
         else:
             context["blockchain_operation"] = getattr(
                 self.object,
