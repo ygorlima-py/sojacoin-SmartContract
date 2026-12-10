@@ -81,10 +81,15 @@ def _complete_receipt_arguments(
 def _duplicate_ticket_exists(*, receipt: Receipt, weighing_hash: str) -> bool:
     """Detect a repeated romaneio hash within the company before requesting gas."""
 
-    return WeighingTicket.objects.filter(
-        receipt__company_id=receipt.company_id,
-        weighing_ticket_hash=weighing_hash,
-    ).exclude(receipt_id=receipt.pk).exists()
+    return (
+        WeighingTicket.objects.filter(
+            receipt__company_id=receipt.company_id,
+            weighing_ticket_hash=weighing_hash,
+        )
+        .exclude(receipt_id=receipt.pk)
+        .exclude(receipt__status=Receipt.Status.CANCELLED)
+        .exists()
+    )
 
 
 def _existing_open_attempt(
@@ -135,21 +140,26 @@ def prepare_receipt_call(
     """
 
     receipt = _load_receipt(company_id=company_id, receipt_id=receipt_id)
+    
     if receipt.status not in {
         Receipt.Status.DRAFT,
         Receipt.Status.READY_FOR_BLOCKCHAIN,
         Receipt.Status.BLOCKCHAIN_IN_PROGRESS,
     }:
+        
         raise ValidationError("Este recebimento não está pronto para um novo envio.")
 
     operation = _get_operation(receipt)
     if operation is not None:
         if operation.status == ReceiptBlockchainOperation.Status.NEEDS_REVIEW:
             raise ValidationError("Esta operação precisa de conferência antes de continuar.")
+        
         if operation.status == ReceiptBlockchainOperation.Status.CONFIRMED:
             raise ValidationError("Este recebimento já foi confirmado na blockchain.")
+        
         if operation.network_id != network_id:
             raise ValidationError("A rede deste recebimento já foi escolhida e não pode ser trocada.")
+        
     else:
         if receipt.status != Receipt.Status.DRAFT and receipt.status != Receipt.Status.READY_FOR_BLOCKCHAIN:
             raise ValidationError("O recebimento não está em um estado que permita envio.")
@@ -157,6 +167,7 @@ def prepare_receipt_call(
     ticket, invoice, weighing_pdf_hash, invoice_pdf_hash = _read_source_documents(
         receipt=receipt
     )
+    
     if _duplicate_ticket_exists(receipt=receipt, weighing_hash=weighing_pdf_hash):
         raise ValidationError("Este PDF de romaneio já foi usado em outro recebimento da empresa.")
 
@@ -184,11 +195,14 @@ def prepare_receipt_call(
 
     latest_timestamp = int(web3.eth.get_block("latest")["timestamp"])
     ticket_timestamp = int(ticket.weighed_at.timestamp())
+    
     if ticket_timestamp > latest_timestamp:
         raise ValidationError("A data da pesagem está no futuro para o horário atual desta rede.")
+    
     if soja_contract.functions.weighingTicketUsed(
         bytes.fromhex(weighing_pdf_hash[2:])
     ).call():
+        
         raise ValidationError("Este romaneio já foi registrado neste contrato.")
 
     arguments, weighing_tuple = _complete_receipt_arguments(
@@ -199,6 +213,7 @@ def prepare_receipt_call(
         invoice_pdf_hash=invoice_pdf_hash,
         terms_hash=terms.terms_hash,
     )
+    
     calldata = soja_contract.functions.registerCompleteReceipt(
         Web3.to_checksum_address(arguments["participant"]),
         arguments["unit_id"],
@@ -214,18 +229,22 @@ def prepare_receipt_call(
         invoice_pdf_hash=arguments["tax_invoice_pdf_hash"],
         exclude_receipt_id=receipt.pk,
     )
+    
     open_attempt = _existing_open_attempt(operation) if operation is not None else None
     latest_attempt = _latest_attempt(operation) if operation is not None else None
+    
     if latest_attempt is not None and latest_attempt.expected_arguments != arguments:
         raise ValidationError(
             "Os dados atuais diferem da tentativa blockchain já preparada. "
             "O recebimento precisa ser conferido antes de continuar."
         )
+        
     if open_attempt is not None:
         if open_attempt.prepared_data != calldata:
             raise ValidationError(
                 "A chamada preparada não corresponde aos dados atuais do recebimento."
             )
+            
         transaction_record = open_attempt.transaction
         status = (
             "submitted"
@@ -234,6 +253,7 @@ def prepare_receipt_call(
             if open_attempt.submission_started_at is not None
             else "ready"
         )
+        
         return (
             PreparedReceiptCall(
                 status=status,
@@ -259,9 +279,11 @@ def prepare_receipt_call(
                 Receipt.Status.BLOCKCHAIN_IN_PROGRESS,
             }:
                 raise ValidationError("O recebimento mudou de situação durante a preparação.")
+            
             current_operation = _get_operation(locked_receipt)
             if operation is None and current_operation is not None:
                 raise IntegrityError("Another request reserved this receipt.")
+            
             if operation is not None and (
                 current_operation is None or current_operation.pk != operation.pk
             ):
@@ -270,6 +292,7 @@ def prepare_receipt_call(
             fresh_ticket, fresh_invoice, fresh_ticket_hash, fresh_invoice_pdf_hash = (
                 _read_source_documents(receipt=locked_receipt)
             )
+            
             fresh_arguments, _fresh_weighing_tuple = _complete_receipt_arguments(
                 receipt=locked_receipt,
                 ticket=fresh_ticket,
@@ -278,6 +301,7 @@ def prepare_receipt_call(
                 invoice_pdf_hash=fresh_invoice_pdf_hash,
                 terms_hash=terms.terms_hash,
             )
+            
             if fresh_arguments != arguments:
                 raise ValidationError("Os dados do recebimento mudaram. Atualize e prepare novamente.")
 
@@ -319,13 +343,16 @@ def prepare_receipt_call(
             if locked_receipt.status != Receipt.Status.BLOCKCHAIN_IN_PROGRESS:
                 locked_receipt.status = Receipt.Status.BLOCKCHAIN_IN_PROGRESS
                 locked_receipt.save(update_fields=("status", "updated_at"))
+                
     except IntegrityError as error:
         operation = _get_operation(receipt)
         if operation is None:
             raise ValidationError("Não foi possível reservar o envio deste recebimento.") from error
+        
         existing = _existing_open_attempt(operation)
         if existing is None:
             raise ValidationError("Não foi possível recuperar a tentativa preparada.") from error
+        
         status = (
             "submitted"
             if existing.transaction.status == BlockchainTransaction.Status.SUBMITTED

@@ -6,7 +6,7 @@ import re
 import tempfile
 from datetime import datetime, timedelta, timezone as datetime_timezone
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
@@ -43,6 +43,7 @@ from .models import (
     ParticipantRegistrationAttempt,
     ParticipantTerms,
 )
+from .services import acceptance, acceptance_email, attempts, confirmation, links, registration
 
 
 User = get_user_model()
@@ -191,7 +192,7 @@ class ParticipantFlowTestCase(TestCase):
         saved_terms_hash = terms_hash or self.terms.terms_hash
 
         def acceptance_digest(wallet: str, deadline: int) -> bytes:
-            typed_data = services._build_acceptance_typed_data(
+            typed_data = acceptance._build_acceptance_typed_data(
                 participant_address=wallet,
                 terms_hash=saved_terms_hash,
                 nonce=nonce,
@@ -199,7 +200,7 @@ class ParticipantFlowTestCase(TestCase):
                 chain_id=self.network.chain_id,
                 contract_address=self.contract_instance.address_normalized,
             )
-            _signable, digest = services._typed_data_digest(typed_data)
+            _signable, digest = acceptance._typed_data_digest(typed_data)
             return bytes.fromhex(digest[2:])
 
         values: dict[str, object] = {
@@ -220,18 +221,18 @@ class ParticipantFlowTestCase(TestCase):
             address=self.contract_instance.address_normalized,
         )
 
-    def mock_rpc(self):  # noqa: ANN201 - returns patch context managers for a test fixture.
+    def mock_rpc(self, module: ModuleType):  # noqa: ANN201 - returns patch context managers.
         """Patch network access and contract binding for deterministic service tests."""
 
         return (
-            patch("participants.services.connect_to_rpc", return_value=self.web3),
-            patch("participants.services._get_contract", return_value=self.contract),
+            patch.object(module, "connect_to_rpc", return_value=self.web3),
+            patch.object(module, "_get_contract", return_value=self.contract),
         )
 
     def prepare_proposal(self):  # noqa: ANN201 - test helper returns service result.
         """Prepare the owner proposal with the company's active deployment."""
 
-        connect_patch, contract_patch = self.mock_rpc()
+        connect_patch, contract_patch = self.mock_rpc(registration)
         with connect_patch, contract_patch:
             return services.prepare_participant_proposal(
                 user=self.operator,
@@ -271,7 +272,7 @@ class ParticipantFlowTestCase(TestCase):
     def create_challenge(self, token: str) -> ParticipantAcceptanceChallenge:
         """Prepare and persist an EIP-712 signature challenge for the producer."""
 
-        connect_patch, contract_patch = self.mock_rpc()
+        connect_patch, contract_patch = self.mock_rpc(acceptance)
         with connect_patch, contract_patch:
             return services.create_participant_acceptance_challenge(
                 token=token,
@@ -291,7 +292,7 @@ class ParticipantFlowTestCase(TestCase):
     def prepare_acceptance(self, token: str, challenge: ParticipantAcceptanceChallenge):
         """Validate a producer signature and persist its acceptance transaction."""
 
-        connect_patch, contract_patch = self.mock_rpc()
+        connect_patch, contract_patch = self.mock_rpc(acceptance)
         with connect_patch, contract_patch:
             return services.prepare_participant_acceptance(
                 token=token,
@@ -323,7 +324,7 @@ class ParticipantFlowTestCase(TestCase):
             "input": attempt.prepared_data,
             "value": 0,
         }
-        with patch("participants.services.connect_to_rpc", return_value=self.web3):
+        with patch.object(attempts, "connect_to_rpc", return_value=self.web3):
             return services.register_participant_transaction_hash(
                 attempt.pk,
                 transaction_hash,
@@ -491,8 +492,7 @@ class ParticipantProposalTests(ParticipantFlowTestCase):
             )
 
         self.contract.functions.values["owner"] = OTHER_ACCOUNT.address
-        connect_patch, contract_patch = self.mock_rpc()
-        with connect_patch, contract_patch, self.assertRaises(PermissionDenied):
+        with self.assertRaises(PermissionDenied):
             self.prepare_proposal()
         self.assertFalse(ParticipantRegistrationAttempt.objects.exists())
 
@@ -539,14 +539,14 @@ class ParticipantProposalTests(ParticipantFlowTestCase):
             "input": "0xdeadbeef",
             "value": 0,
         }
-        with patch("participants.services.connect_to_rpc", return_value=self.web3):
+        with patch.object(attempts, "connect_to_rpc", return_value=self.web3):
             with self.assertRaisesRegex(ValidationError, "dados enviados"):
                 services.register_participant_transaction_hash(attempt.pk, PROPOSAL_HASH)
         attempt.transaction.refresh_from_db()
         self.assertEqual(attempt.transaction.status, BlockchainTransaction.Status.PREPARED)
 
         self.web3.eth.get_transaction.return_value["input"] = attempt.prepared_data
-        with patch("participants.services.connect_to_rpc", return_value=self.web3):
+        with patch.object(attempts, "connect_to_rpc", return_value=self.web3):
             saved = services.register_participant_transaction_hash(attempt.pk, PROPOSAL_HASH)
             repeated = services.register_participant_transaction_hash(attempt.pk, PROPOSAL_HASH)
         self.assertEqual(saved.transaction.status, BlockchainTransaction.Status.SUBMITTED)
@@ -565,7 +565,7 @@ class ParticipantProposalTests(ParticipantFlowTestCase):
             "value": 0,
         }
         self.web3.eth.get_transaction.return_value = fields
-        with patch("participants.services.connect_to_rpc", return_value=self.web3):
+        with patch.object(attempts, "connect_to_rpc", return_value=self.web3):
             with self.assertRaisesRegex(ValidationError, "carteira que enviou"):
                 services.register_participant_transaction_hash(attempt.pk, PROPOSAL_HASH)
             fields["from"] = attempt.sender_address
@@ -604,9 +604,13 @@ class ParticipantProposalTests(ParticipantFlowTestCase):
             )
 
         with (
-            patch("participants.services.connect_to_rpc", return_value=self.web3),
-            patch("participants.services._get_contract", return_value=self.contract),
-            patch("participants.services.confirm_transaction_from_chain", side_effect=confirm_with_event),
+            patch.object(confirmation, "connect_to_rpc", return_value=self.web3),
+            patch.object(confirmation, "_get_contract", return_value=self.contract),
+            patch.object(
+                confirmation,
+                "confirm_transaction_from_chain",
+                side_effect=confirm_with_event,
+            ),
         ):
             result = services.confirm_participant_attempt(attempt.pk)
             self.assertEqual(result.status, "proposal_confirmed")
@@ -616,8 +620,9 @@ class ParticipantProposalTests(ParticipantFlowTestCase):
             # The existing confirmation is safe to query again; no second row is created.
             attempts_before = ParticipantRegistrationAttempt.objects.count()
             transactions_before = BlockchainTransaction.objects.count()
-            with patch(
-                "participants.services.confirm_transaction_from_chain",
+            with patch.object(
+                confirmation,
+                "confirm_transaction_from_chain",
                 return_value=result.transaction,
             ):
                 repeated = services.confirm_participant_attempt(attempt.pk)
@@ -632,19 +637,20 @@ class ParticipantProposalTests(ParticipantFlowTestCase):
         services.mark_participant_submission_started(pending_attempt.pk)
         submit_transaction(pending_attempt.transaction, PROPOSAL_HASH)
         with (
-            patch("participants.services.connect_to_rpc", return_value=self.web3),
-            patch("participants.services._get_contract", return_value=self.contract),
-            patch("participants.services.confirm_transaction_from_chain", return_value=None),
+            patch.object(confirmation, "connect_to_rpc", return_value=self.web3),
+            patch.object(confirmation, "_get_contract", return_value=self.contract),
+            patch.object(confirmation, "confirm_transaction_from_chain", return_value=None),
         ):
             result = services.confirm_participant_attempt(pending_attempt.pk)
         self.assertEqual(result.status, "pending")
         self.assertTrue(pending_attempt.__class__.objects.get(pk=pending_attempt.pk).is_open)
 
         with (
-            patch("participants.services.connect_to_rpc", return_value=self.web3),
-            patch("participants.services._get_contract", return_value=self.contract),
-            patch(
-                "participants.services.confirm_transaction_from_chain",
+            patch.object(confirmation, "connect_to_rpc", return_value=self.web3),
+            patch.object(confirmation, "_get_contract", return_value=self.contract),
+            patch.object(
+                confirmation,
+                "confirm_transaction_from_chain",
                 side_effect=lambda transaction_id, **kwargs: fail_transaction(
                     BlockchainTransaction.objects.get(pk=transaction_id),
                     "reverted receipt",
@@ -666,17 +672,25 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
         self.link, self.token = self.create_link()
 
     def test_link_stores_only_a_digest_and_exposes_exact_saved_test_terms(self) -> None:
-        """The raw bearer secret is returned once and the page reveals one proposal."""
+        """The link stores a digest and serves the exact PDF attached to the proposal."""
 
         self.assertNotEqual(self.link.token_hash, self.token)
-        self.assertEqual(self.link.token_hash, services._token_digest(self.token))
+        self.assertEqual(self.link.token_hash, links._token_digest(self.token))
         link = services.get_participant_acceptance_link(self.token)
         self.assertEqual(link.terms.content, self.terms.content)
-        response = Client().get(reverse("participants:accept", args=[self.token]))
+        client = Client()
+        response = client.get(reverse("participants:accept", args=[self.token]))
+        pdf_url = reverse("participants:acceptance_terms_pdf", args=[self.token])
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, self.terms_document.original_filename)
+        self.assertContains(response, f'src="{pdf_url}"')
         self.assertContains(response, self.terms_document.terms_hash)
         self.assertContains(response, PRODUCER_ACCOUNT.address.lower())
+
+        pdf_response = client.get(pdf_url)
+        self.assertEqual(pdf_response.status_code, 200)
+        self.assertEqual(pdf_response["Content-Type"], "application/pdf")
+        with self.terms_document.pdf_file.open("rb") as stored_pdf:
+            self.assertEqual(b"".join(pdf_response.streaming_content), stored_pdf.read())
 
     def test_cancelled_and_expired_links_cannot_be_opened(self) -> None:
         """An operator can revoke an unused link and an expired link is rejected."""
@@ -693,7 +707,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
         expired_token = "expired-test-token-12345678901234567890"
         expired = ParticipantAcceptanceLink.objects.create(
             terms=self.terms,
-            token_hash=services._token_digest(expired_token),
+            token_hash=links._token_digest(expired_token),
             expires_at=timezone.now() - timedelta(seconds=1),
             created_by=self.operator,
         )
@@ -739,7 +753,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
         self.assertIsNotNone(sent_link.email_sent_at)
         self.assertEqual(
             sent_link.token_hash,
-            services._token_digest(token_match.group(1)),
+            links._token_digest(token_match.group(1)),
         )
         self.assertEqual(
             Participant.objects.get(pk=self.participant.pk).email,
@@ -749,7 +763,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
     def test_email_backend_failure_keeps_existing_link_usable(self) -> None:
         """A failed replacement email does not cancel the link already sent."""
 
-        with patch("participants.services.send_mail", side_effect=OSError("mail unavailable")):
+        with patch.object(acceptance_email, "send_mail", side_effect=OSError("mail unavailable")):
             with self.assertRaises(services.ParticipantAcceptanceEmailDeliveryError):
                 services.send_participant_acceptance_email(
                     user=self.operator,
@@ -772,7 +786,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
 
         challenge = self.create_challenge(self.token)
         self.assertEqual(
-            services._typed_data_digest(challenge.typed_data)[1],
+            acceptance._typed_data_digest(challenge.typed_data)[1],
             challenge.digest,
         )
         prepared = self.prepare_acceptance(self.token, challenge)
@@ -786,7 +800,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
     def test_wrong_wallet_and_signature_from_another_account_are_rejected(self) -> None:
         """A bearer URL alone cannot authorize a different Ethereum account."""
 
-        connect_patch, contract_patch = self.mock_rpc()
+        connect_patch, contract_patch = self.mock_rpc(acceptance)
         with connect_patch, contract_patch, self.assertRaises(PermissionDenied):
             services.create_participant_acceptance_challenge(
                 token=self.token,
@@ -801,7 +815,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
         ).signature.hex()
         if not wrong_signature.startswith("0x"):
             wrong_signature = f"0x{wrong_signature}"
-        connect_patch, contract_patch = self.mock_rpc()
+        connect_patch, contract_patch = self.mock_rpc(acceptance)
         with connect_patch, contract_patch, self.assertRaises(PermissionDenied):
             services.prepare_participant_acceptance(
                 token=self.token,
@@ -815,7 +829,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
         """Safe and other contract wallets are not misreported as bad EOA signatures."""
 
         self.web3.eth.get_code.return_value = b"\x60\x00"
-        connect_patch, contract_patch = self.mock_rpc()
+        connect_patch, contract_patch = self.mock_rpc(acceptance)
         with (
             connect_patch,
             contract_patch,
@@ -835,11 +849,11 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
             challenge.deadline + 1,
             tz=datetime_timezone.utc,
         )
-        connect_patch, contract_patch = self.mock_rpc()
+        connect_patch, contract_patch = self.mock_rpc(acceptance)
         with (
             connect_patch,
             contract_patch,
-            patch("participants.services.timezone.now", return_value=expired_time),
+            patch.object(acceptance.timezone, "now", return_value=expired_time),
             self.assertRaisesRegex(ValidationError, "expirou"),
         ):
             services.prepare_participant_acceptance(
@@ -852,7 +866,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
 
         fresh_challenge = self.create_challenge(self.token)
         self.contract.functions.values["participationTermsNonces"] = 8
-        connect_patch, contract_patch = self.mock_rpc()
+        connect_patch, contract_patch = self.mock_rpc(acceptance)
         with connect_patch, contract_patch, self.assertRaisesRegex(ValidationError, "nonce mudou"):
             services.prepare_participant_acceptance(
                 token=self.token,
@@ -876,7 +890,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
             "input": "0xdeadbeef",
             "value": 0,
         }
-        with patch("participants.services.connect_to_rpc", return_value=self.web3):
+        with patch.object(attempts, "connect_to_rpc", return_value=self.web3):
             with self.assertRaises(PermissionDenied):
                 services.register_participant_transaction_hash(
                     attempt.pk,
@@ -956,9 +970,13 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
             )
 
         with (
-            patch("participants.services.connect_to_rpc", return_value=self.web3),
-            patch("participants.services._get_contract", return_value=self.contract),
-            patch("participants.services.confirm_transaction_from_chain", side_effect=confirm_with_events),
+            patch.object(confirmation, "connect_to_rpc", return_value=self.web3),
+            patch.object(confirmation, "_get_contract", return_value=self.contract),
+            patch.object(
+                confirmation,
+                "confirm_transaction_from_chain",
+                side_effect=confirm_with_events,
+            ),
         ):
             result = services.confirm_participant_attempt(attempt.pk, access_token=self.token)
         self.assertEqual(result.status, "confirmed")
@@ -970,10 +988,11 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
 
         # A second check is read-only and does not create another attempt or tx.
         with (
-            patch("participants.services.connect_to_rpc", return_value=self.web3),
-            patch("participants.services._get_contract", return_value=self.contract),
-            patch(
-                "participants.services.confirm_transaction_from_chain",
+            patch.object(confirmation, "connect_to_rpc", return_value=self.web3),
+            patch.object(confirmation, "_get_contract", return_value=self.contract),
+            patch.object(
+                confirmation,
+                "confirm_transaction_from_chain",
                 return_value=result.transaction,
             ),
         ):
@@ -985,7 +1004,7 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
         self.terms.refresh_from_db()
         self.assertEqual(reorged.status, BlockchainTransaction.Status.REORGED)
         self.assertEqual(self.terms.status, ParticipantTerms.Status.NEEDS_REVIEW)
-        with patch("participants.services.connect_to_rpc") as rpc:
+        with patch.object(confirmation, "connect_to_rpc") as rpc:
             review = services.confirm_participant_attempt(attempt.pk, access_token=self.token)
         self.assertEqual(review.status, "review")
         rpc.assert_not_called()
@@ -998,10 +1017,11 @@ class ParticipantAcceptanceTests(ParticipantFlowTestCase):
         attempt._test_access_token = self.token
         self.attach_valid_chain_transaction(attempt, ACCEPTANCE_HASH)
         with (
-            patch("participants.services.connect_to_rpc", return_value=self.web3),
-            patch("participants.services._get_contract", return_value=self.contract),
-            patch(
-                "participants.services.confirm_transaction_from_chain",
+            patch.object(confirmation, "connect_to_rpc", return_value=self.web3),
+            patch.object(confirmation, "_get_contract", return_value=self.contract),
+            patch.object(
+                confirmation,
+                "confirm_transaction_from_chain",
                 side_effect=lambda transaction_id, **kwargs: fail_transaction(
                     BlockchainTransaction.objects.get(pk=transaction_id),
                     "reverted receipt",

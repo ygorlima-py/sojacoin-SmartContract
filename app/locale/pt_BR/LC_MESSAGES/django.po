@@ -1063,3 +1063,60 @@ msgstr "Os dados enviados diferem da chamada salva na plataforma."
 
 msgid "Os dados enviados diferem da chamada salva na plataforma."
 msgstr "Os dados enviados diferem da chamada salva na plataforma."
+
+msgid "Envio cancelado"
+msgstr "Envio cancelado"
+
+msgid "Preparar envio"
+msgstr "Preparar envio"
+
+msgid "Preparar envio novamente"
+msgstr "Preparar envio novamente"
+
+msgid "Enviar para a carteira"
+msgstr "Enviar para a carteira"
+
+msgid "Cancelar envio"
+msgstr "Cancelar envio"
+
+msgid "A transação está preparada, mas ainda não foi enviada à blockchain."
+msgstr "A transação está preparada, mas ainda não foi enviada à blockchain."
+
+msgid "Envio cancelado antes de abrir a carteira."
+msgstr "Envio cancelado antes de abrir a carteira."
+
+msgid "Nenhuma transação foi transmitida. O recebimento continua salvo."
+msgstr "Nenhuma transação foi transmitida. O recebimento continua salvo."
+
+msgid "O envio já começou e não pode ser cancelado por esta página."
+msgstr "O envio já começou e não pode ser cancelado por esta página."
+
+msgid "Somente uma transação preparada pode ser cancelada."
+msgstr "Somente uma transação preparada pode ser cancelada."
+
+msgid "Recebimento cancelado"
+msgstr "Recebimento cancelado"
+
+msgid "Nenhuma transação foi enviada à blockchain. O registro permanece no histórico."
+msgstr "Nenhuma transação foi enviada à blockchain. O registro permanece no histórico."
+
+msgid "Cancelar este recebimento? Ele permanecerá no histórico e não poderá ser enviado à blockchain."
+msgstr "Cancelar este recebimento? Ele permanecerá no histórico e não poderá ser enviado à blockchain."
+
+msgid "Cancelar recebimento"
+msgstr "Cancelar recebimento"
+
+msgid "O recebimento não foi encontrado nesta empresa."
+msgstr "O recebimento não foi encontrado nesta empresa."
+
+msgid "Somente um recebimento ainda não iniciado pode ser cancelado."
+msgstr "Somente um recebimento ainda não iniciado pode ser cancelado."
+
+msgid "Este recebimento já possui uma operação blockchain."
+msgstr "Este recebimento já possui uma operação blockchain."
+
+msgid "Recebimento cancelado. Ele permanece no histórico."
+msgstr "Recebimento cancelado. Ele permanece no histórico."
+
+msgid "Um recebimento com operação blockchain não pode ser cancelado."
+msgstr "Um recebimento com operação blockchain não pode ser cancelado."

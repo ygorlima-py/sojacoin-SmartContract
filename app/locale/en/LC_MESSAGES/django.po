@@ -90,8 +90,8 @@ msgstr "A permission change must not transfer native currency."
 msgid "A aprovação com emissão automática está disponível para um recebimento por lote."
 msgstr "Approval with automatic issuance supports one receipt per batch."
 
-msgid "A aprovação e a emissão foram confirmadas na blockchain."
-msgstr "Batch approval and token issuance were confirmed on the blockchain."
+msgid "A aprovação e a emissão foram confirmadas na blockchain. Seus tokens SJC já foram enviados para a sua carteira — caso ainda não apareçam na MetaMask, basta importar o endereço do contrato SojaCoin na aba de tokens."
+msgstr "Batch approval and token issuance were confirmed on the blockchain. Your SJC tokens have been sent to your wallet — if they do not appear in MetaMask yet, simply import the SojaCoin contract address in the tokens tab."
 
 msgid "A assinatura EIP-712 não pôde ser validada."
 msgstr "The EIP-712 signature could not be validated."
@@ -1527,8 +1527,26 @@ msgstr "Active roles"
 msgid "Funções concedidas"
 msgstr "Granted roles"
 
-msgid "Gerar link de aprovação"
-msgstr "Generate approval link"
+msgid "Solicitar assinatura"
+msgstr "Request signature"
+
+msgid "Solicitação de assinatura do lote #%(batch_id)s"
+msgstr "Signature request for batch #%(batch_id)s"
+
+msgid "Solicitação de assinatura do lote de emissão"
+msgstr "Issuance batch signature request"
+
+msgid "Você recebeu uma solicitação para assinar um lote de emissão na plataforma SojaCoin."
+msgstr "You have received a request to sign an issuance batch on the SojaCoin platform."
+
+msgid "Acesse o link abaixo para revisar as informações do lote e confirmar a transação na sua carteira:"
+msgstr "Open the link below to review the batch details and confirm the transaction in your wallet:"
+
+msgid "Se você não esperava este e-mail, desconsidere esta mensagem."
+msgstr "If you were not expecting this email, you can ignore it."
+
+msgid "Ao solicitar a assinatura, enviaremos um e-mail ao depositante %(participant_name)s com o link para assinar o lote."
+msgstr "When you request the signature, we will email the depositor %(participant_name)s a link to sign the batch."
 
 msgid "Gere o link para o participante abrir esta carga no próprio navegador. Se já havia um link ativo, gerar outro invalida o anterior. O endereço aparece uma vez para ser copiado."
 msgstr "Generate a link for the participant to review this receipt in their own browser. Creating a new link invalidates the previous active link. The URL is shown once for copying."
@@ -1815,8 +1833,8 @@ msgstr "Link unavailable — SojaCoin"
 msgid "Link inválido ou expirado"
 msgstr "Invalid or expired link"
 
-msgid "Link para encaminhar ao participante"
-msgstr "Link to share with participant"
+msgid "Link que foi enviado ao participante"
+msgstr "Link sent to the participant"
 
 msgid "Link selecionado para copiar."
 msgstr "Link selected for copying."
@@ -2016,8 +2034,8 @@ msgstr "No active SojaCoin contract for this company was found on the selected n
 msgid "Não encontrei uma carteira Web3 neste navegador."
 msgstr "No Web3 wallet was found in this browser."
 
-msgid "Não feche esta página antes de copiar: o código secreto não é salvo em formato recuperável."
-msgstr "Do not close this page before copying the secret code. It cannot be retrieved later."
+msgid "Por segurança, copie o link do lote antes de fechar esta página. Se o depositante não receber o e-mail, você poderá encaminhá-lo manualmente. O link não poderá ser recuperado depois."
+msgstr "For security, copy the batch link before closing this page. If the depositor does not receive the email, you can forward the link manually. The link cannot be retrieved later."
 
 msgid "Não foi encontrada uma transação confirmada de registro para esta unidade."
 msgstr "No confirmed registration transaction was found for this unit."
@@ -2376,8 +2394,8 @@ msgstr "The participant is not registered in the contract yet."
 msgid "O participante ainda não tem um termo salvo."
 msgstr "The participant does not have saved terms yet."
 
-msgid "O participante confirma uma transação para aprovar o lote e emitir os tokens."
-msgstr "The participant confirms one transaction to approve the batch and issue the tokens."
+msgid "Quando o participante confirmar a transação na carteira, o lote será aprovado e os tokens serão emitidos para a carteira dele."
+msgstr "When the participant confirms the transaction in their wallet, the batch will be approved and the tokens will be issued to their wallet."
 
 msgid "O percentual precisa ficar entre 0% e 100%."
 msgstr "The percentage must be between 0% and 100%."
@@ -2801,9 +2819,6 @@ msgstr "Blockchain network"
 
 msgid "Rede da SojaCoin"
 msgstr "SojaCoin network"
-
-msgid "Rede fixada para esta operação:"
-msgstr "Network fixed for this operation:"
 
 msgid "Rede usada para identificar a assinatura"
 msgstr "Network used to identify the signature"
@@ -5176,3 +5191,135 @@ msgstr "The on-chain batch does not match the receipt saved on the platform."
 
 msgid "Os dados enviados diferem da chamada salva na plataforma."
 msgstr "The submitted data differs from the call saved on the platform."
+
+msgid "Envio cancelado"
+msgstr "Sending canceled"
+
+msgid "Preparar envio"
+msgstr "Prepare submission"
+
+msgid "Preparar envio novamente"
+msgstr "Prepare submission again"
+
+msgid "Enviar para a carteira"
+msgstr "Send to wallet"
+
+msgid "Cancelar envio"
+msgstr "Cancel submission"
+
+msgid "A transação está preparada, mas ainda não foi enviada à blockchain."
+msgstr "The transaction is prepared but has not been sent to the blockchain yet."
+
+msgid "Envio cancelado antes de abrir a carteira."
+msgstr "Submission canceled before opening the wallet."
+
+msgid "Nenhuma transação foi transmitida. O recebimento continua salvo."
+msgstr "No transaction was broadcast. The receipt remains saved."
+
+msgid "O envio já começou e não pode ser cancelado por esta página."
+msgstr "Submission has started and cannot be canceled from this page."
+
+msgid "Somente uma transação preparada pode ser cancelada."
+msgstr "Only a prepared transaction can be canceled."
+
+msgid "Recebimento cancelado"
+msgstr "Receipt canceled"
+
+msgid "Nenhuma transação foi enviada à blockchain. O registro permanece no histórico."
+msgstr "No transaction was sent to the blockchain. The record remains in the history."
+
+msgid "Cancelar este recebimento? Ele permanecerá no histórico e não poderá ser enviado à blockchain."
+msgstr "Cancel this receipt? It will remain in the history and cannot be sent to the blockchain."
+
+msgid "Cancelar recebimento"
+msgstr "Cancel receipt"
+
+msgid "O recebimento não foi encontrado nesta empresa."
+msgstr "The receipt was not found in this company."
+
+msgid "Somente um recebimento ainda não iniciado pode ser cancelado."
+msgstr "Only a receipt that has not been started can be canceled."
+
+msgid "Este recebimento já possui uma operação blockchain."
+msgstr "This receipt already has a blockchain operation."
+
+msgid "Recebimento cancelado. Ele permanece no histórico."
+msgstr "Receipt canceled. It remains in the history."
+
+msgid "Um recebimento com operação blockchain não pode ser cancelado."
+msgstr "A receipt with a blockchain operation cannot be canceled."
+
+msgid "Assinatura do lote"
+msgstr "Batch signature"
+
+msgid "Ir para assinatura"
+msgstr "Go to signing"
+
+msgid "Resumo do lote"
+msgstr "Batch summary"
+
+msgid "Depositante"
+msgstr "Depositor"
+
+msgid "Dados do lote na blockchain"
+msgstr "Batch details on the blockchain"
+
+msgid "Hash do lote"
+msgstr "Batch hash"
+
+msgid "Recebimentos do lote"
+msgstr "Receipts in this batch"
+
+msgid "Nenhum recebimento está disponível para conferência."
+msgstr "No receipts are available for review."
+
+msgid "Dados do depósito e da nota fiscal"
+msgstr "Deposit and invoice details"
+
+msgid "ID do recebimento na rede"
+msgstr "Receipt ID on the blockchain"
+
+msgid "Hash da chave da NF-e"
+msgstr "Invoice access key hash"
+
+msgid "Acompanhe a transação"
+msgstr "Track the transaction"
+
+msgid "Confirme na carteira"
+msgstr "Confirm in your wallet"
+
+msgid "Emissão confirmada"
+msgstr "Issuance confirmed"
+
+msgid "Situação da assinatura"
+msgstr "Signature status"
+
+msgid "Consulte a atividade da sua carteira. Se a transação foi enviada, informe a hash abaixo."
+msgstr "Check your wallet activity. If the transaction was sent, enter its hash below."
+
+msgid "Confira os dados do lote e confirme a transação na sua carteira para receber os tokens. A carteira paga a taxa da rede."
+msgstr "Review the batch details and confirm the transaction in your wallet to receive the tokens. Your wallet pays the network fee."
+
+msgid "Carteira do depositante"
+msgstr "Depositor’s wallet"
+
+msgid "Assinar com a carteira"
+msgstr "Sign with your wallet"
+
+msgid "Ative o JavaScript no navegador para usar a carteira."
+msgstr "Enable JavaScript in your browser to use your wallet."
+
+msgid "Recebido na sua carteira"
+msgstr "Received in your wallet"
+
+msgid "Detalhes da emissão"
+msgstr "Issuance details"
+
+msgid "O cancelamento aguarda confirmação da rede."
+msgstr "The network has yet to confirm the cancellation."
+
+msgid "A assinatura está indisponível para este lote."
+msgstr "Signing is unavailable for this batch."
+
+msgid "Opções de cancelamento"
+msgstr "Cancellation options"

@@ -32,6 +32,11 @@ urlpatterns = [
         name="draft-delete",
     ),
     path(
+        "<int:company_id>/<int:receipt_id>/cancel/",
+        views.ReceiptCancelView.as_view(),
+        name="cancel",
+    ),
+    path(
         "<int:company_id>/<int:receipt_id>/blockchain/attempt/",
         views.ReceiptBlockchainActionView.as_view(),
         name="blockchain-attempt-base",

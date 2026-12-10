@@ -9,197 +9,365 @@
 {% block content %}
 <div class="mx-auto w-full max-w-[1240px] space-y-5">
     <div>
-        <a href="{% url 'receipts:list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[7px] px-2 text-[12px] font-semibold text-[#536057] transition hover:bg-white hover:text-[#1E6B3C]">
+        <a href="{% url 'receipts:list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
             <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Voltar aos recebimentos" %}
         </a>
     </div>
 
-    <div class="flex items-center gap-3 rounded-[10px] bg-white px-5 py-4 shadow-sm">
-        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] {% if blockchain_operation.status == 'confirmed' %}bg-white/70 text-[#1E6B3C]{% elif blockchain_operation.status == 'needs_review' %}bg-white/70 text-[#8A5C14]{% else %}bg-[#F2F4F1] text-[#657268]{% endif %}" aria-hidden="true">
-            {% if blockchain_operation.status == 'confirmed' %}<i class="fa-solid fa-circle-check"></i>{% elif blockchain_operation.status == 'needs_review' %}<i class="fa-solid fa-triangle-exclamation"></i>{% else %}<i class="fa-solid fa-clock"></i>{% endif %}
+    <div class="flex items-center gap-3.5 rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[14px] {% if blockchain_operation.status == 'confirmed' %}text-[#1E6B3C]{% elif blockchain_operation.status == 'needs_review' or blockchain_attempt_status == 'needs_review' %}text-[#A33C2E]{% else %}text-[#536057]{% endif %}" aria-hidden="true">
+            {% if receipt.status == 'cancelled' %}<i class="fa-solid fa-ban"></i>{% elif blockchain_operation.status == 'confirmed' %}<i class="fa-solid fa-circle-check"></i>{% elif blockchain_operation.status == 'needs_review' or blockchain_attempt_status == 'needs_review' %}<i class="fa-solid fa-triangle-exclamation"></i>{% else %}<i class="fa-solid fa-clock"></i>{% endif %}
         </span>
         <div class="min-w-0 flex-1">
-            {% if blockchain_operation.status == 'confirmed' %}
-                <div class="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1"><span class="text-[13px] font-semibold text-[#1E6B3C]">{% translate "Recebimento confirmado na blockchain" %}</span><span class="rounded-full bg-white/70 px-2.5 py-1 text-[11px] font-medium text-[#536057]">{% translate "ID do recebimento na SojaCoin:" %} #{{ blockchain_operation.deposit_id }}</span></div>
+            {% if receipt.status == 'cancelled' %}
+                <div class="text-[13.5px] font-semibold text-[#536057]">{% translate "Recebimento cancelado" %}</div>
+                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Nenhuma transação foi enviada à blockchain. O registro permanece no histórico." %}</p>
+            {% elif blockchain_operation.status == 'confirmed' %}
+                <div class="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                    <span class="text-[13.5px] font-semibold text-[#1E6B3C]">{% translate "Recebimento confirmado na blockchain" %}</span>
+                    <span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-3 py-1 text-[11.5px] font-medium text-[#465349]">{% translate "ID do recebimento na SojaCoin:" %} <strong class="font-semibold text-[#17211A]">#{{ blockchain_operation.deposit_id }}</strong></span>
+                </div>
             {% elif blockchain_operation.status == 'needs_review' or blockchain_attempt_status == 'needs_review' %}
-                <div class="text-[13px] font-semibold text-[#76530E]">{% translate "Recebimento precisa de conferência" %}</div>
-                <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar." %}</p>
+                <div class="text-[13.5px] font-semibold text-[#A33C2E]">{% translate "Recebimento precisa de conferência" %}</div>
+                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar." %}</p>
+            {% elif blockchain_attempt_status == 'cancelled' %}
+                <div class="text-[13.5px] font-semibold text-[#536057]">{% translate "Envio cancelado" %}</div>
+                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Nenhuma transação foi transmitida. O recebimento continua salvo." %}</p>
             {% elif blockchain_operation %}
-                <div class="text-[13px] font-semibold text-[#76530E]">{% translate "Envio à blockchain em andamento" %}</div>
-                <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "A confirmação do recebimento depende de uma única transação." %}</p>
+                <div class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Envio à blockchain em andamento" %}</div>
+                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "A confirmação do recebimento depende de uma única transação." %}</p>
             {% else %}
-                <div class="text-[13px] font-semibold text-[#536057]">{{ receipt.get_status_display }}</div>
-                <p class="mt-0.5 text-[11px] leading-5 text-[#80651F]">{% translate "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain." %}</p>
+                <div class="text-[13.5px] font-semibold text-[#17211A]">{{ receipt.get_status_display }}</div>
+                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain." %}</p>
             {% endif %}
         </div>
     </div>
 
-    <section class="overflow-hidden rounded-[12px] bg-white shadow-sm">
-        <div class="flex items-center gap-3 px-5 pt-5 sm:px-6">
-            <span class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
-            <h2 class="text-[15px] font-semibold">{% translate "Identificação da carga" %}</h2>
+    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-[#FAFBF9] px-5 py-4 sm:px-6">
+            <div class="flex items-center gap-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
+                <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Identificação da carga" %}</h2>
+            </div>
+            {% if receipt.unit.chain_unit_id %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#536057]">
+                    <i class="fa-solid fa-hexagon-nodes text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                    {% translate "ID na rede:" %} #{{ receipt.unit.chain_unit_id }}
+                </span>
+            {% endif %}
         </div>
-        <dl class="grid items-start gap-x-7 gap-y-4 p-5 sm:grid-cols-2 sm:px-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1.1fr)_minmax(110px,0.7fr)_minmax(150px,0.9fr)]">
-            <div class="min-w-0"><dt class="text-[11px] font-medium text-[#7A867D]">{% translate "Participante" %}</dt><dd class="mt-1 break-words text-[14px] font-semibold leading-5">{{ receipt.participant.name }}</dd></div>
-            <div class="min-w-0"><dt class="text-[11px] font-medium text-[#7A867D]">{% translate "Unidade" %}</dt><dd class="mt-1 break-words text-[14px] font-semibold leading-5">{{ receipt.unit.name }}</dd></div>
-            <div><dt class="text-[11px] font-medium text-[#7A867D]">{% translate "Safra" %}</dt><dd class="mt-1 text-[14px] font-semibold leading-5">{{ receipt.crop_year }}</dd></div>
-            <div><dt class="text-[11px] font-medium text-[#7A867D]">{% translate "Peso líquido" %}</dt><dd class="mt-1 whitespace-nowrap text-[20px] font-semibold leading-6 tabular-nums tracking-[-0.35px] text-[#1E6B3C]">{{ receipt.weighing_ticket.net_weight_kg }} kg</dd></div>
+
+        <dl class="grid gap-3.5 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.1fr)_minmax(130px,0.7fr)_minmax(180px,0.95fr)]">
+            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5 transition hover:border-[#CBD6CC]">
+                <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-[#657268]">
+                    <i class="fa-regular fa-user text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "Participante" %}</span>
+                </dt>
+                <dd class="mt-2 break-words text-[14.5px] font-semibold leading-snug text-[#17211A]">{{ receipt.participant.name }}</dd>
+            </div>
+
+            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5 transition hover:border-[#CBD6CC]">
+                <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-[#657268]">
+                    <i class="fa-regular fa-building text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "Unidade" %}</span>
+                </dt>
+                <dd class="mt-2 break-words text-[14.5px] font-semibold leading-snug text-[#17211A]">{{ receipt.unit.name }}</dd>
+            </div>
+
+            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5 transition hover:border-[#CBD6CC]">
+                <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-[#657268]">
+                    <i class="fa-regular fa-calendar text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "Safra" %}</span>
+                </dt>
+                <dd class="mt-2 text-[15px] font-semibold tabular-nums text-[#17211A]">{{ receipt.crop_year }}</dd>
+            </div>
+
+            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] border-l-[3px] border-l-[#1E6B3C] bg-white px-4 py-3.5">
+                <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-[#657268]">
+                    <i class="fa-solid fa-weight-scale text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "Peso líquido" %}</span>
+                </dt>
+                <dd class="mt-2 whitespace-nowrap text-[22px] font-bold leading-none tabular-nums tracking-[-0.4px] text-[#1E6B3C]">{{ receipt.weighing_ticket.net_weight_kg }} <span class="text-[14px] font-semibold text-[#536057]">kg</span></dd>
+            </div>
         </dl>
-        <div class="flex flex-wrap gap-x-7 gap-y-2 px-5 pb-5 text-[11px] text-[#657268] sm:px-6">
-            <span>{% translate "Criado por" %}: {{ receipt.created_by.get_full_name|default:receipt.created_by.username }}</span>
-            <span>{% translate "Criado em" %}: {{ receipt.created_at|date }}</span>
-            {% if receipt.unit.chain_unit_id %}<span>{% translate "ID na rede:" %} #{{ receipt.unit.chain_unit_id }}</span>{% endif %}
+
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#E2E5DE] bg-[#FAFBF9] px-5 py-3 text-[11.5px] text-[#657268] sm:px-6">
+            <span class="inline-flex items-center gap-1.5">
+                <i class="fa-regular fa-circle-user text-[#7A867D]" aria-hidden="true"></i>
+                {% translate "Criado por" %}: <strong class="font-medium text-[#465349]">{{ receipt.created_by.get_full_name|default:receipt.created_by.username }}</strong>
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+                <i class="fa-regular fa-clock text-[#7A867D]" aria-hidden="true"></i>
+                {% translate "Criado em" %}: <strong class="font-medium text-[#465349]">{{ receipt.created_at|date }}</strong>
+            </span>
             <details class="group">
-                <summary class="cursor-pointer font-medium text-[#1E6B3C]">{% translate "Carteira pública" %}</summary>
-                <code class="mt-2 block break-all font-mono text-[10px]">{{ receipt.participant.wallet_address_normalized }}</code>
+                <summary class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[#1E6B3C] hover:underline">
+                    <i class="fa-solid fa-wallet text-[11px]" aria-hidden="true"></i>
+                    {% translate "Carteira pública" %}
+                </summary>
+                <code class="mt-2 block break-all rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1.5 font-mono text-[10.5px] text-[#465349]">{{ receipt.participant.wallet_address_normalized }}</code>
             </details>
         </div>
     </section>
 
     <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(360px,0.9fr)]">
-        <section class="overflow-hidden rounded-[12px] bg-white shadow-sm">
-            <div class="flex items-center gap-3 px-5 pt-5">
-                <span class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-weight-scale"></i></span>
-                <h2 class="text-[15px] font-semibold">{% translate "Pesagem e classificação" %}</h2>
+        <section class="flex flex-col overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-[#FAFBF9] px-5 py-4 sm:px-6">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-weight-scale"></i></span>
+                    <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Pesagem e classificação" %}</h2>
+                </div>
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#536057]">
+                    <i class="fa-regular fa-calendar text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                    {% translate "Pesado em" %} {{ receipt.weighing_ticket.weighed_at|date }}
+                </span>
             </div>
-            <div class="p-5">
-                <dl class="grid gap-x-5 gap-y-4 rounded-[9px] bg-white p-4 shadow-sm sm:grid-cols-3">
-                    <div><dt class="text-[11px] text-[#7A867D]">{% translate "Peso bruto" %}</dt><dd class="mt-1 text-[14px] font-semibold tabular-nums">{{ receipt.weighing_ticket.gross_weight_kg }} kg</dd></div>
-                    <div><dt class="text-[11px] text-[#7A867D]">{% translate "Tara" %}</dt><dd class="mt-1 text-[14px] font-semibold tabular-nums">{{ receipt.weighing_ticket.tare_weight_kg }} kg</dd></div>
-                    <div><dt class="text-[11px] text-[#7A867D]">{% translate "Data da pesagem" %}</dt><dd class="mt-1 text-[13px]">{{ receipt.weighing_ticket.weighed_at|date }}</dd></div>
+
+            <div class="flex-1 space-y-5 p-5 sm:p-6">
+                <dl class="grid gap-3.5 sm:grid-cols-2">
+                    <div class="flex flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5 transition hover:border-[#CBD6CC]">
+                        <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-[#657268]">
+                            <i class="fa-solid fa-scale-balanced text-[#1E6B3C]" aria-hidden="true"></i>
+                            <span>{% translate "Peso bruto" %}</span>
+                        </dt>
+                        <dd class="mt-2 text-[19px] font-bold leading-none tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.gross_weight_kg }} <span class="text-[13px] font-semibold text-[#536057]">kg</span></dd>
+                    </div>
+                    <div class="flex flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5 transition hover:border-[#CBD6CC]">
+                        <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-[#657268]">
+                            <i class="fa-solid fa-weight-hanging text-[#1E6B3C]" aria-hidden="true"></i>
+                            <span>{% translate "Tara" %}</span>
+                        </dt>
+                        <dd class="mt-2 text-[19px] font-bold leading-none tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.tare_weight_kg }} <span class="text-[13px] font-semibold text-[#536057]">kg</span></dd>
+                    </div>
                 </dl>
-                <dl class="mt-4 grid gap-x-5 gap-y-4 rounded-[9px] bg-white p-4 shadow-sm sm:grid-cols-2">
-                    <div><dt class="text-[11px] text-[#7A867D]">{% translate "Umidade" %}</dt><dd class="mt-1 text-[12px]">{{ receipt.weighing_ticket.moisture_percent|floatformat:2 }}{% translate "% · desconto" %} {{ receipt.weighing_ticket.moisture_deduction_kg }} kg</dd></div>
-                    <div><dt class="text-[11px] text-[#7A867D]">{% translate "Impurezas" %}</dt><dd class="mt-1 text-[12px]">{{ receipt.weighing_ticket.impurities_percent|floatformat:2 }}{% translate "% · desconto" %} {{ receipt.weighing_ticket.impurities_deduction_kg }} kg</dd></div>
-                    <div><dt class="text-[11px] text-[#7A867D]">{% translate "Grãos avariados" %}</dt><dd class="mt-1 text-[12px]">{{ receipt.weighing_ticket.damaged_grain_percent|floatformat:2 }}{% translate "% · desconto" %} {{ receipt.weighing_ticket.damaged_grain_deduction_kg }} kg</dd></div>
-                    <div><dt class="text-[11px] text-[#7A867D]">{% translate "Outros descontos" %}</dt><dd class="mt-1 text-[12px]">{{ receipt.weighing_ticket.other_deductions_kg }} kg</dd></div>
-                </dl>
+
+                <div>
+                    <h3 class="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-[#657268]">{% translate "Classificação e descontos" %}</h3>
+                    <dl class="grid gap-3 sm:grid-cols-2">
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#465349]">
+                                    <i class="fa-solid fa-droplet text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                                    {% translate "Umidade" %}
+                                </span>
+                                <span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.moisture_percent|floatformat:2 }}%</span>
+                            </dt>
+                            <dd class="mt-2 flex items-baseline justify-between gap-2 border-t border-[#F0F2EE] pt-2">
+                                <span class="text-[11px] text-[#7A867D]">{% translate "Desconto" %}</span>
+                                <span class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.moisture_deduction_kg }} kg</span>
+                            </dd>
+                        </div>
+
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#465349]">
+                                    <i class="fa-solid fa-filter text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                                    {% translate "Impurezas" %}
+                                </span>
+                                <span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.impurities_percent|floatformat:2 }}%</span>
+                            </dt>
+                            <dd class="mt-2 flex items-baseline justify-between gap-2 border-t border-[#F0F2EE] pt-2">
+                                <span class="text-[11px] text-[#7A867D]">{% translate "Desconto" %}</span>
+                                <span class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.impurities_deduction_kg }} kg</span>
+                            </dd>
+                        </div>
+
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#465349]">
+                                    <i class="fa-solid fa-seedling text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                                    {% translate "Grãos avariados" %}
+                                </span>
+                                <span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.damaged_grain_percent|floatformat:2 }}%</span>
+                            </dt>
+                            <dd class="mt-2 flex items-baseline justify-between gap-2 border-t border-[#F0F2EE] pt-2">
+                                <span class="text-[11px] text-[#7A867D]">{% translate "Desconto" %}</span>
+                                <span class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.damaged_grain_deduction_kg }} kg</span>
+                            </dd>
+                        </div>
+
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="flex items-center justify-between gap-2">
+                                <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-[#465349]">
+                                    <i class="fa-solid fa-sliders text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                                    {% translate "Outros descontos" %}
+                                </span>
+                            </dt>
+                            <dd class="mt-2 flex items-baseline justify-between gap-2 border-t border-[#F0F2EE] pt-2">
+                                <span class="text-[11px] text-[#7A867D]">{% translate "Desconto" %}</span>
+                                <span class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.other_deductions_kg }} kg</span>
+                            </dd>
+                        </div>
+                    </dl>
+                </div>
             </div>
         </section>
 
-        <section class="overflow-hidden rounded-[12px] bg-white p-5 shadow-sm">
-            <div class="flex items-center gap-3 pb-3">
-                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-file-invoice"></i></span>
-                <div>
-                    <h2 class="text-[15px] font-semibold">{% translate "Documentos do recebimento" %}</h2>
-                    <p class="mt-0.5 text-[11px] text-[#7A867D]">{% translate "Os PDFs são privados e só aparecem para pessoas com acesso de recebimento ou emissão nesta unidade." %}</p>
+        <section class="flex flex-col overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-[#FAFBF9] px-5 py-4 sm:px-6">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-file-invoice"></i></span>
+                    <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Documentos do recebimento" %}</h2>
                 </div>
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#536057]">
+                    <i class="fa-solid fa-lock text-[10.5px] text-[#1E6B3C]" aria-hidden="true"></i>
+                    {% translate "Acesso restrito" %}
+                </span>
             </div>
-            <div class="space-y-2">
-                {% for document in receipt.documents.all %}
-                    <div class="flex flex-col gap-3 rounded-[9px] bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-                        <div class="min-w-0">
-                            <div class="text-[12px] font-semibold text-[#17211A]">{{ document.get_kind_display }}</div>
-                            <div class="mt-1 truncate text-[11px] text-[#657268]">{{ document.original_filename }}</div>
-                            <details class="mt-1">
-                                <summary class="cursor-pointer text-[10px] font-medium text-[#1E6B3C]">Hash</summary>
-                                <code class="mt-1 block break-all font-mono text-[9px] text-[#7A867D]">{{ document.file_hash }}</code>
-                            </details>
-                        </div>
-                        <a href="{% url 'receipts:document' company_id=company.pk receipt_id=receipt.pk document_id=document.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-[7px] bg-white px-4 text-[12px] font-semibold text-[#1E6B3C] shadow-sm transition hover:bg-[#EFF6F0]">
-                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i> {% translate "Abrir PDF" %}
-                        </a>
+
+            <div class="flex flex-1 flex-col justify-between gap-4 p-5 sm:p-6">
+                <div class="space-y-3">
+                    <p class="text-[12px] leading-relaxed text-[#657268]">{% translate "Os PDFs são privados e só aparecem para pessoas com acesso de recebimento ou emissão nesta unidade." %}</p>
+
+                    <div class="space-y-2.5">
+                        {% for document in receipt.documents.all %}
+                            <div class="flex flex-col gap-3 rounded-[10px] border border-[#E2E5DE] bg-white p-3.5 transition hover:border-[#CBD6CC] sm:flex-row sm:items-center sm:justify-between">
+                                <div class="flex min-w-0 items-start gap-3">
+                                    <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                                        <i class="fa-regular fa-file-pdf"></i>
+                                    </span>
+                                    <div class="min-w-0">
+                                        <div class="text-[13.5px] font-semibold text-[#17211A]">{{ document.get_kind_display }}</div>
+                                        <div class="mt-0.5 truncate text-[12px] text-[#657268]">{{ document.original_filename }}</div>
+                                        <details class="mt-1.5">
+                                            <summary class="cursor-pointer text-[11px] font-medium text-[#1E6B3C] hover:underline">Hash</summary>
+                                            <code class="mt-1.5 block break-all rounded-[6px] border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-1.5 font-mono text-[10px] text-[#465349]">{{ document.file_hash }}</code>
+                                        </details>
+                                    </div>
+                                </div>
+                                <a href="{% url 'receipts:document' company_id=company.pk receipt_id=receipt.pk document_id=document.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[38px] shrink-0 items-center justify-center gap-2 rounded-[8px] border border-[#D7DDD4] bg-white px-3.5 text-[12px] font-semibold text-[#1E6B3C] transition hover:border-[#1E6B3C] hover:bg-[#FAFBF9]">
+                                    <i class="fa fa-external-link" aria-hidden="true"></i> {% translate "Abrir PDF" %}
+                                </a>
+                            </div>
+                        {% empty %}
+                            <p class="rounded-[10px] border border-dashed border-[#D7DDD4] bg-[#FAFBF9] px-4 py-6 text-center text-[12px] text-[#7A867D]">{% translate "Nenhum documento está anexado a este recebimento." %}</p>
+                        {% endfor %}
                     </div>
-                {% empty %}
-                    <p class="rounded-[9px] bg-white px-4 py-6 text-[12px] text-[#7A867D] shadow-sm">{% translate "Nenhum documento está anexado a este recebimento." %}</p>
-                {% endfor %}
-            </div>
-            <details class="mt-3 rounded-[9px] bg-white px-4 py-3 shadow-sm">
-                <summary class="cursor-pointer text-[11px] font-medium text-[#1E6B3C]">{% translate "Chave de acesso da NF-e" %}</summary>
-                <code class="mt-2 block break-all font-mono text-[10px] text-[#465349]">{{ receipt.tax_invoice.access_key }}</code>
-                <details class="mt-2">
-                    <summary class="cursor-pointer text-[10px] text-[#657268]">Hash</summary>
-                    <code class="mt-1 block break-all font-mono text-[9px] text-[#7A867D]">{{ receipt.tax_invoice.access_key_hash }}</code>
+                </div>
+
+                <details class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3">
+                    <summary class="flex cursor-pointer items-center justify-between gap-2 text-[12px] font-semibold text-[#17211A]">
+                        <span class="inline-flex items-center gap-2">
+                            <i class="fa-solid fa-receipt text-[#1E6B3C]" aria-hidden="true"></i>
+                            {% translate "Chave de acesso da NF-e" %}
+                        </span>
+                        <span class="text-[11px] font-medium text-[#1E6B3C]">{% translate "Ver chave" %}</span>
+                    </summary>
+                    <code class="mt-2.5 block break-all rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-2 font-mono text-[11px] text-[#465349]">{{ receipt.tax_invoice.access_key }}</code>
+                    <details class="mt-2">
+                        <summary class="cursor-pointer text-[11px] font-medium text-[#657268] hover:text-[#17211A]">Hash</summary>
+                        <code class="mt-1.5 block break-all rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1.5 font-mono text-[10px] text-[#7A867D]">{{ receipt.tax_invoice.access_key_hash }}</code>
+                    </details>
                 </details>
-            </details>
+            </div>
         </section>
     </div>
 
-    {% if can_manage_receipt_blockchain %}
-    <section id="receipt-blockchain" class="overflow-hidden rounded-[12px] bg-white shadow-sm"
+    {% if can_manage_receipt_blockchain and receipt.status != 'cancelled' %}
+    <section id="receipt-blockchain" class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white"
         data-prepare-url="{% url 'receipts:blockchain-prepare' company_id=company.pk receipt_id=receipt.pk %}"
         data-attempt-url-prefix="{% url 'receipts:blockchain-attempt-base' company_id=company.pk receipt_id=receipt.pk %}"
         data-pinned-network-id="{{ blockchain_operation.network_id|default:'' }}"
         data-pinned-chain-id="{{ blockchain_operation.network.chain_id|default:'' }}"
         data-network-select="receipt-blockchain-network">
-        <div class="flex items-start gap-3 px-5 pt-5">
-            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-link"></i></span>
-            <div>
-                <h2 class="text-[15px] font-semibold">{% translate "Registrar o recebimento na blockchain" %}</h2>
-                <p class="mt-1 max-w-[850px] text-[11px] leading-5 text-[#657268]">{% translate "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira." %}</p>
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E5DE] bg-[#FAFBF9] px-5 py-4 sm:px-6">
+            <div class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-link"></i></span>
+                <div>
+                    <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Registrar o recebimento na blockchain" %}</h2>
+                    <p class="mt-0.5 max-w-[850px] text-[12px] leading-5 text-[#657268]">{% translate "Conecte a carteira e confira a rede selecionada." %}</p>
+                </div>
             </div>
         </div>
-        <div class="space-y-5 p-5">
+        <div class="space-y-5 p-5 sm:p-6">
             {% if blockchain_attempt_status == 'needs_review' %}
-                <div class="rounded-[8px] bg-white px-4 py-3 text-[12px] leading-5 text-[#8F3429] shadow-sm" role="alert">
+                <div class="rounded-[10px] border border-[#EED2CE] bg-[#FDF2F0] px-4 py-3 text-[12px] leading-5 text-[#8F3429]" role="alert">
                     <strong class="font-semibold">{% translate "Operação precisa de conferência." %}</strong>
                     {% translate "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar." %}
                 </div>
             {% endif %}
+            
             {% if not blockchain_operation %}
                 <div>
-                    <label for="receipt-blockchain-network" class="mb-1.5 block text-[11px] font-medium text-[#657268]">{% translate "Rede da SojaCoin" %}</label>
-                    <select id="receipt-blockchain-network" class="h-[42px] w-full max-w-[520px] rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[13px] text-[#17211A] outline-none focus:border-[#1E6B3C]">
-                        {% for network in blockchain_networks %}
-                            <option value="{{ network.pk }}" data-chain-id="{{ network.chain_id }}">{{ network.name }} {% translate "(ID" %} {{ network.chain_id }})</option>
+                    <label for="receipt-blockchain-network" class="mb-1.5 block text-[11.5px] font-medium text-[#657268]">{% translate "Rede da SojaCoin" %}</label>
+                    <select id="receipt-blockchain-network" class="h-[42px] w-full max-w-[520px] cursor-not-allowed rounded-[8px] border border-[#D7DDD4] bg-[#FAFBF9] px-3 text-[13px] text-[#17211A]" disabled>
+                        {% for network in blockchain_networks|slice:":1" %}
+                            <option value="{{ network.pk }}" data-chain-id="{{ network.chain_id }}" selected>{{ network.name }} {% translate "(ID" %} {{ network.chain_id }})</option>
                         {% empty %}
                             <option value="">{% translate "Nenhuma rede com contratos, unidade, termos e permissão confirmados" %}</option>
                         {% endfor %}
                     </select>
                     {% if not blockchain_networks %}
-                        <p class="mt-2 text-[11px] text-[#8A5C14]">{% translate "Confira se o registro da unidade, o aceite do participante e a permissão de recebimento foram confirmados na mesma rede e nos contratos ativos." %}</p>
+                        <p class="mt-2 text-[11.5px] text-[#536057]">{% translate "Confira se o registro da unidade, o aceite do participante e a permissão de recebimento foram confirmados na mesma rede e nos contratos ativos." %}</p>
                     {% endif %}
                 </div>
             {% else %}
-                <div class="rounded-[8px] bg-white px-3 py-2 text-[11px] text-[#657268] shadow-sm">
+                <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px] text-[#657268]">
                     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-                        <span>{% translate "Rede fixada para esta operação:" %} <strong class="font-semibold text-[#17211A]">{{ blockchain_operation.network.name }} {% translate "(ID" %} {{ blockchain_operation.network.chain_id }})</strong></span>
+                        <span><strong class="font-semibold text-[#17211A]">{{ blockchain_operation.network.name }} {% translate "(ID" %} {{ blockchain_operation.network.chain_id }})</strong></span>
                         <details>
-                            <summary class="cursor-pointer font-medium text-[#1E6B3C]">SojaCoin</summary>
-                            <code class="mt-1 block break-all font-mono text-[10px]">{{ blockchain_operation.soja_coin.address_normalized }}</code>
+                            <summary class="cursor-pointer font-medium text-[#1E6B3C] hover:underline">{% translate "Endereço do contrato" %}</summary>
+                            <code class="mt-1.5 block break-all rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1.5 font-mono text-[10.5px] text-[#465349]">{{ blockchain_operation.soja_coin.address_normalized }}</code>
                         </details>
                     </div>
                 </div>
             {% endif %}
 
             <form class="hidden" aria-hidden="true">{% csrf_token %}</form>
-            <div id="receipt-blockchain-message" class="hidden rounded-[7px] border px-3 py-2 text-[12px]" role="status" aria-live="polite"></div>
+            <div id="receipt-blockchain-message" class="hidden rounded-[8px] border px-3.5 py-2.5 text-[12px]" role="status" aria-live="polite"></div>
 
-            <div class="rounded-[10px] bg-white p-4 shadow-sm">
+            <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 sm:p-5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                        <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#EAF3EC] text-[12px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-file-circle-check"></i></span>
-                        <h3 class="text-[12px] font-semibold text-[#17211A]">{% translate "Registro completo do recebimento" %}</h3>
+                    <div class="flex items-center gap-2.5">
+                        <span class="flex h-7 w-7 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-[#FAFBF9] text-[12px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-file-circle-check"></i></span>
+                        <h3 class="text-[13px] font-semibold text-[#17211A]">{% translate "Registro completo do recebimento" %}</h3>
                     </div>
-                    {% if blockchain_attempt_status == 'confirmed' %}<span class="text-[10px] font-semibold text-[#1E6B3C]">{% translate "Confirmado" %}</span>
-                    {% elif blockchain_attempt_status == 'submitted' %}<span class="text-[10px] font-semibold text-[#8A5C14]">{% translate "Aguardando confirmação" %}</span>
-                    {% elif blockchain_attempt_status == 'recover' %}<span class="text-[10px] font-semibold text-[#8A5C14]">{% translate "Envio incerto — informe a hash" %}</span>
-                    {% elif blockchain_attempt_status == 'failed' %}<span class="text-[10px] font-semibold text-[#A33C2E]">{% translate "Falhou" %}</span>
-                    {% elif blockchain_attempt_status == 'needs_review' %}<span class="text-[10px] font-semibold text-[#A33C2E]">{% translate "Precisa de conferência" %}</span>
-                    {% else %}<span class="text-[10px] font-semibold text-[#657268]">{% translate "Pronto para enviar" %}</span>{% endif %}
+                    {% if blockchain_attempt_status == 'confirmed' %}<span class="rounded-full border border-[#CBE0CE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#1E6B3C]">{% translate "Confirmado" %}</span>
+                    {% elif blockchain_attempt_status == 'submitted' %}<span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-0.5 text-[11px] font-semibold text-[#536057]">{% translate "Aguardando confirmação" %}</span>
+                    {% elif blockchain_attempt_status == 'recover' %}<span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-0.5 text-[11px] font-semibold text-[#536057]">{% translate "Envio incerto — informe a hash" %}</span>
+                    {% elif blockchain_attempt_status == 'failed' %}<span class="rounded-full border border-[#EED2CE] bg-[#FDF2F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#A33C2E]">{% translate "Falhou" %}</span>
+                    {% elif blockchain_attempt_status == 'cancelled' %}<span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-0.5 text-[11px] font-semibold text-[#657268]">{% translate "Envio cancelado" %}</span>
+                    {% elif blockchain_attempt_status == 'needs_review' %}<span class="rounded-full border border-[#EED2CE] bg-[#FDF2F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#A33C2E]">{% translate "Precisa de conferência" %}</span>
+                    {% else %}<span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-0.5 text-[11px] font-semibold text-[#657268]">{% translate "Pronto para enviar" %}</span>{% endif %}
                 </div>
                 {% if blockchain_attempt and blockchain_attempt.transaction.transaction_hash %}
-                    <details class="mt-2">
-                        <summary class="cursor-pointer text-[10px] font-medium text-[#1E6B3C]">{% translate "Hash da transação" %}</summary>
-                        <code class="mt-1 block break-all font-mono text-[10px] text-[#657268]">{{ blockchain_attempt.transaction.transaction_hash }}</code>
+                    <details class="mt-2.5">
+                        <summary class="cursor-pointer text-[11px] font-medium text-[#1E6B3C] hover:underline">{% translate "Hash da transação" %}</summary>
+                        <code class="mt-1.5 block break-all rounded-[6px] border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-1.5 font-mono text-[10.5px] text-[#657268]">{{ blockchain_attempt.transaction.transaction_hash }}</code>
                     </details>
                 {% endif %}
-                {% if blockchain_attempt and blockchain_attempt.transaction.error_message %}<p class="mt-2 text-[11px] text-[#A33C2E]">{% translate blockchain_attempt.transaction.error_message %}</p>{% endif %}
+                {% if blockchain_attempt and blockchain_attempt.transaction.error_message %}<p class="mt-2 text-[11.5px] {% if blockchain_attempt_status == 'cancelled' %}text-[#657268]{% else %}text-[#A33C2E]{% endif %}">{% translate blockchain_attempt.transaction.error_message %}</p>{% endif %}
 
-                <div class="mt-4">
+                <div class="mt-4" data-receipt-action-area>
                     {% if blockchain_attempt_action == 'send' %}
-                        <button type="button" data-receipt-send class="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white hover:bg-[#195C33] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto" {% if not blockchain_networks %}disabled{% endif %}>
-                            <i class="fa-solid fa-wallet" aria-hidden="true"></i>{% if blockchain_attempt_status == 'failed' %}{% translate "Tentar o registro novamente" %}{% else %}{% translate "Conectar carteira e registrar" %}{% endif %}
+                        <button type="button" data-receipt-send class="inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto" {% if not blockchain_networks %}disabled{% endif %}>
+                            <i class="fa-solid fa-wallet" aria-hidden="true"></i>{% if blockchain_attempt_status == 'failed' or blockchain_attempt_status == 'cancelled' %}{% translate "Preparar envio novamente" %}{% else %}{% translate "Preparar envio" %}{% endif %}
                         </button>
+                        {% if blockchain_attempt and blockchain_attempt.is_open and not blockchain_attempt.submission_started_at %}
+                            <button type="button" data-receipt-cancel-existing="{{ blockchain_attempt.pk }}" class="ml-2 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[8px] border border-[#E8C5C0] bg-white px-4 text-[12px] font-semibold text-[#A33C2E] transition hover:bg-[#FFF6F4] disabled:cursor-not-allowed disabled:opacity-50">
+                                <i class="fa-solid fa-ban" aria-hidden="true"></i>{% translate "Cancelar envio" %}
+                            </button>
+                        {% endif %}
+                        <div data-receipt-prepared-panel hidden class="mt-3 rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] p-3.5">
+                            <p class="text-[11.5px] leading-5 text-[#46564A]">{% translate "A transação está preparada, mas ainda não foi enviada à blockchain." %}</p>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                                <button type="button" data-receipt-broadcast class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[11.5px] font-semibold text-white transition hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-50">
+                                    <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>{% translate "Enviar para a carteira" %}
+                                </button>
+                                <button type="button" data-receipt-cancel class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[8px] border border-[#E8C5C0] bg-white px-4 text-[11.5px] font-semibold text-[#A33C2E] transition hover:bg-[#FFF6F4] disabled:cursor-not-allowed disabled:opacity-50">
+                                    <i class="fa-solid fa-ban" aria-hidden="true"></i>{% translate "Cancelar envio" %}
+                                </button>
+                            </div>
+                        </div>
                     {% elif blockchain_attempt_action == 'confirm' %}
-                        <button type="button" data-receipt-confirm="{{ blockchain_attempt.pk }}" class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[7px] bg-white px-4 text-[12px] font-semibold text-[#1E6B3C] shadow-sm hover:bg-[#EAF3EC]">
+                        <button type="button" data-receipt-confirm="{{ blockchain_attempt.pk }}" class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[8px] border border-[#D7DDD4] bg-white px-4 text-[12px] font-semibold text-[#1E6B3C] transition hover:border-[#1E6B3C] hover:bg-[#FAFBF9]">
                             <i class="fa-solid fa-rotate" aria-hidden="true"></i>{% translate "Consultar confirmação" %}
                         </button>
                     {% elif blockchain_attempt_action == 'recover' %}
                         <form data-receipt-hash-form="{{ blockchain_attempt.pk }}" class="flex w-full flex-col gap-2 sm:w-[340px]">
-                            <label class="text-[10px] font-medium text-[#657268]" for="receipt-hash-{{ blockchain_attempt.pk }}">{% translate "Hash retornada pela carteira" %}</label>
-                            <input id="receipt-hash-{{ blockchain_attempt.pk }}" name="transaction_hash" inputmode="text" autocomplete="off" placeholder="0x…" class="h-[40px] w-full rounded-[7px] border border-[#D7DDD4] px-3 font-mono text-[10px] outline-none focus:border-[#1E6B3C]" required>
-                            <button type="submit" class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[7px] bg-white px-4 text-[11px] font-semibold text-[#1E6B3C] shadow-sm hover:bg-[#EAF3EC]">{% translate "Conferir hash" %}</button>
+                            <label class="text-[11px] font-medium text-[#657268]" for="receipt-hash-{{ blockchain_attempt.pk }}">{% translate "Hash retornada pela carteira" %}</label>
+                            <input id="receipt-hash-{{ blockchain_attempt.pk }}" name="transaction_hash" inputmode="text" autocomplete="off" placeholder="0x…" class="h-[40px] w-full rounded-[7px] border border-[#D7DDD4] bg-white px-3 font-mono text-[11px] outline-none focus:border-[#1E6B3C]" required>
+                            <button type="submit" class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[8px] border border-[#D7DDD4] bg-white px-4 text-[11.5px] font-semibold text-[#1E6B3C] transition hover:border-[#1E6B3C] hover:bg-[#FAFBF9]">{% translate "Conferir hash" %}</button>
                         </form>
                     {% endif %}
                 </div>
@@ -209,7 +377,7 @@
     {% endif %}
 
     {% if can_create_issuance_batch %}
-    <section id="issuance-batch-ui" class="overflow-hidden rounded-[12px] bg-white shadow-sm"
+    <section id="issuance-batch-ui" class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white"
         data-prepare-url="{% url 'issuance_batches:prepare' company_id=company.pk receipt_id=receipt.pk %}"
         data-attempt-url-template="{% url 'issuance_batches:attempt-action' company_id=company.pk batch_id=0 attempt_id=0 action='action' %}"
         data-batch-id="{{ issuance_batch.pk|default:'' }}"
@@ -217,155 +385,194 @@
         data-cancel-prepare-url="{% if issuance_batch %}{% url 'issuance_batches:cancel-prepare' company_id=company.pk batch_id=issuance_batch.pk %}{% endif %}"
         data-chain-id="{{ blockchain_operation.network.chain_id|default:'' }}"
         data-batch-status="{{ issuance_batch.status|default:'' }}">
-        <div class="flex items-start gap-3 px-5 pt-5">
-            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
-            <div>
-                <h2 class="text-[15px] font-semibold">{% translate "Lote de emissão" %}</h2>
-                <p class="mt-1 max-w-[850px] text-[11px] leading-5 text-[#657268]">{% translate "O participante confirma uma transação para aprovar o lote e emitir os tokens." %}</p>
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E5DE] bg-[#FAFBF9] px-5 py-4 sm:px-6">
+            <div class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+                <div>
+                    <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Lote de emissão" %}</h2>
+                    <p class="mt-0.5 max-w-[780px] text-[12.5px] leading-5 text-[#536057]">{% translate "Quando o participante confirmar a transação na carteira, o lote será aprovado e os tokens serão emitidos para a carteira dele." %}</p>
+                </div>
             </div>
-        </div>
-        <div class="p-5">
-            <form class="hidden" aria-hidden="true">{% csrf_token %}</form>
-            <div id="issuance-batch-message" class="hidden rounded-[7px] border px-3 py-2 text-[12px]" role="status" aria-live="polite"></div>
             {% if issuance_batch %}
-                <div class="{% if issuance_display %}space-y-4{% else %}grid items-start gap-4 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)]{% endif %}">
-                <div class="rounded-[10px] bg-white p-5 shadow-sm {% if not issuance_display %}xl:col-start-1 xl:row-start-1{% endif %}">
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div class="flex items-center gap-3">
-                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-white/75 text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-boxes-stacked"></i></span>
-                            <h3 class="text-[14px] font-semibold">{% translate "Lote" %} {% if issuance_batch.chain_batch_id %}#{{ issuance_batch.chain_batch_id }}{% else %}{% translate "preparado" %}{% endif %}</h3>
+                <span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold {% if issuance_batch.status == 'completed' %}border-[#CBE0CE] bg-white text-[#1E6B3C]{% elif issuance_batch.status == 'needs_review' %}border-[#EED2CE] bg-[#FDF2F0] text-[#A33C2E]{% else %}border-[#E2E5DE] bg-white text-[#465349]{% endif %}">
+                    {% if issuance_display %}<i class="fa-solid fa-circle-check text-[11px]" aria-hidden="true"></i>{% endif %}
+                    {% translate issuance_batch_status_label %}
+                </span>
+            {% endif %}
+        </div>
+
+        <div class="space-y-5 p-5 sm:p-6">
+            <form class="hidden" aria-hidden="true">{% csrf_token %}</form>
+            <div id="issuance-batch-message" class="hidden rounded-[8px] border px-3.5 py-2.5 text-[12.5px]" role="status" aria-live="polite"></div>
+
+            {% if issuance_batch %}
+                <div class="{% if issuance_display %}space-y-5{% else %}grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(360px,0.95fr)]{% endif %}">
+                    <div class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white {% if not issuance_display %}xl:col-start-1 xl:row-start-1{% endif %}">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E5DE] bg-[#FAFBF9] px-5 py-3.5">
+                            <div class="flex items-center gap-2.5">
+                                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-white text-[12px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-boxes-stacked"></i></span>
+                                <h3 class="text-[14px] font-semibold text-[#17211A]">{% translate "Lote" %} {% if issuance_batch.chain_batch_id %}#{{ issuance_batch.chain_batch_id }}{% else %}{% translate "preparado" %}{% endif %}</h3>
+                            </div>
+                            <span class="text-[11.5px] font-medium text-[#657268]">{{ issuance_batch.participant.name }}</span>
                         </div>
-                        {% if issuance_display %}
-                            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-[#EAF3EC] text-[#1E6B3C]" role="img" aria-label="{% translate issuance_batch_status_label %}"><i class="fa-solid fa-circle-check" aria-hidden="true"></i></span>
-                        {% else %}
-                            <span class="rounded-full bg-white px-3 py-1 text-[11px] font-semibold shadow-sm {% if issuance_batch.status == 'completed' %}text-[#1E6B3C]{% elif issuance_batch.status == 'needs_review' %}text-[#A33C2E]{% else %}text-[#76530E]{% endif %}">{% translate issuance_batch_status_label %}</span>
-                        {% endif %}
-                    </div>
-                    <dl class="mt-4 grid gap-3 sm:grid-cols-2">
-                        <div class="rounded-[8px] bg-white p-3 shadow-sm"><dt class="text-[11px] text-[#657268]">{% translate "Peso líquido aprovado" %}</dt><dd class="mt-1 text-[17px] font-semibold tabular-nums">{{ issuance_batch.total_net_weight_kg }} kg</dd></div>
-                        <div class="rounded-[8px] bg-white p-3 shadow-sm"><dt class="text-[11px] text-[#657268]">{% translate "Prazo para o participante" %}</dt><dd class="mt-1 text-[14px] font-semibold">{{ issuance_batch.approval_deadline_at|date }}</dd></div>
-                        <div class="sm:col-span-2">
-                            <details>
-                                <summary class="cursor-pointer text-[11px] font-medium text-[#1E6B3C]">{% translate "Hash do resumo" %}</summary>
-                                <code class="mt-1 block break-all font-mono text-[10px] text-[#657268]">{{ issuance_batch.summary_hash }}</code>
-                            </details>
-                        </div>
-                    </dl>
-                    {% if issuance_batch.review_reason %}<p class="mt-3 text-[11px] leading-5 text-[#A33C2E]">{% translate issuance_batch.review_reason %}</p>{% endif %}
-                {% if issuance_display %}
-                    <div class="mt-4">
-                        <dl class="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-                            <div><dt class="text-[11px] text-[#657268]">{% translate "Emitido nesta operação" %}</dt><dd class="mt-1 text-[19px] font-semibold tabular-nums text-[#1E6B3C]">{{ issuance_display.issued_amount }} SJC</dd></div>
-                            <div><dt class="text-[11px] text-[#657268]">{% translate "Saldo atual na carteira" %}</dt><dd class="mt-1 text-[19px] font-semibold tabular-nums">{% if issuance_display.balance != None %}{{ issuance_display.balance }} SJC{% else %}{% translate "Indisponível nesta consulta" %}{% endif %}</dd>{% if issuance_display.balance_block_number != None %}<dd class="mt-1 text-[10px] text-[#7A867D]">{% translate "Consulta no bloco" %} {{ issuance_display.balance_block_number }}</dd>{% endif %}</div>
+
+                        <dl class="grid divide-y divide-[#E2E5DE] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+                            <div class="px-5 py-4">
+                                <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Peso líquido aprovado" %}</dt>
+                                <dd class="mt-1 text-[19px] font-semibold tabular-nums tracking-[-0.2px] text-[#17211A]">{{ issuance_batch.total_net_weight_kg }} kg</dd>
+                            </div>
+                            <div class="px-5 py-4">
+                                <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Prazo para o participante" %}</dt>
+                                <dd class="mt-1 text-[15px] font-semibold text-[#17211A]">{{ issuance_batch.approval_deadline_at|date }}</dd>
+                            </div>
                         </dl>
-                        <div class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px]">
-                            <details>
-                                <summary class="cursor-pointer font-medium text-[#1E6B3C]">{% translate "Transação confirmada · bloco" %} {{ issuance_display.block_number }}</summary>
-                                <code class="mt-1 block break-all font-mono text-[10px] text-[#657268]">{{ issuance_display.transaction_hash }}</code>
-                            </details>
-                            <details>
-                                <summary class="cursor-pointer font-medium text-[#1E6B3C]">{% translate "Endereço do token" %}</summary>
-                                <code class="mt-1 block break-all font-mono text-[10px] text-[#657268]">{{ issuance_display.token_address }}</code>
-                            </details>
-                        </div>
-                    </div>
-                {% endif %}
-                </div>
 
-                <div class="space-y-4 {% if not issuance_display %}xl:col-start-2 xl:row-start-1{% endif %}">
-
-                {% if issuance_batch.status == 'awaiting_approval' %}
-                    <div class="rounded-[10px] bg-white p-5 shadow-sm">
-                        <div class="flex items-center gap-3">
-                            <span class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-user-check"></i></span>
-                            <h3 class="text-[14px] font-semibold">{% translate "Aprovação de lote de emissão" %}</h3>
-                        </div>
-                        <p class="mt-1 text-[11px] leading-5 text-[#657268]">{% translate "O endereço aparece uma vez para ser copiado." %}</p>
-                        <button type="button" data-batch-create-link class="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12px] font-semibold text-white hover:bg-[#185832]">
-                            <i class="fa-solid fa-link" aria-hidden="true"></i>{% translate "Gerar link de aprovação" %}
-                        </button>
-                    </div>
-                    <div data-batch-link-result class="hidden rounded-[8px] bg-white p-4 shadow-sm">
-                        <label for="batch-approval-url" class="block text-[11px] font-semibold text-[#1E6B3C]">{% translate "Link para encaminhar ao participante" %}</label>
-                        <div class="mt-2 flex flex-col gap-2 sm:flex-row">
-                            <input id="batch-approval-url" readonly class="h-[42px] min-w-0 flex-1 rounded-[7px] border border-[#D7DDD4] bg-white px-3 font-mono text-[10px] text-[#465349]">
-                            <button type="button" data-batch-copy-link class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[7px] bg-white px-4 text-[11px] font-semibold text-[#1E6B3C] shadow-sm hover:bg-[#EAF3EC]">{% translate "Copiar link" %}</button>
-                        </div>
-                        <p class="mt-2 text-[10px] text-[#657268]">{% translate "Não feche esta página antes de copiar: o código secreto não é salvo em formato recuperável." %}</p>
-                    </div>
-                {% endif %}
-
-                {% if issuance_batch.status == 'creation_prepared' %}
-                    <div class="rounded-[10px] bg-white p-5 shadow-sm">
-                        <div class="flex items-center gap-3">
-                            <span class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
-                            <h3 class="text-[14px] font-semibold">{% translate "Criar lote" %}</h3>
-                        </div>
-                        <div>
-                            <label for="issuance-batch-deadline" class="mb-1.5 mt-4 block text-[11px] font-medium text-[#465349]">{% translate "Prazo salvo para aprovação do participante" %}</label>
-                            <input id="issuance-batch-deadline" type="datetime-local" value="{{ issuance_deadline_input }}" readonly class="h-[42px] w-full rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[12px]">
-                        </div>
-                        <button type="button" data-batch-create class="mt-4 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12px] font-semibold text-white shadow-sm hover:bg-[#185832]"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{% translate "Conectar carteira e criar lote" %}</button>
-                    </div>
-                {% endif %}
-
-                {% if issuance_batch.status == 'awaiting_approval' or issuance_batch.status == 'cancel_submitted' %}
-                    <div class="rounded-[10px] bg-white p-4 shadow-sm">
-                        <p class="text-[11px] leading-5 text-[#76530E]">{% translate "Se o lote precisar ser desfeito, uma carteira autorizada deve confirmar o cancelamento. O recebimento só volta a ficar livre após a confirmação on-chain." %}</p>
-                        {% if issuance_batch.status == 'awaiting_approval' %}
-                            <button type="button" data-batch-cancel class="mt-3 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[7px] bg-white px-4 text-[11px] font-semibold text-[#A33C2E] shadow-sm hover:bg-[#FFF0ED]"><i class="fa-solid fa-ban" aria-hidden="true"></i>{% translate "Cancelar lote e liberar recebimento" %}</button>
+                        {% if issuance_display %}
+                            <dl class="grid divide-y divide-[#E2E5DE] border-t border-[#E2E5DE] bg-[#FAFBF9] sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+                                <div class="px-5 py-4">
+                                    <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Emitido nesta operação" %}</dt>
+                                    <dd class="mt-1 text-[20px] font-semibold tabular-nums text-[#1E6B3C]">{{ issuance_display.issued_amount }} SJC</dd>
+                                </div>
+                                <div class="px-5 py-4">
+                                    <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Saldo atual na carteira" %}</dt>
+                                    <dd class="mt-1 text-[20px] font-semibold tabular-nums text-[#17211A]">{% if issuance_display.balance != None %}{{ issuance_display.balance }} SJC{% else %}{% translate "Indisponível nesta consulta" %}{% endif %}</dd>
+                                    {% if issuance_display.balance_block_number != None %}
+                                        <dd class="mt-1 text-[11px] text-[#657268]">{% translate "Consulta no bloco" %} {{ issuance_display.balance_block_number }}</dd>
+                                    {% endif %}
+                                </div>
+                            </dl>
                         {% endif %}
-                    </div>
-                {% endif %}
 
-                <div class="rounded-[10px] bg-white p-4 shadow-sm">
-                    <div class="mb-2 flex items-center gap-2.5">
-                        <span class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#EAF3EC] text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></span>
-                        <h3 class="text-[14px] font-semibold">{% translate "Histórico das transações do lote" %}</h3>
-                    </div>
-                    <div class="space-y-1">
-                    {% for attempt in issuance_batch.attempts.all %}
-                        <div class="flex flex-col gap-2 rounded-[8px] bg-white p-2 sm:flex-row sm:items-start sm:justify-between">
-                            <div class="min-w-0">
-                                <div class="text-[11px] font-semibold">{{ attempt.get_kind_display }} · {{ attempt.transaction.get_status_display }}</div>
-                                {% if attempt.transaction.transaction_hash %}
-                                    <details class="mt-0.5">
-                                        <summary class="cursor-pointer text-[10px] font-medium text-[#1E6B3C]">{% translate "Hash da transação" %}</summary>
-                                        <code class="mt-0.5 block break-all font-mono text-[9px] text-[#657268]">{{ attempt.transaction.transaction_hash }}</code>
-                                    </details>
-                                {% endif %}
-                                {% if attempt.transaction.error_message %}<p class="mt-0.5 text-[10px] text-[#A33C2E]">{% translate attempt.transaction.error_message %}</p>{% endif %}
+                        {% if issuance_batch.review_reason %}
+                            <div class="border-t border-[#EED2CE] bg-[#FDF2F0] px-5 py-3 text-[12px] leading-5 text-[#A33C2E]">
+                                {% translate issuance_batch.review_reason %}
                             </div>
-                            <div class="flex shrink-0 flex-col gap-1.5">
-                                {% if attempt.transaction.status == 'submitted' and attempt.kind != 'approve' and attempt.requested_by_id %}
-                                    <button type="button" data-batch-confirm="{{ attempt.pk }}" class="inline-flex min-h-[36px] items-center justify-center gap-2 rounded-[7px] bg-white px-3 text-[11px] font-semibold text-[#1E6B3C] shadow-sm">{% translate "Consultar confirmação" %}</button>
-                                {% elif attempt.transaction.status == 'prepared' and attempt.submission_started_at and attempt.kind != 'approve' and attempt.requested_by_id %}
-                                    <form data-batch-hash-form="{{ attempt.pk }}" class="flex w-full flex-col gap-1.5 sm:w-[280px]">
-                                        <label for="batch-hash-{{ attempt.pk }}" class="text-[10px] text-[#657268]">{% translate "Hash retornada pela carteira" %}</label>
-                                        <input id="batch-hash-{{ attempt.pk }}" name="transaction_hash" required placeholder="0x…" class="h-[34px] rounded-[7px] border border-[#D7DDD4] px-3 font-mono text-[10px]">
-                                        <button class="inline-flex min-h-[34px] items-center justify-center rounded-[7px] bg-white px-3 text-[11px] font-semibold text-[#1E6B3C] shadow-sm">{% translate "Conferir hash" %}</button>
-                                    </form>
-                                {% endif %}
+                        {% endif %}
+
+                        <div class="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#E2E5DE] bg-[#FAFBF9] px-5 py-3 text-[11.5px]">
+                            <details>
+                                <summary class="cursor-pointer font-medium text-[#1E6B3C] hover:underline">{% translate "Hash do resumo" %}</summary>
+                                <code class="mt-1.5 block break-all rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1.5 font-mono text-[10.5px] text-[#465349]">{{ issuance_batch.summary_hash }}</code>
+                            </details>
+                            {% if issuance_display %}
+                                <details>
+                                    <summary class="cursor-pointer font-medium text-[#1E6B3C] hover:underline">{% translate "Transação confirmada · bloco" %} {{ issuance_display.block_number }}</summary>
+                                    <code class="mt-1.5 block break-all rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1.5 font-mono text-[10.5px] text-[#465349]">{{ issuance_display.transaction_hash }}</code>
+                                </details>
+                                <details>
+                                    <summary class="cursor-pointer font-medium text-[#1E6B3C] hover:underline">{% translate "Endereço do token" %}</summary>
+                                    <code class="mt-1.5 block break-all rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1.5 font-mono text-[10.5px] text-[#465349]">{{ issuance_display.token_address }}</code>
+                                </details>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="space-y-5 {% if not issuance_display %}xl:col-start-2 xl:row-start-1{% endif %}">
+                        {% if issuance_batch.status == 'awaiting_approval' %}
+                            <div class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
+                                <div class="p-5">
+                                    <div class="flex items-center gap-2.5">
+                                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[13px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-user-check"></i></span>
+                                        <h3 class="text-[14.5px] font-semibold text-[#17211A]">{% translate "Aprovação de lote de emissão" %}</h3>
+                                    </div>
+                                    <p class="mt-2 text-[12.5px] leading-5 text-[#536057]">{% blocktranslate with participant_name=issuance_batch.participant.name %}Ao solicitar a assinatura, enviaremos um e-mail ao depositante {{ participant_name }} com o link para assinar o lote.{% endblocktranslate %}</p>
+                                    <button type="button" data-batch-create-link class="mt-4 inline-flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#185832]">
+                                        <i class="fa-solid fa-signature" aria-hidden="true"></i>{% translate "Solicitar assinatura" %}
+                                    </button>
+
+                                    <div data-batch-link-result class="mt-4 hidden rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] p-3.5">
+                                        <label for="batch-approval-url" class="block text-[11.5px] font-semibold text-[#1E6B3C]">{% translate "Link que foi enviado ao participante" %}</label>
+                                        <div class="mt-2 flex flex-col gap-2 sm:flex-row">
+                                            <input id="batch-approval-url" readonly class="h-[40px] min-w-0 flex-1 rounded-[7px] border border-[#D7DDD4] bg-white px-3 font-mono text-[11px] text-[#465349] outline-none">
+                                            <button type="button" data-batch-copy-link class="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-2 rounded-[7px] border border-[#D7DDD4] bg-white px-4 text-[12px] font-semibold text-[#1E6B3C] transition hover:border-[#1E6B3C] hover:bg-[#FAFBF9]">{% translate "Copiar link" %}</button>
+                                        </div>
+                                        <p class="mt-2 text-[11px] leading-4 text-[#536057]">{% translate "Por segurança, copie o link do lote antes de fechar esta página. Se o depositante não receber o e-mail, você poderá encaminhá-lo manualmente. O link não poderá ser recuperado depois." %}</p>
+                                    </div>
+                                </div>
+
+                                <div class="border-t border-[#E2E5DE] bg-[#FAFBF9] px-5 py-3.5">
+                                    <details>
+                                        <summary class="cursor-pointer text-[12px] font-medium text-[#536057] hover:text-[#17211A] hover:underline">{% translate "Precisa cancelar este lote?" %}</summary>
+                                        <p class="mt-2 text-[11.5px] leading-5 text-[#657268]">{% translate "Se o lote precisar ser desfeito, uma carteira autorizada deve confirmar o cancelamento. O recebimento só volta a ficar livre após a confirmação on-chain." %}</p>
+                                        <button type="button" data-batch-cancel class="mt-3 inline-flex min-h-[38px] items-center justify-center gap-2 rounded-[7px] border border-[#E8C5C0] bg-white px-3.5 text-[12px] font-semibold text-[#A33C2E] transition hover:bg-[#FFF0ED]"><i class="fa-solid fa-ban" aria-hidden="true"></i>{% translate "Cancelar lote e liberar recebimento" %}</button>
+                                    </details>
+                                </div>
+                            </div>
+                        {% elif issuance_batch.status == 'cancel_submitted' %}
+                            <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] p-4">
+                                <p class="text-[12.5px] leading-5 text-[#465349]">{% translate "Se o lote precisar ser desfeito, uma carteira autorizada deve confirmar o cancelamento. O recebimento só volta a ficar livre após a confirmação on-chain." %}</p>
+                            </div>
+                        {% endif %}
+
+                        {% if issuance_batch.status == 'creation_prepared' %}
+                            <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-5">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[13px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span>
+                                    <h3 class="text-[14.5px] font-semibold text-[#17211A]">{% translate "Criar lote" %}</h3>
+                                </div>
+                                <div class="mt-4">
+                                    <label for="issuance-batch-deadline" class="mb-1.5 block text-[11.5px] font-medium text-[#465349]">{% translate "Prazo salvo para aprovação do participante" %}</label>
+                                    <input id="issuance-batch-deadline" type="datetime-local" value="{{ issuance_deadline_input }}" readonly class="h-[42px] w-full rounded-[7px] border border-[#D7DDD4] bg-[#F7F9F6] px-3 text-[12.5px] text-[#17211A]">
+                                </div>
+                                <button type="button" data-batch-create class="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#185832]"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{% translate "Criar lote" %}</button>
+                            </div>
+                        {% endif %}
+
+                        <div class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
+                            <div class="flex items-center gap-2.5 border-b border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3">
+                                <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-white text-[12px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                                <h3 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Histórico das transações do lote" %}</h3>
+                            </div>
+                            <div class="divide-y divide-[#E2E5DE]">
+                                {% for attempt in issuance_batch.attempts.all %}
+                                    <div class="flex flex-col gap-2.5 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
+                                        <div class="min-w-0">
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                <span class="text-[12.5px] font-semibold text-[#17211A]">{{ attempt.get_kind_display }}</span>
+                                                <span class="rounded-full border border-[#E2E5DE] bg-[#F7F9F6] px-2 py-0.5 text-[10.5px] font-medium text-[#536057]">{{ attempt.transaction.get_status_display }}</span>
+                                            </div>
+                                            {% if attempt.transaction.transaction_hash %}
+                                                <details class="mt-1">
+                                                    <summary class="cursor-pointer text-[11px] font-medium text-[#1E6B3C] hover:underline">{% translate "Hash da transação" %}</summary>
+                                                    <code class="mt-1 block break-all rounded-[6px] border border-[#E2E5DE] bg-[#FAFBF9] px-2 py-1 font-mono text-[10px] text-[#536057]">{{ attempt.transaction.transaction_hash }}</code>
+                                                </details>
+                                            {% endif %}
+                                            {% if attempt.transaction.error_message %}
+                                                <p class="mt-1 text-[11px] leading-4 text-[#A33C2E]">{% translate attempt.transaction.error_message %}</p>
+                                            {% endif %}
+                                        </div>
+                                        <div class="flex shrink-0 flex-col gap-1.5">
+                                            {% if attempt.transaction.status == 'submitted' and attempt.kind != 'approve' and attempt.requested_by_id %}
+                                                <button type="button" data-batch-confirm="{{ attempt.pk }}" class="inline-flex min-h-[36px] items-center justify-center gap-2 rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[11.5px] font-semibold text-[#1E6B3C] transition hover:border-[#1E6B3C] hover:bg-[#FAFBF9]">{% translate "Consultar confirmação" %}</button>
+                                            {% elif attempt.transaction.status == 'prepared' and attempt.submission_started_at and attempt.kind != 'approve' and attempt.requested_by_id %}
+                                                <form data-batch-hash-form="{{ attempt.pk }}" class="flex w-full flex-col gap-1.5 sm:w-[270px]">
+                                                    <label for="batch-hash-{{ attempt.pk }}" class="text-[11px] font-medium text-[#657268]">{% translate "Hash retornada pela carteira" %}</label>
+                                                    <input id="batch-hash-{{ attempt.pk }}" name="transaction_hash" required placeholder="0x…" class="h-[36px] rounded-[7px] border border-[#D7DDD4] bg-white px-3 font-mono text-[11px] outline-none focus:border-[#1E6B3C]">
+                                                    <button class="inline-flex min-h-[36px] items-center justify-center rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[11.5px] font-semibold text-[#1E6B3C] transition hover:border-[#1E6B3C] hover:bg-[#FAFBF9]">{% translate "Conferir hash" %}</button>
+                                                </form>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                {% empty %}
+                                    <p class="px-4 py-4 text-[12px] text-[#7A867D]">{% translate "Ainda não há tentativas de transação." %}</p>
+                                {% endfor %}
                             </div>
                         </div>
-                    {% empty %}
-                        <p class="text-[11px] text-[#7A867D]">{% translate "Ainda não há tentativas de transação." %}</p>
-                    {% endfor %}
                     </div>
-                </div>
-                </div>
                 </div>
             {% elif issuance_batch_eligible_locally and receipt.status == 'blockchain_confirmed' %}
-                <div class="grid gap-5 rounded-[10px] bg-white p-5 shadow-sm lg:grid-cols-[minmax(0,1fr)_minmax(300px,0.7fr)] lg:items-center">
-                    <div>
-                        <label for="issuance-batch-deadline" class="mb-1.5 block text-[12px] font-semibold text-[#465349]">{% translate "Prazo para aprovação do participante" %}</label>
-                        <input id="issuance-batch-deadline" type="datetime-local" value="{{ issuance_deadline_input }}" class="h-[44px] w-full rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[12px] focus:border-[#1E6B3C]">
-                        <p class="mt-1.5 text-[10px] leading-5 text-[#7A867D]">{% translate "O prazo fica registrado no contrato. Se expirar sem aprovação, o lote continuará bloqueando a carga até um cancelamento confirmado." %}</p>
+                <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] p-5">
+                    <label for="issuance-batch-deadline" class="mb-2 block text-[12.5px] font-semibold text-[#17211A]">{% translate "Prazo para aprovação do participante" %}</label>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <input id="issuance-batch-deadline" type="datetime-local" value="{{ issuance_deadline_input }}" class="h-[42px] rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[12.5px] text-[#17211A] outline-none focus:border-[#1E6B3C]" style="width: 260px; max-width: 100%;">
+                        <button type="button" data-batch-create class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#185832]">
+                            <i class="fa-solid fa-layer-group" aria-hidden="true"></i>{% translate "Criar lote" %}
+                        </button>
                     </div>
-                    <button type="button" data-batch-create class="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white shadow-sm hover:bg-[#185832]"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{% translate "Conectar carteira e criar lote" %}</button>
+                    <p class="mt-2.5 text-[11.5px] leading-5 text-[#657268]">{% translate "O prazo fica registrado no contrato. Se expirar sem aprovação, o lote continuará bloqueando a carga até um cancelamento confirmado." %}</p>
                 </div>
             {% else %}
-                <div class="rounded-[8px] bg-white p-4 text-[11px] leading-5 text-[#657268] shadow-sm">
+                <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] p-4 text-[12.5px] leading-5 text-[#536057]">
                     {% if receipt.status != 'blockchain_confirmed' %}{% translate "O lote ficará disponível depois que o registro completo for confirmado na blockchain." %}{% elif not issuance_batch_eligible_locally %}{% translate "Este recebimento já está reservado por um lote ou requer conferência." %}{% else %}{% translate "Este recebimento ainda não pode entrar em um lote." %}{% endif %}
                 </div>
             {% endif %}
@@ -374,8 +581,18 @@
     {% endif %}
 
     {% if can_edit_receipt %}
-        <div class="flex justify-end">
-            <a href="{% url 'receipts:update' company_id=company.pk receipt_id=receipt.pk %}" class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white shadow-sm transition hover:bg-[#185832]">
+        {% translate "Cancelar este recebimento? Ele permanecerá no histórico e não poderá ser enviado à blockchain." as cancel_confirmation %}
+        <div class="flex justify-end gap-2.5">
+            {% if can_cancel_receipt %}
+                <form method="post" action="{% url 'receipts:cancel' company_id=company.pk receipt_id=receipt.pk %}" onsubmit="return window.confirm('{{ cancel_confirmation|escapejs }}');">
+                    {% csrf_token %}
+                    <button type="submit" class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[8px] border border-[#E8C5C0] bg-white px-4 text-[12px] font-semibold text-[#A33C2E] transition hover:bg-[#FFF6F4]">
+                        <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                        {% translate "Cancelar recebimento" %}
+                    </button>
+                </form>
+            {% endif %}
+            <a href="{% url 'receipts:update' company_id=company.pk receipt_id=receipt.pk %}" class="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12px] font-semibold text-white transition hover:bg-[#185832]">
                 <i class="fa-solid fa-pen-to-square" aria-hidden="true"></i>
                 {% translate "Editar" %}
             </a>

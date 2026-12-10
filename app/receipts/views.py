@@ -35,11 +35,13 @@ from companies.rules.role_access import (
 from integrations.ocr import OCRDocumentType, extract_document_fields
 
 from .services.blockchain import (
+    cancel_receipt_call,
     get_receipt_blockchain_context,
     mark_receipt_call_started,
     register_receipt_call_hash,
     reject_receipt_call,
 )
+from .services.cancellation import cancel_receipt_before_blockchain
 from .services.confirmation import confirm_receipt_attempt
 from .services.documents import read_valid_receipt_pdf, receipt_pdf_max_size
 from .services.drafts import (
@@ -95,6 +97,7 @@ def _serialize_receipt_draft(receipt: Receipt) -> dict[str, Any]:
         ticket: WeighingTicket = receipt.weighing_ticket
     except WeighingTicket.DoesNotExist:
         pass
+
     else:
         weighing_data = {
             "gross_weight_kg": ticket.gross_weight_kg,
@@ -693,6 +696,37 @@ class ReceiptDraftDeleteView(ReceivingCompanyAccessMixin, View):
         return JsonResponse({"status": "deleted", "receipt_id": receipt_id})
 
 
+class ReceiptCancelView(ReceivingCompanyAccessMixin, View):
+    """Cancel a complete receipt that has not started a blockchain operation."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        receipt_id: int,
+    ) -> HttpResponse:
+        """Persist the cancellation and return the operator to the receipt list."""
+
+        try:
+            cancel_receipt_before_blockchain(
+                user=request.user,
+                company_id=company_id,
+                receipt_id=receipt_id,
+            )
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+            return redirect(
+                "receipts:detail",
+                company_id=company_id,
+                receipt_id=receipt_id,
+            )
+
+        messages.success(request, _("Recebimento cancelado. Ele permanece no histórico."))
+        return redirect("receipts:list", company_id=company_id)
+
+
 class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
     """Show receipt details to receiving staff and authorized issuers."""
 
@@ -719,6 +753,7 @@ class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
                 Receipt.Status.BLOCKCHAIN_IN_PROGRESS,
                 Receipt.Status.BLOCKCHAIN_CONFIRMED,
                 Receipt.Status.NEEDS_REVIEW,
+                Receipt.Status.CANCELLED,
             ),
         )
         self.check_unit_browsing_access(receipt.unit_id)
@@ -738,13 +773,17 @@ class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
                     pass
                 else:
                     context["can_edit_receipt"] = True
+                    context["can_cancel_receipt"] = True
         else:
             context["blockchain_operation"] = getattr(
                 self.object,
                 "blockchain_operation",
                 None,
             )
-        if self.issuance_membership is not None:
+        if (
+            self.issuance_membership is not None
+            and self.object.status != Receipt.Status.CANCELLED
+        ):
             context.update(get_receipt_issuance_context(self.object))
             context["can_create_issuance_batch"] = True
             default_deadline = timezone.localtime(timezone.now() + timedelta(days=2))
@@ -824,6 +863,16 @@ class ReceiptBlockchainActionView(ReceivingCompanyAccessMixin, View):
                     sender_address=request.POST.get("sender_address", ""),
                 )
                 return self._response_for_attempt(attempt)
+            
+            if action == "cancel":
+                attempt = cancel_receipt_call(
+                    user=request.user,
+                    company_id=company_id,
+                    receipt_id=receipt_id,
+                    attempt_id=attempt_id,
+                )
+                return self._response_for_attempt(attempt)
+            
             if action == "rejected":
                 attempt = reject_receipt_call(
                     user=request.user,
@@ -832,6 +881,7 @@ class ReceiptBlockchainActionView(ReceivingCompanyAccessMixin, View):
                     attempt_id=attempt_id,
                 )
                 return self._response_for_attempt(attempt)
+            
             if action == "hash":
                 record = register_receipt_call_hash(
                     user=request.user,
@@ -840,6 +890,7 @@ class ReceiptBlockchainActionView(ReceivingCompanyAccessMixin, View):
                     attempt_id=attempt_id,
                     transaction_hash=request.POST.get("transaction_hash", ""),
                 )
+                
                 if record is None:
                     return JsonResponse(
                         {
@@ -849,6 +900,7 @@ class ReceiptBlockchainActionView(ReceivingCompanyAccessMixin, View):
                     )
                 attempt = record.receipt_chain_attempt
                 return self._response_for_attempt(attempt)
+            
             if action == "confirm":
                 result = confirm_receipt_attempt(
                     user=request.user,
@@ -888,6 +940,7 @@ class ReceiptBlockchainActionView(ReceivingCompanyAccessMixin, View):
 
         except (ConnectionError, Web3Exception) as error:
             logger.warning("Receipt blockchain RPC action failed: %s", error)
+            
             return JsonResponse(
                 {"error": "Não foi possível consultar a rede. A tentativa foi preservada; tente novamente."},
                 status=503,

@@ -976,8 +976,14 @@ msgstr "Link copied"
 msgid "Link copiado."
 msgstr "Link copied."
 
-msgid "Link criado. Copie e encaminhe ao participante; gerar outro invalida este."
-msgstr "Link created. Copy and send it to the participant; creating another link will invalidate this one."
+msgid "Revise a transação na sua carteira e confirme para continuar."
+msgstr "Review the transaction in your wallet and confirm to continue."
+
+msgid "Aguardando a conexão da carteira."
+msgstr "Waiting for your wallet to connect."
+
+msgid "Solicitação enviada por e-mail ao participante. O link também está disponível para cópia; gerar outro o invalidará."
+msgstr "The signature request was emailed to the participant. You can also copy the link; generating another will invalidate this one."
 
 msgid "Link de aceite para copiar"
 msgstr "Acceptance link to copy"
@@ -1968,3 +1974,21 @@ msgstr "The on-chain batch does not match the receipt saved on the platform."
 
 msgid "Os dados enviados diferem da chamada salva na plataforma."
 msgstr "The submitted data differs from the call saved on the platform."
+
+msgid "A carteira conectada mudou. Conecte novamente a carteira usada na preparação."
+msgstr "The connected wallet changed. Reconnect the wallet used to prepare the transaction."
+
+msgid "Não foi possível mostrar as opções de envio. Atualize a página."
+msgstr "Could not show the submission options. Refresh the page."
+
+msgid "A transação está preparada, mas ainda não foi enviada à blockchain."
+msgstr "The transaction is prepared but has not been sent to the blockchain yet."
+
+msgid "Envio cancelado antes de abrir a carteira."
+msgstr "Submission canceled before opening the wallet."
+
+msgid "Não foi possível cancelar o envio."
+msgstr "Could not cancel the submission."
+
+msgid "O servidor não confirmou a etapa de envio. Não envie outra: atualize a página e confira o estado da tentativa."
+msgstr "The server did not confirm the submission step. Do not submit again; refresh the page and check the attempt status."

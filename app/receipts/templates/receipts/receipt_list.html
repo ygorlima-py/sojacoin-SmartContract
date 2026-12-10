@@ -60,6 +60,8 @@
                                         <span class="inline-flex rounded-full bg-[#FCEBE8] px-2.5 py-1 text-[10.5px] font-semibold text-[#9C352A]">{% translate "Precisa de conferência" %}</span>
                                     {% elif receipt.status == "ready_for_blockchain" %}
                                         <span class="inline-flex rounded-full bg-[#FFF1E6] px-2.5 py-1 text-[10.5px] font-semibold text-[#B45309]">{% translate "Pendente" %}</span>
+                                    {% elif receipt.status == "cancelled" %}
+                                        <span class="inline-flex rounded-full bg-[#F2F4F1] px-2.5 py-1 text-[10.5px] font-semibold text-[#657268]">{% translate "Cancelado" %}</span>
                                     {% else %}
                                         <span class="inline-flex rounded-full bg-[#FFF1E6] px-2.5 py-1 text-[10.5px] font-semibold text-[#B45309]">{% translate "Em andamento" %}</span>
                                     {% endif %}

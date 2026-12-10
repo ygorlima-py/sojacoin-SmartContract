@@ -45,7 +45,9 @@ from .services.documents import (
 class TimestampedModel(models.Model):
     """Provide consistent creation and update timestamps to receipt records."""
 
+    # Time when this record was first inserted into the database.
     created_at = models.DateTimeField("Criado em", auto_now_add=True)
+    # Time when this record was most recently saved.
     updated_at = models.DateTimeField("Atualizado em", auto_now=True)
 
     class Meta:
@@ -53,6 +55,8 @@ class TimestampedModel(models.Model):
 
 
 logger = logging.getLogger(__name__)
+
+RECEIPT_CALL_CANCELLED_ERROR = "Envio cancelado antes de abrir a carteira."
 
 
 def _delete_private_file_after_commit(file_name: str) -> None:
@@ -120,37 +124,45 @@ class Receipt(TimestampedModel):
         BLOCKCHAIN_IN_PROGRESS = "blockchain_in_progress", _("Envio à blockchain em andamento")
         BLOCKCHAIN_CONFIRMED = "blockchain_confirmed", _("Confirmado na blockchain")
         NEEDS_REVIEW = "needs_review", _("Precisa de conferência")
+        CANCELLED = "cancelled", _("Cancelado")
 
+    # Company that owns and scopes this receipt.
     company = models.ForeignKey(
         Company,
         on_delete=models.PROTECT,
         related_name="receipts",
         verbose_name="Empresa",
     )
+    # Registered participant who delivered the load.
     participant = models.ForeignKey(
         Participant,
         on_delete=models.PROTECT,
         related_name="receipts",
         verbose_name="Participante",
     )
+    # Receiving facility where the load was delivered.
     unit = models.ForeignKey(
         Unit,
         on_delete=models.PROTECT,
         related_name="receipts",
         verbose_name="Unidade",
     )
+    # Human-readable crop year associated with the delivered load.
     crop_year = models.CharField("Safra", max_length=32)
+    # Crop year encoded as bytes32 for the contract call.
     crop_year_bytes32 = models.CharField(
         "Safra codificada para bytes32",
         max_length=66,
         editable=False,
     )
+    # Current local lifecycle state of the receipt.
     status = models.CharField(
         "Situação",
         max_length=32,
         choices=Status.choices,
         default=Status.READY_FOR_BLOCKCHAIN,
     )
+    # User who created the local receipt record.
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -209,6 +221,7 @@ class Receipt(TimestampedModel):
             allowed_transitions = {
                 (self.Status.DRAFT, self.Status.BLOCKCHAIN_IN_PROGRESS),
                 (self.Status.DRAFT, self.Status.NEEDS_REVIEW),
+                (self.Status.READY_FOR_BLOCKCHAIN, self.Status.CANCELLED),
                 (self.Status.READY_FOR_BLOCKCHAIN, self.Status.BLOCKCHAIN_IN_PROGRESS),
                 (self.Status.BLOCKCHAIN_IN_PROGRESS, self.Status.BLOCKCHAIN_CONFIRMED),
                 (self.Status.BLOCKCHAIN_IN_PROGRESS, self.Status.NEEDS_REVIEW),
@@ -219,6 +232,12 @@ class Receipt(TimestampedModel):
                 self.status,
             ) not in allowed_transitions:
                 raise ValidationError("A situação do recebimento não pode voltar a uma etapa anterior.")
+            if self.status == self.Status.CANCELLED and ReceiptBlockchainOperation.objects.filter(
+                receipt_id=self.pk
+            ).exists():
+                raise ValidationError(
+                    _("Um recebimento com operação blockchain não pode ser cancelado.")
+                )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Recalculate the encoded crop year on every persistence path."""
@@ -256,17 +275,24 @@ class ReceiptDocument(TimestampedModel):
         CLASSIFICATION_REPORT = "classification_report", _("Laudo de classificação")
         TAX_INVOICE = "tax_invoice", _("Nota fiscal")
 
+    # Receipt this private document belongs to.
     receipt = models.ForeignKey(
         Receipt,
         on_delete=models.PROTECT,
         related_name="documents",
         verbose_name="Recebimento",
     )
+    # Document role, such as weighing ticket, classification report, or invoice.
     kind = models.CharField("Tipo de documento", max_length=32, choices=Kind.choices)
+    # Sanitized filename originally supplied by the uploader.
     original_filename = models.CharField("Nome original", max_length=255)
+    # Private-storage reference to the uploaded PDF file.
     pdf_file = models.FileField("PDF", upload_to=receipt_document_upload_path, max_length=300)
+    # Keccak-256 hash identifying the exact PDF bytes stored for this document.
     file_hash = models.CharField("Hash Keccak-256 do PDF", max_length=66, editable=False)
+    # Size of the stored PDF in bytes.
     size_bytes = models.PositiveBigIntegerField("Tamanho em bytes", editable=False)
+    # User who uploaded the document.
     uploaded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -369,23 +395,36 @@ class ReceiptDocument(TimestampedModel):
 class WeighingTicket(TimestampedModel):
     """Store the weighing and classification values used by contract calldata."""
 
+    # Receipt whose weighing and classification values are recorded here.
     receipt = models.OneToOneField(
         Receipt,
         on_delete=models.PROTECT,
         related_name="weighing_ticket",
         verbose_name="Recebimento",
     )
+    # Total loaded vehicle weight before subtracting the tare.
     gross_weight_kg = models.PositiveBigIntegerField("Peso bruto (kg)")
+    # Empty vehicle weight, subtracted from the gross weight.
     tare_weight_kg = models.PositiveBigIntegerField("Tara (kg)")
+    # Final net weight after tare and all deductions; calculated on save.
     net_weight_kg = models.PositiveBigIntegerField("Peso líquido (kg)", editable=False)
+    # Moisture percentage stored in basis points (100 = 1%).
     moisture_bps = models.PositiveSmallIntegerField("Umidade (centésimos de %)")
+    # Impurities percentage stored in basis points (100 = 1%).
     impurities_bps = models.PositiveSmallIntegerField("Impurezas (centésimos de %)")
+    # Damaged-grain percentage stored in basis points (100 = 1%).
     damaged_grain_bps = models.PositiveSmallIntegerField("Grãos avariados (centésimos de %)")
+    # Kilograms deducted because of excess moisture.
     moisture_deduction_kg = models.PositiveBigIntegerField("Desconto de umidade (kg)")
+    # Kilograms deducted because of impurities.
     impurities_deduction_kg = models.PositiveBigIntegerField("Desconto de impurezas (kg)")
+    # Kilograms deducted because of damaged grains.
     damaged_grain_deduction_kg = models.PositiveBigIntegerField("Desconto de avariados (kg)")
+    # Additional kilograms deducted for reasons outside the named categories.
     other_deductions_kg = models.PositiveBigIntegerField("Outros descontos (kg)", default=0)
+    # Keccak-256 hash of the weighing-ticket PDF associated with the receipt.
     weighing_ticket_hash = models.CharField("Hash do romaneio", max_length=66, editable=False)
+    # Keccak-256 hash of the classification report, or zero bytes32 when absent.
     report_hash = models.CharField(
         "Hash do laudo",
         max_length=66,
@@ -393,6 +432,7 @@ class WeighingTicket(TimestampedModel):
         blank=True,
         editable=False,
     )
+    # Date and time when the load was weighed.
     weighed_at = models.DateTimeField("Pesado em")
 
     class Meta:
@@ -517,18 +557,22 @@ class TaxInvoice(TimestampedModel):
     identifies the exact PDF saved in private storage.
     """
 
+    # Receipt this tax invoice documents.
     receipt = models.OneToOneField(
         Receipt,
         on_delete=models.PROTECT,
         related_name="tax_invoice",
         verbose_name="Recebimento",
     )
+    # Brazilian NF-e access key, consisting of 44 digits.
     access_key = models.CharField("Chave de acesso da NF-e", max_length=44)
+    # Keccak-256 hash of the access key stored for the contract call.
     access_key_hash = models.CharField(
         "Hash Keccak-256 da chave de acesso",
         max_length=66,
         editable=False,
     )
+    # Private PDF document record associated with this invoice.
     document = models.OneToOneField(
         ReceiptDocument,
         on_delete=models.PROTECT,
@@ -599,30 +643,35 @@ class ReceiptBlockchainOperation(NonDeletableModel):
         CONFIRMED = "confirmed", _("Confirmado na blockchain")
         NEEDS_REVIEW = "needs_review", _("Precisa de conferência")
 
+    # Receipt whose blockchain lifecycle is tracked by this operation.
     receipt = models.OneToOneField(
         Receipt,
         on_delete=models.PROTECT,
         related_name="blockchain_operation",
         verbose_name="Recebimento",
     )
+    # Blockchain network permanently selected for this receipt operation.
     network = models.ForeignKey(
         Network,
         on_delete=models.PROTECT,
         related_name="receipt_operations",
         verbose_name="Rede",
     )
+    # SojaCoin contract deployment used to register the receipt.
     soja_coin = models.ForeignKey(
         ContractInstance,
         on_delete=models.PROTECT,
         related_name="receipt_operations",
         verbose_name="SojaCoin",
     )
+    # UnitRegistry deployment used to validate the receiving unit.
     unit_registry = models.ForeignKey(
         ContractInstance,
         on_delete=models.PROTECT,
         related_name="unit_receipt_operations",
         verbose_name="UnitRegistry",
     )
+    # User who initiated the blockchain operation.
     started_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -630,22 +679,30 @@ class ReceiptBlockchainOperation(NonDeletableModel):
         verbose_name="Iniciado por",
     )
     # These values are snapshots: retries must keep the original on-chain intent.
+    # Receiving wallet address expected to submit the contract transaction.
     sender_address = models.CharField("Carteira que enviou o registro", max_length=42)
+    # Participant wallet address captured when the operation was prepared.
     participant_address = models.CharField("Carteira do participante", max_length=42)
+    # Hash of the participant terms authorizing receipt registration.
     participant_terms_hash = models.CharField("Hash dos termos aceitos", max_length=66)
+    # Participant's unit identifier as registered in the blockchain registry.
     unit_chain_id = models.PositiveBigIntegerField("ID da unidade na rede")
+    # Contract-encoded crop year captured for this operation.
     crop_year_bytes32 = models.CharField("Safra codificada", max_length=66)
+    # Deposit identifier assigned by the contract after confirmation.
     deposit_id = models.PositiveBigIntegerField(
         "ID do recebimento na rede",
         null=True,
         blank=True,
     )
+    # Current state of the receipt's blockchain operation.
     status = models.CharField(
         "Situação",
         max_length=16,
         choices=Status.choices,
         default=Status.IN_PROGRESS,
     )
+    # Time the application verified the operation as confirmed on-chain.
     confirmed_at = models.DateTimeField("Confirmado em", null=True, blank=True)
 
     class Meta:
@@ -745,28 +802,36 @@ class ReceiptBlockchainOperation(NonDeletableModel):
 class ReceiptBlockchainAttempt(NonDeletableModel):
     """Keep an immutable calldata snapshot for atomic receipt registration."""
 
+    # Parent blockchain operation this submission attempt belongs to.
     operation = models.ForeignKey(
         ReceiptBlockchainOperation,
         on_delete=models.PROTECT,
         related_name="attempts",
         verbose_name="Operação blockchain",
     )
+    # Shared blockchain transaction record for this specific attempt.
     transaction = models.OneToOneField(
         BlockchainTransaction,
         on_delete=models.PROTECT,
         related_name="receipt_chain_attempt",
         verbose_name="Transação blockchain",
     )
+    # User who prepared this transaction attempt.
     requested_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="requested_receipt_blockchain_attempts",
         verbose_name="Preparada por",
     )
+    # Wallet address expected to sign and submit this attempt.
     sender_address = models.CharField("Carteira que enviou a transação", max_length=42)
+    # ABI-encoded contract call saved before the wallet is opened.
     prepared_data = models.TextField("Calldata preparada")
+    # JSON snapshot of expected contract arguments, used to verify the submitted call.
     expected_arguments = models.JSONField("Argumentos preparados")
+    # Whether this attempt remains active and eligible for continuation.
     is_open = models.BooleanField("Tentativa aberta", default=True)
+    # Time the application recorded just before requesting wallet submission.
     submission_started_at = models.DateTimeField("Envio iniciado em", null=True, blank=True)
 
     class Meta:
@@ -807,7 +872,15 @@ class ReceiptBlockchainAttempt(NonDeletableModel):
                 raise ValidationError("A tentativa deve usar o contrato, rede e carteira da operação.")
             if self.sender_address != operation.sender_address:
                 raise ValidationError("A carteira deve corresponder à operação salva.")
-            if self.submission_started_at is None and record.status != BlockchainTransaction.Status.PREPARED:
+            cancelled_before_submission = (
+                record.status == BlockchainTransaction.Status.FAILED
+                and record.error_message == RECEIPT_CALL_CANCELLED_ERROR
+            )
+            if (
+                self.submission_started_at is None
+                and record.status != BlockchainTransaction.Status.PREPARED
+                and not cancelled_before_submission
+            ):
                 raise ValidationError("Uma transação enviada precisa ter horário de início salvo.")
             if record.status in {
                 BlockchainTransaction.Status.CONFIRMED,

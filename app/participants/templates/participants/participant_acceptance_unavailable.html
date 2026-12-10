@@ -1,8 +1,8 @@
 {% load static i18n %}
 <!doctype html>
 <html lang="{{ LANGUAGE_CODE }}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% translate "Link indisponível | SojaCoin" %}</title><link rel="stylesheet" href="{% static 'css/app.css' %}"><script src="{% url 'javascript-catalog' %}"></script></head>
-<body class="min-h-screen bg-[#F6F7F4] p-5 font-[Inter,system-ui,sans-serif] text-[#17211A]">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% translate "Link indisponível | SojaCoin" %}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="{% static 'css/app.css' %}"><script src="{% url 'javascript-catalog' %}"></script></head>
+<body class="min-h-screen bg-[#F6F7F4] p-5 font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A]">
     <main class="mx-auto mt-16 max-w-xl rounded-[12px] border border-[#E2E5DE] bg-white p-6">
         <div class="mb-5 flex justify-end">{% include "includes/language_switcher.html" %}</div>
         <h1 class="flex items-center gap-2 text-[20px] font-semibold"><span class="inline-flex text-current">{% include "includes/page_category_icon.html" with icon_width="w-[17px]" icon_size="text-[16px]" %}</span>{% translate "Link indisponível" %}</h1>

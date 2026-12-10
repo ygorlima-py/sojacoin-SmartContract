@@ -8,7 +8,9 @@ from typing import Any, Literal
 
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction as db_transaction
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from web3 import Web3
 from web3.contract import Contract
 from web3.exceptions import TransactionNotFound, Web3Exception
@@ -43,6 +45,7 @@ from ..models import (
     Receipt,
     ReceiptBlockchainAttempt,
     ReceiptBlockchainOperation,
+    RECEIPT_CALL_CANCELLED_ERROR,
     ReceiptDocument,
     TaxInvoice,
     WeighingTicket,
@@ -317,12 +320,14 @@ def _validate_call_context(
     )
     if receipt.company_id != company_id or unit.company_id != company_id:
         raise PermissionDenied("O recebimento e a unidade precisam pertencer à empresa da URL.")
+    
     if not receipt.company.active or not unit.active or not network.active:
         raise ValidationError("A empresa, unidade e rede precisam estar ativas.")
 
     normalized_sender = normalize_wallet_address(sender_address)
     if not is_valid_wallet_address(normalized_sender):
         raise ValidationError("A carteira conectada não é um endereço EVM válido.")
+    
     user_wallet = (
         UserWallet.objects.select_related("user", "wallet")
         .filter(
@@ -333,16 +338,19 @@ def _validate_call_context(
         )
         .first()
     )
+    
     if user_wallet is None:
         raise PermissionDenied("Conecte uma carteira verificada no seu perfil.")
     require_verified_wallet(user_wallet)
 
     if operation is not None and operation.network_id != network.pk:
         raise ValidationError("O recebimento já está fixado em outra rede.")
+    
     soja_coin, registry = _get_active_contracts(
         company_id=company_id,
         network=network,
     )
+    
     if operation is not None and (
         operation.soja_coin_id != soja_coin.pk
         or operation.unit_registry_id != registry.pk
@@ -350,12 +358,14 @@ def _validate_call_context(
         raise ValidationError(
             "A implantação ativa mudou desde o início. Revise esta operação antes de continuar."
         )
+        
     if not _has_confirmed_unit_registration(
         receipt=receipt,
         network=network,
         registry=registry,
     ):
         raise ValidationError("O registro da unidade não foi confirmado nesta rede.")
+    
     if not _has_confirmed_receive_configuration(
         receipt=receipt,
         network=network,
@@ -366,8 +376,10 @@ def _validate_call_context(
     web3 = connect_to_rpc(network)
     soja_address = Web3.to_checksum_address(soja_coin.address_normalized)
     registry_address = Web3.to_checksum_address(registry.address_normalized)
+    
     if not web3.eth.get_code(soja_address) or not web3.eth.get_code(registry_address):
         raise ValidationError("Não há código de contrato nos endereços salvos para esta rede.")
+    
     soja_contract = bind_contract_to_web3(web3, soja_coin)
     registry_contract = bind_contract_to_web3(web3, registry)
 
@@ -384,8 +396,10 @@ def _validate_call_context(
         wallet=normalized_sender,
         sync_status=UnitWalletPermission.SyncStatus.CONFIRMED,
     ).first()
+    
     if permission is None or not permission.transaction:
         raise PermissionDenied("Esta carteira não tem recebimento ativo nesta unidade.")
+    
     permission_transaction = BlockchainTransaction.objects.filter(
         transaction_hash=permission.transaction,
         status=BlockchainTransaction.Status.CONFIRMED,
@@ -393,33 +407,42 @@ def _validate_call_context(
         network=network,
         contract=registry,
     ).first()
+    
     if permission_transaction is None:
         raise PermissionDenied(
             "A permissão salva não foi confirmada nesta rede e neste UnitRegistry."
         )
     permission_bit = int(registry_contract.functions.PERMISSION_RECEIVE_SOYBEANS().call())
+    
     if int(permission.permission_mask) & permission_bit == 0:
         raise PermissionDenied("A permissão atual desta carteira não inclui recebimento.")
+    
     if not registry_contract.functions.hasPermissionForUnit(
         unit.chain_unit_id,
         Web3.to_checksum_address(normalized_sender),
         permission_bit,
     ).call():
+        
         raise PermissionDenied("O contrato não reconhece recebimento para esta carteira.")
 
     terms = _current_terms(receipt=receipt, network=network, soja_coin=soja_coin)
     participant = Web3.to_checksum_address(receipt.participant.wallet_address_normalized)
+    
     if not soja_contract.functions.participantRegistered(participant).call():
         raise ValidationError("O participante ainda não está registrado na SojaCoin escolhida.")
+    
     if not soja_contract.functions.depositAuthorizationActive(participant).call():
         raise ValidationError("A autorização de recebimento do participante foi revogada.")
+    
     on_chain_terms_hash = normalize_bytes32_hash(
         Web3.to_hex(soja_contract.functions.participationTermsHashByParticipant(participant).call())
     )
+    
     if on_chain_terms_hash != normalize_bytes32_hash(terms.terms_hash):
         raise ValidationError(
             "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
         )
+        
     if operation is not None and (
         operation.participant_terms_hash != on_chain_terms_hash
         or operation.unit_chain_id != unit.chain_unit_id
@@ -550,12 +573,17 @@ def mark_receipt_call_started(
     """Record that the browser is about to display the saved MetaMask request."""
 
     attempt = _get_attempt(company_id=company_id, receipt_id=receipt_id, attempt_id=attempt_id)
+    require_receiving_access(user, company_id, attempt.operation.receipt.unit_id)
+    
     if not attempt.is_open or attempt.transaction.status != BlockchainTransaction.Status.PREPARED:
         raise ValidationError("Esta tentativa não pode mais abrir a carteira.")
+    
     if normalize_wallet_address(sender_address) != attempt.sender_address:
         raise PermissionDenied("A carteira conectada mudou. Prepare novamente com a carteira correta.")
+    
     if attempt.submission_started_at is not None:
         return attempt
+    
     _validate_call_context(
         user=user,
         company_id=company_id,
@@ -564,8 +592,39 @@ def mark_receipt_call_started(
         sender_address=attempt.sender_address,
         operation=attempt.operation,
     )
-    attempt.submission_started_at = timezone.now()
-    attempt.save(update_fields=("submission_started_at", "updated_at"))
+    
+    with db_transaction.atomic():
+        attempt = ReceiptBlockchainAttempt.objects.select_for_update().select_related(
+            "operation__receipt__unit",
+            "transaction",
+        ).get(pk=attempt.pk)
+        if not attempt.is_open or attempt.transaction.status != BlockchainTransaction.Status.PREPARED:
+            raise ValidationError("Esta tentativa não pode mais abrir a carteira.")
+        if attempt.submission_started_at is None:
+            attempt.submission_started_at = timezone.now()
+            attempt.save(update_fields=("submission_started_at", "updated_at"))
+    return attempt
+
+
+def cancel_receipt_call(
+    *, user: AbstractBaseUser, company_id: int, receipt_id: int, attempt_id: int
+) -> ReceiptBlockchainAttempt:
+    """Cancel a prepared receipt call before the browser opens the wallet."""
+
+    with db_transaction.atomic():
+        attempt = _get_attempt(company_id=company_id, receipt_id=receipt_id, attempt_id=attempt_id)
+        require_receiving_access(user, company_id, attempt.operation.receipt.unit_id)
+        attempt = ReceiptBlockchainAttempt.objects.select_for_update().select_related(
+            "operation__receipt__unit",
+            "transaction",
+        ).get(pk=attempt.pk)
+        if not attempt.is_open or attempt.submission_started_at is not None:
+            raise ValidationError(_("O envio já começou e não pode ser cancelado por esta página."))
+        if attempt.transaction.status != BlockchainTransaction.Status.PREPARED:
+            raise ValidationError(_("Somente uma transação preparada pode ser cancelada."))
+        fail_transaction(attempt.transaction, RECEIPT_CALL_CANCELLED_ERROR)
+        attempt.refresh_from_db()
+        attempt.transaction.refresh_from_db()
     return attempt
 
 
@@ -583,7 +642,9 @@ def get_receipt_blockchain_context(receipt: Receipt) -> dict[str, Any]:
         if operation is not None
         else None
     )
-    if operation is None:
+    if receipt.status == Receipt.Status.CANCELLED:
+        status, action_mode = "cancelled", "none"
+    elif operation is None:
         status, action_mode = "ready", "send"
     elif operation.status == ReceiptBlockchainOperation.Status.NEEDS_REVIEW:
         status, action_mode = "needs_review", "none"
@@ -594,7 +655,12 @@ def get_receipt_blockchain_context(receipt: Receipt) -> dict[str, Any]:
     elif attempt.transaction.status == BlockchainTransaction.Status.CONFIRMED:
         status, action_mode = "confirmed", "none"
     elif attempt.transaction.status == BlockchainTransaction.Status.FAILED:
-        status, action_mode = "failed", "send"
+        status = (
+            "cancelled"
+            if attempt.transaction.error_message == RECEIPT_CALL_CANCELLED_ERROR
+            else "failed"
+        )
+        action_mode = "send"
     elif attempt.transaction.status == BlockchainTransaction.Status.REORGED:
         status, action_mode = "needs_review", "none"
     elif attempt.transaction.status == BlockchainTransaction.Status.SUBMITTED:

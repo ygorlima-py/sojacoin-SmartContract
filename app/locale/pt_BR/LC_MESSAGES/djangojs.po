@@ -1497,3 +1497,21 @@ msgstr "O lote na rede não corresponde ao recebimento salvo na plataforma."
 
 msgid "Os dados enviados diferem da chamada salva na plataforma."
 msgstr "Os dados enviados diferem da chamada salva na plataforma."
+
+msgid "A carteira conectada mudou. Conecte novamente a carteira usada na preparação."
+msgstr "A carteira conectada mudou. Conecte novamente a carteira usada na preparação."
+
+msgid "Não foi possível mostrar as opções de envio. Atualize a página."
+msgstr "Não foi possível mostrar as opções de envio. Atualize a página."
+
+msgid "A transação está preparada, mas ainda não foi enviada à blockchain."
+msgstr "A transação está preparada, mas ainda não foi enviada à blockchain."
+
+msgid "Envio cancelado antes de abrir a carteira."
+msgstr "Envio cancelado antes de abrir a carteira."
+
+msgid "Não foi possível cancelar o envio."
+msgstr "Não foi possível cancelar o envio."
+
+msgid "O servidor não confirmou a etapa de envio. Não envie outra: atualize a página e confira o estado da tentativa."
+msgstr "O servidor não confirmou a etapa de envio. Não envie outra: atualize a página e confira o estado da tentativa."

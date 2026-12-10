@@ -57,7 +57,7 @@
 
         {% if issuance_batches %}
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[940px] table-fixed border-collapse text-left">
+                <table class="w-full min-w-[940px] table-fixed border-collapse text-center">
                     <colgroup>
                         <col class="w-[14%]">
                         <col class="w-[22%]">
@@ -68,18 +68,18 @@
                     </colgroup>
                     <thead class="bg-[#F8F9F6] text-[10px] font-bold uppercase tracking-[0.5px] text-[#657268]">
                         <tr>
-                            <th class="px-4 py-3 text-left">{% translate "Lote" %}</th>
-                            <th class="px-4 py-3 text-left">{% translate "Participante" %}</th>
-                            <th class="px-4 py-3 text-left">{% translate "Unidade" %}</th>
-                            <th class="px-4 py-3 text-left">{% translate "Peso líquido" %}</th>
-                            <th class="px-4 py-3 text-left">{% translate "Situação" %}</th>
-                            <th class="px-4 py-3 text-right">{% translate "Ação" %}</th>
+                            <th class="px-4 py-3 text-center">{% translate "Lote" %}</th>
+                            <th class="px-4 py-3 text-center">{% translate "Participante" %}</th>
+                            <th class="px-4 py-3 text-center">{% translate "Unidade" %}</th>
+                            <th class="px-4 py-3 text-center">{% translate "Peso líquido" %}</th>
+                            <th class="px-4 py-3 text-center">{% translate "Situação" %}</th>
+                            <th class="px-4 py-3 text-center">{% translate "Ação" %}</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#E8EBE5] text-[12px]">
                         {% for batch in issuance_batches %}
                             <tr class="align-middle hover:bg-[#FAFBF9]">
-                                <td class="px-4 py-4 text-left">
+                                <td class="px-4 py-4 text-center">
                                     <span class="font-semibold text-[#17211A]">{% if batch.chain_batch_id %}#{{ batch.chain_batch_id }}{% else %}{% translate "Lote preparado" %}{% endif %}</span>
                                     {% if batch.dashboard_receipt_rows|length > 1 %}
                                         <details class="mt-1">
@@ -92,14 +92,14 @@
                                         </details>
                                     {% endif %}
                                 </td>
-                                <td class="px-4 py-4 text-left font-semibold text-[#17211A]">{{ batch.participant.name }}</td>
-                                <td class="px-4 py-4 text-left text-[#465349]">{{ batch.unit.name }}</td>
-                                <td class="px-4 py-4 text-left font-semibold tabular-nums text-[#17211A]">{{ batch.total_net_weight_kg }} kg</td>
-                                <td class="px-4 py-4 text-left">
+                                <td class="px-4 py-4 text-center font-semibold text-[#17211A]">{{ batch.participant.name }}</td>
+                                <td class="px-4 py-4 text-center text-[#465349]">{{ batch.unit.name }}</td>
+                                <td class="px-4 py-4 text-center font-semibold tabular-nums text-[#17211A]">{{ batch.total_net_weight_kg }} kg</td>
+                                <td class="px-4 py-4 text-center">
                                     <span class="inline-flex rounded-full px-2.5 py-1 text-[10.5px] font-semibold {% if batch.dashboard_status_tone == 'success' %}bg-[#E9F2EC] text-[#1E6B3C]{% elif batch.dashboard_status_tone == 'danger' %}bg-[#FCEBE8] text-[#9C352A]{% elif batch.dashboard_status_tone == 'neutral' %}bg-[#F1F3F0] text-[#657268]{% else %}bg-[#FFF1E6] text-[#B45309]{% endif %}">{{ batch.dashboard_status_label }}</span>
-                                    {% if batch.dashboard_expired %}<p class="mt-1 max-w-[190px] text-left text-[10px] leading-4 text-[#8A5C14]">{% translate "Carga bloqueada até o cancelamento confirmado." %}</p>{% endif %}
+                                    {% if batch.dashboard_expired %}<p class="mx-auto mt-1 max-w-[190px] text-center text-[10px] leading-4 text-[#8A5C14]">{% translate "Carga bloqueada até o cancelamento confirmado." %}</p>{% endif %}
                                 </td>
-                                <td class="px-4 py-4 text-right">
+                                <td class="px-4 py-4 text-center">
                                     {% if batch.dashboard_primary_receipt_id %}
                                         <a href="{% url 'receipts:detail' company_id=company.pk receipt_id=batch.dashboard_primary_receipt_id %}#issuance-batch-ui" class="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[11px] font-semibold text-white hover:bg-[#185832]">
                                             {% translate "Abrir" %}<i class="fa-solid fa-arrow-up-right-from-square text-[10px]" aria-hidden="true"></i>

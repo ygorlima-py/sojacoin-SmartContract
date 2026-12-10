@@ -140,6 +140,7 @@ def _receipt_status_presentation(receipt: Receipt) -> tuple[str, Tone]:
         Receipt.Status.BLOCKCHAIN_IN_PROGRESS: (gettext("Em andamento"), "warning"),
         Receipt.Status.BLOCKCHAIN_CONFIRMED: (gettext("Confirmado"), "success"),
         Receipt.Status.NEEDS_REVIEW: (gettext("Precisa de conferência"), "danger"),
+        Receipt.Status.CANCELLED: (gettext("Cancelado"), "neutral"),
     }
     return presentation.get(receipt.status, (gettext("Em andamento"), "neutral"))
 

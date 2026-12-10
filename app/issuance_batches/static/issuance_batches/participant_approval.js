@@ -7,6 +7,7 @@
 
   const message = document.getElementById("participant-batch-message");
   const provider = window.ethereum;
+  const walletButtons = root.querySelectorAll("[data-participant-approve], [data-participant-cancel]");
 
   /** Read Django's current CSRF cookie, falling back to the rendered token. */
   function getCsrfToken() {
@@ -22,14 +23,14 @@
   /** Show a concise operation result without inserting server text as HTML. */
   function showMessage(text, tone = "info") {
     if (!message) return;
-    const styles = {
-      info: "border-[#DCE4DC] bg-[#F7F9F6] text-[#46564A]",
-      success: "border-[#CFE2D3] bg-[#F4F8F4] text-[#1E6B3C]",
-      warning: "border-[#F0D6A4] bg-[#FFF9EA] text-[#76530E]",
-      error: "border-[#E8C5C0] bg-[#FFF6F4] text-[#A33C2E]",
-    };
-    message.className = `rounded-[7px] border px-3 py-2 text-[12px] ${styles[tone] || styles.info}`;
-    message.textContent = gettext(text);
+    message.dataset.tone = tone;
+    const translated = gettext(text);
+    if (message.textContent !== translated) message.textContent = translated;
+  }
+
+  /** Keep approval and cancellation from opening the wallet at the same time. */
+  function setWalletButtonsDisabled(disabled) {
+    walletButtons.forEach((button) => { button.disabled = disabled; });
   }
 
   /** Send a same-origin POST with Django's current CSRF token. */
@@ -100,6 +101,7 @@
     }
 
     await post(attemptUrl(prepared.attempt_id, "started"), { sender_address: wallet });
+    showMessage(gettext("Revise a transação na sua carteira e confirme para continuar."));
     let transactionHash;
     
     try {
@@ -116,9 +118,9 @@
       if (error && Number(error.code) === 4001) {
         await post(attemptUrl(prepared.attempt_id, "rejected"));
         showMessage(gettext("Transação recusada. Você pode tentar novamente enquanto o lote estiver válido."), "warning");
-      } else {
-        showMessage(gettext("A carteira não informou o resultado. Consulte a atividade e recupere a mesma hash."), "warning");
+        return;
       }
+      showMessage(gettext("A carteira não informou o resultado. Consulte a atividade e recupere a mesma hash."), "warning");
       window.location.reload();
       return;
     }
@@ -135,9 +137,10 @@
   }
 
   /** Prepare and send the participant's single approve-and-issue transaction. */
-  async function approveAndIssue(button) {
-    button.disabled = true;
-    
+  async function approveAndIssue() {
+    setWalletButtonsDisabled(true);
+    showMessage(gettext("Aguardando a conexão da carteira."));
+
     try {
       const wallet = await connectParticipantWallet();
       const prepared = await post(root.dataset.prepareUrl, {
@@ -150,13 +153,14 @@
     
       showMessage(error.message || gettext("Não foi possível preparar a transação."), "error");
     } finally {
-      button.disabled = false;
+      setWalletButtonsDisabled(false);
     }
   }
 
   /** Prepare the separate participant-initiated cancellation action. */
-  async function cancelBatch(button) {
-    button.disabled = true;
+  async function cancelBatch() {
+    setWalletButtonsDisabled(true);
+    showMessage(gettext("Aguardando a conexão da carteira."));
     try {
       const wallet = await connectParticipantWallet();
       const prepared = await post(root.dataset.cancelUrl, { sender_address: wallet });
@@ -164,7 +168,7 @@
     } catch (error) {
       showMessage(error.message || gettext("Não foi possível preparar o cancelamento."), "error");
     } finally {
-      button.disabled = false;
+      setWalletButtonsDisabled(false);
     }
   }
 
@@ -207,12 +211,8 @@
     }
   }
 
-  root.querySelector("[data-participant-approve]")?.addEventListener("click", (event) => {
-    approveAndIssue(event.currentTarget);
-  });
-  root.querySelector("[data-participant-cancel]")?.addEventListener("click", (event) => {
-    cancelBatch(event.currentTarget);
-  });
+  root.querySelector("[data-participant-approve]")?.addEventListener("click", approveAndIssue);
+  root.querySelector("[data-participant-cancel]")?.addEventListener("click", cancelBatch);
   root.querySelectorAll("[data-participant-confirm]").forEach((button) => {
     button.addEventListener("click", () => confirmAttempt(button));
   });
