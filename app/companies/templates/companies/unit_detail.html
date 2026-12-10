@@ -4,7 +4,7 @@
 
 {% block title %}{{ unit.name }} {% translate "| SojaCoin" %}{% endblock %}
 {% block page_title %}{{ unit.name }}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Detalhes da unidade" %}</p>{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 text-[11.5px] text-[#7A867D]">{% translate "Detalhes da unidade" %} · {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
 
 {% block content %}
 {% if show_unit_blockchain_onboarding %}
@@ -15,245 +15,354 @@
          aria-live="polite"></div>
 {% endif %}
 
-<section class="max-w-3xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-    <div class="flex items-center justify-between gap-3 border-b border-[#E2E5DE] px-4 py-3">
-        <h2 class="flex items-center gap-2 text-[13.5px] font-semibold text-[#17211A]">
-            <i class="fa-solid fa-warehouse text-[14px]" aria-hidden="true"></i>
-            {% translate "Dados da unidade" %}
-        </h2>
-        <div class="flex shrink-0 items-center gap-2">
-            {% if can_view_unit_audit %}
-                <a href="{% url 'companies:audits:unit_detail' company_id=company.pk unit_id=unit.pk %}"
-                   class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2">
-                    <i class="fa-solid fa-clipboard-check text-[12px] text-[#17211A]" aria-hidden="true"></i>
-                    {% translate "Auditoria" %}
-                </a>
-            {% endif %}
-            {% if can_manage_units %}
-                <a href="{% url 'companies:unit_edit' company_id=company.pk unit_id=unit.pk %}"
-                   class="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2">
-                    <i class="fa-solid fa-pen-to-square text-[12px] text-[#17211A]" aria-hidden="true"></i>
-                    {% translate "Editar unidade" %}
-                </a>
-            {% endif %}
-        </div>
+<div class="mx-auto w-full max-w-[1240px] space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <a href="{% url 'companies:unit_list' company_id=company.pk %}"
+           class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
+            <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
+            {% translate "Voltar para unidades" %}
+        </a>
     </div>
-    <dl class="grid gap-4 p-4 text-[13px] sm:grid-cols-2">
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Nome" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{{ unit.name }}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Código" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{{ unit.code }}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">CNPJ</dt>
-            <dd class="mt-1 text-[#17211A]">{{ unit.cnpj }}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Inscrição estadual" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{{ unit.state_registration }}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "CEP" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{% if unit.postal_code %}{{ unit.formatted_postal_code }}{% else %}—{% endif %}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Estado" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{% if unit.state %}{{ unit.get_state_display }}{% else %}—{% endif %}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Município" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{% if unit.municipality %}{{ unit.municipality }}{% else %}—{% endif %}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Bairro ou localidade" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{% if unit.neighborhood %}{{ unit.neighborhood }}{% else %}—{% endif %}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Endereço" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{% if unit.street_address %}{{ unit.street_address }}{% else %}—{% endif %}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Número ou referência" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{% if unit.address_number %}{{ unit.address_number }}{% else %}—{% endif %}</dd>
-        </div>
-        {% if unit.has_coordinates %}
-            <div>
-                <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Latitude" %}</dt>
-                <dd class="mt-1 text-[#17211A]">{{ unit.latitude }}</dd>
-            </div>
-            <div>
-                <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Longitude" %}</dt>
-                <dd class="mt-1 text-[#17211A]">{{ unit.longitude }}</dd>
-            </div>
-        {% endif %}
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "E-mail da unidade" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{% if unit.contact_email %}{{ unit.contact_email }}{% else %}—{% endif %}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Telefone da unidade" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{% if unit.contact_phone %}{{ unit.contact_phone }}{% else %}—{% endif %}</dd>
-        </div>
-        <div class="sm:col-span-2">
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Hash de identificação da unidade" %}</dt>
-            {% if unit.registration_hash %}
-                <dd class="mt-1"><code class="block break-all font-mono text-[11px] leading-5 text-[#5C685E]">{{ unit.registration_hash }}</code></dd>
-            {% else %}
-                <dd class="mt-1 text-[#8A948B]">{% translate "A hash local ainda não foi calculada." %}</dd>
-            {% endif %}
-        </div>
-        <div class="sm:col-span-2">
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Status do cadastro local" %}</dt>
-            <dd class="mt-1 text-[#5C685E]">{% if unit.active %}{% translate "Ativa" %}{% else %}{% translate "Inativa" %}{% endif %}</dd>
-        </div>
-    </dl>
-</section>
 
-<section class="mt-[18px] max-w-3xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-    <div class="border-b border-[#E2E5DE] px-4 py-3">
-        <h2 class="flex items-center gap-2 text-[13.5px] font-semibold text-[#17211A]">
-            <i class="fa-solid fa-link text-[14px]" aria-hidden="true"></i>
-            {% translate "Registro blockchain" %}
-        </h2>
-    </div>
-    <div class="space-y-4 p-4 text-[13px]">
-        {% if unit.chain_unit_id %}
-            <div class="rounded-[8px] border border-[#CFE4D5] bg-[#E9F2EC] px-3 py-2">
-                <div class="flex items-center gap-2 text-[12px] font-semibold text-[#1E6B3C]">
-                    <i class="fa-solid fa-circle-check text-[13px]" aria-hidden="true"></i>
-                    <span>{% translate "Registro confirmado na blockchain" %}</span>
-                </div>
-                <div class="mt-1 text-[11px] text-[#5C685E]">
-                    {% translate "ID da unidade na rede:" %}
-                    <code class="font-mono text-[11px]">{{ unit.chain_unit_id }}</code>
-                </div>
-            </div>
-        {% else %}
-            <div class="rounded-[8px] border border-[#E9D9AE] bg-[#FFF9E9] px-3 py-2">
-                <div class="flex items-center gap-2 text-[12px] font-semibold text-[#856404]">
-                    <i class="fa-solid fa-clock text-[13px]" aria-hidden="true"></i>
-                    <span>{% translate "Aguardando registro na blockchain" %}</span>
-                </div>
-                <div class="mt-1 text-[11px] text-[#856404]">
-                    {% translate "Nenhum" %} <code class="font-mono text-[11px]">chain_unit_id</code> {% translate "foi confirmado." %}
-                </div>
-            </div>
-        {% endif %}
-
-        {% if blockchain_transaction %}
-            <div class="border-t border-[#E2E5DE] pt-3">
-                <div class="text-[11px] font-semibold text-[#8A948B]">{% translate "Transação associada" %}</div>
-                <div class="mt-1 text-[12px] text-[#5C685E]">{{ blockchain_transaction.get_status_display }}</div>
-                {% if blockchain_transaction.transaction_hash %}
-                    <code class="mt-1 block break-all font-mono text-[11px] text-[#5C685E]">{{ blockchain_transaction.transaction_hash }}</code>
-                {% endif %}
-            </div>
-        {% endif %}
-
-        {% if can_manage_units and not unit.chain_unit_id %}
-            <div id="unit-blockchain-registration" tabindex="-1" class="border-t border-[#E2E5DE] pt-4"
-                 data-prepare-url="{% url 'companies:unit_registration_prepare' company_id=company.pk unit_id=unit.pk %}">
-                <form class="hidden" aria-hidden="true">{% csrf_token %}</form>
-
-                {% if unit_registration_attempt and unit_registration_attempt.is_open %}
-                    <div class="rounded-[8px] border border-[#E2E5DE] bg-[#F9FAF7] p-3">
-                        <div class="text-[12px] font-semibold text-[#17211A]">
-                            {% translate "Tentativa em andamento" %}
-                        </div>
-                        <div class="mt-1 text-[11px] text-[#5C685E]">
-                            {{ unit_registration_attempt.transaction.network.name }}
-                            {% translate "(ID" %} {{ unit_registration_attempt.transaction.network.chain_id }})
-                            · {{ unit_registration_attempt.transaction.get_status_display }}
-                        </div>
-
-                        {% if unit_registration_attempt.transaction.status == "submitted" %}
-                            <button type="button"
-                                    class="mt-3 inline-flex h-[34px] items-center gap-2 rounded-[7px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white hover:bg-[#185832]"
-                                    data-unit-confirm-url="{% url 'companies:unit_registration_confirm' company_id=company.pk unit_id=unit.pk attempt_id=unit_registration_attempt.pk %}">
-                                <i class="fa-solid fa-rotate text-[11px]" aria-hidden="true"></i>
-                                {% translate "Consultar confirmação" %}
-                            </button>
-                        {% elif unit_registration_attempt.submission_started_at %}
-                            <div class="mt-3 flex flex-col gap-2 sm:flex-row">
-                                <input type="text" maxlength="66" autocomplete="off"
-                                       placeholder="{% translate 'Hash retornada pela carteira' %}"
-                                       aria-label="{% translate 'Hash retornada pela carteira' %}"
-                                       class="min-w-0 flex-1 rounded-[7px] border border-[#CCD3C9] px-3 py-2 font-mono text-[11px] text-[#17211A] focus:border-[#1E6B3C] focus:outline-none"
-                                       data-unit-hash-input="{{ unit_registration_attempt.pk }}"
-                                       data-unit-hash-url="{% url 'companies:unit_registration_hash' company_id=company.pk unit_id=unit.pk attempt_id=unit_registration_attempt.pk %}">
-                                <button type="button"
-                                        class="inline-flex h-[36px] items-center justify-center gap-2 rounded-[7px] border border-[#CCD3C9] bg-white px-3 text-[12px] font-semibold text-[#17211A] hover:bg-[#F9FAF7]"
-                                        data-unit-register-hash>
-                                    {% translate "Conferir hash" %}
-                                </button>
-                            </div>
-                            <p class="mt-2 text-[11px] text-[#8A5200]">
-                                {% translate "A carteira já foi aberta para esta tentativa. Informe a hash recebida; não envie outra transação." %}
-                            </p>
-                        {% else %}
-                            <button type="button"
-                                    class="mt-3 inline-flex h-[34px] items-center gap-2 rounded-[7px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white hover:bg-[#185832]"
-                                    data-unit-prepare
-                                    data-network-id="{{ unit_registration_attempt.transaction.network_id }}"
-                                    data-chain-id="{{ unit_registration_attempt.transaction.network.chain_id }}">
-                                {% translate "Continuar na carteira" %}
-                            </button>
-                        {% endif %}
+    {# Cabeçalho resumo da unidade #}
+    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
+            <div class="flex min-w-0 items-center gap-3.5">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] border border-[#E2E5DE] bg-white text-[15px] {% if unit.chain_unit_id %}text-[#1E6B3C]{% else %}text-[#536057]{% endif %}" aria-hidden="true">
+                    <i class="fa-solid fa-warehouse"></i>
+                </span>
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="truncate text-[15px] font-semibold text-[#17211A]">{{ unit.name }}</h2>
+                        <span class="inline-flex items-center rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[11px] font-medium {% if unit.active %}text-[#1E6B3C]{% else %}text-[#657268]{% endif %}">
+                            {% if unit.active %}{% translate "Ativa" %}{% else %}{% translate "Inativa" %}{% endif %}
+                        </span>
                     </div>
-                    <p class="mt-2 text-[11px] text-[#5C685E]" data-unit-message role="status" aria-live="polite"></p>
-                {% elif can_register_unit_on_chain %}
-                    {% if unit_registry_options|length > 1 %}
-                        <label for="unit-registration-network" class="block text-[11px] font-semibold text-[#5C685E]">
-                            {% translate "Rede blockchain" %}
-                        </label>
-                        <select id="unit-registration-network" class="mt-1 w-full rounded-[7px] border border-[#CCD3C9] bg-white px-3 py-2 text-[12px] text-[#17211A] focus:border-[#1E6B3C] focus:outline-none">
-                            {% for option in unit_registry_options %}
-                                <option value="{{ option.network.pk }}" data-chain-id="{{ option.network.chain_id }}">
-                                    {{ option.network.name }} {% translate "(ID" %} {{ option.network.chain_id }})
-                                </option>
-                            {% endfor %}
-                        </select>
-                    {% else %}
-                        <p class="text-[11px] text-[#5C685E]">
-                            {% translate "Rede:" %} {{ unit_registry_options.0.network.name }}
-                            {% translate "(ID" %} {{ unit_registry_options.0.network.chain_id }})
-                        </p>
-                        <input type="hidden" id="unit-registration-network" value="{{ unit_registry_options.0.network.pk }}"
-                               data-chain-id="{{ unit_registry_options.0.network.chain_id }}">
-                    {% endif %}
-                    <button type="button"
-                            class="mt-3 inline-flex h-[44px] items-center gap-2.5 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185832]"
-                            data-unit-prepare>
-                        <i class="fa-solid fa-link text-[14px]" aria-hidden="true"></i>
-                        {% translate "Registrar unidade na blockchain" %}
-                    </button>
-                    <p class="mt-2 text-[11px] text-[#5C685E]">
-                        {% translate "A carteira dona do UnitRegistry precisa confirmar esta operação." %}
+                    <p class="mt-0.5 text-[12px] text-[#657268]">
+                        {% translate "Código" %}: {{ unit.code }} · CNPJ: {{ unit.cnpj }}
+                        {% if unit.municipality %} · {{ unit.municipality }}{% if unit.state %}/{{ unit.state }}{% endif %}{% endif %}
                     </p>
-                    <p class="mt-2 text-[11px] text-[#5C685E]" data-unit-message role="status" aria-live="polite"></p>
-                {% elif not company.active %}
-                    <p class="text-[11px] text-[#8A5200]">{% translate "A empresa está inativa. Novos registros estão bloqueados." %}</p>
-                {% elif not unit.active %}
-                    <p class="text-[11px] text-[#8A5200]">{% translate "Ative a unidade antes de registrá-la na blockchain." %}</p>
-                {% elif not unit_registration_hash_valid %}
-                    <p class="text-[11px] text-[#8A5200]">{% translate "A hash do cadastro está ausente ou inválida." %}</p>
-                {% elif not unit_registry_options %}
-                    <p class="text-[11px] text-[#8A5200]">{% translate "Não há UnitRegistry e SojaCoin ativos para esta empresa." %}</p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                {% if unit.chain_unit_id %}
+                    <span class="inline-flex items-center gap-1.5 rounded-full border border-[#CBE0CE] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#1E6B3C]">
+                        <i class="fa-solid fa-check text-[10.5px]" aria-hidden="true"></i>
+                        {% translate "On-chain" %} #{{ unit.chain_unit_id }}
+                    </span>
+                {% else %}
+                    <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#536057]">
+                        <i class="fa-regular fa-clock text-[10.5px]" aria-hidden="true"></i>
+                        {% translate "Pendente na rede" %}
+                    </span>
+                {% endif %}
+
+                {% if can_view_unit_audit %}
+                    <a href="{% url 'companies:audits:unit_detail' company_id=company.pk unit_id=unit.pk %}"
+                       class="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-[8px] border border-[#D7DDD4] bg-white px-3.5 text-[12px] font-semibold text-[#17211A] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2">
+                        <i class="fa-solid fa-clipboard-check text-[12px]" aria-hidden="true"></i>
+                        {% translate "Auditoria" %}
+                    </a>
+                {% endif %}
+                {% if can_manage_units %}
+                    <a href="{% url 'companies:unit_edit' company_id=company.pk unit_id=unit.pk %}"
+                       class="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-[8px] border border-[#D7DDD4] bg-white px-3.5 text-[12px] font-semibold text-[#17211A] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2">
+                        <i class="fa-solid fa-pen-to-square text-[12px]" aria-hidden="true"></i>
+                        {% translate "Editar unidade" %}
+                    </a>
                 {% endif %}
             </div>
-        {% endif %}
+        </div>
+    </section>
+
+    {# Grid principal: Dados cadastrais à esquerda + Blockchain e carteiras à direita #}
+    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(380px,0.92fr)]">
+        {# Coluna esquerda: Dados da unidade #}
+        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                        <i class="fa-solid fa-warehouse"></i>
+                    </span>
+                    <div>
+                        <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Dados da unidade" %}</h2>
+                        <p class="mt-0.5 text-[12px] text-[#657268]">{% translate "Identificação fiscal, endereço e contato operacional." %}</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-5 p-5 sm:p-6">
+                {# Grupo 1: Identificação #}
+                <div>
+                    <h3 class="mb-2.5 text-[11px] font-semibold uppercase tracking-[.06em] text-[#657268]">{% translate "Identificação" %}</h3>
+                    <dl class="grid gap-3 sm:grid-cols-2">
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Nome" %}</dt>
+                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{{ unit.name }}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Código" %}</dt>
+                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{{ unit.code }}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">CNPJ</dt>
+                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{{ unit.cnpj }}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Inscrição estadual" %}</dt>
+                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{{ unit.state_registration }}</dd>
+                        </div>
+                    </dl>
+                </div>
+
+                {# Grupo 2: Localização #}
+                <div>
+                    <h3 class="mb-2.5 text-[11px] font-semibold uppercase tracking-[.06em] text-[#657268]">{% translate "Localização" %}</h3>
+                    <dl class="grid gap-3 sm:grid-cols-2">
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "CEP" %}</dt>
+                            <dd class="mt-1.5 text-[13.5px] font-normal text-[#17211A]">{% if unit.postal_code %}{{ unit.formatted_postal_code }}{% else %}—{% endif %}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Estado" %}</dt>
+                            <dd class="mt-1.5 text-[13.5px] font-normal text-[#17211A]">{% if unit.state %}{{ unit.get_state_display }}{% else %}—{% endif %}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Município" %}</dt>
+                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{% if unit.municipality %}{{ unit.municipality }}{% else %}—{% endif %}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Bairro ou localidade" %}</dt>
+                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{% if unit.neighborhood %}{{ unit.neighborhood }}{% else %}—{% endif %}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Endereço" %}</dt>
+                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{% if unit.street_address %}{{ unit.street_address }}{% else %}—{% endif %}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Número ou referência" %}</dt>
+                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{% if unit.address_number %}{{ unit.address_number }}{% else %}—{% endif %}</dd>
+                        </div>
+                        {% if unit.has_coordinates %}
+                            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                                <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Latitude" %}</dt>
+                                <dd class="mt-1.5 font-mono text-[12.5px] font-normal text-[#17211A]">{{ unit.latitude }}</dd>
+                            </div>
+                            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                                <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Longitude" %}</dt>
+                                <dd class="mt-1.5 font-mono text-[12.5px] font-normal text-[#17211A]">{{ unit.longitude }}</dd>
+                            </div>
+                        {% endif %}
+                    </dl>
+                </div>
+
+                {# Grupo 3: Contato e identificação técnica #}
+                <div>
+                    <h3 class="mb-2.5 text-[11px] font-semibold uppercase tracking-[.06em] text-[#657268]">{% translate "Contato e registro local" %}</h3>
+                    <dl class="grid gap-3 sm:grid-cols-2">
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "E-mail da unidade" %}</dt>
+                            <dd class="mt-1.5 break-all text-[13.5px] font-normal text-[#17211A]">{% if unit.contact_email %}{{ unit.contact_email }}{% else %}—{% endif %}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Telefone da unidade" %}</dt>
+                            <dd class="mt-1.5 text-[13.5px] font-normal text-[#17211A]">{% if unit.contact_phone %}{{ unit.contact_phone }}{% else %}—{% endif %}</dd>
+                        </div>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Status do cadastro local" %}</dt>
+                            <dd class="mt-1.5 text-[13.5px] font-normal text-[#17211A]">{% if unit.active %}{% translate "Ativa" %}{% else %}{% translate "Inativa" %}{% endif %}</dd>
+                        </div>
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 sm:col-span-2">
+                            <dt class="flex items-center justify-between gap-2 text-[11.5px] font-medium text-[#657268]">
+                                <span>{% translate "Hash de identificação da unidade" %}</span>
+                                {% if unit.registration_hash %}
+                                    <button type="button" data-copy-value="{{ unit.registration_hash }}"
+                                            class="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[#E2E5DE] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#536057] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
+                                        <i class="fa-regular fa-copy text-[10px]" aria-hidden="true"></i>
+                                        <span>{% translate "Copiar" %}</span>
+                                    </button>
+                                {% endif %}
+                            </dt>
+                            {% if unit.registration_hash %}
+                                <dd class="mt-1.5"><code class="block break-all font-mono text-[11px] leading-5 text-[#465349]">{{ unit.registration_hash }}</code></dd>
+                            {% else %}
+                                <dd class="mt-1.5 text-[12.5px] text-[#8A948B]">{% translate "A hash local ainda não foi calculada." %}</dd>
+                            {% endif %}
+                        </div>
+                    </dl>
+                </div>
+            </div>
+        </section>
+
+        {# Coluna direita: Registro blockchain + Carteiras da unidade #}
+        <div class="space-y-5">
+            <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+                    <div class="flex items-center gap-3">
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                            <i class="fa-solid fa-link"></i>
+                        </span>
+                        <div>
+                            <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Registro blockchain" %}</h2>
+                            <p class="mt-0.5 text-[12px] text-[#657268]">{% translate "Situação da unidade no contrato UnitRegistry." %}</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-4 p-5 text-[13px] sm:p-6">
+                    {% if unit.chain_unit_id %}
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                            <div class="flex items-start gap-3">
+                                <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[13px] text-[#1E6B3C]" aria-hidden="true">
+                                    <i class="fa-solid fa-circle-check"></i>
+                                </span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-[13.5px] font-semibold text-[#1E6B3C]">{% translate "Registro confirmado na blockchain" %}</div>
+                                    <div class="mt-1 text-[12px] text-[#536057]">
+                                        {% translate "ID da unidade na rede:" %}
+                                        <code class="ml-1 rounded-[5px] border border-[#E2E5DE] bg-white px-2 py-0.5 font-mono text-[11.5px] text-[#17211A]">{{ unit.chain_unit_id }}</code>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    {% else %}
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                            <div class="flex items-start gap-3">
+                                <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[13px] text-[#856404]" aria-hidden="true">
+                                    <i class="fa-solid fa-clock"></i>
+                                </span>
+                                <div>
+                                    <div class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Aguardando registro na blockchain" %}</div>
+                                    <div class="mt-1 text-[12px] text-[#657268]">
+                                        {% translate "Nenhum" %} <code class="font-mono text-[11.5px] text-[#17211A]">chain_unit_id</code> {% translate "foi confirmado." %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    {% if blockchain_transaction %}
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[11.5px] font-medium text-[#657268]">{% translate "Transação associada" %}</span>
+                                <span class="inline-flex rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#17211A]">{{ blockchain_transaction.get_status_display }}</span>
+                            </div>
+                            {% if blockchain_transaction.transaction_hash %}
+                                <div class="mt-2.5 flex flex-col gap-2 rounded-[8px] border border-[#E2E5DE] bg-white p-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                    <code class="min-w-0 break-all font-mono text-[11px] text-[#465349]">{{ blockchain_transaction.transaction_hash }}</code>
+                                    <button type="button" data-copy-value="{{ blockchain_transaction.transaction_hash }}"
+                                            class="inline-flex shrink-0 cursor-pointer items-center gap-1 self-start rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1 text-[10.5px] font-semibold text-[#536057] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
+                                        <i class="fa-regular fa-copy text-[10px]" aria-hidden="true"></i>
+                                        <span>{% translate "Copiar" %}</span>
+                                    </button>
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+
+                    {% if can_manage_units and not unit.chain_unit_id %}
+                        <div id="unit-blockchain-registration" tabindex="-1" class="border-t border-[#E2E5DE] pt-4"
+                             data-prepare-url="{% url 'companies:unit_registration_prepare' company_id=company.pk unit_id=unit.pk %}">
+                            <form class="hidden" aria-hidden="true">{% csrf_token %}</form>
+
+                            {% if unit_registration_attempt and unit_registration_attempt.is_open %}
+                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                                    <div class="text-[13px] font-semibold text-[#17211A]">
+                                        {% translate "Tentativa em andamento" %}
+                                    </div>
+                                    <div class="mt-1 text-[12px] text-[#657268]">
+                                        {{ unit_registration_attempt.transaction.network.name }}
+                                        {% translate "(ID" %} {{ unit_registration_attempt.transaction.network.chain_id }})
+                                        · {{ unit_registration_attempt.transaction.get_status_display }}
+                                    </div>
+
+                                    {% if unit_registration_attempt.transaction.status == "submitted" %}
+                                        <button type="button"
+                                                class="mt-3 inline-flex min-h-[38px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185832]"
+                                                data-unit-confirm-url="{% url 'companies:unit_registration_confirm' company_id=company.pk unit_id=unit.pk attempt_id=unit_registration_attempt.pk %}">
+                                            <i class="fa-solid fa-rotate text-[11px]" aria-hidden="true"></i>
+                                            {% translate "Consultar confirmação" %}
+                                        </button>
+                                    {% elif unit_registration_attempt.submission_started_at %}
+                                        <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+                                            <input type="text" maxlength="66" autocomplete="off"
+                                                   placeholder="{% translate 'Hash retornada pela carteira' %}"
+                                                   aria-label="{% translate 'Hash retornada pela carteira' %}"
+                                                   class="h-[38px] min-w-0 flex-1 rounded-[7px] border border-[#D7DDD4] bg-white px-3 font-mono text-[11px] text-[#17211A] outline-none focus:border-[#1E6B3C]"
+                                                   data-unit-hash-input="{{ unit_registration_attempt.pk }}"
+                                                   data-unit-hash-url="{% url 'companies:unit_registration_hash' company_id=company.pk unit_id=unit.pk attempt_id=unit_registration_attempt.pk %}">
+                                            <button type="button"
+                                                    class="inline-flex min-h-[38px] items-center justify-center gap-2 rounded-[8px] border border-[#D7DDD4] bg-white px-3.5 text-[12px] font-semibold text-[#17211A] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]"
+                                                    data-unit-register-hash>
+                                                {% translate "Conferir hash" %}
+                                            </button>
+                                        </div>
+                                        <p class="mt-2 text-[11.5px] text-[#8A5200]">
+                                            {% translate "A carteira já foi aberta para esta tentativa. Informe a hash recebida; não envie outra transação." %}
+                                        </p>
+                                    {% else %}
+                                        <button type="button"
+                                                class="mt-3 inline-flex min-h-[38px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185832]"
+                                                data-unit-prepare
+                                                data-network-id="{{ unit_registration_attempt.transaction.network_id }}"
+                                                data-chain-id="{{ unit_registration_attempt.transaction.network.chain_id }}">
+                                            {% translate "Continuar na carteira" %}
+                                        </button>
+                                    {% endif %}
+                                </div>
+                                <p class="mt-2 text-[11.5px] text-[#536057]" data-unit-message role="status" aria-live="polite"></p>
+                            {% elif can_register_unit_on_chain %}
+                                <div class="space-y-3">
+                                    {% if unit_registry_options|length > 1 %}
+                                        <div>
+                                            <label for="unit-registration-network" class="mb-1.5 block text-[11.5px] font-semibold text-[#344238]">
+                                                {% translate "Rede blockchain" %}
+                                            </label>
+                                            <select id="unit-registration-network" class="h-[42px] w-full rounded-[8px] border border-[#D7DDD4] bg-white px-3 text-[12.5px] text-[#17211A] outline-none transition focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15">
+                                                {% for option in unit_registry_options %}
+                                                    <option value="{{ option.network.pk }}" data-chain-id="{{ option.network.chain_id }}">
+                                                        {{ option.network.name }} {% translate "(ID" %} {{ option.network.chain_id }})
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                    {% else %}
+                                        <p class="text-[12px] text-[#536057]">
+                                            {% translate "Rede:" %} <span class="font-medium text-[#17211A]">{{ unit_registry_options.0.network.name }} {% translate "(ID" %} {{ unit_registry_options.0.network.chain_id }})</span>
+                                        </p>
+                                        <input type="hidden" id="unit-registration-network" value="{{ unit_registry_options.0.network.pk }}"
+                                               data-chain-id="{{ unit_registry_options.0.network.chain_id }}">
+                                    {% endif %}
+                                    <button type="button"
+                                            class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185832]"
+                                            data-unit-prepare>
+                                        <i class="fa-solid fa-link text-[13px]" aria-hidden="true"></i>
+                                        {% translate "Registrar unidade na blockchain" %}
+                                    </button>
+                                    <p class="text-[11.5px] text-[#657268]">
+                                        {% translate "A carteira dona do UnitRegistry precisa confirmar esta operação." %}
+                                    </p>
+                                    <p class="text-[11.5px] text-[#536057]" data-unit-message role="status" aria-live="polite"></p>
+                                </div>
+                            {% elif not company.active %}
+                                <p class="text-[12px] text-[#8A5200]">{% translate "A empresa está inativa. Novos registros estão bloqueados." %}</p>
+                            {% elif not unit.active %}
+                                <p class="text-[12px] text-[#8A5200]">{% translate "Ative a unidade antes de registrá-la na blockchain." %}</p>
+                            {% elif not unit_registration_hash_valid %}
+                                <p class="text-[12px] text-[#8A5200]">{% translate "A hash do cadastro está ausente ou inválida." %}</p>
+                            {% elif not unit_registry_options %}
+                                <p class="text-[12px] text-[#8A5200]">{% translate "Não há UnitRegistry e SojaCoin ativos para esta empresa." %}</p>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </div>
+            </section>
+
+            {% include "companies/_unit_wallet_permissions.html" %}
+        </div>
     </div>
-</section>
-
-{% include "companies/_unit_wallet_permissions.html" %}
-
-<a href="{% url 'companies:unit_list' company_id=company.pk %}" class="mt-4 inline-flex items-center gap-2 text-[12px] font-semibold text-[#1E6B3C]">
-    <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
-    {% translate "Voltar para unidades" %}
-</a>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}

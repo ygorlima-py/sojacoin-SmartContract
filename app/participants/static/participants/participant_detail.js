@@ -14,11 +14,11 @@
     function showMessage(message, kind = "info") {
         if (!messageBox) return;
         const colors = {
-            info: "border-[#DDE3DA] bg-[#F9FAF7] text-[#344238]",
-            success: "border-[#C9DFD0] bg-[#EEF7F0] text-[#1E6B3C]",
-            error: "border-[#E9C5C1] bg-[#FFF0EE] text-[#A52B20]",
+            info: "border-[#E2E5DE] bg-[#FAFBF9] text-[#344238]",
+            success: "border-[#CBE0CE] bg-[#F2F8F4] text-[#1E6B3C]",
+            error: "border-[#EED2CE] bg-[#FDF2F0] text-[#A33C2E]",
         };
-        messageBox.className = `rounded-[8px] border px-3 py-2 text-[12px] ${colors[kind] || colors.info}`;
+        messageBox.className = `rounded-[10px] border px-4 py-3 text-[12.5px] leading-5 ${colors[kind] || colors.info}`;
         messageBox.textContent = gettext(message);
         messageBox.classList.remove("hidden");
     }
@@ -224,9 +224,18 @@
             });
             linkResult.replaceChildren();
             const label = document.createElement("p");
-            label.className = "font-semibold text-[#1E6B3C]";
-            label.textContent = result.message;
+            label.className = "inline-flex items-center gap-1.5 font-semibold text-[#1E6B3C]";
+            const okIcon = document.createElement("i");
+            okIcon.className = "fa-solid fa-circle-check text-[12px]";
+            okIcon.setAttribute("aria-hidden", "true");
+            label.append(okIcon, document.createTextNode(` ${result.message}`));
             linkResult.append(label);
+            if (result.email) {
+                const recipient = document.createElement("p");
+                recipient.className = "mt-1 break-all text-[12px] font-medium text-[#17211A]";
+                recipient.textContent = result.email;
+                linkResult.append(recipient);
+            }
             linkResult.classList.remove("hidden");
             document.querySelector("#participant-active-link")?.classList.add("hidden");
             const buttonIcon = button.querySelector("i");
@@ -242,5 +251,26 @@
         } finally {
             if (button) button.disabled = false;
         }
+    });
+
+    document.querySelectorAll("[data-copy-value]").forEach((button) => {
+        button.addEventListener("click", async () => {
+            const value = button.dataset.copyValue;
+            if (!value || !navigator.clipboard?.writeText) return;
+            try {
+                await navigator.clipboard.writeText(value);
+                const label = button.querySelector("span");
+                const icon = button.querySelector("i");
+                const originalLabel = label ? label.textContent : button.textContent;
+                if (label) label.textContent = gettext("Copiado");
+                if (icon) icon.className = "fa-solid fa-check text-[10px] text-[#1E6B3C]";
+                window.setTimeout(() => {
+                    if (label) label.textContent = originalLabel;
+                    if (icon) icon.className = "fa-regular fa-copy text-[10px]";
+                }, 1800);
+            } catch {
+                // Ignore clipboard permission denials in restricted contexts.
+            }
+        });
     });
 })();

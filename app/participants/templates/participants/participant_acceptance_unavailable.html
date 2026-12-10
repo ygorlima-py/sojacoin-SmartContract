@@ -1,13 +1,47 @@
 {% load static i18n %}
+{% get_current_language as current_language %}
 <!doctype html>
-<html lang="{{ LANGUAGE_CODE }}">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% translate "Link indisponível | SojaCoin" %}</title><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="{% static 'css/app.css' %}"><script src="{% url 'javascript-catalog' %}"></script></head>
-<body class="min-h-screen bg-[#F6F7F4] p-5 font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A]">
-    <main class="mx-auto mt-16 max-w-xl rounded-[12px] border border-[#E2E5DE] bg-white p-6">
-        <div class="mb-5 flex justify-end">{% include "includes/language_switcher.html" %}</div>
-        <h1 class="flex items-center gap-2 text-[20px] font-semibold"><span class="inline-flex text-current">{% include "includes/page_category_icon.html" with icon_width="w-[17px]" icon_size="text-[16px]" %}</span>{% translate "Link indisponível" %}</h1>
-        <p class="mt-3 text-[13px] leading-6 text-[#536057]">{% translate message %}</p>
-        <p class="mt-3 text-[12px] text-[#78837A]">{% translate "Peça à empresa que confira a proposta e, se necessário, crie um novo link." %}</p>
+<html lang="{{ current_language }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% translate "Link indisponível | SojaCoin" %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <script src="{% url 'javascript-catalog' %}"></script>
+</head>
+<body class="min-h-screen bg-[#F6F7F4] font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A] antialiased">
+    <header class="border-b border-[#E2E5DE] bg-white">
+        <div class="mx-auto flex min-h-16 max-w-[1240px] items-center justify-between gap-4 px-4 py-2.5 sm:px-6 lg:px-8">
+            {% include "includes/brand_logo.html" with logo_class="h-[38px] w-auto object-contain" only %}
+            {% include "includes/language_switcher.html" %}
+        </div>
+    </header>
+
+    <main class="mx-auto max-w-xl px-4 py-12 sm:px-6">
+        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white" aria-labelledby="acceptance-unavailable-heading">
+            <div class="flex items-center gap-3 border-b border-[#E2E5DE] bg-[#FAFBF9] px-6 py-4">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E9C5C1] bg-[#FFF0EE] text-[14px] text-[#A52B20]" aria-hidden="true">
+                    <i class="fa-solid fa-link-slash"></i>
+                </span>
+                <div>
+                    <h1 id="acceptance-unavailable-heading" class="text-[18px] font-bold tracking-[-0.02em] text-[#17211A]">
+                        {% translate "Link indisponível" %}
+                    </h1>
+                    <p class="text-[12px] text-[#657268]">{% translate "Não foi possível abrir esta proposta de aceite." %}</p>
+                </div>
+            </div>
+
+            <div class="space-y-4 p-6">
+                <p class="text-[13.5px] leading-6 text-[#344238]">{% translate message %}</p>
+                <div class="rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px] leading-5 text-[#657268]">
+                    {% translate "Peça à empresa que confira a proposta e, se necessário, crie um novo link." %}
+                </div>
+            </div>
+        </section>
     </main>
 </body>
 </html>

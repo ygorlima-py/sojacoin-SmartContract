@@ -340,3 +340,26 @@ if (registrationPanel) {
     if (confirmButton) confirmRegistration(confirmButton);
   });
 }
+
+document.addEventListener("click", (event) => {
+  const copyButton = event.target.closest("[data-copy-value]");
+  if (!copyButton || !navigator.clipboard?.writeText) return;
+  const value = copyButton.getAttribute("data-copy-value") || "";
+  if (!value) return;
+  navigator.clipboard.writeText(value).then(() => {
+    const label = copyButton.querySelector("span");
+    const original = label ? label.textContent : copyButton.textContent;
+    if (label) {
+      label.textContent = "Copiado";
+    } else {
+      copyButton.textContent = "Copiado";
+    }
+    window.setTimeout(() => {
+      if (label) {
+        label.textContent = original;
+      } else {
+        copyButton.textContent = original;
+      }
+    }, 1800);
+  });
+});

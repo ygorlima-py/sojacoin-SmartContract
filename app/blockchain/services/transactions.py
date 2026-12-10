@@ -287,7 +287,8 @@ def submit_transaction(
     """Move a prepared transaction to submitted after receiving its hash."""
 
     canonical_hash = normalize_transaction_hash(transaction_hash)
-    with db_transaction.atomic():
+    
+    with db_transaction.atomic(): 
         # Both deployment and setup use process -> attempt -> transaction order.
         process = _lock_deployment_process(record)
         _deployment_attempt = (
@@ -306,6 +307,7 @@ def submit_transaction(
             if record.operation_type == UNIT_WALLET_PERMISSION_OPERATION_TYPE
             else None
         )
+        
         auditor_assignment_attempt = _lock_unit_auditor_assignment_attempt(record)
         unit_audit_attempt = _lock_unit_audit_submission_attempt(record)
         participant_attempt = (
@@ -313,13 +315,16 @@ def submit_transaction(
             if record.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
             else None
         )
+        
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
         locked = _lock_transaction(record)
+
         if locked.status == BlockchainTransaction.Status.SUBMITTED:
             if locked.transaction_hash == canonical_hash:
                 return locked
             raise ValidationError("A submitted transaction cannot change its hash.")
+        
         if locked.status != BlockchainTransaction.Status.PREPARED:
             raise ValidationError("Only a prepared transaction can be submitted.")
 
@@ -330,6 +335,7 @@ def submit_transaction(
             raise ValidationError(
                 "A implantação precisa estar vinculada a uma etapa antes do envio."
             )
+            
         if (
             locked.operation_type == CONTRACT_CONFIGURATION_OPERATION_TYPE
             and (process is None or configuration_attempt is None)
@@ -337,6 +343,7 @@ def submit_transaction(
             raise ValidationError(
                 "A configuração precisa estar vinculada a uma tentativa do processo."
             )
+            
         if (
             locked.operation_type == UNIT_REGISTRATION_OPERATION_TYPE
             and unit_attempt is None
@@ -344,6 +351,7 @@ def submit_transaction(
             raise ValidationError(
                 "O registro da unidade precisa estar vinculado a uma tentativa salva."
             )
+            
         if unit_attempt is not None and (
             not unit_attempt.is_open or unit_attempt.submission_started_at is None
         ):
@@ -355,6 +363,7 @@ def submit_transaction(
                 raise ValidationError(
                     "A permissão da carteira não está ligada a uma tentativa salva."
                 )
+                
             if (
                 not wallet_permission_attempt.is_open
                 or wallet_permission_attempt.submission_started_at is None
@@ -370,6 +379,7 @@ def submit_transaction(
             raise ValidationError(
                 "A designação do auditor não está aguardando o envio da carteira."
             )
+        
         if locked.operation_type == UNIT_AUDIT_SUBMISSION_OPERATION_TYPE and (
             unit_audit_attempt is None
             or not unit_audit_attempt.is_open
@@ -390,6 +400,7 @@ def submit_transaction(
                 raise ValidationError(
                     "A tentativa do participante não está aguardando o envio da carteira."
                 )
+        
         if locked.operation_type in RECEIPT_OPERATION_TYPES and (
             receipt_attempt is None
             or not receipt_attempt.is_open
@@ -398,12 +409,14 @@ def submit_transaction(
             raise ValidationError(
                 "A chamada do recebimento não está aguardando o envio da carteira."
             )
+        
         if locked.operation_type == "issuance_batch" and (
             issuance_batch_attempt is None
             or not issuance_batch_attempt.is_open
             or issuance_batch_attempt.submission_started_at is None
         ):
             raise ValidationError("A tentativa do lote não está aguardando envio da carteira.")
+        
         if (
             locked.operation_type == DEPLOYMENT_OPERATION_TYPE
             and process is not None
@@ -412,6 +425,7 @@ def submit_transaction(
             raise ValidationError(
                 "A implantação só pode enviar transações enquanto estiver em andamento."
             )
+        
         if (
             locked.operation_type == CONTRACT_CONFIGURATION_OPERATION_TYPE
             and process is not None
@@ -425,6 +439,7 @@ def submit_transaction(
         locked.submitted_at = submitted_at or timezone.now()
         locked.status = BlockchainTransaction.Status.SUBMITTED
         locked.save()
+        
         return locked
 
 

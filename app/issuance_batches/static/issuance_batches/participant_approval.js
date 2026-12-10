@@ -114,6 +114,7 @@
           value: "0x0",
         }],
       });
+      
     } catch (error) {
       if (error && Number(error.code) === 4001) {
         await post(attemptUrl(prepared.attempt_id, "rejected"));
@@ -128,11 +129,13 @@
     const result = await post(attemptUrl(prepared.attempt_id, "hash"), {
       transaction_hash: transactionHash,
     });
+
     if (result.status === "pending") {
       showMessage(result.message || gettext("O RPC ainda não encontrou a hash. A tentativa foi preservada."), "warning");
     } else {
       showMessage(gettext("Transação enviada. Aguardando confirmação da rede."), "success");
     }
+    
     window.location.reload();
   }
 

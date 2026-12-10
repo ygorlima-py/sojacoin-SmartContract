@@ -643,12 +643,15 @@ class ParticipantAcceptanceView(View):
                 allow_in_progress=True,
             )
         except ValidationError as error:
-            return render(
+            response = render(
                 request,
                 "participants/participant_acceptance_unavailable.html",
                 {"message": " ".join(error.messages)},
                 status=410,
             )
+            response["Cache-Control"] = "private, no-store"
+            response["Referrer-Policy"] = "same-origin"
+            return response
         attempt = get_acceptance_attempt_for_link(link)
         response = render(
             request,
@@ -663,7 +666,7 @@ class ParticipantAcceptanceView(View):
             },
         )
         response["Cache-Control"] = "private, no-store"
-        response["Referrer-Policy"] = "no-referrer"
+        response["Referrer-Policy"] = "same-origin"
         return response
 
 

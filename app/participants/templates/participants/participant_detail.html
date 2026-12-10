@@ -4,139 +4,507 @@
 
 {% block title %}{{ participant.name }} {% translate "| Participantes" %}{% endblock %}
 {% block page_title %}{{ participant.name }}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Cadastro do participante em" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
-{% block header_actions %}<a href="{% url 'participants:list' company_id=company.pk %}" class="inline-flex min-h-[38px] items-center gap-2 rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[12px] font-semibold text-[#344238] hover:bg-[#F9FAF7]"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i>{% translate "Voltar aos participantes" %}</a>{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 text-[11.5px] text-[#7A867D]">{% translate "Cadastro do participante em" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
 
 {% block content %}
-<form id="participant-csrf-source" class="hidden">{% csrf_token %}</form>
-<div class="grid max-w-6xl gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(360px,.9fr)]">
-    <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-        <div class="border-b border-[#E2E5DE] px-4 py-3"><h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#17211A]"><i class="fa-solid fa-user w-4 text-center text-[13px]" aria-hidden="true"></i>{% translate "Dados do participante" %}</h2></div>
-        <dl class="grid gap-4 p-4 sm:grid-cols-2">
-            <div><dt class="text-[11px] font-semibold text-[#78837A]">{% translate "Nome" %}</dt><dd class="mt-1 text-[13px]">{{ participant.name }}</dd></div>
-            <div><dt class="text-[11px] font-semibold text-[#78837A]">{% translate "Empresa" %}</dt><dd class="mt-1 text-[13px]">{{ company.trade_name|default:company.legal_name }}</dd></div>
-            <div><dt class="text-[11px] font-semibold text-[#78837A]">{% translate "E-mail para aceite" %}</dt><dd class="mt-1 break-all text-[13px]">{{ participant.email|default:"—" }}</dd></div>
-            <div class="sm:col-span-2"><dt class="text-[11px] font-semibold text-[#78837A]">{% translate "Carteira pública" %}</dt><dd class="mt-1 break-all font-mono text-[12px]">{{ participant.wallet_address_normalized }}</dd></div>
-            <div><dt class="text-[11px] font-semibold text-[#78837A]">{% translate "Criado por" %}</dt><dd class="mt-1 text-[12px]">{{ participant.created_by }}</dd></div>
-            <div><dt class="text-[11px] font-semibold text-[#78837A]">{% translate "Criado em" %}</dt><dd class="mt-1 text-[12px]">{{ participant.created_at|date }}</dd></div>
-        </dl>
-    </section>
+<form id="participant-csrf-source" class="hidden" aria-hidden="true">{% csrf_token %}</form>
 
-    <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-        <div class="border-b border-[#E2E5DE] px-4 py-3"><h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#17211A]"><i class="fa-solid fa-clipboard-check w-4 text-center text-[13px]" aria-hidden="true"></i>{% translate "Situação do cadastro" %}</h2></div>
-        <div class="space-y-3 p-4">
-            {% if terms %}
-                <div class="rounded-[8px] border border-[#DDE3DA] bg-[#F9FAF7] p-3">
-                    <p class="flex flex-wrap items-center gap-2 text-[13px] font-semibold">{% if terms.status == "awaiting_acceptance" %}<i class="fa-solid fa-hourglass-half" aria-hidden="true"></i>{% endif %}{{ terms.get_status_display }}</p>
-                    <p class="mt-1 text-[11px] text-[#78837A]">{% translate "Hash do termo de adesão" %}</p>
-                    <p class="mt-1 break-all font-mono text-[10px] text-[#536057]">{{ terms.terms_hash }}</p>
-                    {% if terms.network %}<p class="mt-2 text-[11px] text-[#536057]">{% translate "Rede:" %} {{ terms.network.name }} {% translate "(ID" %} {{ terms.network.chain_id }})</p>{% endif %}
-                </div>
-            {% endif %}
+<div class="mx-auto w-full max-w-[1240px] space-y-5">
+    <div>
+        <a href="{% url 'participants:list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
+            <i class="fa-solid fa-arrow-left" aria-hidden="true"></i> {% translate "Voltar aos participantes" %}
+        </a>
+    </div>
 
-            {% if can_prepare_participant and terms and terms.status != "confirmed" %}
-                {% if terms.status == "draft" or terms.status == "failed" %}
-                    <form id="participant-proposal-form" method="post" data-prepare-url="{% url 'participants:proposal_prepare' company_id=company.pk participant_id=participant.pk %}" data-start-template="{% url 'participants:attempt_started' company_id=company.pk participant_id=participant.pk attempt_id=0 %}" data-hash-template="{% url 'participants:attempt_hash' company_id=company.pk participant_id=participant.pk attempt_id=0 %}" data-rejected-template="{% url 'participants:attempt_rejected' company_id=company.pk participant_id=participant.pk attempt_id=0 %}" class="space-y-3">
-                        {% csrf_token %}
-                        <label for="proposal-network" class="block text-[11px] font-semibold text-[#344238]">{% translate "Rede da SojaCoin" %}</label>
-                        <select id="proposal-network" name="network_id" class="h-[42px] w-full rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[12px]">
-                            {% for network in networks %}<option value="{{ network.pk }}" data-chain-id="{{ network.chain_id }}">{{ network.name }} {% translate "(ID" %} {{ network.chain_id }})</option>{% endfor %}
-                        </select>
-                        {% if networks %}
-                            <button type="submit" class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185A32]"><i class="fa-solid fa-link" aria-hidden="true"></i>{% translate "Conectar carteira dona e propor cadastro" %}</button>
-                        {% else %}
-                            <p class="rounded-[7px] bg-[#FFF9E9] px-3 py-2 text-[12px] text-[#75520A]">{% translate "Não há uma SojaCoin ativa da empresa em uma rede ativa." %}</p>
-                        {% endif %}
-                    </form>
-                {% endif %}
-                {% if terms.status == "awaiting_acceptance" %}
-                    <form id="participant-link-form" method="post" data-send-url="{% url 'participants:acceptance_email' company_id=company.pk participant_id=participant.pk %}">
-                        {% csrf_token %}
-                        <label for="participant-acceptance-email" class="mb-1.5 block text-[11px] font-semibold text-[#344238]">{% translate "Enviar link para este e-mail" %}</label>
-                        <input id="participant-acceptance-email" name="email" type="email" value="{{ participant.email }}" autocomplete="email" required class="h-[42px] w-full rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[12px] text-[#17211A] outline-none focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15">
-                        <button type="submit" class="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white hover:bg-[#185A32]"><i class="fa-solid fa-envelope" aria-hidden="true"></i>{% if active_link.email_sent_at %}{% translate "Reenviar link de aceite por e-mail" %}{% else %}{% translate "Enviar link de aceite por e-mail" %}{% endif %}</button>
-                    </form>
-                    <div id="participant-link-result" class="hidden mt-2 text-[12px] text-[#1E6B3C]" aria-live="polite"></div>
-                    {% if active_link %}
-                        <div id="participant-active-link" class="mt-3 rounded-[8px] border p-3 text-[12px] {% if active_link.email_sent_at %}border-[#C9DFD0] bg-[#EEF7F0]{% else %}border-[#DDE3DA] bg-[#F9FAF7]{% endif %}">
-                            {% if active_link.email_sent_at %}
-                                <p class="font-semibold text-[#1E6B3C]">{% translate "E-mail enviado." %}</p>
-                                <p class="mt-1 break-all text-[11px] text-[#536057]">{{ active_link.email_recipient }}</p>
-                                <p class="mt-1 text-[11px] text-[#78837A]">{% translate "Processado em" %} {{ active_link.email_sent_at|date }} · {% translate "válido até" %} {{ active_link.expires_at|date }}</p>
-                            {% else %}
-                                <p class="font-semibold">{% translate "Link ativo até" %} {{ active_link.expires_at|date }}</p>
-                            {% endif %}
-                            <form method="post" action="{% url 'participants:acceptance_link_cancel' company_id=company.pk participant_id=participant.pk link_id=active_link.pk %}" class="mt-2">{% csrf_token %}<button class="min-h-[34px] rounded-[7px] border border-[#D9B6B2] px-3 text-[11px] font-semibold text-[#A52B20]">{% translate "Cancelar link" %}</button></form>
-                        </div>
+    {# Banner de status geral + linha do tempo do onboarding #}
+    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
+            <div class="flex min-w-0 items-center gap-3.5">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] border border-[#E2E5DE] bg-[#FAFBF9] text-[15px] {% if terms and terms.status == 'confirmed' %}text-[#1E6B3C]{% elif terms and terms.status == 'failed' or terms and terms.status == 'needs_review' %}text-[#A33C2E]{% elif terms and terms.status == 'awaiting_acceptance' %}text-[#1E6B3C]{% else %}text-[#536057]{% endif %}" aria-hidden="true">
+                    {% if terms and terms.status == 'confirmed' %}
+                        <i class="fa-solid fa-circle-check"></i>
+                    {% elif terms and terms.status == 'failed' or terms and terms.status == 'needs_review' %}
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    {% elif terms and terms.status == 'awaiting_acceptance' %}
+                        <i class="fa-solid fa-paper-plane"></i>
+                    {% elif terms and terms.status == 'proposal_submitted' or terms and terms.status == 'acceptance_submitted' %}
+                        <i class="fa-solid fa-hourglass-half"></i>
+                    {% else %}
+                        <i class="fa-solid fa-user-clock"></i>
                     {% endif %}
-                {% endif %}
-            {% endif %}
-            <div id="participant-action-message" class="hidden rounded-[8px] border px-3 py-2 text-[12px]" aria-live="polite"></div>
-        </div>
-    </section>
-
-    <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white xl:col-span-2">
-        <div class="border-b border-[#E2E5DE] px-4 py-3"><h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#17211A]"><i class="fa-solid fa-clock-rotate-left w-4 text-center text-[13px]" aria-hidden="true"></i>{% translate "Histórico das transações" %}</h2></div>
-        {% if attempts %}
-            <div class="divide-y divide-[#E2E5DE]">
-                {% for attempt in attempts %}
-                    <article class="grid gap-4 p-4 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-stretch" data-attempt-row>
-                        <div class="min-w-0">
-                            <div>
-                                <p class="text-[12px] font-semibold text-[#17211A]">{{ attempt.get_kind_display }}</p>
-                                <div class="mt-1.5">
-                                    <span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold {% if attempt.transaction.status == 'confirmed' %}bg-[#E9F2EC] text-[#1E6B3C]{% elif attempt.transaction.status == 'failed' or attempt.transaction.status == 'reorged' %}bg-[#FCEBE8] text-[#9C352A]{% elif attempt.transaction.status == 'submitted' %}bg-[#FFF1E6] text-[#A14C0A]{% else %}bg-[#F1F3F0] text-[#657268]{% endif %}">{% if attempt.kind == "proposal" and attempt.transaction.status == "confirmed" %}{% translate "Proposta registrada" %}{% else %}{{ attempt.transaction.get_status_display }}{% endif %}</span>
-                                </div>
-                                <p class="mt-2 inline-flex items-center gap-1.5 text-[10px] text-[#78837A]"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i>{{ attempt.created_at|date }}</p>
-                            </div>
-
-                            {% if attempt.transaction.transaction_hash %}
-                                <details class="mt-3">
-                                    <summary class="w-fit cursor-pointer text-[10px] font-medium text-[#1E6B3C]">{% translate "Hash da transação" %}</summary>
-                                    <code class="mt-1 block break-all rounded-[6px] bg-[#F7F8F6] p-2 font-mono text-[10px] text-[#536057]">{{ attempt.transaction.transaction_hash }}</code>
-                                </details>
-                            {% else %}
-                                <p class="mt-3 text-[11px] text-[#78837A]">{% translate "A hash ainda não foi registrada." %}</p>
-                            {% endif %}
-
-                            {% if attempt.transaction.error_message %}
-                                <p class="mt-2 text-[11px] text-[#A52B20]">{% translate attempt.transaction.error_message %}</p>
-                            {% endif %}
-                        </div>
-
-                        <div class="flex flex-col justify-end gap-2 lg:items-end">
-                            {% if can_prepare_participant and attempt.kind == "proposal" and attempt.transaction.status == "prepared" and attempt.is_open %}
-                                {% if attempt.submission_started_at %}
-                                    <form class="participant-hash-form flex w-full flex-wrap gap-2 lg:w-auto" method="post" data-url="{% url 'participants:attempt_hash' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}">
-                                        {% csrf_token %}<input name="transaction_hash" placeholder="{% translate 'Hash devolvida pela MetaMask' %}" class="min-w-[220px] flex-1 rounded-[7px] border border-[#D7DDD4] px-3 py-2 font-mono text-[10px]" required>
-                                        <button class="min-h-[36px] rounded-[7px] bg-[#1E6B3C] px-3 text-[11px] font-semibold text-white">{% translate "Conferir hash" %}</button>
-                                    </form>
-                                    <p class="w-full text-[10px] text-[#78837A] lg:max-w-[320px]">{% translate "Envio sem resposta definitiva: informe a hash desta mesma tentativa." %}</p>
-                                {% else %}
-                                    <button type="button" class="participant-resume-proposal inline-flex min-h-[38px] items-center gap-2 rounded-[7px] border border-[#1E6B3C] px-3 text-[11px] font-semibold text-[#1E6B3C]" data-start-url="{% url 'participants:attempt_started' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}" data-hash-url="{% url 'participants:attempt_hash' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}" data-rejected-url="{% url 'participants:attempt_rejected' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}" data-attempt-id="{{ attempt.pk }}" data-sender="{{ attempt.sender_address }}" data-chain-id="{{ attempt.transaction.network.chain_id }}" data-to="{{ attempt.transaction.contract.address_normalized }}" data-data="{{ attempt.prepared_data }}">{% translate "Continuar com a carteira" %}</button>
-                                {% endif %}
-                            {% elif can_prepare_participant and attempt.kind == "proposal" and attempt.transaction.status == "submitted" and attempt.is_open %}
-                                <form method="post" class="participant-confirm-form flex w-full justify-end lg:w-auto" data-url="{% url 'participants:attempt_confirm' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}">{% csrf_token %}<button class="inline-flex min-h-[38px] items-center gap-2 rounded-[7px] bg-[#1E6B3C] px-3 text-[11px] font-semibold text-white"><i class="fa-solid fa-rotate" aria-hidden="true"></i>{% translate "Consultar confirmação" %}</button></form>
-                            {% endif %}
-                        </div>
-                    </article>
-                {% endfor %}
+                </span>
+                <div class="min-w-0">
+                    {% if not terms %}
+                        <div class="text-[14px] font-semibold text-[#17211A]">{% translate "Cadastro criado sem termo vinculado" %}</div>
+                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Este participante ainda não possui uma versão do termo de adesão associada." %}</p>
+                    {% elif terms.status == 'confirmed' %}
+                        <div class="text-[14px] font-semibold text-[#1E6B3C]">{% translate "Participante habilitado na blockchain" %}</div>
+                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "A proposta e o aceite do termo foram confirmados. O participante já pode operar em recebimentos e lotes." %}</p>
+                    {% elif terms.status == 'awaiting_acceptance' %}
+                        <div class="text-[14px] font-semibold text-[#17211A]">{% translate "Proposta confirmada — pronto para convidar o participante" %}</div>
+                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Envie o link de aceite por e-mail para que o participante assine o termo com a carteira pública dele." %}</p>
+                    {% elif terms.status == 'proposal_prepared' or terms.status == 'proposal_submitted' %}
+                        <div class="text-[14px] font-semibold text-[#17211A]">{% translate "Proposta na blockchain em andamento" %}</div>
+                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Conclua ou consulte a confirmação da proposta no histórico de transações para liberar o envio do convite." %}</p>
+                    {% elif terms.status == 'acceptance_prepared' or terms.status == 'acceptance_submitted' %}
+                        <div class="text-[14px] font-semibold text-[#17211A]">{% translate "Aceite do participante em processamento" %}</div>
+                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "O participante já iniciou a assinatura do termo na carteira e a rede está confirmando a transação." %}</p>
+                    {% elif terms.status == 'failed' %}
+                        <div class="text-[14px] font-semibold text-[#A33C2E]">{% translate "A última tentativa falhou" %}</div>
+                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Confira o motivo no histórico e conecte a carteira dona novamente para enviar a proposta." %}</p>
+                    {% elif terms.status == 'needs_review' %}
+                        <div class="text-[14px] font-semibold text-[#A33C2E]">{% translate "Cadastro precisa de conferência" %}</div>
+                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Há uma divergência ou tentativa anterior que precisa ser revisada antes de continuar." %}</p>
+                    {% else %}
+                        <div class="text-[14px] font-semibold text-[#17211A]">{% translate "Aguardando proposta na blockchain" %}</div>
+                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Próximo passo: conecte a carteira proprietária da SojaCoin para registrar a proposta deste participante." %}</p>
+                    {% endif %}
+                </div>
             </div>
-        {% else %}
-            <p class="p-4 text-[12px] text-[#78837A]">{% translate "Ainda não há transações para este participante." %}</p>
+
+            {% if terms %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold {% if terms.status == 'confirmed' %}border-[#CBE0CE] bg-white text-[#1E6B3C]{% elif terms.status == 'failed' or terms.status == 'needs_review' %}border-[#EED2CE] bg-[#FDF2F0] text-[#A33C2E]{% elif terms.status == 'awaiting_acceptance' %}border-[#CBE0CE] bg-white text-[#1E6B3C]{% else %}border-[#E2E5DE] bg-white text-[#465349]{% endif %}">
+                    {% if terms.status == 'awaiting_acceptance' %}<i class="fa-solid fa-hourglass-half text-[10.5px]" aria-hidden="true"></i>{% elif terms.status == 'confirmed' %}<i class="fa-solid fa-check text-[10.5px]" aria-hidden="true"></i>{% endif %}
+                    {{ terms.get_status_display }}
+                </span>
+            {% endif %}
+        </div>
+
+        {% if terms %}
+            <div class="grid gap-2.5 border-t border-[#E2E5DE] bg-white px-5 py-3.5 sm:grid-cols-3 sm:px-6">
+                <div class="flex items-center gap-2.5 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
+                    <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E6B3C] text-[11px] font-bold text-white" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                    <div class="min-w-0">
+                        <div class="text-[11.5px] font-semibold text-[#17211A]">{% translate "1. Cadastro criado" %}</div>
+                        <div class="truncate text-[10.5px] text-[#657268]">{% translate "Termo v" %}{{ terms.version }} {% translate "vinculado" %}</div>
+                    </div>
+                </div>
+
+                {% if terms.status == 'awaiting_acceptance' or terms.status == 'acceptance_prepared' or terms.status == 'acceptance_submitted' or terms.status == 'confirmed' %}
+                    <div class="flex items-center gap-2.5 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
+                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E6B3C] text-[11px] font-bold text-white" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                        <div class="min-w-0">
+                            <div class="text-[11.5px] font-semibold text-[#17211A]">{% translate "2. Proposta na rede" %}</div>
+                            <div class="truncate text-[10.5px] text-[#1E6B3C]">{% translate "Confirmada" %}</div>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="flex items-center gap-2.5 rounded-[8px] border {% if terms.status == 'failed' or terms.status == 'needs_review' %}border-[#EED2CE]{% else %}border-[#CBD6CC]{% endif %} bg-white px-3 py-2">
+                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full {% if terms.status == 'failed' or terms.status == 'needs_review' %}bg-[#FDF2F0] text-[#A33C2E]{% else %}bg-[#F1F3F0] text-[#465349]{% endif %} text-[11px] font-bold" aria-hidden="true">2</span>
+                        <div class="min-w-0">
+                            <div class="text-[11.5px] font-semibold text-[#17211A]">{% translate "2. Proposta na rede" %}</div>
+                            <div class="truncate text-[10.5px] {% if terms.status == 'failed' or terms.status == 'needs_review' %}text-[#A33C2E]{% else %}text-[#657268]{% endif %}">
+                                {% if terms.status == 'proposal_prepared' or terms.status == 'proposal_submitted' %}{% translate "Em andamento" %}{% elif terms.status == 'failed' %}{% translate "Requer novo envio" %}{% elif terms.status == 'needs_review' %}{% translate "Em conferência" %}{% else %}{% translate "Etapa atual" %}{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+
+                {% if terms.status == 'confirmed' %}
+                    <div class="flex items-center gap-2.5 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
+                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E6B3C] text-[11px] font-bold text-white" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                        <div class="min-w-0">
+                            <div class="text-[11.5px] font-semibold text-[#17211A]">{% translate "3. Aceite do participante" %}</div>
+                            <div class="truncate text-[10.5px] text-[#1E6B3C]">{% translate "Assinado e confirmado" %}</div>
+                        </div>
+                    </div>
+                {% elif terms.status == 'awaiting_acceptance' or terms.status == 'acceptance_prepared' or terms.status == 'acceptance_submitted' %}
+                    <div class="flex items-center gap-2.5 rounded-[8px] border border-[#1E6B3C]/40 bg-white px-3 py-2">
+                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E6B3C] text-[11px] font-bold text-white" aria-hidden="true">3</span>
+                        <div class="min-w-0">
+                            <div class="text-[11.5px] font-semibold text-[#17211A]">{% translate "3. Aceite do participante" %}</div>
+                            <div class="truncate text-[10.5px] font-medium text-[#1E6B3C]">
+                                {% if terms.status == 'awaiting_acceptance' %}{% if active_link and active_link.email_sent_at %}{% translate "Convite enviado — aguardando assinatura" %}{% else %}{% translate "Etapa atual — enviar convite" %}{% endif %}{% else %}{% translate "Assinatura em confirmação" %}{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% else %}
+                    <div class="flex items-center gap-2.5 rounded-[8px] border border-[#E2E5DE] bg-white/70 px-3 py-2 opacity-75">
+                        <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F1F3F0] text-[11px] font-bold text-[#7A867D]" aria-hidden="true">3</span>
+                        <div class="min-w-0">
+                            <div class="text-[11.5px] font-semibold text-[#536057]">{% translate "3. Aceite do participante" %}</div>
+                            <div class="truncate text-[10.5px] text-[#7A867D]">{% translate "Aguardando etapa 2" %}</div>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
         {% endif %}
     </section>
 
+    {# Quadro principal de identificação com quadros internos de borda fina cinza #}
+    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+            <div class="flex items-center gap-3">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-user"></i></span>
+                <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Dados do participante" %}</h2>
+            </div>
+            {% if terms %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#536057]">
+                    <i class="fa-regular fa-file-lines text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                    {% translate "Termo versão" %} v{{ terms.version }}
+                </span>
+            {% endif %}
+        </div>
+
+        <dl class="grid gap-3.5 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)_minmax(0,0.9fr)_minmax(240px,1.25fr)]">
+            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5 transition hover:border-[#CBD6CC]">
+                <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-[#657268]">
+                    <i class="fa-regular fa-user text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "Nome" %}</span>
+                </dt>
+                <dd class="mt-2 break-words text-[14.5px] font-semibold leading-snug text-[#17211A]">{{ participant.name }}</dd>
+            </div>
+
+            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5 transition hover:border-[#CBD6CC]">
+                <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-[#657268]">
+                    <i class="fa-regular fa-envelope text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "E-mail para aceite" %}</span>
+                </dt>
+                <dd class="mt-2 break-all text-[13.5px] font-semibold leading-snug {% if participant.email %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">
+                    {{ participant.email|default:_("Não informado") }}
+                </dd>
+            </div>
+
+            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5 transition hover:border-[#CBD6CC]">
+                <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-[#657268]">
+                    <i class="fa-regular fa-building text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "Empresa" %}</span>
+                </dt>
+                <dd class="mt-2 break-words text-[14px] font-semibold leading-snug text-[#17211A]">{{ company.trade_name|default:company.legal_name }}</dd>
+            </div>
+
+            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] border-l-[3px] border-l-[#1E6B3C] bg-white px-4 py-3.5 transition hover:border-[#CBD6CC] hover:border-l-[#1E6B3C]">
+                <dt class="flex items-center justify-between gap-2 text-[11.5px] font-medium text-[#657268]">
+                    <span class="inline-flex items-center gap-1.5">
+                        <i class="fa-solid fa-wallet text-[#1E6B3C]" aria-hidden="true"></i>
+                        <span>{% translate "Carteira pública" %}</span>
+                    </span>
+                    <button type="button" data-copy-value="{{ participant.wallet_address_normalized }}" class="inline-flex items-center gap-1 rounded-[6px] border border-[#E2E5DE] bg-[#FAFBF9] px-2 py-0.5 text-[10.5px] font-semibold text-[#536057] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
+                        <i class="fa-regular fa-copy text-[10px]" aria-hidden="true"></i>
+                        <span>{% translate "Copiar" %}</span>
+                    </button>
+                </dt>
+                <dd class="mt-2 break-all font-mono text-[11.5px] font-medium leading-relaxed text-[#17211A]">{{ participant.wallet_address_normalized }}</dd>
+            </div>
+        </dl>
+
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-[#E2E5DE] bg-white px-5 py-3 text-[11.5px] text-[#657268] sm:px-6">
+            <span class="inline-flex items-center gap-1.5">
+                <i class="fa-regular fa-circle-user text-[#7A867D]" aria-hidden="true"></i>
+                {% translate "Criado por" %}: <strong class="font-medium text-[#465349]">{{ participant.created_by }}</strong>
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+                <i class="fa-regular fa-clock text-[#7A867D]" aria-hidden="true"></i>
+                {% translate "Criado em" %}: <strong class="font-medium text-[#465349]">{{ participant.created_at|date }}</strong>
+            </span>
+            {% if terms and terms.proposal_confirmed_at %}
+                <span class="inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-check-double text-[#1E6B3C]" aria-hidden="true"></i>
+                    {% translate "Proposta confirmada em" %}: <strong class="font-medium text-[#465349]">{{ terms.proposal_confirmed_at|date }}</strong>
+                </span>
+            {% endif %}
+            {% if terms and terms.accepted_at %}
+                <span class="inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-signature text-[#1E6B3C]" aria-hidden="true"></i>
+                    {% translate "Aceite confirmado em" %}: <strong class="font-medium text-[#1E6B3C]">{{ terms.accepted_at|date }}</strong>
+                </span>
+            {% endif %}
+        </div>
+    </section>
+
+    {# Área principal: Ações de convite/proposta + Histórico das transações #}
+    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.05fr)_minmax(380px,0.95fr)]">
+        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+                <div class="flex items-start gap-3">
+                    <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-clipboard-check"></i></span>
+                    <div>
+                        <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Situação do cadastro" %}</h2>
+                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Gerencie a proposta on-chain e o convite de aceite do participante." %}</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="space-y-4 p-5 sm:p-6">
+                {% if terms %}
+                    <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-[11.5px] font-medium text-[#657268]">{% translate "Vínculo do termo e rede" %}</span>
+                            {% if terms.network %}
+                                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#17211A]">
+                                    <i class="fa-solid fa-hexagon-nodes text-[10px] text-[#1E6B3C]" aria-hidden="true"></i>
+                                    {{ terms.network.name }} {% translate "(ID" %} {{ terms.network.chain_id }})
+                                </span>
+                            {% elif networks|length == 1 %}
+                                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#17211A]">
+                                    <i class="fa-solid fa-hexagon-nodes text-[10px] text-[#1E6B3C]" aria-hidden="true"></i>
+                                    {{ networks.0.name }} {% translate "(ID" %} {{ networks.0.chain_id }})
+                                </span>
+                            {% else %}
+                                <span class="rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#657268]">{% translate "Rede ainda não definida" %}</span>
+                            {% endif %}
+                        </div>
+
+                        <details class="mt-3">
+                            <summary class="w-fit cursor-pointer text-[11.5px] font-medium text-[#1E6B3C] hover:underline">{% translate "Hash do termo de adesão" %}</summary>
+                            <div class="mt-2 flex flex-col gap-2 rounded-[8px] border border-[#E2E5DE] bg-white p-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                <code class="min-w-0 break-all font-mono text-[10.5px] text-[#465349]">{{ terms.terms_hash }}</code>
+                                <button type="button" data-copy-value="{{ terms.terms_hash }}" class="inline-flex shrink-0 items-center gap-1 self-start rounded-[6px] border border-[#E2E5DE] bg-[#FAFBF9] px-2.5 py-1 text-[10.5px] font-semibold text-[#536057] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
+                                    <i class="fa-regular fa-copy text-[10px]" aria-hidden="true"></i>
+                                    <span>{% translate "Copiar" %}</span>
+                                </button>
+                            </div>
+                        </details>
+                    </div>
+                {% endif %}
+
+                <div id="participant-action-message" class="hidden rounded-[10px] border px-4 py-3 text-[12.5px]" aria-live="polite"></div>
+
+                {% if can_prepare_participant and terms and terms.status != "confirmed" %}
+                    {% if terms.status == "draft" or terms.status == "failed" %}
+                        <form id="participant-proposal-form" method="post" data-prepare-url="{% url 'participants:proposal_prepare' company_id=company.pk participant_id=participant.pk %}" data-start-template="{% url 'participants:attempt_started' company_id=company.pk participant_id=participant.pk attempt_id=0 %}" data-hash-template="{% url 'participants:attempt_hash' company_id=company.pk participant_id=participant.pk attempt_id=0 %}" data-rejected-template="{% url 'participants:attempt_rejected' company_id=company.pk participant_id=participant.pk attempt_id=0 %}" class="space-y-4 rounded-[10px] border border-[#E2E5DE] bg-white p-4 sm:p-5">
+                            {% csrf_token %}
+                            <div class="flex items-start gap-3">
+                                <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[13px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-link"></i></span>
+                                <div>
+                                    <h3 class="text-[14px] font-semibold text-[#17211A]">{% translate "Propor cadastro na blockchain" %}</h3>
+                                    <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Conecte a carteira dona do contrato SojaCoin para registrar a proposta. Depois da confirmação, o convite por e-mail será liberado." %}</p>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="proposal-network" class="mb-1.5 block text-[11.5px] font-semibold text-[#344238]">{% translate "Rede da SojaCoin" %}</label>
+                                {% if networks|length == 1 %}
+                                    <select id="proposal-network" name="network_id" class="h-[42px] w-full cursor-not-allowed rounded-[8px] border border-[#D7DDD4] bg-[#FAFBF9] px-3 text-[12.5px] font-medium text-[#17211A]" disabled>
+                                        {% for network in networks %}<option value="{{ network.pk }}" data-chain-id="{{ network.chain_id }}" selected>{{ network.name }} {% translate "(ID" %} {{ network.chain_id }})</option>{% endfor %}
+                                    </select>
+                                {% elif networks %}
+                                    <select id="proposal-network" name="network_id" class="h-[42px] w-full rounded-[8px] border border-[#D7DDD4] bg-white px-3 text-[12.5px] text-[#17211A] outline-none transition focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15">
+                                        {% for network in networks %}<option value="{{ network.pk }}" data-chain-id="{{ network.chain_id }}">{{ network.name }} {% translate "(ID" %} {{ network.chain_id }})</option>{% endfor %}
+                                    </select>
+                                {% else %}
+                                    <select id="proposal-network" name="network_id" class="h-[42px] w-full cursor-not-allowed rounded-[8px] border border-[#D7DDD4] bg-[#FAFBF9] px-3 text-[12.5px] text-[#7A867D]" disabled>
+                                        <option value="">{% translate "Nenhuma rede ativa com SojaCoin" %}</option>
+                                    </select>
+                                {% endif %}
+                            </div>
+
+                            {% if networks %}
+                                <button type="submit" class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-50"><i class="fa-solid fa-link" aria-hidden="true"></i>{% translate "Conectar carteira administradora e propor cadastro" %}</button>
+                            {% else %}
+                                <p class="rounded-[8px] border border-[#F0D79A] bg-[#FFF9E9] px-3.5 py-2.5 text-[12px] text-[#75520A]">{% translate "Não há uma SojaCoin ativa da empresa em uma rede ativa." %}</p>
+                            {% endif %}
+                        </form>
+                    {% elif terms.status == "proposal_prepared" or terms.status == "proposal_submitted" %}
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                            <div class="flex items-start gap-3">
+                                <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[13px] text-[#536057]" aria-hidden="true"><i class="fa-solid fa-hourglass-half"></i></span>
+                                <div>
+                                    <h3 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Proposta em processamento" %}</h3>
+                                    <p class="mt-1 text-[12px] leading-5 text-[#657268]">{% translate "Finalize o envio ou consulte a confirmação da transação aberta no painel Histórico das transações ao lado." %}</p>
+                                </div>
+                            </div>
+                        </div>
+                    {% elif terms.status == "awaiting_acceptance" %}
+                        <div class="space-y-4 rounded-[10px] border border-[#E2E5DE] bg-white p-4 sm:p-5">
+                            <div class="flex flex-wrap items-start justify-between gap-2">
+                                <div class="flex items-start gap-3">
+                                    <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[13px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-paper-plane"></i></span>
+                                    <div>
+                                        <h3 class="text-[14.5px] font-semibold text-[#17211A]">{% translate "Convidar participante para aceite" %}</h3>
+                                        <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "O participante receberá um link exclusivo para revisar o termo e assinar com a carteira dele." %}</p>
+                                    </div>
+                                </div>
+                                <span class="rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#536057]">{% translate "Validade de 7 dias" %}</span>
+                            </div>
+
+                            <form id="participant-link-form" method="post" data-send-url="{% url 'participants:acceptance_email' company_id=company.pk participant_id=participant.pk %}" class="space-y-3">
+                                {% csrf_token %}
+                                <div>
+                                    <label for="participant-acceptance-email" class="mb-1.5 block text-[11.5px] font-semibold text-[#344238]">{% translate "Enviar link para este e-mail" %}</label>
+                                    <div class="relative">
+                                        <span class="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-[12px] text-[#7A867D]" aria-hidden="true"><i class="fa-regular fa-envelope"></i></span>
+                                        <input id="participant-acceptance-email" name="email" type="email" value="{{ participant.email }}" autocomplete="email" placeholder="nome@empresa.com.br" required class="h-[42px] w-full rounded-[8px] border border-[#D7DDD4] bg-white pl-9 pr-3 text-[12.5px] text-[#17211A] outline-none transition focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15">
+                                    </div>
+                                </div>
+                                <button type="submit" class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-50"><i class="fa-solid fa-envelope" aria-hidden="true"></i>{% if active_link.email_sent_at %}{% translate "Reenviar link de aceite por e-mail" %}{% else %}{% translate "Enviar link de aceite por e-mail" %}{% endif %}</button>
+                            </form>
+
+                            <div id="participant-link-result" class="hidden rounded-[10px] border border-[#CBE0CE] bg-[#F2F8F4] px-4 py-3 text-[12.5px] text-[#1E6B3C]" aria-live="polite"></div>
+
+                            {% if active_link %}
+                                <div id="participant-active-link" class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 text-[12px]">
+                                    <div class="flex flex-wrap items-start justify-between gap-3">
+                                        <div class="min-w-0">
+                                            {% if active_link.email_sent_at %}
+                                                <p class="inline-flex items-center gap-1.5 font-semibold text-[#1E6B3C]">
+                                                    <i class="fa-solid fa-circle-check text-[12px]" aria-hidden="true"></i>
+                                                    {% translate "E-mail enviado." %}
+                                                </p>
+                                                <p class="mt-1 break-all font-medium text-[#17211A]">{{ active_link.email_recipient }}</p>
+                                                <p class="mt-1 text-[11px] text-[#657268]">{% translate "Processado em" %} {{ active_link.email_sent_at|date }} · {% translate "válido até" %} {{ active_link.expires_at|date }}</p>
+                                            {% else %}
+                                                <p class="font-semibold text-[#17211A]">{% translate "Link ativo até" %} {{ active_link.expires_at|date }}</p>
+                                            {% endif %}
+                                        </div>
+                                        {% translate "Cancelar este link de aceite? O participante não conseguirá mais utilizá-lo." as cancel_link_confirm %}
+                                        <form method="post" action="{% url 'participants:acceptance_link_cancel' company_id=company.pk participant_id=participant.pk link_id=active_link.pk %}" onsubmit="return window.confirm('{{ cancel_link_confirm|escapejs }}');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="inline-flex min-h-[34px] items-center gap-1.5 rounded-[7px] border border-[#E8C5C0] bg-white px-3 text-[11px] font-semibold text-[#A33C2E] transition hover:bg-[#FFF6F4]">
+                                                <i class="fa-solid fa-ban text-[10px]" aria-hidden="true"></i>
+                                                {% translate "Cancelar link" %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </div>
+                    {% elif terms.status == "acceptance_prepared" or terms.status == "acceptance_submitted" %}
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                            <div class="flex items-start gap-3">
+                                <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[13px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-signature"></i></span>
+                                <div>
+                                    <h3 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Aceite enviado pelo participante" %}</h3>
+                                    <p class="mt-1 text-[12px] leading-5 text-[#657268]">{% translate "O participante já assinou com a carteira dele. A confirmação final depende apenas da validação na blockchain." %}</p>
+                                </div>
+                            </div>
+                        </div>
+                    {% elif terms.status == "needs_review" %}
+                        <div class="rounded-[10px] border border-[#EED2CE] bg-[#FDF2F0] p-4 text-[12px] leading-5 text-[#8F3429]" role="alert">
+                            <strong class="font-semibold">{% translate "Cadastro precisa de conferência." %}</strong>
+                            {% translate "Verifique as tentativas anteriores no histórico antes de prosseguir com este participante." %}
+                        </div>
+                    {% endif %}
+                {% elif terms and terms.status == "confirmed" %}
+                    <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                        <div class="flex items-start gap-3">
+                            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[13px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-circle-check"></i></span>
+                            <div>
+                                <h3 class="text-[13.5px] font-semibold text-[#1E6B3C]">{% translate "Aceite do termo concluído" %}</h3>
+                                <p class="mt-1 text-[12px] leading-5 text-[#465349]">{% translate "Todas as etapas de cadastro na blockchain foram finalizadas com sucesso para esta versão do termo." %}</p>
+                            </div>
+                        </div>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+
+        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                    <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Histórico das transações" %}</h2>
+                </div>
+                <span class="rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-[#536057]">{{ attempts|length }}</span>
+            </div>
+
+            <div class="p-4 sm:p-5">
+                {% if attempts %}
+                    <div class="space-y-3">
+                        {% for attempt in attempts %}
+                            <article class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 transition hover:border-[#CBD6CC]" data-attempt-row>
+                                <div class="flex flex-wrap items-start justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <p class="text-[13px] font-semibold text-[#17211A]">{{ attempt.get_kind_display }}</p>
+                                            <span class="inline-flex rounded-full border px-2.5 py-0.5 text-[10.5px] font-semibold {% if attempt.transaction.status == 'confirmed' %}border-[#CBE0CE] bg-white text-[#1E6B3C]{% elif attempt.transaction.status == 'failed' or attempt.transaction.status == 'reorged' %}border-[#EED2CE] bg-[#FDF2F0] text-[#A33C2E]{% elif attempt.transaction.status == 'submitted' %}border-[#F2D5B8] bg-[#FFF5EC] text-[#A14C0A]{% else %}border-[#E2E5DE] bg-white text-[#536057]{% endif %}">
+                                                {% if attempt.kind == "proposal" and attempt.transaction.status == "confirmed" %}{% translate "Proposta registrada" %}{% else %}{{ attempt.transaction.get_status_display }}{% endif %}
+                                            </span>
+                                        </div>
+                                        <p class="mt-1.5 inline-flex items-center gap-1.5 text-[11px] text-[#7A867D]">
+                                            <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                            {{ attempt.created_at|date }}
+                                            {% if attempt.transaction.network %}
+                                                <span>·</span>
+                                                <span>{{ attempt.transaction.network.name }}</span>
+                                            {% endif %}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                {% if attempt.transaction.transaction_hash %}
+                                    <details class="mt-3">
+                                        <summary class="w-fit cursor-pointer text-[11px] font-medium text-[#1E6B3C] hover:underline">{% translate "Hash da transação" %}</summary>
+                                        <div class="mt-1.5 flex flex-col gap-2 rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] p-2.5 sm:flex-row sm:items-center sm:justify-between">
+                                            <code class="min-w-0 break-all font-mono text-[10.5px] text-[#465349]">{{ attempt.transaction.transaction_hash }}</code>
+                                            <button type="button" data-copy-value="{{ attempt.transaction.transaction_hash }}" class="inline-flex shrink-0 items-center gap-1 self-start rounded-[6px] border border-[#E2E5DE] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#536057] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
+                                                <i class="fa-regular fa-copy text-[10px]" aria-hidden="true"></i>
+                                                <span>{% translate "Copiar" %}</span>
+                                            </button>
+                                        </div>
+                                    </details>
+                                {% else %}
+                                    <p class="mt-2.5 text-[11.5px] text-[#7A867D]">{% translate "A hash ainda não foi registrada." %}</p>
+                                {% endif %}
+
+                                {% if attempt.transaction.error_message %}
+                                    <p class="mt-2.5 rounded-[8px] border border-[#EED2CE] bg-[#FDF2F0] px-3 py-2 text-[11.5px] leading-4 text-[#A33C2E]">{% translate attempt.transaction.error_message %}</p>
+                                {% endif %}
+
+                                {% if can_prepare_participant and attempt.kind == "proposal" and attempt.transaction.status == "prepared" and attempt.is_open %}
+                                    <div class="mt-3 border-t border-[#F0F2EE] pt-3">
+                                        {% if attempt.submission_started_at %}
+                                            <form class="participant-hash-form flex flex-col gap-2 sm:flex-row" method="post" data-url="{% url 'participants:attempt_hash' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}">
+                                                {% csrf_token %}<input name="transaction_hash" placeholder="{% translate 'Hash devolvida pela MetaMask' %}" class="h-[38px] min-w-0 flex-1 rounded-[7px] border border-[#D7DDD4] bg-white px-3 font-mono text-[11px] outline-none focus:border-[#1E6B3C]" required>
+                                                <button class="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-[7px] bg-[#1E6B3C] px-3.5 text-[11.5px] font-semibold text-white transition hover:bg-[#185832]">{% translate "Conferir hash" %}</button>
+                                            </form>
+                                            <p class="mt-1.5 text-[11px] text-[#657268]">{% translate "Envio sem resposta definitiva: informe a hash desta mesma tentativa." %}</p>
+                                        {% else %}
+                                            <button type="button" class="participant-resume-proposal inline-flex min-h-[38px] items-center gap-2 rounded-[8px] border border-[#1E6B3C] bg-white px-3.5 text-[11.5px] font-semibold text-[#1E6B3C] transition hover:bg-[#F2F8F4]" data-start-url="{% url 'participants:attempt_started' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}" data-hash-url="{% url 'participants:attempt_hash' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}" data-rejected-url="{% url 'participants:attempt_rejected' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}" data-attempt-id="{{ attempt.pk }}" data-sender="{{ attempt.sender_address }}" data-chain-id="{{ attempt.transaction.network.chain_id }}" data-to="{{ attempt.transaction.contract.address_normalized }}" data-data="{{ attempt.prepared_data }}">
+                                                <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+                                                {% translate "Continuar com a carteira" %}
+                                            </button>
+                                        {% endif %}
+                                    </div>
+                                {% elif can_prepare_participant and attempt.kind == "proposal" and attempt.transaction.status == "submitted" and attempt.is_open %}
+                                    <div class="mt-3 border-t border-[#F0F2EE] pt-3">
+                                        <form method="post" class="participant-confirm-form flex justify-end" data-url="{% url 'participants:attempt_confirm' company_id=company.pk participant_id=participant.pk attempt_id=attempt.pk %}">
+                                            {% csrf_token %}
+                                            <button class="inline-flex min-h-[38px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[11.5px] font-semibold text-white transition hover:bg-[#185832] sm:w-auto">
+                                                <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                                                {% translate "Consultar confirmação" %}
+                                            </button>
+                                        </form>
+                                    </div>
+                                {% endif %}
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <div class="rounded-[10px] border border-dashed border-[#D7DDD4] bg-[#FAFBF9] px-4 py-8 text-center">
+                        <span class="mx-auto flex h-10 w-10 items-center justify-center rounded-full border border-[#E2E5DE] bg-white text-[14px] text-[#7A867D]" aria-hidden="true"><i class="fa-solid fa-clock-rotate-left"></i></span>
+                        <p class="mt-2.5 text-[12.5px] font-medium text-[#536057]">{% translate "Ainda não há transações para este participante." %}</p>
+                        <p class="mt-1 text-[11.5px] text-[#7A867D]">{% translate "As tentativas de proposta e aceite aparecerão aqui." %}</p>
+                    </div>
+                {% endif %}
+            </div>
+        </section>
+    </div>
+
     {% if terms %}
-        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white xl:col-span-2">
-            <div class="border-b border-[#E2E5DE] px-4 py-3"><h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#17211A]"><i class="fa-solid fa-file-pdf w-4 text-center text-[13px]" aria-hidden="true"></i>{% translate "Termo apresentado ao participante" %}</h2><p class="mt-1 text-[11px] text-[#78837A]">{% translate "Versão" %} {{ terms.version }}{% translate ". Este texto exato é o que corresponde à hash registrada." %}</p></div>
+        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+                <div class="flex items-start gap-3">
+                    <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-file-pdf"></i></span>
+                    <div>
+                        <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Termo apresentado ao participante" %}</h2>
+                        <p class="mt-0.5 text-[12px] text-[#657268]">{% translate "Versão" %} {{ terms.version }}{% translate ". Este texto exato é o que corresponde à hash registrada." %}</p>
+                    </div>
+                </div>
+                {% if terms.document %}
+                    <a href="{% url 'participants:terms_pdf_company' company_id=company.pk document_id=terms.document.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-[8px] border border-[#D7DDD4] bg-white px-3.5 text-[12px] font-semibold text-[#1E6B3C] transition hover:border-[#1E6B3C] hover:bg-[#FAFBF9]">
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
+                        {% translate "Abrir PDF" %}
+                    </a>
+                {% endif %}
+            </div>
+
             {% if terms.document %}
-                <div class="p-4">
-                    <a href="{% url 'participants:terms_pdf_company' company_id=company.pk document_id=terms.document.pk %}" target="_blank" rel="noopener" class="mb-3 inline-flex min-h-[38px] items-center gap-2 rounded-[7px] border border-[#D7DDD4] px-3 text-[11px] font-semibold text-[#344238]"><i class="fa-solid fa-file-pdf text-[#1E6B3C]" aria-hidden="true"></i>{% translate "Abrir PDF" %}</a>
-                    <iframe src="{% url 'participants:terms_pdf_company' company_id=company.pk document_id=terms.document.pk %}" title="Termo do participante versão {{ terms.version }}" class="h-[620px] w-full rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9]"></iframe>
+                <div class="p-5 sm:p-6">
+                    <iframe src="{% url 'participants:terms_pdf_company' company_id=company.pk document_id=terms.document.pk %}" title="Termo do participante versão {{ terms.version }}" class="h-[620px] w-full rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9]"></iframe>
                 </div>
             {% else %}
-                <pre class="whitespace-pre-wrap p-4 font-sans text-[12px] leading-6 text-[#344238]">{{ terms.content }}</pre>
+                <pre class="whitespace-pre-wrap p-5 font-sans text-[12px] leading-6 text-[#344238] sm:p-6">{{ terms.content }}</pre>
             {% endif %}
         </section>
     {% endif %}

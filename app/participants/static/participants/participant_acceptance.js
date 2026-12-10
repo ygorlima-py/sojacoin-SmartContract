@@ -57,7 +57,7 @@
         if (chainId !== expectedChain) {
             throw new Error(interpolate(
                 gettext("A carteira está na rede %(chainId)s. Troque para a rede da proposta (ID %(expected)s)."),
-                { chainId, expected },
+                { chainId, expected: expectedChain },
                 true,
             ));
         }
@@ -218,6 +218,26 @@
             } catch (error) {
                 showMessage(error.message, "error");
                 button.disabled = false;
+            }
+        });
+    });
+
+    document.querySelectorAll("[data-copy-value]").forEach((button) => {
+        button.addEventListener("click", async () => {
+            const value = button.dataset.copyValue || "";
+            if (!value || !navigator.clipboard?.writeText) return;
+            try {
+                await navigator.clipboard.writeText(value);
+                const label = button.querySelector("span");
+                if (label) {
+                    const original = label.textContent;
+                    label.textContent = gettext("Copiado");
+                    window.setTimeout(() => {
+                        label.textContent = original;
+                    }, 1800);
+                }
+            } catch {
+                // Clipboard access can be denied in restricted browser contexts.
             }
         });
     });

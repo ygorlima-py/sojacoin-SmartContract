@@ -268,6 +268,7 @@ def _action_response(
     transaction.refresh_from_db()
     batch = attempt.batch
     batch.refresh_from_db()
+    
     payload: dict[str, Any] = {
         "attempt_id": attempt.pk,
         "kind": attempt.kind,
@@ -277,6 +278,7 @@ def _action_response(
         "chain_batch_id": batch.chain_batch_id,
         "error": transaction.error_message,
     }
+    
     if pending_message:
         payload["message"] = pending_message
     return JsonResponse(payload)
@@ -496,6 +498,7 @@ class ParticipantApprovalView(View):
         receipt_rows = batch.receipt_rows.select_related(
             "receipt__weighing_ticket", "receipt__tax_invoice", "receipt__unit"
         ).prefetch_related("receipt__documents")
+        
         attempts = list(link.attempts.select_related("transaction").order_by("-created_at", "-pk"))
         pending_attempts = [
             attempt for attempt in attempts
@@ -561,9 +564,11 @@ class PrepareParticipantApprovalView(ParticipantPublicActionView):
 
         try:
             chain_id = int(request.POST.get("chain_id", ""))
+            wallet_address = request.POST.get("wallet_address", "")
+            
             prepared = prepare_participant_approval_and_issue(
                 token=token,
-                wallet_address=request.POST.get("wallet_address", ""),
+                wallet_address=wallet_address,
                 wallet_chain_id=chain_id,
             )
             return _prepared_json(prepared)
@@ -615,26 +620,33 @@ class ParticipantAttemptActionView(ParticipantPublicActionView):
                 )
                 attempt.refresh_from_db()
                 return _action_response(attempt=attempt)
+            
             if action == "rejected":
                 attempt = reject_batch_action(attempt=attempt, token=token)
                 return _action_response(attempt=attempt)
+            
             if action == "hash":
                 record = register_batch_transaction_hash(
                     attempt=attempt,
                     transaction_hash=request.POST.get("transaction_hash", ""),
                     token=token,
                 )
+                
                 if record is None:
                     return _action_response(attempt=attempt, status="pending", pending_message="O RPC ainda não encontrou a hash. A tentativa foi preservada.")
                 attempt.refresh_from_db()
                 return _action_response(attempt=attempt)
+            
             if action == "confirm":
                 result = confirm_batch_transaction(attempt=attempt, token=token)
                 attempt.refresh_from_db()
                 return _action_response(attempt=attempt, status=result.status)
+            
             return JsonResponse({"error": "Ação desconhecida."}, status=404)
+        
         except ValidationError as error:
             return JsonResponse({"error": _validation_messages(error)}, status=400)
+        
         except (ConnectionError, Web3Exception) as error:
             logger.warning("Participant batch transaction RPC failed: %s", error)
             return JsonResponse({"error": "A rede não respondeu. A tentativa foi preservada."}, status=503)
