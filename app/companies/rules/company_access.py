@@ -72,6 +72,7 @@ class CompanyContextMixin:
 
         self.membership = get_membership_for_user(request.user, company_id)
         self.company = self.membership.company
+        
         if self.require_active_company:
             require_active_company(self.membership)
         self.check_company_permissions(request)

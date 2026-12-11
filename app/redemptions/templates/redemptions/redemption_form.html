@@ -1,0 +1,258 @@
+{% extends "base.html" %}
+{% load i18n static %}
+
+{% block title %}{% translate "Novo resgate — SojaCoin" %}{% endblock %}
+{% block page_title %}{% translate "Novo resgate" %}{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 truncate text-[12px] text-[#5C685E]">{{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'redemptions/css/redemption_form.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-6xl">
+    <a href="{% url 'redemptions:list' company_id=company.pk %}" class="mb-4 inline-flex items-center gap-2 text-[12px] font-medium text-[#536057] transition hover:text-[#1E6B3C]">
+        <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
+        <span>{% translate "Voltar aos resgates" %}</span>
+    </a>
+
+    {% if not has_eligible_units or not has_confirmed_participants %}
+        <div class="mb-4 rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5 text-[12.5px] leading-5 text-[#536057]" role="status">
+            <div class="flex items-start gap-2.5">
+                <i class="fa-solid fa-circle-info mt-0.5 text-[#1E6B3C]" aria-hidden="true"></i>
+                <div>
+                    {% if not has_eligible_units %}
+                        <p class="font-medium text-[#17211A]">{% translate "Nenhuma unidade elegível encontrada." %}</p>
+                        <p class="mt-0.5 text-[12px] text-[#6B776D]">{% translate "Cadastre e registre pelo menos uma unidade ativa na blockchain antes de iniciar um resgate." %}</p>
+                    {% else %}
+                        <p class="font-medium text-[#17211A]">{% translate "Nenhum participante confirmado encontrado." %}</p>
+                        <p class="mt-0.5 text-[12px] text-[#6B776D]">{% translate "Cadastre e confirme um participante na blockchain antes de criar um pedido de resgate." %}</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="redemption-form-grid grid gap-5 lg:grid-cols-[minmax(0,1fr)_370px] lg:items-start">
+        <form method="post" class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white" id="redemption-create-form">
+            {% csrf_token %}
+
+            {% if form.errors %}
+                <div class="border-b border-[#F3C8C2] bg-[#FFF5F4] px-5 py-3.5 text-[12.5px] text-[#9E2A20]" role="alert">
+                    {% if form.non_field_errors %}
+                        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+                    {% else %}
+                        <p>{% translate "Confira os campos destacados antes de continuar." %}</p>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            <div class="divide-y divide-[#ECEFEA]">
+                <section class="p-5 sm:p-6" aria-labelledby="redemption-parties-title">
+                    <div class="mb-4 flex items-center gap-2.5">
+                        <span class="flex h-7 w-7 items-center justify-center rounded-full border border-[#E2E5DE] bg-white text-[12px] text-[#1E6B3C]">
+                            <i class="fa-solid fa-building-wheat" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <h2 id="redemption-parties-title" class="text-[14px] font-semibold text-[#17211A]">{% translate "Unidade e participante" %}</h2>
+                            <p class="text-[11.5px] text-[#6B776D]">{% translate "Defina o armazém de origem e a carteira detentora dos tokens SJC." %}</p>
+                        </div>
+                    </div>
+
+                    <div class="grid gap-4 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.unit.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#344238]">
+                                {% translate form.unit.label %} <span class="text-[#B42318]">*</span>
+                            </label>
+                            <div class="relative">
+                                {{ form.unit }}
+                                <i class="fa-solid fa-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[#6B776D]" aria-hidden="true"></i>
+                            </div>
+                            {% if form.unit.help_text %}<p class="mt-1 text-[11px] text-[#78837A]">{% translate form.unit.help_text %}</p>{% endif %}
+                            {% for error in form.unit.errors %}<p class="mt-1 text-[11px] text-[#B42318]">{{ error }}</p>{% endfor %}
+                        </div>
+
+                        <div>
+                            <label for="{{ form.participant.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#344238]">
+                                {% translate form.participant.label %} <span class="text-[#B42318]">*</span>
+                            </label>
+                            <div class="relative">
+                                {{ form.participant }}
+                                <i class="fa-solid fa-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[11px] text-[#6B776D]" aria-hidden="true"></i>
+                            </div>
+                            {% if form.participant.help_text %}<p class="mt-1 text-[11px] text-[#78837A]">{% translate form.participant.help_text %}</p>{% endif %}
+                            {% for error in form.participant.errors %}<p class="mt-1 text-[11px] text-[#B42318]">{{ error }}</p>{% endfor %}
+                        </div>
+                    </div>
+                </section>
+
+                <section class="p-5 sm:p-6" aria-labelledby="redemption-details-title">
+                    <div class="mb-4 flex items-center gap-2.5">
+                        <span class="flex h-7 w-7 items-center justify-center rounded-full border border-[#E2E5DE] bg-white text-[12px] text-[#1E6B3C]">
+                            <i class="fa-solid fa-fire" aria-hidden="true"></i>
+                        </span>
+                        <div>
+                            <h2 id="redemption-details-title" class="text-[14px] font-semibold text-[#17211A]">{% translate "Tipo e quantidade de SJC" %}</h2>
+                            <p class="text-[11.5px] text-[#6B776D]">{% translate "Escolha a modalidade do resgate e informe o volume a ser resgatado." %}</p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-4">
+                        <div>
+                            <span class="mb-2 block text-[12px] font-semibold text-[#344238]">
+                                {% translate form.kind.label %} <span class="text-[#B42318]">*</span>
+                            </span>
+                            <div class="grid gap-3 sm:grid-cols-2">
+                                {% for choice in form.kind %}
+                                    <label class="relative block cursor-pointer">
+                                        <input
+                                            type="radio"
+                                            name="{{ choice.data.name }}"
+                                            id="{{ choice.id_for_label }}"
+                                            value="{{ choice.data.value }}"
+                                            class="peer sr-only"
+                                            {% if choice.data.selected %}checked{% endif %}
+                                        >
+                                        <div class="flex h-full items-start gap-3 rounded-[9px] border border-[#DCE1D8] bg-white p-3.5 transition hover:border-[#BFC9BB] peer-checked:border-[#1E6B3C] peer-checked:ring-2 peer-checked:ring-[#1E6B3C]/15">
+                                            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-white text-[13px] text-[#1E6B3C]">
+                                                {% if choice.data.value == kind_choices.PHYSICAL_WITHDRAWAL %}
+                                                    <i class="fa-solid fa-truck-ramp-box" aria-hidden="true"></i>
+                                                {% else %}
+                                                    <i class="fa-solid fa-hand-holding-dollar" aria-hidden="true"></i>
+                                                {% endif %}
+                                            </span>
+                                            <span class="min-w-0">
+                                                <span class="block text-[13px] font-semibold text-[#17211A]">{{ choice.choice_label }}</span>
+                                                <span class="mt-0.5 block text-[11.5px] leading-4 text-[#6B776D]">
+                                                    {% if choice.data.value == kind_choices.PHYSICAL_WITHDRAWAL %}
+                                                        {% translate "Carregamento físico do grão na unidade com emissão de NF-e de retorno." %}
+                                                    {% else %}
+                                                        {% translate "Liquidação operacional do saldo em SJC sem retirada imediata por caminhão." %}
+                                                    {% endif %}
+                                                </span>
+                                            </span>
+                                        </div>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                            {% for error in form.kind.errors %}<p class="mt-1 text-[11px] text-[#B42318]">{{ error }}</p>{% endfor %}
+                        </div>
+
+                        <div class="max-w-sm">
+                            <label for="{{ form.amount_sjc.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#344238]">
+                                {% translate form.amount_sjc.label %} <span class="text-[#B42318]">*</span>
+                            </label>
+                            <div class="relative">
+                                {{ form.amount_sjc }}
+                                <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rounded-[5px] border border-[#E2E5DE] bg-[#FAFBF9] px-2 py-0.5 text-[11px] font-semibold text-[#536057]">SJC</span>
+                            </div>
+                            {% if form.amount_sjc.help_text %}<p class="mt-1 text-[11px] text-[#78837A]">{% translate form.amount_sjc.help_text %}</p>{% endif %}
+                            {% for error in form.amount_sjc.errors %}<p class="mt-1 text-[11px] text-[#B42318]">{{ error }}</p>{% endfor %}
+                        </div>
+                    </div>
+                </section>
+
+                <section class="p-5 sm:p-6" aria-labelledby="redemption-notes-title">
+                    <h2 id="redemption-notes-title" class="mb-3 text-[13px] font-semibold text-[#17211A]">{% translate "Observações operacionais" %}</h2>
+                    <div>
+                        <label for="{{ form.notes.id_for_label }}" class="sr-only">{% translate form.notes.label %}</label>
+                        {{ form.notes }}
+                        {% if form.notes.help_text %}<p class="mt-1 text-[11px] text-[#78837A]">{% translate form.notes.help_text %}</p>{% endif %}
+                        {% for error in form.notes.errors %}<p class="mt-1 text-[11px] text-[#B42318]">{{ error }}</p>{% endfor %}
+                    </div>
+                </section>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#E2E5DE] bg-[#FAFBF9] px-5 py-3.5 sm:px-6">
+                <a href="{% url 'redemptions:list' company_id=company.pk %}" class="inline-flex min-h-[42px] items-center rounded-[7px] border border-[#DCE1D8] bg-white px-4 text-[12.5px] font-semibold text-[#536057] transition hover:bg-[#F5F7F4]">
+                    {% translate "Cancelar" %}
+                </a>
+                <button
+                    type="submit"
+                    class="inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-50"
+                    {% if not has_eligible_units or not has_confirmed_participants %}disabled{% endif %}
+                >
+                    <i class="fa-solid fa-check" aria-hidden="true"></i>
+                    <span>{% translate "Criar pedido de resgate" %}</span>
+                </button>
+            </div>
+        </form>
+
+        <aside class="space-y-4">
+            <div class="redemption-summary-card rounded-[10px] border border-[#E2E5DE] bg-white p-6">
+                <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Resumo da conversão" %}</h2>
+                <p class="mt-1 text-[12px] text-[#6B776D]">{% translate "Cálculo automático enviado para a etapa do participante." %}</p>
+
+                <dl class="mt-4 divide-y divide-[#ECEFEA] border-t border-[#ECEFEA]">
+                    <div class="flex items-center justify-between gap-3 py-3">
+                        <dt class="text-[13px] text-[#6B776D]">{% translate "Quantidade SJC" %}</dt>
+                        <dd class="redemption-summary-value font-mono text-[16px] text-[#17211A]" id="preview-sjc">0,00 SJC</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-3 py-3">
+                        <dt class="text-[13px] text-[#6B776D]">{% translate "Massa equivalente" %}</dt>
+                        <dd class="redemption-summary-value font-mono text-[16px] text-[#17211A]" id="preview-kg">0,00 kg</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-3 pt-3">
+                        <dt class="text-[13px] text-[#6B776D]">{% translate "Unidades mínimas" %}</dt>
+                        <dd class="redemption-summary-value font-mono text-[15px] text-[#17211A]" id="preview-minimal">0</dd>
+                    </div>
+                </dl>
+            </div>
+
+            <div class="redemption-summary-card rounded-[10px] border border-[#E2E5DE] bg-white p-6">
+                <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Próximos passos" %}</h2>
+                <ol class="redemption-steps-list mt-4 space-y-3 text-[13px] leading-6 text-[#536057]">
+                    <li class="flex items-start gap-3">
+                        <span class="redemption-step-badge mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#E2E5DE] bg-white text-[12px] font-semibold text-[#1E6B3C]">1</span>
+                        <span>{% translate "O pedido é salvo localmente aguardando a solicitação do participante." %}</span>
+                    </li>
+                    <li class="flex items-start gap-3">
+                        <span class="redemption-step-badge mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#E2E5DE] bg-white text-[12px] font-semibold text-[#1E6B3C]">2</span>
+                        <span>{% translate "Um link exclusivo (válido por 7 dias) é gerado para o detentor assinar com a carteira." %}</span>
+                    </li>
+                    <li class="flex items-start gap-3">
+                        <span class="redemption-step-badge mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#E2E5DE] bg-white text-[12px] font-semibold text-[#1E6B3C]">3</span>
+                        <span>{% translate "Após a solicitação on-chain, o armazém autoriza e conclui a queima dos tokens." %}</span>
+                    </li>
+                </ol>
+            </div>
+        </aside>
+    </div>
+</div>
+
+<script>
+(function () {
+    const amountInput = document.getElementById("{{ form.amount_sjc.id_for_label }}");
+    const previewSjc = document.getElementById("preview-sjc");
+    const previewKg = document.getElementById("preview-kg");
+    const previewMinimal = document.getElementById("preview-minimal");
+    if (!amountInput || !previewSjc || !previewKg || !previewMinimal) return;
+
+    const ptFormatter = new Intl.NumberFormat("pt-BR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+    const intFormatter = new Intl.NumberFormat("pt-BR");
+
+    function updatePreview() {
+        const raw = (amountInput.value || "").replace(",", ".").trim();
+        const value = Number.parseFloat(raw);
+        if (!Number.isFinite(value) || value <= 0) {
+            previewSjc.textContent = "0,00 SJC";
+            previewKg.textContent = "0,00 kg";
+            previewMinimal.textContent = "0";
+            return;
+        }
+        const rounded = Math.round(value * 100) / 100;
+        const kg = rounded * 60;
+        const minimal = Math.round(rounded * 1_000_000);
+        previewSjc.textContent = `${ptFormatter.format(rounded)} SJC`;
+        previewKg.textContent = `${ptFormatter.format(kg)} kg`;
+        previewMinimal.textContent = intFormatter.format(minimal);
+    }
+
+    amountInput.addEventListener("input", updatePreview);
+    updatePreview();
+})();
+</script>
+{% endblock %}

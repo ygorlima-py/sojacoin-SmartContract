@@ -5323,3 +5323,767 @@ msgstr "Signing is unavailable for this batch."
 
 msgid "Opções de cancelamento"
 msgstr "Cancellation options"
+
+msgid "Resgates"
+msgstr "Redemptions"
+
+msgid "Resgates — SojaCoin"
+msgstr "Redemptions — SojaCoin"
+
+msgid "Retiradas físicas de soja e queima de SJC para"
+msgstr "Physical soybean withdrawals and SJC burns for"
+
+msgid "Resumo de resgates"
+msgstr "Redemptions summary"
+
+msgid "Pedidos aguardando assinatura na rede"
+msgstr "Requests awaiting on-chain signature"
+
+msgid "Solicitados ou autorizados para retirada"
+msgstr "Requested or authorized for withdrawal"
+
+msgid "Concluídos"
+msgstr "Completed"
+
+msgid "Retiradas liquidadas e SJC queimados"
+msgstr "Settled withdrawals and burned SJC"
+
+msgid "Participante, nº do resgate ou carteira"
+msgstr "Participant, redemption ID, or wallet"
+
+msgid "Buscar por nome, ID ou 0x..."
+msgstr "Search by name, ID, or 0x..."
+
+msgid "Aguardando solicitação do participante"
+msgstr "Awaiting participant request"
+
+msgid "Solicitação enviada à blockchain"
+msgstr "Request submitted to blockchain"
+
+msgid "Solicitado (SJC em custódia)"
+msgstr "Requested (SJC in escrow)"
+
+msgid "Autorização enviada à blockchain"
+msgstr "Authorization submitted to blockchain"
+
+msgid "Retirada autorizada"
+msgstr "Withdrawal authorized"
+
+msgid "Conclusão e queima enviadas à blockchain"
+msgstr "Completion and burn submitted to blockchain"
+
+msgid "Concluído (SJC queimado)"
+msgstr "Completed (SJC burned)"
+
+msgid "Cancelamento enviado à blockchain"
+msgstr "Cancellation submitted to blockchain"
+
+msgid "Pedidos de resgate"
+msgstr "Redemption requests"
+
+msgid "Novo resgate"
+msgstr "New redemption"
+
+msgid "Resgate"
+msgstr "Redemption"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Em breve"
+msgstr "Coming soon"
+
+msgid "Tela de detalhes será habilitada na próxima etapa"
+msgstr "The details screen will be enabled in the next step"
+
+msgid "Nenhum resgate encontrado"
+msgstr "No redemptions found"
+
+msgid "Nenhum pedido corresponde aos filtros informados. Tente ajustar a busca ou limpar os filtros."
+msgstr "No requests match the selected filters. Try adjusting your search or clearing the filters."
+
+msgid "Limpar filtros"
+msgstr "Clear filters"
+
+msgid "Nenhum resgate cadastrado"
+msgstr "No redemptions registered"
+
+msgid "Crie um pedido de resgate para gerar o link do participante, colocar os SJC em custódia e acompanhar a retirada física até a queima dos tokens."
+msgstr "Create a redemption request to generate the participant link, place SJC in escrow, and track the physical withdrawal through token burn."
+
+msgid "Novo resgate — SojaCoin"
+msgstr "New redemption — SojaCoin"
+
+msgid "Voltar aos resgates"
+msgstr "Back to redemptions"
+
+msgid "Nenhuma unidade elegível encontrada."
+msgstr "No eligible units found."
+
+msgid "Cadastre e registre pelo menos uma unidade ativa na blockchain antes de iniciar um resgate."
+msgstr "Register at least one active unit on the blockchain before starting a redemption."
+
+msgid "Nenhum participante confirmado encontrado."
+msgstr "No confirmed participants found."
+
+msgid "Cadastre e confirme um participante na blockchain antes de criar um pedido de resgate."
+msgstr "Register and confirm a participant on the blockchain before creating a redemption request."
+
+msgid "Confira os campos destacados antes de continuar."
+msgstr "Review the highlighted fields before continuing."
+
+msgid "Unidade e participante"
+msgstr "Unit and participant"
+
+msgid "Defina o armazém de origem e a carteira detentora dos tokens SJC."
+msgstr "Select the origin warehouse and the wallet holding the SJC tokens."
+
+msgid "Unidade de retirada"
+msgstr "Withdrawal unit"
+
+msgid "Unidades ativas e já registradas na blockchain."
+msgstr "Active units already registered on the blockchain."
+
+msgid "Participante detentor"
+msgstr "Token holder participant"
+
+msgid "Somente participantes com cadastro confirmado na blockchain."
+msgstr "Only participants with a confirmed blockchain registration."
+
+msgid "Tipo e quantidade de SJC"
+msgstr "Redemption type and SJC amount"
+
+msgid "Escolha a modalidade do resgate e informe o volume a ser resgatado."
+msgstr "Choose the redemption type and enter the amount to redeem."
+
+msgid "Tipo de resgate"
+msgstr "Redemption type"
+
+msgid "Retirada física"
+msgstr "Physical withdrawal"
+
+msgid "Liquidação financeira"
+msgstr "Financial settlement"
+
+msgid "Carregamento físico do grão na unidade com emissão de NF-e de retorno."
+msgstr "Physical grain loading at the unit with a return tax invoice (NF-e)."
+
+msgid "Liquidação operacional do saldo em SJC sem retirada imediata por caminhão."
+msgstr "Operational settlement of the SJC balance without immediate truck pickup."
+
+msgid "Quantidade em SJC"
+msgstr "SJC amount"
+
+msgid "Informe até 2 casas decimais (1,00 SJC = 60,00 kg de soja)."
+msgstr "Enter up to 2 decimal places (1.00 SJC = 60.00 kg of soybeans)."
+
+msgid "Observações operacionais"
+msgstr "Operational notes"
+
+msgid "Opcional. Ex.: placa do veículo, janela de carregamento ou referência interna."
+msgstr "Optional. E.g., vehicle plate, loading window, or internal reference."
+
+msgid "Informações de apoio para a operação no armazém (opcional)"
+msgstr "Supporting details for the warehouse operation (optional)"
+
+msgid "Criar pedido de resgate"
+msgstr "Create redemption request"
+
+msgid "Resumo da conversão"
+msgstr "Conversion summary"
+
+msgid "Cálculo automático enviado para a etapa do participante."
+msgstr "Automatic calculation sent to the participant step."
+
+msgid "Quantidade SJC"
+msgstr "SJC amount"
+
+msgid "Massa equivalente"
+msgstr "Equivalent weight"
+
+msgid "Unidades mínimas"
+msgstr "Minimal units"
+
+msgid "Próximos passos"
+msgstr "Next steps"
+
+msgid "O pedido é salvo localmente aguardando a solicitação do participante."
+msgstr "The request is saved locally while awaiting the participant's submission."
+
+msgid "Um link exclusivo (válido por 7 dias) é gerado para o detentor assinar com a carteira."
+msgstr "A unique link (valid for 7 days) is generated for the holder to sign with their wallet."
+
+msgid "Após a solicitação on-chain, o armazém autoriza e conclui a queima dos tokens."
+msgstr "After the on-chain request, the warehouse authorizes and completes the token burn."
+
+msgid "Pedido de resgate #%(redemption_id)s criado com sucesso. O link inicial do participante foi gerado."
+msgstr "Redemption request #%(redemption_id)s created successfully. The initial participant link has been generated."
+
+msgid "%(redemption_count)s pedido registrado"
+msgid_plural "%(redemption_count)s pedidos registrados"
+msgstr[0] "%(redemption_count)s request registered"
+msgstr[1] "%(redemption_count)s requests registered"
+
+msgid "ERP do armazém"
+msgstr "Warehouse ERP"
+
+msgid "Portal do participante"
+msgstr "Participant portal"
+
+msgid "Resgate #"
+msgstr "Redemption #"
+
+msgid "Pedido registrado localmente. Nenhuma transação foi enviada à blockchain até o momento."
+msgstr "Request saved locally. No blockchain transaction has been submitted yet."
+
+msgid "Resgate cancelado"
+msgstr "Redemption canceled"
+
+msgid "Cancelado localmente antes do envio à blockchain. O registro permanece no histórico de auditoria."
+msgstr "Canceled locally before blockchain submission. The record remains in the audit history."
+
+msgid "O pedido foi encerrado e os tokens em custódia voltaram ao detentor."
+msgstr "The request was closed and the escrowed tokens were returned to the holder."
+
+msgid "Resgate concluído e SJC queimado"
+msgstr "Redemption completed and SJC burned"
+
+msgid "A entrega e a nota fiscal de retorno foram confirmadas na blockchain."
+msgstr "The delivery and return tax invoice were confirmed on the blockchain."
+
+msgid "Retirada autorizada na unidade"
+msgstr "Withdrawal authorized at the unit"
+
+msgid "Os tokens SJC estão reservados para queima após o registro da entrega física."
+msgstr "The SJC tokens are reserved for burning once physical delivery is recorded."
+
+msgid "Solicitação confirmada na blockchain"
+msgstr "Request confirmed on the blockchain"
+
+msgid "O participante colocou os SJC em custódia. Aguardando autorização do armazém."
+msgstr "The participant placed SJC into escrow. Awaiting warehouse authorization."
+
+msgid "Pedido precisa de conferência"
+msgstr "Request needs review"
+
+msgid "Há uma divergência operacional que precisa ser verificada antes de prosseguir."
+msgstr "There is an operational discrepancy that must be reviewed before continuing."
+
+msgid "Transação submetida e aguardando confirmação da rede."
+msgstr "Transaction submitted and awaiting network confirmation."
+
+msgid "1. Pedido criado"
+msgstr "1. Request created"
+
+msgid "Salvo localmente"
+msgstr "Saved locally"
+
+msgid "2. Solicitação na rede"
+msgstr "2. On-chain request"
+
+msgid "SJC em custódia"
+msgstr "SJC in escrow"
+
+msgid "Etapa atual — aguardando participante"
+msgstr "Current step — awaiting participant"
+
+msgid "3. Autorização e queima"
+msgstr "3. Authorization and burn"
+
+msgid "Queima concluída"
+msgstr "Burn completed"
+
+msgid "Aguardando etapas do armazém"
+msgstr "Awaiting warehouse steps"
+
+msgid "Aguardando etapa 2"
+msgstr "Awaiting step 2"
+
+msgid "Resumo do pedido"
+msgstr "Request summary"
+
+msgid "ID na blockchain:"
+msgstr "Blockchain ID:"
+
+msgid "Copiada"
+msgstr "Copied"
+
+msgid "Modalidade"
+msgstr "Type"
+
+msgid "Volume solicitado"
+msgstr "Requested volume"
+
+msgid "unid. mín."
+msgstr "min. units"
+
+msgid "Link do participante"
+msgstr "Participant link"
+
+msgid "Acesso individual válido por 7 dias para assinatura com a carteira"
+msgstr "Individual access valid for 7 days for wallet signing"
+
+msgid "Link ativo"
+msgstr "Active link"
+
+msgid "Utilizado"
+msgstr "Used"
+
+msgid "Revogado"
+msgstr "Revoked"
+
+msgid "Expirado"
+msgstr "Expired"
+
+msgid "Endereço do link gerado"
+msgstr "Generated link URL"
+
+msgid "Por segurança, este código secreto não fica salvo em texto aberto no banco. A página pública de assinatura do participante será habilitada na próxima etapa."
+msgstr "For security, this secret code is not stored in plain text in the database. The public participant signing page will be enabled in the next step."
+
+msgid "Existe um link ativo, mas o código secreto não está disponível nesta sessão."
+msgstr "An active link exists, but the secret code is not available in this session."
+
+msgid "Se precisar copiar o link novamente, gere um novo link no painel ao lado para revogar o anterior."
+msgstr "If you need to copy the link again, generate a new link in the side panel to revoke the previous one."
+
+msgid "Todos os links deste pedido foram revogados com o cancelamento."
+msgstr "All links for this request were revoked upon cancellation."
+
+msgid "Não há um link ativo aberto para este pedido no momento."
+msgstr "There is currently no open active link for this request."
+
+msgid "Gerado em"
+msgstr "Generated at"
+
+msgid "Revogado em"
+msgstr "Revoked at"
+
+msgid "Utilizado em"
+msgstr "Used at"
+
+msgid "Válido até"
+msgstr "Valid until"
+
+msgid "Observações e contratos vinculados"
+msgstr "Notes and linked contracts"
+
+msgid "Nenhuma observação informada na criação do pedido."
+msgstr "No notes provided when creating the request."
+
+msgid "Contrato SojaCoin"
+msgstr "SojaCoin contract"
+
+msgid "Contrato UnitRegistry"
+msgstr "UnitRegistry contract"
+
+msgid "Ações do pedido"
+msgstr "Request actions"
+
+msgid "Gerar novo link do participante"
+msgstr "Generate new participant link"
+
+msgid "Revoga o link anterior e emite um novo link exclusivo com validade de 7 dias."
+msgstr "Revokes the previous link and issues a new unique link valid for 7 days."
+
+msgid "Gerar novo link"
+msgstr "Generate new link"
+
+msgid "Cancelar antes da blockchain"
+msgstr "Cancel before blockchain"
+
+msgid "Como o participante ainda não enviou a solicitação na rede, o pedido pode ser cancelado localmente sem custo de gas."
+msgstr "Since the participant has not submitted the request on-chain yet, it can be canceled locally with no gas cost."
+
+msgid "Cancelar pedido"
+msgstr "Cancel request"
+
+msgid "Motivo do cancelamento"
+msgstr "Cancellation reason"
+
+msgid "Ex.: erro de digitação na quantidade ou mudança de unidade (opcional)"
+msgstr "E.g., typo in amount or unit change (optional)"
+
+msgid "Confirmar cancelamento local"
+msgstr "Confirm local cancellation"
+
+msgid "Detalhes do cancelamento"
+msgstr "Cancellation details"
+
+msgid "Cancelado em"
+msgstr "Canceled at"
+
+msgid "Motivo informado"
+msgstr "Provided reason"
+
+msgid "As ações on-chain de autorização e conclusão da retirada serão liberadas nas próximas etapas."
+msgstr "The on-chain withdrawal authorization and completion actions will be enabled in the next steps."
+
+msgid "Transações na blockchain"
+msgstr "Blockchain transactions"
+
+msgid "Nenhuma transação foi enviada à blockchain para este resgate até o momento."
+msgstr "No blockchain transactions have been submitted for this redemption yet."
+
+msgid "O pedido de resgate não foi encontrado nesta empresa."
+msgstr "The redemption request was not found in this company."
+
+msgid "Um novo link de solicitação só pode ser gerado enquanto o pedido aguarda o participante."
+msgstr "A new request link can only be generated while the order awaits the participant."
+
+msgid "Somente pedidos ainda não enviados à blockchain podem ser cancelados localmente."
+msgstr "Only orders not yet submitted to the blockchain can be canceled locally."
+
+msgid "Este pedido já possui tentativa registrada para a blockchain."
+msgstr "This order already has a blockchain submission attempt."
+
+msgid "Novo link do participante gerado com validade de 7 dias. O link anterior foi revogado."
+msgstr "New participant link generated with 7-day validity. The previous link has been revoked."
+
+msgid "Informe um motivo de cancelamento válido antes de continuar."
+msgstr "Enter a valid cancellation reason before continuing."
+
+msgid "Pedido de resgate #%(redemption_id)s cancelado localmente antes da blockchain."
+msgstr "Redemption request #%(redemption_id)s canceled locally before blockchain submission."
+
+msgid "%(company_name)s gerou um pedido de resgate vinculado à unidade %(unit_name)s no SojaCoin e aguarda a assinatura da sua carteira."
+msgstr "%(company_name)s created a redemption request linked to unit %(unit_name)s on SojaCoin and is waiting for your wallet signature."
+
+msgid "Resumo do resgate"
+msgstr "Redemption summary"
+
+msgid "Quantidade"
+msgstr "Quantity"
+
+msgid "Carteira esperada na MetaMask"
+msgstr "Expected wallet in MetaMask"
+
+msgid "Acesse o link exclusivo abaixo para conferir os dados e enviar a solicitação pela carteira"
+msgstr "Access the exclusive link below to review the details and submit the request with your wallet"
+
+msgid "Ex.: participante@fazenda.com.br"
+msgstr "e.g., participant@farm.com"
+
+msgid "Configure um endereço público para gerar o link do participante."
+msgstr "Configure a public base URL to generate the participant link."
+
+msgid "O link só pode ser enviado por e-mail enquanto o pedido aguarda o participante."
+msgstr "The link can only be emailed while the request is awaiting the participant."
+
+msgid "Link para solicitação de resgate no SojaCoin"
+msgstr "Link to submit your SojaCoin redemption request"
+
+msgid "Não foi possível enviar o e-mail pelo servidor configurado. Confira as configurações de e-mail."
+msgstr "Could not send the email through the configured server. Check your email settings."
+
+msgid "O servidor de e-mail não confirmou o envio da mensagem."
+msgstr "The mail server did not confirm message delivery."
+
+msgid "Por segurança, este código secreto não fica salvo em texto aberto no banco e aparece apenas nesta sessão."
+msgstr "For security, this secret token is not stored in plain text in the database and appears only during this session."
+
+msgid "Você pode enviar por e-mail (um novo link será gerado e enviado automaticamente) ou gerar um novo link no painel ao lado para copiar."
+msgstr "You can send it by email (a new link will be generated and sent automatically) or generate a new link in the side panel to copy."
+
+msgid "Enviar link por e-mail ao participante"
+msgstr "Email link to participant"
+
+msgid "Envia o link ativo atual sem invalidar o endereço exibido acima e atualiza o cadastro caso o e-mail seja alterado."
+msgstr "Sends the current active link without invalidating the URL above and updates the record if the email changes."
+
+msgid "Emite um novo link válido por 7 dias e envia diretamente para a caixa de entrada informada."
+msgstr "Issues a new 7-day link and delivers it directly to the entered inbox."
+
+msgid "Enviar por e-mail"
+msgstr "Send by email"
+
+msgid "Último envio por e-mail"
+msgstr "Last email delivery"
+
+msgid "Link enviado por e-mail para %(email)s (mantido o link ativo atual)."
+msgstr "Link emailed to %(email)s (kept the current active link)."
+
+msgid "Novo link válido por 7 dias emitido e enviado para %(email)s."
+msgstr "New 7-day link issued and emailed to %(email)s."
+
+msgid "A rede ainda não confirmou esta transação."
+msgstr "The network has not confirmed this transaction yet."
+
+msgid "A transação falhou na rede. Você pode iniciar uma nova tentativa."
+msgstr "The transaction failed on the network. You can start a new attempt."
+
+msgid "Solicitação de resgate confirmada na blockchain."
+msgstr "Redemption request confirmed on the blockchain."
+
+msgid "A transação precisa de conferência administrativa."
+msgstr "The transaction requires administrative review."
+
+msgid "Os dados enviados não formam um JSON válido."
+msgstr "The submitted payload is not valid JSON."
+
+msgid "Os dados enviados devem ser um objeto JSON."
+msgstr "The submitted payload must be a JSON object."
+
+msgid "Informe um %(label)s válido."
+msgstr "Enter a valid %(label)s."
+
+msgid "Informe um %(label)s positivo."
+msgstr "Enter a positive %(label)s."
+
+msgid "Ação não autorizada."
+msgstr "Action not authorized."
+
+msgid "Confira os dados enviados."
+msgstr "Review the submitted data."
+
+msgid "Não foi possível consultar a rede agora. Sua tentativa foi preservada."
+msgstr "Could not reach the network right now. Your attempt was preserved."
+
+msgid "Este link de solicitação é inválido."
+msgstr "This request link is invalid."
+
+msgid "Este link de solicitação não foi encontrado."
+msgstr "This request link was not found."
+
+msgid "Este link de solicitação foi revogado."
+msgstr "This request link has been revoked."
+
+msgid "Este link já foi utilizado para solicitar o resgate."
+msgstr "This link has already been used to submit the redemption request."
+
+msgid "A solicitação deste resgate já está em andamento na rede."
+msgstr "This redemption request is already in progress on the network."
+
+msgid "Este resgate não está mais aguardando solicitação."
+msgstr "This redemption is no longer awaiting submission."
+
+msgid "Este link de solicitação expirou. Peça um novo link ao armazém."
+msgstr "This request link has expired. Request a new link from the warehouse."
+
+msgid "Este resgate não aceita mais novas solicitações por este link."
+msgstr "This redemption no longer accepts new requests through this link."
+
+msgid "A carteira está conectada em outra rede. Selecione %(network)s (ID %(chain_id)s)."
+msgstr "Wallet is connected to another network. Select %(network)s (ID %(chain_id)s)."
+
+msgid "Informe uma carteira MetaMask válida para continuar."
+msgstr "Enter a valid MetaMask wallet address to continue."
+
+msgid "Conecte a carteira cadastrada do participante (%(expected)s) na MetaMask."
+msgstr "Connect the registered participant wallet (%(expected)s) in MetaMask."
+
+msgid "Não há código de contrato publicado no endereço %(address)s desta rede."
+msgstr "No contract bytecode is deployed at %(address)s on this network."
+
+msgid "A rede blockchain deste resgate não está ativa."
+msgstr "The blockchain network for this redemption is inactive."
+
+msgid "O contrato SojaCoin vinculado a este resgate não está ativo."
+msgstr "The SojaCoin contract linked to this redemption is inactive."
+
+msgid "O contrato UnitRegistry vinculado a este resgate não está ativo."
+msgstr "The UnitRegistry contract linked to this redemption is inactive."
+
+msgid "O contrato SojaCoin está pausado no momento e não aceita novas solicitações."
+msgstr "The SojaCoin contract is currently paused and does not accept new requests."
+
+msgid "O UnitRegistry configurado no contrato SojaCoin diverge do contrato salvo no resgate."
+msgstr "The UnitRegistry configured on SojaCoin differs from the contract saved on the redemption."
+
+msgid "A carteira do participante ainda não está registrada no contrato SojaCoin."
+msgstr "The participant wallet is not registered on the SojaCoin contract yet."
+
+msgid "Saldo disponível em SJC insuficiente na carteira para solicitar este resgate (disponível: %(available)s SJC, necessário: %(required)s SJC)."
+msgstr "Insufficient unlocked SJC balance in wallet for this redemption (available: %(available)s SJC, required: %(required)s SJC)."
+
+msgid "A unidade selecionada não possui lastro físico disponível suficiente no contrato."
+msgstr "The selected unit does not have enough available physical inventory in the contract."
+
+msgid "O nó RPC retornou dados de transação inválidos."
+msgstr "The RPC node returned invalid transaction data."
+
+msgid "A tentativa não possui rede e contrato configurados."
+msgstr "The attempt has no network and contract configured."
+
+msgid "Tentativa de solicitação não encontrada para este link."
+msgstr "Request attempt not found for this link."
+
+msgid "Já existe um envio em aberto para esta solicitação. Informe a hash exibida na carteira ou aguarde a confirmação na rede."
+msgstr "An open submission already exists for this request. Enter the hash shown in your wallet or wait for network confirmation."
+
+msgid "Esta tentativa não está preparada para início de envio."
+msgstr "This attempt is not ready to initiate submission."
+
+msgid "Não é possível cancelar uma tentativa cujo envio já recebeu hash da rede."
+msgstr "Cannot cancel an attempt whose submission already has a transaction hash."
+
+msgid "Envio cancelado na carteira pelo participante."
+msgstr "Submission canceled in wallet by the participant."
+
+msgid "Informe uma hash de transação válida (0x + 64 dígitos)."
+msgstr "Enter a valid transaction hash (0x + 64 hex characters)."
+
+msgid "Esta tentativa já possui outra hash de transação vinculada."
+msgstr "This attempt already has a different transaction hash linked."
+
+msgid "Esta tentativa não pode mais receber uma hash de envio."
+msgstr "This attempt can no longer receive a transaction hash."
+
+msgid "Esta hash de transação já foi associada a outro registro."
+msgstr "This transaction hash is already linked to another record."
+
+msgid "A transação informada ainda não aparece no nó RPC. Aguarde alguns segundos e tente conferir novamente."
+msgstr "The entered transaction does not appear on the RPC node yet. Wait a few seconds and check again."
+
+msgid "A transação encontrada na rede foi enviada por outra carteira."
+msgstr "The transaction found on the network was sent by another wallet."
+
+msgid "A transação encontrada na rede não foi enviada para o contrato SojaCoin esperado."
+msgstr "The transaction found on the network was not sent to the expected SojaCoin contract."
+
+msgid "Os parâmetros da transação encontrada divergem do resgate preparado."
+msgstr "The transaction parameters found on the network differ from the prepared redemption."
+
+msgid "O evento retornado pertence a outra transação."
+msgstr "The returned event belongs to another transaction."
+
+msgid "O evento RedemptionRequested diverge dos parâmetros registrados neste resgate."
+msgstr "The RedemptionRequested event differs from the parameters saved on this redemption."
+
+msgid "O estado gravado atualmente no contrato SojaCoin diverge deste resgate."
+msgstr "The current SojaCoin contract state differs from this redemption."
+
+msgid "Este resgate já recebeu outro identificador na blockchain."
+msgstr "This redemption already received a different blockchain identifier."
+
+msgid "Não foi possível abrir esta solicitação de resgate."
+msgstr "Could not open this redemption request."
+
+msgid "Solicite ao armazém a verificação do pedido ou a emissão de um novo link."
+msgstr "Ask the warehouse to review the order or issue a new link."
+
+msgid "Solicitação de resgate | SojaCoin"
+msgstr "Redemption request | SojaCoin"
+
+msgid "Solicitação de resgate"
+msgstr "Redemption request"
+
+msgid "Confirme e envie sua solicitação de resgate"
+msgstr "Confirm and submit your redemption request"
+
+msgid "Confira os volumes e a unidade de destino antes de enviar a transação pela sua carteira MetaMask."
+msgstr "Review the quantities and destination unit before sending the transaction from your MetaMask wallet."
+
+msgid "Solicitação registrada"
+msgstr "Request recorded"
+
+msgid "Aguardando confirmação na rede"
+msgstr "Awaiting network confirmation"
+
+msgid "Envio pendente de verificação"
+msgstr "Submission pending check"
+
+msgid "Resumo da solicitação"
+msgstr "Request summary"
+
+msgid "Modalidade do resgate"
+msgstr "Redemption modality"
+
+msgid "Unidade física selecionada"
+msgstr "Selected physical unit"
+
+msgid "Rede e contrato"
+msgstr "Network & contract"
+
+msgid "Observações do pedido"
+msgstr "Order notes"
+
+msgid "Como funciona a custódia na rede"
+msgstr "How on-chain custody works"
+
+msgid "Ao confirmar a transação na MetaMask, seus tokens SJC saem do saldo livre e ficam em custódia no contrato inteligente até que o armazém autorize e conclua o resgate."
+msgstr "Upon confirming in MetaMask, your SJC tokens leave your free balance and enter smart contract custody until the warehouse authorizes and completes the redemption."
+
+msgid "Se for retirada física com sobra no embarque, a diferença não entregue em soja volta automaticamente em SJC para a sua carteira no fechamento do resgate."
+msgstr "For physical withdrawal with unshipped remainder, the undelivered SJC balance returns automatically to your wallet upon completion."
+
+msgid "Solicitação concluída"
+msgstr "Request completed"
+
+msgid "Recuperar envio"
+msgstr "Recover submission"
+
+msgid "Concluir na carteira"
+msgstr "Finish in wallet"
+
+msgid "Enviar solicitação on-chain"
+msgstr "Submit on-chain request"
+
+msgid "O pedido #%(chain_id)s está ativo na blockchain e já pode ser autorizado pelo armazém."
+msgstr "Request #%(chain_id)s is active on the blockchain and ready for warehouse authorization."
+
+msgid "Transação enviada; aguardando confirmação"
+msgstr "Transaction sent; awaiting confirmation"
+
+msgid "Se a carteira exibiu uma hash de transação, cole abaixo para vincular esta mesma tentativa sem duplicar o resgate."
+msgstr "If your wallet displayed a transaction hash, paste it below to link this same attempt without duplicating the redemption."
+
+msgid "Transação preparada e pronta para envio."
+msgstr "Transaction prepared and ready to submit."
+
+msgid "Confirme o envio de requestRedemption pela carteira MetaMask conectada."
+msgstr "Confirm sending requestRedemption from the connected MetaMask wallet."
+
+msgid "Continuar na MetaMask"
+msgstr "Continue in MetaMask"
+
+msgid "Conecte esta carteira na MetaMask"
+msgstr "Connect this wallet in MetaMask"
+
+msgid "Solicitar resgate com MetaMask"
+msgstr "Request redemption with MetaMask"
+
+msgid "Ative o JavaScript no navegador para conectar a sua carteira."
+msgstr "Enable JavaScript in your browser to connect your wallet."
+
+msgid "Este link não pode mais iniciar uma nova solicitação. Peça um novo link ao armazém."
+msgstr "This link can no longer start a new request. Request a new link from the warehouse."
+
+msgid "Sua chave privada nunca sai da carteira. O sistema prepara os parâmetros e acompanha somente a transação pública enviada por você."
+msgstr "Your private key never leaves your wallet. The system prepares parameters and tracks only the public transaction you submit."
+
+msgid "%(email)s (Principal)"
+msgstr "%(email)s (Primary)"
+
+msgid "Outro e-mail"
+msgstr "Other email"
+
+msgid "Ex.: financeiro@fazenda.com.br"
+msgstr "e.g., finance@farm.com"
+
+msgid "Informar outro e-mail..."
+msgstr "Enter another email..."
+
+msgid "Selecione um e-mail válido da lista."
+msgstr "Select a valid email from the list."
+
+msgid "Novo e-mail destinatário"
+msgstr "New recipient email"
+
+msgid "Envia o link ativo atual sem invalidar o endereço exibido acima. Você pode escolher um e-mail do participante ou informar outro destinatário."
+msgstr "Sends the current active link without invalidating the URL above. You can pick a participant email or enter another recipient."
+
+msgid "Emite um novo link válido por 7 dias e envia para o destinatário selecionado."
+msgstr "Issues a new 7-day link and delivers it to the selected recipient."
+
+msgid "Nenhum e-mail cadastrado para este participante"
+msgstr "No email registered for this participant"
+
+msgid "Cadastre um e-mail no participante antes de enviar o link."
+msgstr "Register an email on the participant before sending the link."
+
+msgid "Envia o link ativo atual sem invalidar o endereço exibido acima para o e-mail selecionado."
+msgstr "Sends the current active link without invalidating the URL above to the selected email."
+
+msgid "Emite um novo link válido por 7 dias e envia para o e-mail selecionado."
+msgstr "Issues a new 7-day link and delivers it to the selected email."

@@ -78,6 +78,7 @@ INSTALLED_APPS = [
     'issuance_batches.apps.IssuanceBatchesConfig',
     'audits.apps.AuditsConfig',
     'dashboard.apps.DashboardConfig',
+    'redemptions.apps.RedemptionsConfig',
 ]
 
 MIDDLEWARE = [

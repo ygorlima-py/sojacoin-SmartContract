@@ -1992,3 +1992,30 @@ msgstr "Could not cancel the submission."
 
 msgid "O servidor não confirmou a etapa de envio. Não envie outra: atualize a página e confira o estado da tentativa."
 msgstr "The server did not confirm the submission step. Do not submit again; refresh the page and check the attempt status."
+
+msgid "Abra este link em um navegador com MetaMask ou outra carteira EVM."
+msgstr "Open this link in a browser with MetaMask or another EVM wallet."
+
+msgid "A carteira conectada não corresponde ao detentor deste resgate."
+msgstr "The connected wallet does not match this redemption holder."
+
+msgid "A carteira está na rede %(chainId)s. Troque para a rede do resgate (ID %(expected)s)."
+msgstr "The wallet is on network %(chainId)s. Switch to the redemption network (ID %(expected)s)."
+
+msgid "Esta tentativa já abriu a carteira. Informe a hash exibida ou aguarde a confirmação."
+msgstr "This attempt already opened the wallet. Enter the displayed hash or wait for confirmation."
+
+msgid "Você recusou o envio na carteira. Você pode tentar novamente quando desejar."
+msgstr "You declined the submission in your wallet. You can try again whenever you wish."
+
+msgid "A carteira não retornou uma confirmação clara. Se uma hash foi exibida, informe-a abaixo."
+msgstr "The wallet did not return a clear confirmation. If a hash appeared, enter it below."
+
+msgid "Hash registrada. Consultando confirmação na blockchain..."
+msgstr "Hash recorded. Checking blockchain confirmation..."
+
+msgid "A hash retornada ficou disponível abaixo para tentar registrar novamente."
+msgstr "The returned hash is available below to retry registration."
+
+msgid "Copiado"
+msgstr "Copied"

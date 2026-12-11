@@ -212,6 +212,20 @@ def _lock_issuance_batch_attempt(record: BlockchainTransaction) -> Any | None:
     )
 
 
+def _lock_redemption_attempt(record: BlockchainTransaction) -> Any | None:
+    """Lock a redemption action when this transaction belongs to redemptions."""
+
+    if record.operation_type != "redemption":
+        return None
+    attempt_model = apps.get_model("redemptions", "RedemptionAttempt")
+    return (
+        attempt_model.objects.select_for_update()
+        .select_related("redemption")
+        .filter(transaction_id=record.pk)
+        .first()
+    )
+
+
 def _mark_receipt_operation_for_review(attempt: Any | None) -> None:
     """Keep the local load from appearing complete after one of its calls reorgs."""
 
@@ -318,6 +332,7 @@ def submit_transaction(
         
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
+        redemption_attempt = _lock_redemption_attempt(record)
         locked = _lock_transaction(record)
 
         if locked.status == BlockchainTransaction.Status.SUBMITTED:
@@ -416,6 +431,13 @@ def submit_transaction(
             or issuance_batch_attempt.submission_started_at is None
         ):
             raise ValidationError("A tentativa do lote não está aguardando envio da carteira.")
+
+        if locked.operation_type == "redemption" and (
+            redemption_attempt is None
+            or not redemption_attempt.is_open
+            or redemption_attempt.submission_started_at is None
+        ):
+            raise ValidationError("A tentativa de resgate não está aguardando o envio da carteira.")
         
         if (
             locked.operation_type == DEPLOYMENT_OPERATION_TYPE
@@ -483,6 +505,7 @@ def confirm_transaction(
         )
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
+        redemption_attempt = _lock_redemption_attempt(record)
         locked = _lock_transaction(record)
         if locked.status == BlockchainTransaction.Status.CONFIRMED:
             if locked.block_number == block_number and locked.block_hash == canonical_block_hash:
@@ -519,6 +542,10 @@ def confirm_transaction(
             issuance_batch_attempt is None or not issuance_batch_attempt.is_open
         ):
             raise ValidationError("A tentativa do lote não está aberta para confirmação.")
+        if locked.operation_type == "redemption" and (
+            redemption_attempt is None or not redemption_attempt.is_open
+        ):
+            raise ValidationError("A tentativa do resgate não está aberta para confirmação.")
 
         locked.block_number = block_number
         locked.block_hash = canonical_block_hash
@@ -537,6 +564,9 @@ def confirm_transaction(
         if issuance_batch_attempt is not None and issuance_batch_attempt.is_open:
             issuance_batch_attempt.is_open = False
             issuance_batch_attempt.save(update_fields=("is_open", "updated_at"))
+        if redemption_attempt is not None and redemption_attempt.is_open:
+            redemption_attempt.is_open = False
+            redemption_attempt.save(update_fields=("is_open", "updated_at"))
         return locked
 
 
@@ -575,6 +605,7 @@ def fail_transaction(
         )
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
+        redemption_attempt = _lock_redemption_attempt(record)
         locked = _lock_transaction(record)
         if locked.status == BlockchainTransaction.Status.FAILED:
             return locked
@@ -613,6 +644,8 @@ def fail_transaction(
             issuance_batch_attempt is None or not issuance_batch_attempt.is_open
         ):
             raise ValidationError("A tentativa do lote não pode ser encerrada neste estado.")
+        if locked.operation_type == "redemption" and redemption_attempt is None:
+            raise ValidationError("A tentativa do resgate não foi encontrada.")
 
         locked.error_message = error_message.strip()
         locked.status = BlockchainTransaction.Status.FAILED
@@ -645,6 +678,7 @@ def fail_transaction(
         if issuance_batch_attempt is not None and issuance_batch_attempt.is_open:
             issuance_batch_attempt.is_open = False
             issuance_batch_attempt.save(update_fields=("is_open", "updated_at"))
+        _close_failed_redemption_attempt(redemption_attempt)
         return locked
 
 
@@ -669,6 +703,7 @@ def mark_transaction_reorged(
         )
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
+        redemption_attempt = _lock_redemption_attempt(record)
         auditor_assignment_attempt = _lock_unit_auditor_assignment_attempt(record)
         unit_audit_attempt = _lock_unit_audit_submission_attempt(record)
         locked = _lock_transaction(record)
@@ -677,6 +712,7 @@ def mark_transaction_reorged(
             _mark_participant_terms_for_review(participant_attempt)
             _mark_receipt_operation_for_review(receipt_attempt)
             _mark_issuance_batch_for_review(issuance_batch_attempt, reason)
+            _mark_redemption_for_review(redemption_attempt)
             _mark_auditor_assignment_for_review(auditor_assignment_attempt, reason)
             _mark_unit_audit_attempt_for_review(unit_audit_attempt, reason)
             return locked
@@ -690,9 +726,47 @@ def mark_transaction_reorged(
         _mark_participant_terms_for_review(participant_attempt)
         _mark_receipt_operation_for_review(receipt_attempt)
         _mark_issuance_batch_for_review(issuance_batch_attempt, reason)
+        _mark_redemption_for_review(redemption_attempt)
         _mark_auditor_assignment_for_review(auditor_assignment_attempt, reason)
         _mark_unit_audit_attempt_for_review(unit_audit_attempt, reason)
         return locked
+
+
+def _close_failed_redemption_attempt(attempt: Any | None) -> None:
+    """Release an open redemption lock and roll back in-flight pre-chain statuses."""
+
+    if attempt is None:
+        return
+    if attempt.is_open:
+        attempt.is_open = False
+        attempt.save(update_fields=("is_open", "updated_at"))
+    redemption_model = apps.get_model("redemptions", "Redemption")
+    redemption = redemption_model.objects.select_for_update().get(pk=attempt.redemption_id)
+    rollback_map = {
+        "request_submitted": "awaiting_participant",
+        "authorization_submitted": "requested",
+        "completion_submitted": "authorized",
+        "cancel_submitted": "requested" if redemption.authorized_at is None else "authorized",
+    }
+    target_status = rollback_map.get(redemption.status)
+    if target_status:
+        redemption.status = target_status
+        redemption.save(update_fields=("status", "updated_at"))
+
+
+def _mark_redemption_for_review(attempt: Any | None) -> None:
+    """Flag a redemption for review when its confirmed transaction is reorged."""
+
+    if attempt is None:
+        return
+    if attempt.is_open:
+        attempt.is_open = False
+        attempt.save(update_fields=("is_open", "updated_at"))
+    redemption_model = apps.get_model("redemptions", "Redemption")
+    redemption = redemption_model.objects.select_for_update().get(pk=attempt.redemption_id)
+    if redemption.status != "needs_review":
+        redemption.status = "needs_review"
+        redemption.save(update_fields=("status", "updated_at"))
 
 
 def _mark_auditor_assignment_for_review(attempt: Any | None, reason: str) -> None:

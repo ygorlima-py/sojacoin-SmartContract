@@ -65,6 +65,16 @@
                             {% else %}
                                 {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-boxes-stacked w-[15px] shrink-0 text-center text-[12px]" label="Emissões" %}
                             {% endif %}
+                            {% if nav_company_id and company_has_units %}
+                                <a href="{% url 'redemptions:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'redemptions' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
+                                    <i class="fa-solid fa-fire w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
+                                    <span>{% translate "Resgates" %}</span>
+                                </a>
+                            {% elif nav_company_id %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-fire w-[15px] shrink-0 text-center text-[12px]" label="Resgates" %}
+                            {% else %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-fire w-[15px] shrink-0 text-center text-[12px]" label="Resgates" %}
+                            {% endif %}
                         </div>
                     </section>
 

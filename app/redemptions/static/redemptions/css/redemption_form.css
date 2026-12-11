@@ -1,0 +1,28 @@
+@media (min-width: 1024px) {
+    .redemption-form-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 370px;
+        align-items: start;
+        gap: 1.25rem;
+    }
+}
+
+.redemption-summary-card {
+    padding: 1.5rem;
+}
+
+.redemption-summary-value {
+    font-size: 1rem;
+    line-height: 1.5rem;
+}
+
+.redemption-steps-list {
+    font-size: 0.8125rem;
+    line-height: 1.45rem;
+}
+
+.redemption-step-badge {
+    width: 1.5rem;
+    height: 1.5rem;
+    font-size: 0.75rem;
+}

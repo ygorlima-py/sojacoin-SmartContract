@@ -1,0 +1,124 @@
+{% load i18n %}
+<section id="redemption-results" class="overflow-hidden rounded-[10px] border border-[#E0E4DC] bg-white">
+    <div class="flex flex-col gap-4 border-b border-[#E2E5DE] bg-white px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-3">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[15px] text-[#1E6B3C]" aria-hidden="true">
+                <i class="fa-solid fa-fire"></i>
+            </span>
+            <div>
+                <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Pedidos de resgate" %}</h2>
+                <p class="mt-0.5 text-[12px] text-[#7A867D]">
+                    {% blocktranslate count redemption_count=total_redemptions %}{{ redemption_count }} pedido registrado{% plural %}{{ redemption_count }} pedidos registrados{% endblocktranslate %}
+                </p>
+            </div>
+        </div>
+        <a href="{% url 'redemptions:create' company_id=company.pk %}" class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#185832] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/30 sm:w-auto sm:min-w-[210px]">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i>
+            <span>{% translate "Novo resgate" %}</span>
+        </a>
+    </div>
+
+    {% if redemptions %}
+        <div class="overflow-x-auto">
+            <table class="w-full min-w-[960px] table-fixed border-collapse text-left">
+                <colgroup>
+                    <col class="w-[12%]">
+                    <col class="w-[23%]">
+                    <col class="w-[17%]">
+                    <col class="w-[16%]">
+                    <col class="w-[18%]">
+                    <col class="w-[14%]">
+                </colgroup>
+                <thead class="bg-[#F8F9F6] text-[10px] font-bold uppercase tracking-[0.6px] text-[#657268]">
+                    <tr>
+                        <th class="px-5 py-3 text-left">{% translate "Resgate" %}</th>
+                        <th class="px-5 py-3 text-left">{% translate "Participante" %}</th>
+                        <th class="px-5 py-3 text-left">{% translate "Unidade" %}</th>
+                        <th class="px-5 py-3 text-right">{% translate "Volume" %}</th>
+                        <th class="px-5 py-3 text-center">{% translate "Situação" %}</th>
+                        <th class="px-5 py-3 text-right"><span class="sr-only">{% translate "Ação" %}</span></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E8EBE5] text-[12px]">
+                    {% for item in redemptions %}
+                        <tr class="hover:bg-[#FAFBF9]">
+                            <td class="px-5 py-4 align-top">
+                                <p class="font-medium text-[#17211A]">#{{ item.id }}</p>
+                                <p class="mt-0.5 text-[11px] text-[#7A867D]">
+                                    {% if item.chain_redemption_id %}
+                                        On-chain #{{ item.chain_redemption_id }}
+                                    {% else %}
+                                        {{ item.created_at|date:"d/m/Y H:i" }}
+                                    {% endif %}
+                                </p>
+                            </td>
+                            <td class="px-5 py-4 align-top">
+                                <p class="text-[#17211A]">{{ item.participant_name }}</p>
+                                <p class="mt-0.5 font-mono text-[11px] text-[#7A867D]">{{ item.holder_address_short }}</p>
+                            </td>
+                            <td class="px-5 py-4 align-top">
+                                <p class="text-[#465349]">{{ item.unit_name }}</p>
+                                <p class="mt-0.5 text-[11px] text-[#7A867D]">{{ item.kind_label }}</p>
+                            </td>
+                            <td class="px-5 py-4 text-right align-top tabular-nums">
+                                <p class="text-[#17211A]">{{ item.amount_sjc|floatformat:2 }} SJC</p>
+                                <p class="mt-0.5 text-[11px] text-[#7A867D]">{{ item.mass_kg|floatformat:2 }} kg</p>
+                            </td>
+                            <td class="px-5 py-4 text-center align-top">
+                                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-2.5 py-1 text-[10.5px] font-medium text-[#465349]">
+                                    {% if item.status == "completed" %}
+                                        <span class="h-1.5 w-1.5 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+                                    {% elif item.status == "awaiting_participant" or item.status == "request_submitted" %}
+                                        <span class="h-1.5 w-1.5 rounded-full bg-[#B45309]" aria-hidden="true"></span>
+                                    {% elif item.status == "canceled" or item.status == "needs_review" %}
+                                        <span class="h-1.5 w-1.5 rounded-full bg-[#B91C1C]" aria-hidden="true"></span>
+                                    {% else %}
+                                        <span class="h-1.5 w-1.5 rounded-full bg-[#2563EB]" aria-hidden="true"></span>
+                                    {% endif %}
+                                    <span>{{ item.status_label }}</span>
+                                </span>
+                            </td>
+                            <td class="px-5 py-4 text-right align-top">
+                                <a href="{% url 'redemptions:detail' company_id=company.pk redemption_id=item.id %}" class="inline-flex min-h-[36px] items-center rounded-[6px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#1E6B3C] transition hover:bg-[#F5F9F5]">
+                                    {% translate "Abrir" %}
+                                </a>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% else %}
+        <div class="mx-5 my-5 rounded-[8px] border border-dashed border-[#D7DDD4] bg-[#FBFCFA] px-5 py-12 text-center">
+            <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-[#E2E5DE] bg-white text-[18px] text-[#1E6B3C]" aria-hidden="true">
+                <i class="fa-solid fa-fire"></i>
+            </div>
+            {% if has_active_filters %}
+                <h3 class="mt-4 text-[14px] font-semibold text-[#17211A]">{% translate "Nenhum resgate encontrado" %}</h3>
+                <p class="mx-auto mt-1 max-w-[460px] text-[12px] leading-5 text-[#7A867D]">
+                    {% translate "Nenhum pedido corresponde aos filtros informados. Tente ajustar a busca ou limpar os filtros." %}
+                </p>
+                <a
+                    href="{% url 'redemptions:list' company_id=company.pk %}"
+                    hx-get="{% url 'redemptions:list' company_id=company.pk %}"
+                    hx-target="#redemption-results"
+                    hx-swap="outerHTML"
+                    hx-push-url="true"
+                    data-clear-redemption-filters
+                    class="mt-5 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-5 text-[12.5px] font-semibold text-[#465349] transition hover:bg-[#F8F9F6]"
+                >
+                    {% translate "Limpar filtros" %}
+                </a>
+            {% else %}
+                <h3 class="mt-4 text-[14px] font-semibold text-[#17211A]">{% translate "Nenhum resgate cadastrado" %}</h3>
+                <p class="mx-auto mt-1 max-w-[460px] text-[12px] leading-5 text-[#7A867D]">
+                    {% translate "Crie um pedido de resgate para gerar o link do participante, colocar os SJC em custódia e acompanhar a retirada física até a queima dos tokens." %}
+                </p>
+                <a href="{% url 'redemptions:create' company_id=company.pk %}" class="mt-5 inline-flex min-h-[44px] min-w-[210px] items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-[#185832]">
+                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                    <span>{% translate "Novo resgate" %}</span>
+                </a>
+            {% endif %}
+        </div>
+    {% endif %}
+</section>

@@ -1,0 +1,167 @@
+{% load i18n %}
+{# Participant bearer link card (swapped independently via HTMX on regeneration/email) #}
+<section id="redemption-participant-link-card" class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+        <div class="flex items-center gap-3">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                <i class="fa-solid fa-link"></i>
+            </span>
+            <div>
+                <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Link do participante" %}</h2>
+                <p class="text-[11.5px] text-[#657268]">{% translate "Acesso individual válido por 7 dias para assinatura com a carteira" %}</p>
+            </div>
+        </div>
+
+        {% if active_link %}
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11px] font-medium text-[#1E6B3C]">
+                <span class="h-1.5 w-1.5 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+                {% translate "Link ativo" %}
+            </span>
+        {% elif latest_link and latest_link.used_at %}
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11px] font-medium text-[#465349]">
+                {% translate "Utilizado" %}
+            </span>
+        {% elif latest_link and latest_link.canceled_at %}
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11px] font-medium text-[#A33C2E]">
+                {% translate "Revogado" %}
+            </span>
+        {% else %}
+            <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11px] font-medium text-[#657268]">
+                {% translate "Expirado" %}
+            </span>
+        {% endif %}
+    </div>
+
+    <div class="space-y-4 p-5 sm:p-6">
+        {% if link_feedback_message %}
+            <div role="status" class="flex items-start gap-2.5 rounded-[10px] border px-4 py-3 text-[12.5px] leading-5 {% if link_feedback_kind == 'error' %}border-[#E9C5C1] bg-white text-[#A33C2E]{% else %}border-[#C9DFD0] bg-white text-[#1E6B3C]{% endif %}">
+                <i class="fa-solid {% if link_feedback_kind == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %} mt-0.5 shrink-0" aria-hidden="true"></i>
+                <span>{{ link_feedback_message }}</span>
+            </div>
+        {% endif %}
+
+        {% if active_link and session_raw_token %}
+            <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                <label for="participant-link-url" class="mb-2 block text-[11.5px] font-semibold text-[#465349]">
+                    {% translate "Endereço do link gerado" %}
+                </label>
+                <div class="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                        id="participant-link-url"
+                        type="text"
+                        readonly
+                        value="{{ participant_link_preview_url }}"
+                        class="h-[40px] min-w-0 flex-1 rounded-[7px] border border-[#D7DDD4] bg-[#FBFCFA] px-3 font-mono text-[11.5px] text-[#17211A] outline-none"
+                    >
+                    <button
+                        type="button"
+                        data-copy-value="{{ participant_link_preview_url }}"
+                        data-copy-target="participant-link-url"
+                        data-copied-label="{% translate 'Copiado!' %}"
+                        class="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185832]"
+                    >
+                        <i class="fa-regular fa-copy text-[12px]" aria-hidden="true"></i>
+                        <span data-copy-label>{% translate "Copiar link" %}</span>
+                    </button>
+                </div>
+                <p class="mt-2.5 text-[11.5px] leading-5 text-[#657268]">
+                    <i class="fa-solid fa-circle-info mr-1 text-[#1E6B3C]" aria-hidden="true"></i>
+                    {% translate "Por segurança, este código secreto não fica salvo em texto aberto no banco e aparece apenas nesta sessão." %}
+                </p>
+            </div>
+        {% elif active_link %}
+            <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 text-[12.5px] leading-5 text-[#536057]">
+                <p class="font-medium text-[#17211A]">{% translate "Existe um link ativo, mas o código secreto não está disponível nesta sessão." %}</p>
+                <p class="mt-1 text-[12px] text-[#657268]">
+                    {% translate "Você pode enviar por e-mail (um novo link será gerado e enviado automaticamente) ou gerar um novo link no painel ao lado para copiar." %}
+                </p>
+            </div>
+        {% else %}
+            <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 text-[12.5px] leading-5 text-[#536057]">
+                <p class="font-medium text-[#17211A]">
+                    {% if redemption.status == 'canceled' %}
+                        {% translate "Todos os links deste pedido foram revogados com o cancelamento." %}
+                    {% else %}
+                        {% translate "Não há um link ativo aberto para este pedido no momento." %}
+                    {% endif %}
+                </p>
+            </div>
+        {% endif %}
+
+        {% if can_regenerate_link %}
+            <form
+                method="post"
+                action="{% url 'redemptions:send_link_email' company_id=company.pk redemption_id=redemption.pk %}"
+                hx-post="{% url 'redemptions:send_link_email' company_id=company.pk redemption_id=redemption.pk %}"
+                hx-target="#redemption-participant-link-card"
+                hx-swap="outerHTML"
+                hx-disabled-elt="find button"
+                class="rounded-[10px] border border-[#E2E5DE] bg-white p-4"
+            >
+                {% csrf_token %}
+                <label for="{{ request_email_form.email_choice.id_for_label }}" class="block text-[12px] font-semibold text-[#17211A]">
+                    {% translate "Enviar link por e-mail ao participante" %}
+                </label>
+                <p class="mt-0.5 text-[11.5px] leading-5 text-[#657268]">
+                    {% if active_link and session_raw_token %}
+                        {% translate "Envia o link ativo atual sem invalidar o endereço exibido acima para o e-mail selecionado." %}
+                    {% else %}
+                        {% translate "Emite um novo link válido por 7 dias e envia para o e-mail selecionado." %}
+                    {% endif %}
+                </p>
+
+                <div class="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div class="relative min-w-0 flex-1">
+                        {{ request_email_form.email_choice }}
+                        <i class="fa-solid fa-chevron-down pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] text-[#7A867D]" aria-hidden="true"></i>
+                    </div>
+                    <button
+                        type="submit"
+                        {% if not request_email_form.has_email_choices %}disabled{% endif %}
+                        class="inline-flex min-h-[42px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#CBD6CC] bg-white px-4 text-[12.5px] font-semibold text-[#1E6B3C] transition hover:bg-[#F5F9F5] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                        <i class="fa-regular fa-paper-plane text-[12px]" aria-hidden="true"></i>
+                        <span>{% translate "Enviar por e-mail" %}</span>
+                    </button>
+                </div>
+            </form>
+        {% endif %}
+
+        {% if latest_link %}
+            <dl class="grid gap-3 {% if latest_link.email_sent_at %}sm:grid-cols-3{% else %}sm:grid-cols-2{% endif %}">
+                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3">
+                    <dt class="text-[11px] font-medium text-[#657268]">{% translate "Gerado em" %}</dt>
+                    <dd class="mt-1 text-[13px] tabular-nums text-[#17211A]">{{ latest_link.created_at|date:"d/m/Y H:i" }}</dd>
+                </div>
+                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3">
+                    <dt class="text-[11px] font-medium text-[#657268]">
+                        {% if latest_link.canceled_at %}
+                            {% translate "Revogado em" %}
+                        {% elif latest_link.used_at %}
+                            {% translate "Utilizado em" %}
+                        {% else %}
+                            {% translate "Válido até" %}
+                        {% endif %}
+                    </dt>
+                    <dd class="mt-1 text-[13px] tabular-nums text-[#17211A]">
+                        {% if latest_link.canceled_at %}
+                            {{ latest_link.canceled_at|date:"d/m/Y H:i" }}
+                        {% elif latest_link.used_at %}
+                            {{ latest_link.used_at|date:"d/m/Y H:i" }}
+                        {% else %}
+                            {{ latest_link.expires_at|date:"d/m/Y H:i" }}
+                        {% endif %}
+                    </dd>
+                </div>
+                {% if latest_link.email_sent_at %}
+                    <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3">
+                        <dt class="text-[11px] font-medium text-[#657268]">{% translate "Último envio por e-mail" %}</dt>
+                        <dd class="mt-1 truncate text-[12.5px] text-[#17211A]" title="{{ latest_link.email_recipient }}">
+                            {{ latest_link.email_recipient }} · {{ latest_link.email_sent_at|date:"d/m/Y H:i" }}
+                        </dd>
+                    </div>
+                {% endif %}
+            </dl>
+        {% endif %}
+    </div>
+</section>

@@ -30,4 +30,5 @@ urlpatterns = [
     path('receipts/', include('receipts.urls')),
     path('issuance/', include('issuance_batches.urls')),
     path('dashboard/', include('dashboard.urls')),
+    path('redemptions/', include('redemptions.urls')),
 ]
