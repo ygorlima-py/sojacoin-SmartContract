@@ -58,6 +58,7 @@ from .services import (
     mark_participant_cancel_started,
     mark_participant_request_rejected,
     mark_participant_request_started,
+    prepare_authorized_withdrawal_cancellation,
     prepare_participant_cancel_request,
     prepare_participant_redemption_request,
     prepare_redemption_request_cancellation,
@@ -890,6 +891,7 @@ _OPERATOR_KIND_MAP = {
     "authorize": RedemptionAttempt.Kind.AUTHORIZE,
     "complete": RedemptionAttempt.Kind.COMPLETE,
     "cancel_request": RedemptionAttempt.Kind.CANCEL_REQUEST,
+    "cancel_authorized": RedemptionAttempt.Kind.CANCEL_AUTHORIZED,
 }
 
 
@@ -1100,6 +1102,26 @@ class RedemptionCancelPrepareView(CompanyAccessMixin, View):
             return json_error_response(error)
 
 
+class RedemptionCancelAuthorizedPrepareView(CompanyAccessMixin, View):
+    """Prepare cancelAuthorizedWithdrawal calldata for an authorized warehouse operator."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_authorized_withdrawal_cancellation(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+            )
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
 class RedemptionCompletePrepareView(CompanyAccessMixin, View):
     """Attach outbound PDFs and prepare completeWithdrawal calldata."""
 
@@ -1267,6 +1289,9 @@ class RedemptionOperatorAttemptConfirmView(CompanyAccessMixin, View):
                 RedemptionAttempt.Kind.COMPLETE: _("Retirada concluída e tokens SJC queimados na blockchain."),
                 RedemptionAttempt.Kind.CANCEL_REQUEST: _(
                     "Solicitação de resgate cancelada na blockchain e SJC devolvidos ao detentor."
+                ),
+                RedemptionAttempt.Kind.CANCEL_AUTHORIZED: _(
+                    "Autorização de retirada cancelada na blockchain e SJC devolvidos ao detentor."
                 ),
             }
             confirmed_label = confirmed_labels[kind]

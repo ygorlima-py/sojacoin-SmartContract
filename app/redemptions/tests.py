@@ -1961,6 +1961,8 @@ class RedemptionStageThreeAuthorizationAndCompletionTestCase(_RedemptionStageThr
 
         self.redemption.status = Redemption.Status.AUTHORIZATION_SUBMITTED
         self.redemption.save()
+        self.redemption.status = Redemption.Status.AUTHORIZATION_SUBMITTED
+        self.redemption.save()
         self.redemption.status = Redemption.Status.AUTHORIZED
         self.redemption.authorized_by = self.authorizer_user
         self.redemption.authorized_by_address = AUTHORIZER_WALLET.address.lower()
@@ -2488,3 +2490,360 @@ class RedemptionRequestCancellationTests(_RedemptionStageThreeMixin, TestCase):
         self.assertIsNone(self.redemption.canceled_by)
         self.assertEqual(self.redemption.canceled_by_address, PARTICIPANT_WALLET.address.lower())
         self.assertIsNotNone(cancel_link.used_at)
+
+
+class RedemptionAuthorizedWithdrawalCancellationTests(_RedemptionStageThreeMixin, TestCase):
+    """Verify on-chain cancelAuthorizedWithdrawal backend preparation, confirmation, and guards."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.redemption.status = Redemption.Status.AUTHORIZATION_SUBMITTED
+        self.redemption.save()
+        self.redemption.status = Redemption.Status.AUTHORIZED
+        self.redemption.authorized_by = self.authorizer_user
+        self.redemption.authorized_by_address = AUTHORIZER_WALLET.address.lower()
+        self.redemption.authorized_block_timestamp = 1_700_000_500
+        self.redemption.authorized_at = timezone.now()
+        self.redemption.save()
+
+    def _mock_cancel_authorized_chain(
+        self,
+        *,
+        sender_address: str,
+        status_code: int = 2,
+        has_permission: bool = True,
+        tx_status: int = 1,
+    ) -> tuple[str, str, MagicMock, MagicMock, MagicMock]:
+        real_w3 = Web3()
+        real_soja = real_w3.eth.contract(
+            address=Web3.to_checksum_address(self.soja_coin.address),
+            abi=load_contract_abi(ContractInstance.Kind.SOJA_COIN),
+        )
+        expected_calldata = (
+            real_soja.functions.cancelAuthorizedWithdrawal(self.redemption.chain_redemption_id)
+            ._encode_transaction_data()
+            .lower()
+        )
+        tx_hash = "0x" + "ab" * 32
+
+        soja_mock = MagicMock()
+        soja_mock.functions.unitRegistry.return_value.call.return_value = self.unit_registry.address_normalized
+        soja_mock.functions.redemptions.return_value.call.return_value = (
+            Web3.to_checksum_address(PARTICIPANT_WALLET.address),
+            Web3.to_checksum_address(AUTHORIZER_WALLET.address),
+            self.redemption.requested_amount_sjc,
+            self.redemption.unit_chain_id,
+            status_code,
+            1_700_000_500,
+        )
+        soja_mock.functions.cancelAuthorizedWithdrawal.return_value._encode_transaction_data.return_value = (
+            expected_calldata
+        )
+
+        reg_mock = MagicMock()
+        reg_mock.functions.PERMISSION_AUTHORIZE_WITHDRAWAL.return_value.call.return_value = 4
+        reg_mock.functions.hasPermissionForUnit.return_value.call.return_value = has_permission
+
+        w3_mock = MagicMock()
+        w3_mock.eth.get_block.return_value = {
+            "timestamp": 1_700_001_600,
+            "hash": bytes.fromhex("ee" * 32),
+        }
+        w3_mock.eth.block_number = 65
+        w3_mock.eth.get_transaction.return_value = {
+            "from": Web3.to_checksum_address(sender_address),
+            "to": Web3.to_checksum_address(self.soja_coin.address),
+            "input": expected_calldata,
+        }
+        w3_mock.eth.get_transaction_receipt.return_value = {
+            "status": tx_status,
+            "blockNumber": 63,
+            "blockHash": bytes.fromhex("ee" * 32),
+            "transactionHash": bytes.fromhex(tx_hash[2:]),
+        }
+        return expected_calldata, tx_hash, w3_mock, soja_mock, reg_mock
+
+    def test_operator_cancel_authorized_end_to_end_and_permissions(self) -> None:
+        prepare_url = reverse(
+            "redemptions:cancel_authorized_prepare",
+            kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
+        )
+
+        # Completer user cannot prepare cancelAuthorizedWithdrawal (403)
+        self.client.force_login(self.completer_user)
+        forbidden = self.client.post(
+            prepare_url,
+            data=json.dumps(
+                {
+                    "wallet_address": COMPLETER_WALLET.address,
+                    "wallet_chain_id": self.network.chain_id,
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(forbidden.status_code, 403)
+
+        # Authorizer without on-chain permission is rejected (403)
+        self.client.force_login(self.authorizer_user)
+        _d, _h, deny_w3, deny_soja, deny_reg = self._mock_cancel_authorized_chain(
+            sender_address=AUTHORIZER_WALLET.address,
+            has_permission=False,
+        )
+        with (
+            patch("redemptions.services.contracts.connect_to_rpc", return_value=deny_w3),
+            patch(
+                "redemptions.services.contracts.bind_redemption_contracts",
+                return_value=(deny_soja, deny_reg),
+            ),
+        ):
+            onchain_denied = self.client.post(
+                prepare_url,
+                data=json.dumps(
+                    {
+                        "wallet_address": AUTHORIZER_WALLET.address,
+                        "wallet_chain_id": self.network.chain_id,
+                    }
+                ),
+                content_type="application/json",
+            )
+        self.assertEqual(onchain_denied.status_code, 403)
+
+        # Authorizer prepares, starts, submits hash, and confirms RedemptionCanceled
+        expected_data, tx_hash, w3_mock, soja_mock, reg_mock = self._mock_cancel_authorized_chain(
+            sender_address=AUTHORIZER_WALLET.address,
+            status_code=2,
+        )
+        with (
+            patch("redemptions.services.contracts.connect_to_rpc", return_value=w3_mock),
+            patch(
+                "redemptions.services.contracts.bind_redemption_contracts",
+                return_value=(soja_mock, reg_mock),
+            ),
+        ):
+            prepared = self.client.post(
+                prepare_url,
+                data=json.dumps(
+                    {
+                        "wallet_address": AUTHORIZER_WALLET.address,
+                        "wallet_chain_id": self.network.chain_id,
+                    }
+                ),
+                content_type="application/json",
+            )
+        self.assertEqual(prepared.status_code, 200)
+        payload = prepared.json()
+        self.assertEqual(payload["data"], expected_data)
+        attempt_id = payload["attempt_id"]
+
+        started = self.client.post(
+            reverse(
+                "redemptions:operator_attempt_started",
+                kwargs={
+                    "company_id": self.company.pk,
+                    "redemption_id": self.redemption.pk,
+                    "attempt_id": attempt_id,
+                    "action_kind": "cancel_authorized",
+                },
+            )
+        )
+        self.assertEqual(started.status_code, 200)
+        self.redemption.refresh_from_db()
+        self.assertEqual(self.redemption.status, Redemption.Status.CANCEL_SUBMITTED)
+
+        with patch("redemptions.services.attempts.connect_to_rpc", return_value=w3_mock):
+            hashed = self.client.post(
+                reverse(
+                    "redemptions:operator_attempt_hash",
+                    kwargs={
+                        "company_id": self.company.pk,
+                        "redemption_id": self.redemption.pk,
+                        "attempt_id": attempt_id,
+                        "action_kind": "cancel_authorized",
+                    },
+                ),
+                data=json.dumps({"transaction_hash": tx_hash}),
+                content_type="application/json",
+            )
+        self.assertEqual(hashed.status_code, 200)
+
+        _d2, _h2, conf_w3, conf_soja, conf_reg = self._mock_cancel_authorized_chain(
+            sender_address=AUTHORIZER_WALLET.address,
+            status_code=4,
+            tx_status=1,
+        )
+        cancel_event = transaction_confirmation.DecodedContractEvent(
+            event_name="RedemptionCanceled",
+            transaction_hash=tx_hash,
+            log_index=0,
+            block_number=63,
+            block_hash="0x" + "ee" * 32,
+            args={
+                "redemptionId": self.redemption.chain_redemption_id,
+                "unitId": self.redemption.unit_chain_id,
+                "holder": Web3.to_checksum_address(PARTICIPANT_WALLET.address),
+            },
+            contract_instance=self.soja_coin,
+        )
+        with (
+            patch("redemptions.services.confirmation.connect_to_rpc", return_value=conf_w3),
+            patch(
+                "redemptions.services.confirmation.bind_redemption_contracts",
+                return_value=(conf_soja, conf_reg),
+            ),
+            patch("blockchain.services.transaction_confirmation.connect_to_rpc", return_value=conf_w3),
+            patch("blockchain.services.transaction_confirmation.bind_contract_to_web3", return_value=conf_soja),
+            patch(
+                "blockchain.services.transaction_confirmation._decode_receipt_events",
+                return_value=[cancel_event],
+            ),
+        ):
+            confirmed = self.client.post(
+                reverse(
+                    "redemptions:operator_attempt_confirm",
+                    kwargs={
+                        "company_id": self.company.pk,
+                        "redemption_id": self.redemption.pk,
+                        "attempt_id": attempt_id,
+                        "action_kind": "cancel_authorized",
+                    },
+                )
+            )
+        self.assertEqual(confirmed.status_code, 200)
+        self.assertEqual(confirmed.json()["status"], "confirmed")
+        self.redemption.refresh_from_db()
+        self.assertEqual(self.redemption.status, Redemption.Status.CANCELED)
+        self.assertEqual(self.redemption.canceled_by, self.authorizer_user)
+        self.assertEqual(self.redemption.canceled_by_address, AUTHORIZER_WALLET.address.lower())
+        self.assertIsNotNone(self.redemption.canceled_at)
+
+    def test_cancel_authorized_guards_and_failed_tx_reverts_to_authorized(self) -> None:
+        prepare_url = reverse(
+            "redemptions:cancel_authorized_prepare",
+            kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
+        )
+        self.client.force_login(self.authorizer_user)
+
+        # In-flight completion attempt blocks cancelAuthorizedWithdrawal
+        complete_tx = BlockchainTransaction.objects.create(
+            company=self.company,
+            network=self.network,
+            contract=self.soja_coin,
+            operation_type="redemption",
+            sender_address=COMPLETER_WALLET.address.lower(),
+            status=BlockchainTransaction.Status.PREPARED,
+        )
+        complete_attempt = RedemptionAttempt.objects.create(
+            redemption=self.redemption,
+            transaction=complete_tx,
+            requested_by=self.completer_user,
+            kind=RedemptionAttempt.Kind.COMPLETE,
+            sender_address=COMPLETER_WALLET.address.lower(),
+            prepared_data="0xdeadbeef",
+            expected_arguments={
+                "chain_redemption_id": self.redemption.chain_redemption_id,
+                "unit_chain_id": self.redemption.unit_chain_id,
+                "delivered_weight_kg": 10,
+                "return_tax_invoice_hash": "0x" + "11" * 32,
+                "return_tax_invoice_key": "2" * 44,
+            },
+            submission_started_at=timezone.now(),
+        )
+        blocked = self.client.post(
+            prepare_url,
+            data=json.dumps(
+                {
+                    "wallet_address": AUTHORIZER_WALLET.address,
+                    "wallet_chain_id": self.network.chain_id,
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(blocked.status_code, 400)
+        from blockchain.services.transactions import fail_transaction
+
+        fail_transaction(complete_tx, "Aborted in test")
+        complete_attempt.refresh_from_db()
+
+        # Prepare and fail -> redemption status reverts to AUTHORIZED (not REQUESTED)
+        expected_data, tx_hash, w3_mock, soja_mock, reg_mock = self._mock_cancel_authorized_chain(
+            sender_address=AUTHORIZER_WALLET.address,
+            status_code=2,
+        )
+        with (
+            patch("redemptions.services.contracts.connect_to_rpc", return_value=w3_mock),
+            patch(
+                "redemptions.services.contracts.bind_redemption_contracts",
+                return_value=(soja_mock, reg_mock),
+            ),
+        ):
+            prepared = self.client.post(
+                prepare_url,
+                data=json.dumps(
+                    {
+                        "wallet_address": AUTHORIZER_WALLET.address,
+                        "wallet_chain_id": self.network.chain_id,
+                    }
+                ),
+                content_type="application/json",
+            )
+        self.assertEqual(prepared.status_code, 200)
+        attempt_id = prepared.json()["attempt_id"]
+
+        self.client.post(
+            reverse(
+                "redemptions:operator_attempt_started",
+                kwargs={
+                    "company_id": self.company.pk,
+                    "redemption_id": self.redemption.pk,
+                    "attempt_id": attempt_id,
+                    "action_kind": "cancel_authorized",
+                },
+            )
+        )
+        rejected = self.client.post(
+            reverse(
+                "redemptions:operator_attempt_rejected",
+                kwargs={
+                    "company_id": self.company.pk,
+                    "redemption_id": self.redemption.pk,
+                    "attempt_id": attempt_id,
+                    "action_kind": "cancel_authorized",
+                },
+            ),
+            data=json.dumps({"reason": "User rejected"}),
+            content_type="application/json",
+        )
+        self.assertEqual(rejected.status_code, 200)
+        self.redemption.refresh_from_db()
+        self.assertEqual(self.redemption.status, Redemption.Status.AUTHORIZED)
+
+        # Cannot prepare when status is REQUESTED
+        requested_redemption = Redemption.objects.create(
+            company=self.company,
+            unit=self.unit,
+            participant=self.redemption.participant,
+            network=self.network,
+            soja_coin=self.soja_coin,
+            unit_registry=self.unit_registry,
+            holder_address=PARTICIPANT_WALLET.address.lower(),
+            requested_amount_sjc=500,
+            requested_mass_mg=500 * 60,
+            unit_chain_id=self.redemption.unit_chain_id,
+            chain_redemption_id=99,
+            status=Redemption.Status.REQUESTED,
+            created_by=self.authorizer_user,
+        )
+        wrong_status = self.client.post(
+            reverse(
+                "redemptions:cancel_authorized_prepare",
+                kwargs={"company_id": self.company.pk, "redemption_id": requested_redemption.pk},
+            ),
+            data=json.dumps(
+                {
+                    "wallet_address": AUTHORIZER_WALLET.address,
+                    "wallet_chain_id": self.network.chain_id,
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(wrong_status.status_code, 400)

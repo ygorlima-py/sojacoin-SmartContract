@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from django.contrib.auth.models import AbstractBaseUser
@@ -40,6 +41,7 @@ from .contracts import (
     ensure_wallet_chain,
     require_expected_holder_wallet,
     require_verified_operator_wallet,
+    validate_live_authorized_withdrawal_cancellation_state,
     validate_live_redemption_request_cancellation_state,
     validate_live_redemption_request_state,
     validate_live_withdrawal_authorization_state,
@@ -67,6 +69,10 @@ _SUBMITTED_STATUS_BY_KIND = {
     ),
     RedemptionAttempt.Kind.CANCEL_REQUEST: (
         Redemption.Status.REQUESTED,
+        Redemption.Status.CANCEL_SUBMITTED,
+    ),
+    RedemptionAttempt.Kind.CANCEL_AUTHORIZED: (
+        Redemption.Status.AUTHORIZED,
         Redemption.Status.CANCEL_SUBMITTED,
     ),
 }
@@ -603,7 +609,10 @@ def _require_operator_redemption_access(
         require_withdrawal_authorization_access(user, company_id, unit_id)
     elif kind == RedemptionAttempt.Kind.COMPLETE:
         require_withdrawal_completion_access(user, company_id, unit_id)
-    elif kind == RedemptionAttempt.Kind.CANCEL_REQUEST:
+    elif kind in {
+        RedemptionAttempt.Kind.CANCEL_REQUEST,
+        RedemptionAttempt.Kind.CANCEL_AUTHORIZED,
+    }:
         require_withdrawal_authorization_access(user, company_id, unit_id)
     else:
         raise PermissionDenied(_("Ação operacional inválida para este resgate."))
@@ -744,15 +753,22 @@ def prepare_withdrawal_authorization(
     return _serialize_prepared_attempt(attempt, send_allowed=True)
 
 
-def prepare_redemption_request_cancellation(
+def _prepare_operator_cancellation(
     *,
     user: AbstractBaseUser,
     company_id: int,
     redemption_id: int,
     wallet_address: str,
     wallet_chain_id: int,
+    expected_status: str,
+    blocking_kind: str,
+    blocking_error_message: str,
+    attempt_kind: str,
+    unavailable_error_message: str,
+    validator: Callable[..., tuple[Any, Any, Any]],
+    contract_method_name: str,
 ) -> PreparedRedemptionTransaction:
-    """Validate pre-flight chain conditions and persist cancelRequest calldata."""
+    """Validate pre-flight chain conditions and persist operator cancellation calldata."""
 
     redemption = (
         Redemption.objects.select_related("company", "unit", "network", "soja_coin", "unit_registry")
@@ -763,25 +779,20 @@ def prepare_redemption_request_cancellation(
         raise ValidationError(_("Resgate não encontrado nesta empresa."))
 
     require_withdrawal_authorization_access(user, company_id, redemption.unit_id)
-    if redemption.status != Redemption.Status.REQUESTED or redemption.chain_redemption_id is None:
-        raise ValidationError(_("Este resgate não está disponível para cancelamento da solicitação."))
+    if redemption.status != expected_status or redemption.chain_redemption_id is None:
+        raise ValidationError(unavailable_error_message)
 
     ensure_wallet_chain(redemption.network, wallet_chain_id)
     sender_address = require_verified_operator_wallet(user, wallet_address)
 
-    in_flight_authorize = _get_open_attempt(redemption, RedemptionAttempt.Kind.AUTHORIZE)
-    if in_flight_authorize is not None and (
-        in_flight_authorize.submission_started_at is not None
-        or in_flight_authorize.transaction.status != BlockchainTransaction.Status.PREPARED
+    in_flight_blocker = _get_open_attempt(redemption, blocking_kind)
+    if in_flight_blocker is not None and (
+        in_flight_blocker.submission_started_at is not None
+        or in_flight_blocker.transaction.status != BlockchainTransaction.Status.PREPARED
     ):
-        raise ValidationError(
-            _(
-                "Já existe uma autorização de retirada em andamento na carteira. "
-                "Aguarde a confirmação antes de cancelar."
-            )
-        )
+        raise ValidationError(blocking_error_message)
 
-    existing_attempt = _get_open_attempt(redemption, RedemptionAttempt.Kind.CANCEL_REQUEST)
+    existing_attempt = _get_open_attempt(redemption, attempt_kind)
     if existing_attempt is not None:
         if (
             existing_attempt.transaction.status == BlockchainTransaction.Status.PREPARED
@@ -800,22 +811,19 @@ def prepare_redemption_request_cancellation(
                 )
             )
 
-    _web3, soja_coin_contract, _unit_registry = validate_live_redemption_request_cancellation_state(
+    _web3, soja_coin_contract, _unit_registry = validator(
         redemption,
         sender_address=sender_address,
     )
-    calldata = (
-        soja_coin_contract.functions.cancelRequest(redemption.chain_redemption_id)
-        ._encode_transaction_data()
-        .lower()
-    )
+    contract_fn = getattr(soja_coin_contract.functions, contract_method_name)
+    calldata = contract_fn(redemption.chain_redemption_id)._encode_transaction_data().lower()
 
     with db_transaction.atomic():
         locked_redemption = Redemption.objects.select_for_update().get(pk=redemption.pk)
-        if locked_redemption.status != Redemption.Status.REQUESTED:
-            raise ValidationError(_("Este resgate não está mais disponível para cancelamento da solicitação."))
+        if locked_redemption.status != expected_status:
+            raise ValidationError(unavailable_error_message)
 
-        rechecked = _get_open_attempt(locked_redemption, RedemptionAttempt.Kind.CANCEL_REQUEST)
+        rechecked = _get_open_attempt(locked_redemption, attempt_kind)
         if rechecked is not None:
             if (
                 rechecked.transaction.status == BlockchainTransaction.Status.PREPARED
@@ -841,7 +849,7 @@ def prepare_redemption_request_cancellation(
             transaction=tx_record,
             link=None,
             requested_by=user,
-            kind=RedemptionAttempt.Kind.CANCEL_REQUEST,
+            kind=attempt_kind,
             sender_address=sender_address,
             prepared_data=calldata,
             expected_arguments={
@@ -851,6 +859,64 @@ def prepare_redemption_request_cancellation(
             },
         )
     return _serialize_prepared_attempt(attempt, send_allowed=True)
+
+
+def prepare_redemption_request_cancellation(
+    *,
+    user: AbstractBaseUser,
+    company_id: int,
+    redemption_id: int,
+    wallet_address: str,
+    wallet_chain_id: int,
+) -> PreparedRedemptionTransaction:
+    """Validate pre-flight chain conditions and persist cancelRequest calldata."""
+
+    return _prepare_operator_cancellation(
+        user=user,
+        company_id=company_id,
+        redemption_id=redemption_id,
+        wallet_address=wallet_address,
+        wallet_chain_id=wallet_chain_id,
+        expected_status=Redemption.Status.REQUESTED,
+        blocking_kind=RedemptionAttempt.Kind.AUTHORIZE,
+        blocking_error_message=_(
+            "Já existe uma autorização de retirada em andamento na carteira. "
+            "Aguarde a confirmação antes de cancelar."
+        ),
+        attempt_kind=RedemptionAttempt.Kind.CANCEL_REQUEST,
+        unavailable_error_message=_("Este resgate não está disponível para cancelamento da solicitação."),
+        validator=validate_live_redemption_request_cancellation_state,
+        contract_method_name="cancelRequest",
+    )
+
+
+def prepare_authorized_withdrawal_cancellation(
+    *,
+    user: AbstractBaseUser,
+    company_id: int,
+    redemption_id: int,
+    wallet_address: str,
+    wallet_chain_id: int,
+) -> PreparedRedemptionTransaction:
+    """Validate pre-flight chain conditions and persist cancelAuthorizedWithdrawal calldata."""
+
+    return _prepare_operator_cancellation(
+        user=user,
+        company_id=company_id,
+        redemption_id=redemption_id,
+        wallet_address=wallet_address,
+        wallet_chain_id=wallet_chain_id,
+        expected_status=Redemption.Status.AUTHORIZED,
+        blocking_kind=RedemptionAttempt.Kind.COMPLETE,
+        blocking_error_message=_(
+            "Já existe uma conclusão de retirada em andamento na carteira. "
+            "Aguarde a confirmação antes de cancelar."
+        ),
+        attempt_kind=RedemptionAttempt.Kind.CANCEL_AUTHORIZED,
+        unavailable_error_message=_("Este resgate não está disponível para cancelamento da autorização."),
+        validator=validate_live_authorized_withdrawal_cancellation_state,
+        contract_method_name="cancelAuthorizedWithdrawal",
+    )
 
 
 def prepare_withdrawal_completion(

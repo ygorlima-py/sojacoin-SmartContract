@@ -37,6 +37,11 @@ urlpatterns = [
         name="cancel_prepare",
     ),
     path(
+        "<int:company_id>/<int:redemption_id>/cancel-authorized/prepare/",
+        views.RedemptionCancelAuthorizedPrepareView.as_view(),
+        name="cancel_authorized_prepare",
+    ),
+    path(
         "<int:company_id>/<int:redemption_id>/complete/prepare/",
         views.RedemptionCompletePrepareView.as_view(),
         name="complete_prepare",

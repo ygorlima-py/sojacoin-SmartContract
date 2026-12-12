@@ -327,3 +327,34 @@ def validate_live_redemption_request_cancellation_state(
             )
 
     return web3, soja_coin, unit_registry
+
+
+def validate_live_authorized_withdrawal_cancellation_state(
+    redemption: Redemption,
+    *,
+    sender_address: str,
+) -> tuple[Web3, Contract, Contract]:
+    """Check pre-flight on-chain conditions for cancelAuthorizedWithdrawal(redemptionId)."""
+
+    web3, soja_coin, unit_registry, _on_chain = _bind_and_verify_chain_redemption(
+        redemption,
+        expected_chain_status=2,
+        status_error_message=_("O resgate não está com status autorizado na blockchain."),
+    )
+    sender_checksum = Web3.to_checksum_address(normalize_wallet_address(sender_address))
+    auth_bit = int(unit_registry.functions.PERMISSION_AUTHORIZE_WITHDRAWAL().call())
+    if not bool(
+        unit_registry.functions.hasPermissionForUnit(
+            redemption.unit_chain_id,
+            sender_checksum,
+            auth_bit,
+        ).call()
+    ):
+        raise PermissionDenied(
+            _(
+                "A carteira conectada não possui permissão on-chain para cancelar "
+                "retiradas autorizadas nesta unidade."
+            )
+        )
+
+    return web3, soja_coin, unit_registry

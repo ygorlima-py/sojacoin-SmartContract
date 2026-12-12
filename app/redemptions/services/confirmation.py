@@ -311,6 +311,7 @@ def _apply_redemption_canceled_event(
         redemption.canceled_at = transaction_record.confirmed_at or now
     if redemption.status in {
         Redemption.Status.REQUESTED,
+        Redemption.Status.AUTHORIZED,
         Redemption.Status.CANCEL_SUBMITTED,
     }:
         redemption.status = Redemption.Status.CANCELED
@@ -514,6 +515,11 @@ _OPERATOR_CONFIRMATION_SPECS: dict[
         lambda r: r.status == Redemption.Status.CANCELED and r.canceled_at is not None,
         _apply_redemption_canceled_event,
     ),
+    RedemptionAttempt.Kind.CANCEL_AUTHORIZED: (
+        ("RedemptionCanceled",),
+        lambda r: r.status == Redemption.Status.CANCELED and r.canceled_at is not None,
+        _apply_redemption_canceled_event,
+    ),
 }
 
 
@@ -550,7 +556,10 @@ def confirm_operator_attempt(
         require_withdrawal_authorization_access(user, company_id, attempt.redemption.unit_id)
     elif expected_kind == RedemptionAttempt.Kind.COMPLETE:
         require_withdrawal_completion_access(user, company_id, attempt.redemption.unit_id)
-    elif expected_kind == RedemptionAttempt.Kind.CANCEL_REQUEST:
+    elif expected_kind in {
+        RedemptionAttempt.Kind.CANCEL_REQUEST,
+        RedemptionAttempt.Kind.CANCEL_AUTHORIZED,
+    }:
         require_withdrawal_authorization_access(user, company_id, attempt.redemption.unit_id)
 
     spec = _OPERATOR_CONFIRMATION_SPECS.get(expected_kind)
