@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import logging
+from decimal import Decimal
 from typing import Any
 
 from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ImproperlyConfigured, PermissionDenied, ValidationError
 from django.db.models import Count, Q, QuerySet
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
@@ -18,22 +20,37 @@ from web3.exceptions import Web3Exception
 
 from companies.models import Unit
 from companies.rules.company_access import CompanyAccessMixin
+from companies.rules.role_access import (
+    require_withdrawal_authorization_access,
+    require_withdrawal_completion_access,
+)
 
-from .forms import RedemptionCreateForm, RedemptionLocalCancelForm, RedemptionRequestEmailForm
-from .models import Redemption
+from .forms import (
+    RedemptionCompleteForm,
+    RedemptionCreateForm,
+    RedemptionLocalCancelForm,
+    RedemptionRequestEmailForm,
+)
+from .models import MG_PER_KG, Redemption, RedemptionAttempt, RedemptionReturnDocument
 from .services import (
     CreatedRedemption,
     RedemptionEmailDeliveryError,
     cancel_redemption_before_blockchain,
+    confirm_operator_attempt,
     confirm_participant_request_attempt,
     create_redemption_request,
     get_active_participant_link,
     get_latest_participant_link,
     get_participant_request_link,
     get_request_attempt_for_link,
+    mark_operator_attempt_rejected,
+    mark_operator_attempt_started,
     mark_participant_request_rejected,
     mark_participant_request_started,
     prepare_participant_redemption_request,
+    prepare_withdrawal_authorization,
+    prepare_withdrawal_completion,
+    record_operator_attempt_hash,
     record_participant_request_hash,
     regenerate_participant_request_link,
     send_redemption_request_email,
@@ -288,6 +305,59 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             Redemption.Status.COMPLETED,
             Redemption.Status.CANCEL_SUBMITTED,
         }
+        return_documents = list(
+            redemption.return_documents.select_related("uploaded_by").order_by("kind", "pk")
+        )
+        document_kinds = {doc.kind for doc in return_documents}
+        max_deliverable_kg = redemption.requested_mass_mg // MG_PER_KG
+        scale = Decimal(10) ** redemption.token_decimals
+        burned_sjc_decimal = (
+            Decimal(redemption.burned_amount_sjc) / scale
+            if redemption.burned_amount_sjc is not None
+            else None
+        )
+        returned_sjc_decimal = (
+            Decimal(redemption.returned_amount_sjc) / scale
+            if redemption.returned_amount_sjc is not None
+            else None
+        )
+
+        try:
+            require_withdrawal_authorization_access(
+                self.request.user,
+                self.company.pk,
+                redemption.unit_id,
+            )
+            has_authorize_role = True
+        except PermissionDenied:
+            has_authorize_role = False
+
+        try:
+            require_withdrawal_completion_access(
+                self.request.user,
+                self.company.pk,
+                redemption.unit_id,
+            )
+            has_complete_role = True
+        except PermissionDenied:
+            has_complete_role = False
+
+        open_authorize_attempt = next(
+            (
+                a
+                for a in attempts
+                if a.is_open and a.kind == RedemptionAttempt.Kind.AUTHORIZE
+            ),
+            None,
+        )
+        open_complete_attempt = next(
+            (
+                a
+                for a in attempts
+                if a.is_open and a.kind == RedemptionAttempt.Kind.COMPLETE
+            ),
+            None,
+        )
 
         context.update(link_context)
         context.update({
@@ -300,8 +370,46 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             "attempts": attempts,
             "step2_done": chain_requested,
             "step3_done": redemption.status == Redemption.Status.COMPLETED,
+            "warehouse_authorized_done": redemption.status in {
+                Redemption.Status.AUTHORIZED,
+                Redemption.Status.COMPLETION_SUBMITTED,
+                Redemption.Status.COMPLETED,
+            },
+            "has_authorize_role": has_authorize_role,
+            "has_complete_role": has_complete_role,
+            "show_authorize_panel": redemption.status in {
+                Redemption.Status.REQUESTED,
+                Redemption.Status.AUTHORIZATION_SUBMITTED,
+            },
+            "show_complete_panel": redemption.status in {
+                Redemption.Status.AUTHORIZED,
+                Redemption.Status.COMPLETION_SUBMITTED,
+            },
+            "open_authorize_attempt": open_authorize_attempt,
+            "open_complete_attempt": open_complete_attempt,
+            "max_deliverable_kg": max_deliverable_kg,
+            "complete_form": RedemptionCompleteForm(max_weight_kg=max_deliverable_kg),
+            "return_documents": return_documents,
+            "has_return_invoice_pdf": (
+                RedemptionReturnDocument.Kind.RETURN_TAX_INVOICE in document_kinds
+            ),
+            "has_weighing_ticket_pdf": (
+                RedemptionReturnDocument.Kind.OUTBOUND_WEIGHING_TICKET in document_kinds
+            ),
+            "burned_sjc_decimal": burned_sjc_decimal,
+            "returned_sjc_decimal": returned_sjc_decimal,
+            "authorized_by_address_short": (
+                short_wallet(redemption.authorized_by_address)
+                if redemption.authorized_by_address
+                else ""
+            ),
+            "completed_by_address_short": (
+                short_wallet(redemption.completed_by_address)
+                if redemption.completed_by_address
+                else ""
+            ),
         })
-        
+
         return context
 
 
@@ -718,3 +826,268 @@ class RedemptionParticipantRequestConfirmView(View):
             )
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
             return json_error_response(error)
+
+
+_OPERATOR_KIND_MAP = {
+    "authorize": RedemptionAttempt.Kind.AUTHORIZE,
+    "complete": RedemptionAttempt.Kind.COMPLETE,
+}
+
+
+def _resolve_operator_kind(action_kind: str) -> str:
+    """Resolve URL action slug into a valid operator RedemptionAttempt.Kind."""
+
+    kind = _OPERATOR_KIND_MAP.get(action_kind)
+    if kind is None:
+        raise ValidationError(_("Ação operacional inválida."))
+    return kind
+
+
+class RedemptionAuthorizePrepareView(CompanyAccessMixin, View):
+    """Prepare authorizeWithdrawal calldata for an authorized warehouse operator."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_withdrawal_authorization(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+            )
+            return JsonResponse(
+                {
+                    "attempt_id": prepared.attempt.pk,
+                    "transaction_id": prepared.attempt.transaction_id,
+                    "chain_id": prepared.chain_id,
+                    "from": prepared.sender_address,
+                    "to": prepared.contract_address,
+                    "data": prepared.transaction_data,
+                    "send_allowed": prepared.send_allowed,
+                    "status": prepared.attempt.transaction.status,
+                }
+            )
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionCompletePrepareView(CompanyAccessMixin, View):
+    """Attach outbound PDFs and prepare completeWithdrawal calldata."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            if request.content_type and "application/json" in request.content_type:
+                data = parse_request_data(request)
+                raw_weight = data.get("delivered_weight_kg")
+                raw_invoice_key = str(data.get("return_tax_invoice_key", ""))
+                wallet_address = str(data.get("wallet_address", ""))
+                raw_chain_id = data.get("wallet_chain_id")
+            else:
+                raw_weight = request.POST.get("delivered_weight_kg")
+                raw_invoice_key = str(request.POST.get("return_tax_invoice_key", ""))
+                wallet_address = str(request.POST.get("wallet_address", ""))
+                raw_chain_id = request.POST.get("wallet_chain_id")
+
+            prepared = prepare_withdrawal_completion(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=wallet_address,
+                wallet_chain_id=parse_positive_int(raw_chain_id, "chain ID"),
+                delivered_weight_kg=parse_positive_int(raw_weight, "peso entregue (kg)"),
+                return_tax_invoice_key=raw_invoice_key,
+                return_tax_invoice_pdf=request.FILES.get("return_tax_invoice_pdf"),
+                outbound_weighing_ticket_pdf=request.FILES.get("outbound_weighing_ticket_pdf"),
+            )
+            return JsonResponse(
+                {
+                    "attempt_id": prepared.attempt.pk,
+                    "transaction_id": prepared.attempt.transaction_id,
+                    "chain_id": prepared.chain_id,
+                    "from": prepared.sender_address,
+                    "to": prepared.contract_address,
+                    "data": prepared.transaction_data,
+                    "send_allowed": prepared.send_allowed,
+                    "status": prepared.attempt.transaction.status,
+                }
+            )
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionOperatorAttemptStartedView(CompanyAccessMixin, View):
+    """Record operator MetaMask submission start so duplicate prompts cannot occur."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        redemption_id: int,
+        attempt_id: int,
+        action_kind: str,
+    ) -> JsonResponse:
+        try:
+            kind = _resolve_operator_kind(action_kind)
+            attempt, send_allowed = mark_operator_attempt_started(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                attempt_id=attempt_id,
+                expected_kind=kind,
+            )
+            return JsonResponse({**attempt_payload(attempt), "send_allowed": send_allowed})
+        except (PermissionDenied, ValidationError) as error:
+            return json_error_response(error)
+
+
+class RedemptionOperatorAttemptRejectedView(CompanyAccessMixin, View):
+    """Close a rejected operator MetaMask attempt."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        redemption_id: int,
+        attempt_id: int,
+        action_kind: str,
+    ) -> JsonResponse:
+        try:
+            kind = _resolve_operator_kind(action_kind)
+            data = parse_request_data(request)
+            attempt = mark_operator_attempt_rejected(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                attempt_id=attempt_id,
+                expected_kind=kind,
+                reason=str(data.get("reason", "")),
+            )
+            return JsonResponse(attempt_payload(attempt))
+        except (PermissionDenied, ValidationError) as error:
+            return json_error_response(error)
+
+
+class RedemptionOperatorAttemptHashView(CompanyAccessMixin, View):
+    """Verify broadcasted operator tx against prepared calldata on RPC and store hash."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        redemption_id: int,
+        attempt_id: int,
+        action_kind: str,
+    ) -> JsonResponse:
+        try:
+            kind = _resolve_operator_kind(action_kind)
+            data = parse_request_data(request)
+            attempt = record_operator_attempt_hash(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                attempt_id=attempt_id,
+                expected_kind=kind,
+                transaction_hash=str(data.get("transaction_hash", "")),
+            )
+            return JsonResponse(attempt_payload(attempt))
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionOperatorAttemptConfirmView(CompanyAccessMixin, View):
+    """Poll receipt and reconcile WithdrawalAuthorized or WithdrawalCompleted."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        redemption_id: int,
+        attempt_id: int,
+        action_kind: str,
+    ) -> JsonResponse:
+        try:
+            kind = _resolve_operator_kind(action_kind)
+            result = confirm_operator_attempt(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                attempt_id=attempt_id,
+                expected_kind=kind,
+            )
+            confirmed_label = (
+                _("Retirada autorizada na blockchain.")
+                if kind == RedemptionAttempt.Kind.AUTHORIZE
+                else _("Retirada concluída e tokens SJC queimados na blockchain.")
+            )
+            labels = {
+                "pending": _("A rede ainda não confirmou esta transação."),
+                "failed": _("A transação falhou na rede. Você pode iniciar uma nova tentativa."),
+                "confirmed": confirmed_label,
+                "review": _("A transação precisa de conferência administrativa."),
+            }
+            return JsonResponse(
+                {
+                    "status": result.status,
+                    "message": labels[result.status],
+                    "transaction_status": result.transaction.status,
+                    "redemption_status": result.redemption.status,
+                }
+            )
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+logger = logging.getLogger(__name__)
+
+
+class RedemptionDocumentFileView(CompanyAccessMixin, View):
+    """Serve private outbound PDFs (return NF-e and weighing ticket) to company members."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        redemption_id: int,
+        document_id: int,
+    ) -> FileResponse:
+        redemption = get_object_or_404(
+            Redemption,
+            pk=redemption_id,
+            company=self.company,
+        )
+        document = get_object_or_404(
+            RedemptionReturnDocument,
+            pk=document_id,
+            redemption=redemption,
+        )
+        try:
+            pdf_file = document.pdf_file.open("rb")
+        except OSError as error:
+            logger.exception("A private redemption PDF is missing from storage.")
+            raise Http404(_("O documento deste resgate não está disponível.")) from error
+
+        response = FileResponse(
+            pdf_file,
+            content_type="application/pdf",
+            as_attachment=False,
+            filename=document.original_filename,
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["X-Frame-Options"] = "SAMEORIGIN"
+        response["Content-Security-Policy"] = "frame-ancestors 'self'"
+        response["Referrer-Policy"] = "no-referrer"
+        return response

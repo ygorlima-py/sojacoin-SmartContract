@@ -269,8 +269,77 @@
                             </button>
                         </dd>
                     </div>
+
+                    {% if redemption.authorized_by_address %}
+                        <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                            <dt class="text-[12px] font-medium text-[#657268]">{% translate "Autorização do armazém" %}</dt>
+                            <dd class="min-w-0 sm:text-right">
+                                <p class="text-[13px] text-[#17211A]">
+                                    {% if redemption.authorized_by %}
+                                        {{ redemption.authorized_by.get_full_name|default:redemption.authorized_by.username }}
+                                    {% endif %}
+                                    {% if redemption.authorized_at %}
+                                        <span class="text-[11.5px] tabular-nums text-[#657268]">· {{ redemption.authorized_at|date:"d/m/Y H:i" }}</span>
+                                    {% endif %}
+                                </p>
+                                <p class="mt-0.5 font-mono text-[11.5px] text-[#657268]" title="{{ redemption.authorized_by_address }}">{{ authorized_by_address_short }}</p>
+                            </dd>
+                        </div>
+                    {% endif %}
+
+                    {% if redemption.completed_at %}
+                        <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                            <dt class="text-[12px] font-medium text-[#657268]">{% translate "Conclusão e queima" %}</dt>
+                            <dd class="min-w-0 sm:text-right">
+                                <p class="text-[13px] font-semibold tabular-nums text-[#1E6B3C]">
+                                    {{ redemption.delivered_weight_kg }} kg · {{ burned_sjc_decimal|floatformat:2 }} SJC {% translate "queimado" %}
+                                </p>
+                                <p class="mt-0.5 text-[11.5px] tabular-nums text-[#657268]">
+                                    {% translate "Devolvido ao detentor:" %} {{ returned_sjc_decimal|floatformat:2 }} SJC · {{ redemption.completed_at|date:"d/m/Y H:i" }}
+                                </p>
+                            </dd>
+                        </div>
+                    {% endif %}
                 </dl>
             </section>
+
+            {% if return_documents or redemption.return_tax_invoice_key %}
+                <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+                    <div class="flex items-center gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                            <i class="fa-regular fa-folder-open"></i>
+                        </span>
+                        <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Documentos de saída" %}</h2>
+                    </div>
+
+                    <div class="divide-y divide-[#ECEFEA] px-5 sm:px-6">
+                        {% if redemption.return_tax_invoice_key %}
+                            <div class="py-3.5">
+                                <div class="text-[11.5px] font-medium text-[#657268]">{% translate "Chave de acesso da NF-e de retorno" %}</div>
+                                <div class="mt-1 break-all font-mono text-[12px] text-[#17211A]">{{ redemption.return_tax_invoice_key }}</div>
+                            </div>
+                        {% endif %}
+
+                        {% for doc in return_documents %}
+                            <div class="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                                <div class="min-w-0">
+                                    <div class="text-[13px] font-semibold text-[#17211A]">{{ doc.get_kind_display }}</div>
+                                    <div class="mt-0.5 truncate text-[11.5px] text-[#657268]">{{ doc.original_filename }}</div>
+                                </div>
+                                <a
+                                    href="{% url 'redemptions:document_file' company_id=company.pk redemption_id=redemption.pk document_id=doc.pk %}"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#1E6B3C] transition duration-200 hover:bg-[#F5F9F5]"
+                                >
+                                    <i class="fa-regular fa-file-pdf" aria-hidden="true"></i>
+                                    <span>{% translate "Abrir PDF" %}</span>
+                                </a>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
         </div>
 
         {# Right column: Operator actions & blockchain ledger #}
@@ -358,9 +427,192 @@
                                 {% endif %}
                             </dl>
                         </div>
+                    {% elif show_authorize_panel %}
+                        {% if has_authorize_role %}
+                            <div
+                                id="redemption-operator-panel"
+                                data-action-kind="authorize"
+                                data-expected-chain-id="{{ redemption.network.chain_id }}"
+                                data-prepare-url="{% url 'redemptions:authorize_prepare' company_id=company.pk redemption_id=redemption.pk %}"
+                                data-started-template="{% url 'redemptions:operator_attempt_started' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
+                                data-rejected-template="{% url 'redemptions:operator_attempt_rejected' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
+                                data-hash-template="{% url 'redemptions:operator_attempt_hash' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
+                                data-confirm-template="{% url 'redemptions:operator_attempt_confirm' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
+                                data-attempt-id="{{ open_authorize_attempt.pk|default:'' }}"
+                                data-attempt-status="{{ open_authorize_attempt.transaction.status|default:'' }}"
+                                data-attempt-hash="{{ open_authorize_attempt.transaction.transaction_hash|default:'' }}"
+                                data-csrf-token="{{ csrf_token }}"
+                                class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 space-y-3"
+                            >
+                                <div>
+                                    <h3 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Autorizar retirada no armazém" %}</h3>
+                                    <p class="mt-1 text-[12px] leading-5 text-[#657268]">
+                                        {% translate "Assine com sua carteira autorizadora para reservar o estoque físico na unidade e liberar a saída." %}
+                                    </p>
+                                </div>
+
+                                <div data-operator-feedback class="hidden rounded-[8px] border border-[#E2E5DE] bg-[#F8FAF8] px-3 py-2 text-[12px] text-[#465349]"></div>
+
+                                <button
+                                    type="button"
+                                    data-operator-submit
+                                    class="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition duration-200 hover:bg-[#175530] disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    <i class="fa-solid fa-shield-check" aria-hidden="true"></i>
+                                    <span>{% translate "Assinar e autorizar retirada" %}</span>
+                                </button>
+
+                                <div data-operator-recovery class="hidden space-y-2 border-t border-[#ECEFEA] pt-3">
+                                    <label for="operator-manual-tx-hash" class="block text-[11.5px] font-medium text-[#465349]">
+                                        {% translate "Já enviou pela MetaMask? Cole a hash da transação" %}
+                                    </label>
+                                    <div class="flex gap-2">
+                                        <input id="operator-manual-tx-hash" type="text" placeholder="0x..." class="w-full rounded-[8px] border border-[#D4DDD4] px-3 py-2 font-mono text-[11.5px] text-[#17211A]">
+                                        <button type="button" data-operator-save-hash class="shrink-0 cursor-pointer rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#1E6B3C] hover:bg-[#F5F9F5]">
+                                            {% translate "Conferir" %}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 text-[12.5px] leading-5 text-[#657268]">
+                                {% translate "Aguardando um operador com permissão de autorização de retirada na unidade." %}
+                            </div>
+                        {% endif %}
+                    {% elif show_complete_panel %}
+                        {% if has_complete_role %}
+                            <div
+                                id="redemption-operator-panel"
+                                data-action-kind="complete"
+                                data-expected-chain-id="{{ redemption.network.chain_id }}"
+                                data-requested-sjc="{{ redemption.requested_amount_sjc }}"
+                                data-token-decimals="{{ redemption.token_decimals }}"
+                                data-max-weight-kg="{{ max_deliverable_kg }}"
+                                data-prepare-url="{% url 'redemptions:complete_prepare' company_id=company.pk redemption_id=redemption.pk %}"
+                                data-started-template="{% url 'redemptions:operator_attempt_started' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='complete' %}"
+                                data-rejected-template="{% url 'redemptions:operator_attempt_rejected' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='complete' %}"
+                                data-hash-template="{% url 'redemptions:operator_attempt_hash' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='complete' %}"
+                                data-confirm-template="{% url 'redemptions:operator_attempt_confirm' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='complete' %}"
+                                data-attempt-id="{{ open_complete_attempt.pk|default:'' }}"
+                                data-attempt-status="{{ open_complete_attempt.transaction.status|default:'' }}"
+                                data-attempt-hash="{{ open_complete_attempt.transaction.transaction_hash|default:'' }}"
+                                data-csrf-token="{{ csrf_token }}"
+                                class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 space-y-3.5"
+                            >
+                                <div>
+                                    <h3 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Concluir retirada e queimar SJC" %}</h3>
+                                    <p class="mt-1 text-[12px] leading-5 text-[#657268]">
+                                        {% translate "Registre o peso físico entregue, a chave da NF-e de retorno e os PDFs comprobatórios. A carteira deve ser distinta da autorizadora." %}
+                                    </p>
+                                </div>
+
+                                <form id="redemption-complete-form" class="space-y-3" enctype="multipart/form-data">
+                                    <div>
+                                        <label for="{{ complete_form.delivered_weight_kg.id_for_label }}" class="mb-1 block text-[11.5px] font-semibold text-[#465349]">
+                                            {{ complete_form.delivered_weight_kg.label }}
+                                        </label>
+                                        {{ complete_form.delivered_weight_kg }}
+                                        <p class="mt-1 text-[11px] tabular-nums text-[#657268]">
+                                            {% translate "Máximo autorizado:" %} {{ max_deliverable_kg }} kg
+                                        </p>
+                                    </div>
+
+                                    <div id="complete-settlement-preview" class="grid grid-cols-2 gap-2 rounded-[8px] border border-[#E2E5DE] bg-[#F8FAF8] p-2.5 text-[11.5px]">
+                                        <div>
+                                            <div class="text-[#657268]">{% translate "Queima estimada" %}</div>
+                                            <div data-preview-burn class="mt-0.5 font-semibold tabular-nums text-[#1E6B3C]">{{ amount_sjc|floatformat:2 }} SJC</div>
+                                        </div>
+                                        <div>
+                                            <div class="text-[#657268]">{% translate "Devolução ao detentor" %}</div>
+                                            <div data-preview-return class="mt-0.5 font-semibold tabular-nums text-[#17211A]">0.00 SJC</div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <label for="{{ complete_form.return_tax_invoice_key.id_for_label }}" class="mb-1 block text-[11.5px] font-semibold text-[#465349]">
+                                            {{ complete_form.return_tax_invoice_key.label }}
+                                        </label>
+                                        {{ complete_form.return_tax_invoice_key }}
+                                    </div>
+
+                                    <div>
+                                        <label for="{{ complete_form.return_tax_invoice_pdf.id_for_label }}" class="mb-1 block text-[11.5px] font-semibold text-[#465349]">
+                                            {{ complete_form.return_tax_invoice_pdf.label }}
+                                        </label>
+                                        {% if has_return_invoice_pdf %}
+                                            <div class="rounded-[8px] border border-[#CBD6CC] bg-[#F5F9F5] px-3 py-2 text-[11.5px] font-medium text-[#1E6B3C]">
+                                                <i class="fa-solid fa-check mr-1" aria-hidden="true"></i>
+                                                {% translate "NF-e de retorno já anexada." %}
+                                            </div>
+                                        {% else %}
+                                            {{ complete_form.return_tax_invoice_pdf }}
+                                        {% endif %}
+                                    </div>
+
+                                    <div>
+                                        <label for="{{ complete_form.outbound_weighing_ticket_pdf.id_for_label }}" class="mb-1 block text-[11.5px] font-semibold text-[#465349]">
+                                            {{ complete_form.outbound_weighing_ticket_pdf.label }}
+                                        </label>
+                                        {% if has_weighing_ticket_pdf %}
+                                            <div class="rounded-[8px] border border-[#CBD6CC] bg-[#F5F9F5] px-3 py-2 text-[11.5px] font-medium text-[#1E6B3C]">
+                                                <i class="fa-solid fa-check mr-1" aria-hidden="true"></i>
+                                                {% translate "Romaneio de saída já anexado." %}
+                                            </div>
+                                        {% else %}
+                                            {{ complete_form.outbound_weighing_ticket_pdf }}
+                                        {% endif %}
+                                    </div>
+
+                                    <div data-operator-feedback class="hidden rounded-[8px] border border-[#E2E5DE] bg-[#F8FAF8] px-3 py-2 text-[12px] text-[#465349]"></div>
+
+                                    <button
+                                        type="button"
+                                        data-operator-submit
+                                        class="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition duration-200 hover:bg-[#175530] disabled:cursor-not-allowed disabled:opacity-60"
+                                    >
+                                        <i class="fa-solid fa-fire" aria-hidden="true"></i>
+                                        <span>{% translate "Assinar e concluir retirada" %}</span>
+                                    </button>
+                                </form>
+
+                                <div data-operator-recovery class="hidden space-y-2 border-t border-[#ECEFEA] pt-3">
+                                    <label for="operator-manual-tx-hash" class="block text-[11.5px] font-medium text-[#465349]">
+                                        {% translate "Já enviou pela MetaMask? Cole a hash da transação" %}
+                                    </label>
+                                    <div class="flex gap-2">
+                                        <input id="operator-manual-tx-hash" type="text" placeholder="0x..." class="w-full rounded-[8px] border border-[#D4DDD4] px-3 py-2 font-mono text-[11.5px] text-[#17211A]">
+                                        <button type="button" data-operator-save-hash class="shrink-0 cursor-pointer rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#1E6B3C] hover:bg-[#F5F9F5]">
+                                            {% translate "Conferir" %}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 text-[12.5px] leading-5 text-[#657268]">
+                                {% translate "Aguardando um operador com permissão de conclusão de retirada na unidade (carteira distinta da autorizadora)." %}
+                            </div>
+                        {% endif %}
+                    {% elif redemption.status == 'completed' %}
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                            <h3 class="text-[13px] font-semibold text-[#1E6B3C]">{% translate "Liquidação concluída" %}</h3>
+                            <dl class="mt-3 space-y-2 text-[12px]">
+                                <div class="flex items-center justify-between gap-2">
+                                    <dt class="text-[#657268]">{% translate "Peso entregue" %}</dt>
+                                    <dd class="font-semibold tabular-nums text-[#17211A]">{{ redemption.delivered_weight_kg }} kg</dd>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <dt class="text-[#657268]">{% translate "SJC queimado" %}</dt>
+                                    <dd class="font-semibold tabular-nums text-[#1E6B3C]">{{ burned_sjc_decimal|floatformat:2 }} SJC</dd>
+                                </div>
+                                <div class="flex items-center justify-between gap-2">
+                                    <dt class="text-[#657268]">{% translate "SJC devolvido" %}</dt>
+                                    <dd class="font-semibold tabular-nums text-[#17211A]">{{ returned_sjc_decimal|floatformat:2 }} SJC</dd>
+                                </div>
+                            </dl>
+                        </div>
                     {% else %}
                         <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 text-[12.5px] leading-5 text-[#657268]">
-                            {% translate "As ações on-chain de autorização e conclusão da retirada serão liberadas nas próximas etapas." %}
+                            {% translate "Este resgate aguarda a solicitação inicial do participante na blockchain." %}
                         </div>
                     {% endif %}
                 </div>

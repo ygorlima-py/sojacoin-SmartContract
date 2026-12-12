@@ -1,6 +1,6 @@
 /**
- * Clipboard copy feedback for wallet addresses and participant bearer links
- * on the redemption detail page.
+ * Clipboard copy feedback, settlement weight preview and operator MetaMask
+ * authorization/completion flows on the redemption detail page.
  */
 (function () {
   function setCopiedState(button) {
@@ -43,7 +43,7 @@
     try {
       await navigator.clipboard.writeText(value);
       setCopiedState(copyButton);
-        } catch (_error) {
+    } catch (_error) {
       const targetId = copyButton.dataset.copyTarget;
       const input = targetId ? document.getElementById(targetId) : null;
       if (input && typeof input.select === "function") {
@@ -54,4 +54,303 @@
       }
     }
   });
+
+  const panel = document.getElementById("redemption-operator-panel");
+  if (!panel) {
+    return;
+  }
+
+  const actionKind = panel.dataset.actionKind || "";
+  const expectedChainId = Number(panel.dataset.expectedChainId || "0");
+  const csrfToken = panel.dataset.csrfToken || "";
+  const prepareUrl = panel.dataset.prepareUrl || "";
+  const startedTemplate = panel.dataset.startedTemplate || "";
+  const rejectedTemplate = panel.dataset.rejectedTemplate || "";
+  const hashTemplate = panel.dataset.hashTemplate || "";
+  const confirmTemplate = panel.dataset.confirmTemplate || "";
+
+  const submitButton = panel.querySelector("[data-operator-submit]");
+  const feedbackBox = panel.querySelector("[data-operator-feedback]");
+  const recoveryBox = panel.querySelector("[data-operator-recovery]");
+  const manualHashInput = panel.querySelector("#operator-manual-tx-hash");
+  const saveHashButton = panel.querySelector("[data-operator-save-hash]");
+  const completeForm = document.getElementById("redemption-complete-form");
+
+  let activeAttemptId = panel.dataset.attemptId ? Number(panel.dataset.attemptId) : null;
+  let pollTimer = null;
+
+  function endpointFor(template, attemptId) {
+    return template.replace("/0/", `/${attemptId}/`);
+  }
+
+  function showFeedback(message, tone) {
+    if (!feedbackBox) {
+      return;
+    }
+    feedbackBox.classList.remove(
+      "hidden",
+      "border-[#E2E5DE]",
+      "bg-[#F8FAF8]",
+      "text-[#465349]",
+      "border-[#EED2CE]",
+      "bg-[#FFF5F4]",
+      "text-[#A33C2E]",
+      "border-[#CBD6CC]",
+      "bg-[#F5F9F5]",
+      "text-[#1E6B3C]"
+    );
+    if (tone === "error") {
+      feedbackBox.classList.add("border-[#EED2CE]", "bg-[#FFF5F4]", "text-[#A33C2E]");
+    } else if (tone === "success") {
+      feedbackBox.classList.add("border-[#CBD6CC]", "bg-[#F5F9F5]", "text-[#1E6B3C]");
+    } else {
+      feedbackBox.classList.add("border-[#E2E5DE]", "bg-[#F8FAF8]", "text-[#465349]");
+    }
+    feedbackBox.textContent = message;
+  }
+
+  function setBusy(busy) {
+    if (submitButton) {
+      submitButton.disabled = busy;
+    }
+    if (saveHashButton) {
+      saveHashButton.disabled = busy;
+    }
+  }
+
+  async function postJson(url, payload) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-CSRFToken": csrfToken,
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      body: JSON.stringify(payload || {}),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || "Não foi possível processar a solicitação.");
+    }
+    return data;
+  }
+
+  async function postFormData(url, formData) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "X-CSRFToken": csrfToken,
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      body: formData,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || "Não foi possível preparar a conclusão.");
+    }
+    return data;
+  }
+
+  function formatSjc(minimalUnits, decimals) {
+    const scale = 10 ** decimals;
+    return (minimalUnits / scale).toFixed(2);
+  }
+
+  function bindCompletePreview() {
+    if (actionKind !== "complete" || !completeForm) {
+      return;
+    }
+    const weightInput = completeForm.querySelector("[name='delivered_weight_kg']");
+    const burnNode = completeForm.querySelector("[data-preview-burn]");
+    const returnNode = completeForm.querySelector("[data-preview-return]");
+    const requestedSjc = Number(panel.dataset.requestedSjc || "0");
+    const decimals = Number(panel.dataset.tokenDecimals || "6");
+    const maxWeightKg = Number(panel.dataset.maxWeightKg || "0");
+
+    if (!weightInput || !burnNode || !returnNode || !requestedSjc) {
+      return;
+    }
+
+    const updatePreview = () => {
+      const raw = Number(weightInput.value || "0");
+      if (!Number.isFinite(raw) || raw < 1 || raw > maxWeightKg) {
+        burnNode.textContent = "—";
+        returnNode.textContent = "—";
+        return;
+      }
+      const kg = Math.trunc(raw);
+      const massMg = kg * 1_000_000;
+      const burnedUnits = Math.min(requestedSjc, Math.ceil(massMg / 60));
+      const returnedUnits = Math.max(0, requestedSjc - burnedUnits);
+      burnNode.textContent = `${formatSjc(burnedUnits, decimals)} SJC`;
+      returnNode.textContent = `${formatSjc(returnedUnits, decimals)} SJC`;
+    };
+
+    weightInput.addEventListener("input", updatePreview);
+    updatePreview();
+  }
+
+  async function ensureMetaMaskAccount() {
+    if (!window.ethereum || typeof window.ethereum.request !== "function") {
+      throw new Error("MetaMask não detectada no navegador.");
+    }
+    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    if (!Array.isArray(accounts) || !accounts.length) {
+      throw new Error("Nenhuma conta conectada na MetaMask.");
+    }
+    const hexChainId = await window.ethereum.request({ method: "eth_chainId" });
+    const walletChainId = Number.parseInt(String(hexChainId), 16);
+    if (expectedChainId && walletChainId !== expectedChainId) {
+      try {
+        await window.ethereum.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: `0x${expectedChainId.toString(16)}` }],
+        });
+      } catch (_switchError) {
+        throw new Error(`Selecione a rede correta (Chain ID ${expectedChainId}) na MetaMask.`);
+      }
+    }
+    const updatedChainHex = await window.ethereum.request({ method: "eth_chainId" });
+    return {
+      walletAddress: accounts[0],
+      walletChainId: Number.parseInt(String(updatedChainHex), 16),
+    };
+  }
+
+  async function pollConfirmation(attemptId) {
+    if (pollTimer) {
+      window.clearTimeout(pollTimer);
+    }
+    try {
+      const result = await postJson(endpointFor(confirmTemplate, attemptId), {});
+      if (result.status === "confirmed") {
+        showFeedback(result.message || "Operação confirmada na blockchain.", "success");
+        window.setTimeout(() => window.location.reload(), 900);
+        return;
+      }
+      if (result.status === "failed" || result.status === "review") {
+        showFeedback(result.message || "A transação foi encerrada.", "error");
+        setBusy(false);
+        return;
+      }
+      showFeedback(result.message || "Aguardando confirmação na blockchain...", "info");
+      pollTimer = window.setTimeout(() => pollConfirmation(attemptId), 3000);
+    } catch (error) {
+      showFeedback(error.message, "error");
+      setBusy(false);
+    }
+  }
+
+  async function submitWithMetaMask() {
+    setBusy(true);
+    try {
+      showFeedback("Conectando carteira MetaMask...", "info");
+      const { walletAddress, walletChainId } = await ensureMetaMaskAccount();
+
+      showFeedback("Validando regras no contrato e preparando transação...", "info");
+      let prepared;
+      if (actionKind === "complete" && completeForm) {
+        const formData = new FormData(completeForm);
+        formData.set("wallet_address", walletAddress);
+        formData.set("wallet_chain_id", String(walletChainId));
+        prepared = await postFormData(prepareUrl, formData);
+      } else {
+        prepared = await postJson(prepareUrl, {
+          wallet_address: walletAddress,
+          wallet_chain_id: walletChainId,
+        });
+      }
+
+      activeAttemptId = prepared.attempt_id;
+      if (!prepared.send_allowed) {
+        if (recoveryBox) {
+          recoveryBox.classList.remove("hidden");
+        }
+        showFeedback(
+          "Já existe uma tentativa iniciada. Cole a hash da transação ou aguarde a confirmação.",
+          "info"
+        );
+        setBusy(false);
+        return;
+      }
+
+      const started = await postJson(endpointFor(startedTemplate, activeAttemptId), {});
+      if (!started.send_allowed) {
+        if (recoveryBox) {
+          recoveryBox.classList.remove("hidden");
+        }
+        showFeedback("O envio já foi iniciado anteriormente.", "info");
+        setBusy(false);
+        return;
+      }
+
+      showFeedback("Confirme a assinatura na janela da MetaMask...", "info");
+      let txHash;
+      try {
+        txHash = await window.ethereum.request({
+          method: "eth_sendTransaction",
+          params: [
+            {
+              from: prepared.from,
+              to: prepared.to,
+              data: prepared.data,
+            },
+          ],
+        });
+      } catch (walletError) {
+        await postJson(endpointFor(rejectedTemplate, activeAttemptId), {
+          reason: walletError && walletError.message ? walletError.message : "",
+        }).catch(() => {});
+        throw new Error("Assinatura cancelada na carteira MetaMask.");
+      }
+
+      showFeedback("Registrando hash da transação e aguardando bloco...", "info");
+      await postJson(endpointFor(hashTemplate, activeAttemptId), {
+        transaction_hash: txHash,
+      });
+      await pollConfirmation(activeAttemptId);
+    } catch (error) {
+      showFeedback(error.message, "error");
+      setBusy(false);
+    }
+  }
+
+  if (submitButton) {
+    submitButton.addEventListener("click", submitWithMetaMask);
+  }
+
+  if (saveHashButton && manualHashInput) {
+    saveHashButton.addEventListener("click", async () => {
+      if (!activeAttemptId) {
+        showFeedback("Nenhuma tentativa preparada para vincular hash.", "error");
+        return;
+      }
+      const txHash = (manualHashInput.value || "").trim();
+      if (!txHash) {
+        showFeedback("Informe a hash da transação enviada pela MetaMask.", "error");
+        return;
+      }
+      setBusy(true);
+      try {
+        await postJson(endpointFor(hashTemplate, activeAttemptId), {
+          transaction_hash: txHash,
+        });
+        await pollConfirmation(activeAttemptId);
+      } catch (error) {
+        showFeedback(error.message, "error");
+        setBusy(false);
+      }
+    });
+  }
+
+  bindCompletePreview();
+
+  const initialStatus = panel.dataset.attemptStatus || "";
+  if (activeAttemptId && initialStatus === "submitted") {
+    setBusy(true);
+    showFeedback("Transação enviada. Verificando confirmação na blockchain...", "info");
+    pollConfirmation(activeAttemptId);
+  } else if (activeAttemptId && initialStatus === "prepared" && recoveryBox) {
+    recoveryBox.classList.remove("hidden");
+  }
 })();

@@ -6132,3 +6132,240 @@ msgstr "Authorize withdrawals"
 
 msgid "Complete withdrawals"
 msgstr "Complete withdrawals"
+
+msgid "44 dígitos numéricos da NF-e de retorno"
+msgstr "44 numeric digits of the return NF-e"
+
+msgid "A NF-e de retorno em PDF já foi anexada e não pode ser substituída."
+msgstr "The return NF-e PDF has already been attached and cannot be replaced."
+
+msgid "A auditoria das unidades precisa estar vigente para autorizar a retirada."
+msgstr "Unit audits must be current to authorize the withdrawal."
+
+msgid "A carteira conectada não possui permissão on-chain para autorizar retiradas nesta unidade."
+msgstr "The connected wallet does not have on-chain permission to authorize withdrawals at this unit."
+
+msgid "A carteira conectada não possui permissão on-chain para concluir retiradas nesta unidade."
+msgstr "The connected wallet does not have on-chain permission to complete withdrawals at this unit."
+
+msgid "A carteira que autorizou a retirada não pode concluir a entrega e a queima dos tokens."
+msgstr "The wallet that authorized the withdrawal cannot complete delivery and burn the tokens."
+
+msgid "A chave de acesso da NF-e de retorno deve conter 44 dígitos numéricos."
+msgstr "The return NF-e access key must contain 44 numeric digits."
+
+msgid "A unidade não possui lastro físico disponível suficiente para reservar esta retirada."
+msgstr "The unit does not have sufficient available physical backing to reserve this withdrawal."
+
+msgid "Aguardando um operador com permissão de autorização de retirada na unidade."
+msgstr "Waiting for an operator with withdrawal authorization permission at the unit."
+
+msgid "Aguardando um operador com permissão de conclusão de retirada na unidade (carteira distinta da autorizadora)."
+msgstr "Waiting for an operator with withdrawal completion permission at the unit (different wallet from authorizer)."
+
+msgid "Assinar e autorizar retirada"
+msgstr "Sign and authorize withdrawal"
+
+msgid "Assinar e concluir retirada"
+msgstr "Sign and complete withdrawal"
+
+msgid "Assine com sua carteira autorizadora para reservar o estoque físico na unidade e liberar a saída."
+msgstr "Sign with your authorizing wallet to reserve physical inventory at the unit and release outbound delivery."
+
+msgid "Autorizar retirada no armazém"
+msgstr "Authorize warehouse withdrawal"
+
+msgid "Autorização do armazém"
+msgstr "Warehouse authorization"
+
+msgid "Ação operacional inválida para este resgate."
+msgstr "Invalid operational action for this redemption."
+
+msgid "Ação operacional inválida."
+msgstr "Invalid operational action."
+
+msgid "Cancelar retirada autorizada"
+msgstr "Cancel authorized withdrawal"
+
+msgid "Cancelar solicitação"
+msgstr "Cancel request"
+
+msgid "Chave de acesso da NF-e de retorno"
+msgstr "Return NF-e access key"
+
+msgid "Concluir retirada e queimar"
+msgstr "Complete withdrawal and burn"
+
+msgid "Concluir retirada e queimar SJC"
+msgstr "Complete withdrawal and burn SJC"
+
+msgid "Conclusão e queima"
+msgstr "Completion and burn"
+
+msgid "Conecte uma carteira verificada no seu perfil para assinar esta operação."
+msgstr "Connect a verified wallet from your profile to sign this operation."
+
+msgid "Conferir"
+msgstr "Verify"
+
+msgid "Devolução ao detentor"
+msgstr "Returned to holder"
+
+msgid "Devolvido ao detentor:"
+msgstr "Returned to holder:"
+
+msgid "Documentos de saída"
+msgstr "Outbound documents"
+
+msgid "Envie o PDF da NF-e de retorno para concluir a retirada."
+msgstr "Upload the return NF-e PDF to complete the withdrawal."
+
+msgid "Envio cancelado na carteira pelo operador."
+msgstr "Submission canceled in wallet by the operator."
+
+msgid "Este resgate aguarda a solicitação inicial do participante na blockchain."
+msgstr "This redemption is awaiting the participant initial on-chain request."
+
+msgid "Este resgate ainda não possui identificador confirmado na blockchain."
+msgstr "This redemption does not have a confirmed blockchain identifier yet."
+
+msgid "Este resgate não está aguardando autorização do armazém."
+msgstr "This redemption is not awaiting warehouse authorization."
+
+msgid "Este resgate não está autorizado para conclusão."
+msgstr "This redemption is not authorized for completion."
+
+msgid "Este resgate não está mais aguardando autorização."
+msgstr "This redemption is no longer awaiting authorization."
+
+msgid "Este resgate não está mais em status autorizado para conclusão."
+msgstr "This redemption is no longer in authorized status for completion."
+
+msgid "Informe o peso físico entregue em quilogramas inteiros positivos."
+msgstr "Enter the physical delivered weight in positive whole kilograms."
+
+msgid "Já enviou pela MetaMask? Cole a hash da transação"
+msgstr "Already submitted via MetaMask? Paste the transaction hash"
+
+msgid "Já existe uma autorização em andamento na carteira. Informe a hash da transação ou aguarde a confirmação."
+msgstr "An authorization is already in progress in the wallet. Enter the transaction hash or wait for confirmation."
+
+msgid "Já existe uma autorização em andamento para este resgate."
+msgstr "An authorization is already in progress for this redemption."
+
+msgid "Já existe uma conclusão em andamento na carteira. Informe a hash da transação ou aguarde a confirmação."
+msgstr "A completion is already in progress in the wallet. Enter the transaction hash or wait for confirmation."
+
+msgid "Já existe uma conclusão em andamento para este resgate."
+msgstr "A completion is already in progress for this redemption."
+
+msgid "Liquidação concluída"
+msgstr "Settlement completed"
+
+msgid "Máximo autorizado:"
+msgstr "Authorized maximum:"
+
+msgid "NF-e de retorno"
+msgstr "Return NF-e"
+
+msgid "NF-e de retorno (PDF)"
+msgstr "Return NF-e (PDF)"
+
+msgid "NF-e de retorno já anexada."
+msgstr "Return NF-e already attached."
+
+msgid "O contrato SojaCoin ainda não reflete a conclusão final deste resgate."
+msgstr "The SojaCoin contract does not yet reflect the final completion of this redemption."
+
+msgid "O contrato SojaCoin está pausado no momento e não aceita autorizações."
+msgstr "The SojaCoin contract is currently paused and does not accept authorizations."
+
+msgid "O documento deste resgate não está disponível."
+msgstr "This redemption document is unavailable."
+
+msgid "O estado gravado atualmente no contrato SojaCoin diverge da autorização esperada."
+msgstr "The current state stored in the SojaCoin contract differs from the expected authorization."
+
+msgid "O estoque físico registrado na unidade é insuficiente para baixar o peso informado."
+msgstr "The physical inventory registered at the unit is insufficient to deduct the reported weight."
+
+msgid "O evento WithdrawalAuthorized diverge dos parâmetros registrados neste resgate."
+msgstr "The WithdrawalAuthorized event differs from the parameters recorded on this redemption."
+
+msgid "O evento WithdrawalCompleted diverge dos dados de entrega e NF-e preparados."
+msgstr "The WithdrawalCompleted event differs from the prepared delivery and NF-e data."
+
+msgid "O limite global de lastro disponível no SojaCoin não comporta esta autorização."
+msgstr "The global backing limit available in SojaCoin does not support this authorization."
+
+msgid "O peso entregue não pode ultrapassar a massa autorizada para este resgate."
+msgstr "Delivered weight cannot exceed the authorized mass for this redemption."
+
+msgid "O peso entregue não pode ultrapassar a massa autorizada."
+msgstr "Delivered weight cannot exceed the authorized mass."
+
+msgid "O resgate não está autorizado para conclusão na blockchain."
+msgstr "The redemption is not authorized for completion on the blockchain."
+
+msgid "O resgate não está com status solicitado na blockchain."
+msgstr "The redemption is not in requested status on the blockchain."
+
+msgid "O romaneio de saída em PDF já foi anexado e não pode ser substituído."
+msgstr "The outbound weighing ticket PDF has already been attached and cannot be replaced."
+
+msgid "Parâmetros de conclusão atualizados antes do envio."
+msgstr "Completion parameters updated before submission."
+
+msgid "Peso entregue"
+msgstr "Delivered weight"
+
+msgid "Peso físico entregue (kg)"
+msgstr "Physical delivered weight (kg)"
+
+msgid "Queima estimada"
+msgstr "Estimated burn"
+
+msgid "Registre o peso físico entregue, a chave da NF-e de retorno e os PDFs comprobatórios. A carteira deve ser distinta da autorizadora."
+msgstr "Record the physical delivered weight, return NF-e key and supporting PDFs. The wallet must differ from the authorizer."
+
+msgid "Resgate não encontrado nesta empresa."
+msgstr "Redemption not found in this company."
+
+msgid "Resolver como árbitro"
+msgstr "Resolve as arbitrator"
+
+msgid "Retirada autorizada na blockchain."
+msgstr "Withdrawal authorized on the blockchain."
+
+msgid "Retirada concluída e tokens SJC queimados na blockchain."
+msgstr "Withdrawal completed and SJC tokens burned on the blockchain."
+
+msgid "Romaneio de saída"
+msgstr "Outbound weighing ticket"
+
+msgid "Romaneio de saída (PDF opcional)"
+msgstr "Outbound weighing ticket (optional PDF)"
+
+msgid "Romaneio de saída já anexado."
+msgstr "Outbound weighing ticket already attached."
+
+msgid "SJC devolvido"
+msgstr "SJC returned"
+
+msgid "SJC queimado"
+msgstr "SJC burned"
+
+msgid "Solicitar resgate"
+msgstr "Request redemption"
+
+msgid "Substituída por nova carteira autorizadora."
+msgstr "Replaced by a new authorizing wallet."
+
+msgid "Tentativa de transação não encontrada para este resgate."
+msgstr "Transaction attempt not found for this redemption."
+
+msgid "Tipo de tentativa operacional não suportado."
+msgstr "Unsupported operational attempt kind."
+
+msgid "queimado"
+msgstr "burned"

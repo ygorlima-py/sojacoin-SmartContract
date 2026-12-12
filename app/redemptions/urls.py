@@ -27,6 +27,41 @@ urlpatterns = [
         name="cancel_local",
     ),
     path(
+        "<int:company_id>/<int:redemption_id>/authorize/prepare/",
+        views.RedemptionAuthorizePrepareView.as_view(),
+        name="authorize_prepare",
+    ),
+    path(
+        "<int:company_id>/<int:redemption_id>/complete/prepare/",
+        views.RedemptionCompletePrepareView.as_view(),
+        name="complete_prepare",
+    ),
+    path(
+        "<int:company_id>/<int:redemption_id>/attempts/<int:attempt_id>/<str:action_kind>/started/",
+        views.RedemptionOperatorAttemptStartedView.as_view(),
+        name="operator_attempt_started",
+    ),
+    path(
+        "<int:company_id>/<int:redemption_id>/attempts/<int:attempt_id>/<str:action_kind>/rejected/",
+        views.RedemptionOperatorAttemptRejectedView.as_view(),
+        name="operator_attempt_rejected",
+    ),
+    path(
+        "<int:company_id>/<int:redemption_id>/attempts/<int:attempt_id>/<str:action_kind>/hash/",
+        views.RedemptionOperatorAttemptHashView.as_view(),
+        name="operator_attempt_hash",
+    ),
+    path(
+        "<int:company_id>/<int:redemption_id>/attempts/<int:attempt_id>/<str:action_kind>/confirm/",
+        views.RedemptionOperatorAttemptConfirmView.as_view(),
+        name="operator_attempt_confirm",
+    ),
+    path(
+        "<int:company_id>/<int:redemption_id>/documents/<int:document_id>/",
+        views.RedemptionDocumentFileView.as_view(),
+        name="document_file",
+    ),
+    path(
         "request/<str:token>/",
         views.RedemptionParticipantRequestView.as_view(),
         name="participant_request",

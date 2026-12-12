@@ -198,3 +198,61 @@ class RedemptionRequestEmailForm(forms.Form):
 
         cleaned_data["resolved_email"] = selected
         return cleaned_data
+
+
+class RedemptionCompleteForm(forms.Form):
+    """Capture physical delivered weight, NF-e key and outbound PDFs for settlement."""
+
+    delivered_weight_kg = forms.IntegerField(
+        min_value=1,
+        label=_("Peso físico entregue (kg)"),
+        widget=forms.NumberInput(
+            attrs={
+                "min": "1",
+                "step": "1",
+                "inputmode": "numeric",
+                "placeholder": "Ex.: 600",
+                "class": INPUT_CLASSES,
+            }
+        ),
+    )
+    return_tax_invoice_key = forms.CharField(
+        min_length=44,
+        max_length=44,
+        label=_("Chave de acesso da NF-e de retorno"),
+        widget=forms.TextInput(
+            attrs={
+                "maxlength": "44",
+                "inputmode": "numeric",
+                "pattern": "[0-9]{44}",
+                "placeholder": _("44 dígitos numéricos da NF-e de retorno"),
+                "class": f"{INPUT_CLASSES} font-mono text-xs",
+            }
+        ),
+    )
+    return_tax_invoice_pdf = forms.FileField(
+        required=False,
+        label=_("NF-e de retorno (PDF)"),
+        widget=forms.ClearableFileInput(
+            attrs={
+                "accept": "application/pdf,.pdf",
+                "class": "block w-full text-xs text-slate-700 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-50",
+            }
+        ),
+    )
+    outbound_weighing_ticket_pdf = forms.FileField(
+        required=False,
+        label=_("Romaneio de saída (PDF opcional)"),
+        widget=forms.ClearableFileInput(
+            attrs={
+                "accept": "application/pdf,.pdf",
+                "class": "block w-full text-xs text-slate-700 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-700 hover:file:bg-slate-50",
+            }
+        ),
+    )
+
+    def __init__(self, *args: Any, max_weight_kg: int | None = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if max_weight_kg is not None and max_weight_kg >= 1:
+            self.fields["delivered_weight_kg"].initial = max_weight_kg
+            self.fields["delivered_weight_kg"].widget.attrs["max"] = str(max_weight_kg)
