@@ -1902,6 +1902,59 @@ class MemberUnitAccessViewTests(TestCase):
         self.assertTrue(form_page.context["form"].initial["can_authorize_withdrawal"])
         self.assertTrue(form_page.context["form"].initial["can_complete_withdrawal"])
 
+    def test_onchain_unit_redirects_to_wallet_onboarding_modal_when_signature_missing(self) -> None:
+        self.unit.chain_unit_id = 1
+        self.unit.save(update_fields=["chain_unit_id"])
+        self.client.force_login(self.admin_user)
+
+        response = self.client.post(
+            self.access_url(),
+            {"can_view": "on", "can_authorize_withdrawal": "on"},
+            follow=True,
+        )
+
+        self.assertRedirects(response, f"{self.access_url()}?wallet_onboarding=1")
+        self.assertTrue(response.context["show_wallet_onboarding_modal"])
+        self.assertContains(response, "Assine a permissão na unidade")
+        self.assertContains(response, "Autorizar retirada")
+        unit_wallet_url = reverse(
+            "companies:unit_detail",
+            kwargs={"company_id": self.company.pk, "unit_id": self.unit.pk},
+        )
+        self.assertContains(response, f"{unit_wallet_url}#unit-wallet-permissions")
+
+    def test_onchain_unit_skips_wallet_onboarding_modal_for_saas_only_flags(self) -> None:
+        self.unit.chain_unit_id = 1
+        self.unit.save(update_fields=["chain_unit_id"])
+        self.client.force_login(self.admin_user)
+
+        response = self.client.post(
+            self.access_url(),
+            {"can_view": "on", "can_audit": "on"},
+        )
+
+        self.assertRedirects(response, self.detail_url())
+
+    def test_onchain_unit_skips_wallet_onboarding_modal_when_already_confirmed(self) -> None:
+        self.unit.chain_unit_id = 1
+        self.unit.save(update_fields=["chain_unit_id"])
+        UnitWalletPermission.objects.create(
+            unit=self.unit,
+            membership=self.target_membership,
+            wallet="0x1111111111111111111111111111111111111111",
+            permission_mask=4,
+            transaction="0x" + "ab" * 32,
+            sync_status=UnitWalletPermission.SyncStatus.CONFIRMED,
+        )
+        self.client.force_login(self.admin_user)
+
+        response = self.client.post(
+            self.access_url(),
+            {"can_view": "on", "can_authorize_withdrawal": "on"},
+        )
+
+        self.assertRedirects(response, self.detail_url())
+
     def test_detail_shows_units_and_configuration_link_to_administrator(self) -> None:
         self.client.force_login(self.admin_user)
 

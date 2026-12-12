@@ -835,11 +835,66 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
             permission_groups.append({"title": group_title, "rows": rows})
 
         context["member"] = member
-        context["unit"] = self.get_target_unit()
-        context["current_access"] = self.get_current_access()
+        context["unit"] = unit = self.get_target_unit()
+        current_access = self.get_current_access()
+        context["current_access"] = current_access
         context["permission_groups"] = permission_groups
         context["can_grant_role"] = member.user_id != self.request.user.pk
+
+        pending_wallet_labels = (
+            self._pending_wallet_permission_labels(member, unit, current_access)
+            if self.request.GET.get("wallet_onboarding") == "1"
+            else []
+        )
+        context["show_wallet_onboarding_modal"] = bool(pending_wallet_labels)
+        if pending_wallet_labels:
+            context["pending_wallet_permission_labels"] = pending_wallet_labels
+            context["member_has_verified_wallet"] = UserWallet.objects.filter(
+                user_id=member.user_id,
+                verification_status=UserWallet.VerificationStatus.VERIFIED,
+                wallet__active=True,
+            ).exists()
+            context["unit_wallet_permissions_url"] = (
+                reverse(
+                    "companies:unit_detail",
+                    kwargs={"company_id": self.company.pk, "unit_id": unit.pk},
+                )
+                + "#unit-wallet-permissions"
+            )
+            context["member_detail_url"] = self.get_success_url()
         return context
+
+    @staticmethod
+    def _pending_wallet_permission_labels(
+        member: CompanyMembership,
+        unit: Unit,
+        access: UnitAccess | None,
+    ) -> list[str]:
+        """Return on-chain permission labels enabled in SaaS but not yet confirmed."""
+
+        if access is None or unit.chain_unit_id is None:
+            return []
+
+        onchain_specs = [
+            ("can_receive", 1, _("Recebimento de soja")),
+            ("can_issue", 2, _("Emissão de SJC")),
+            ("can_authorize_withdrawal", 4, _("Autorizar retirada")),
+            ("can_complete_withdrawal", 8, _("Concluir retirada")),
+        ]
+        confirmed_mask = 0
+        for perm_mask in UnitWalletPermission.objects.filter(
+            membership=member,
+            unit=unit,
+            sync_status=UnitWalletPermission.SyncStatus.CONFIRMED,
+            permission_mask__gt=0,
+        ).values_list("permission_mask", flat=True):
+            confirmed_mask |= int(perm_mask)
+
+        return [
+            str(label)
+            for field_name, bit_mask, label in onchain_specs
+            if getattr(access, field_name, False) and not (confirmed_mask & bit_mask)
+        ]
 
     def get_success_url(self) -> str:
         """Return to the member detail after saving the unit access."""
@@ -855,10 +910,12 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
     def form_valid(self, form: UnitAccessForm) -> HttpResponse:
         """Persist SaaS flags and append an immutable access-history record."""
 
+        member = self.get_target_membership()
+        unit = self.get_target_unit()
         try:
-            set_unit_access(
-                membership=self.get_target_membership(),
-                unit=self.get_target_unit(),
+            access = set_unit_access(
+                membership=member,
+                unit=unit,
                 actor=self.request.user,
                 can_view=form.cleaned_data["can_view"],
                 can_receive=form.cleaned_data["can_receive"],
@@ -871,7 +928,20 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
             form.add_error(None, error)
             return self.form_invalid(form)
 
-        messages.success(self.request, "Acesso à unidade atualizado.")
+        messages.success(self.request, _("Acesso à unidade atualizado."))
+        if self._pending_wallet_permission_labels(member, unit, access):
+            onboarding_url = (
+                reverse(
+                    "companies:member_unit_access",
+                    kwargs={
+                        "company_id": self.company.pk,
+                        "membership_id": member.pk,
+                        "unit_id": unit.pk,
+                    },
+                )
+                + "?wallet_onboarding=1"
+            )
+            return HttpResponseRedirect(onboarding_url)
         return HttpResponseRedirect(self.get_success_url())
 
 

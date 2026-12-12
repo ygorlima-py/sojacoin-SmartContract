@@ -117,4 +117,7 @@
         </form>
     </section>
 </div>
+{% if show_wallet_onboarding_modal %}
+    {% include "companies/_unit_access_wallet_onboarding.html" %}
+{% endif %}
 {% endblock %}

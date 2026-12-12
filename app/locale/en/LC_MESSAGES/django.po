@@ -6510,3 +6510,24 @@ msgstr "Go to unit wallet permissions"
 
 msgid "Permissões na plataforma e carteira na unidade"
 msgstr "Platform permissions and unit wallet"
+
+msgid "Recebimento de soja"
+msgstr "Soybean receiving"
+
+msgid "Emissão de SJC"
+msgstr "SJC issuance"
+
+msgid "Assine a permissão na unidade"
+msgstr "Sign the permission on the unit"
+
+msgid "O acesso na plataforma foi salvo. Agora falta assinar na página da unidade com a carteira administradora para liberar estas operações na blockchain:"
+msgstr "Platform access has been saved. Now sign on the unit page with the administrator wallet to enable these operations on the blockchain:"
+
+msgid "Este funcionário ainda não possui uma carteira verificada. Ele precisará vincular e verificar a carteira antes da assinatura na unidade."
+msgstr "This team member does not have a verified wallet yet. They must link and verify their wallet before signing on the unit."
+
+msgid "Ir para a unidade assinar"
+msgstr "Go to unit to sign"
+
+msgid "Fazer depois"
+msgstr "Do this later"
