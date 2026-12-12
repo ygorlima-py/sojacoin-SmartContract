@@ -6534,3 +6534,22 @@ msgstr "Do this later"
 
 msgid "Operadores autorizados on-chain para recebimentos, emissões e retiradas."
 msgstr "On-chain authorized operators for receiving, issuance, and withdrawals."
+
+
+msgid "Solicitação de resgate"
+msgstr "Redemption request"
+
+msgid "Autorização de retirada"
+msgstr "Withdrawal authorization"
+
+msgid "Conclusão e queima"
+msgstr "Completion and burn"
+
+msgid "Cancelamento da solicitação"
+msgstr "Request cancellation"
+
+msgid "Cancelamento da autorização"
+msgstr "Authorization cancellation"
+
+msgid "Resolução por árbitro"
+msgstr "Arbitrator resolution"

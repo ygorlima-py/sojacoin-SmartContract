@@ -1024,12 +1024,12 @@ class RedemptionAttempt(NonDeletableModel):
     class Kind(models.TextChoices):
         """Enumerate every RedemptionsModule transaction callable from the platform."""
 
-        REQUEST = "request", _("Solicitar resgate")
-        AUTHORIZE = "authorize", _("Autorizar retirada")
-        COMPLETE = "complete", _("Concluir retirada e queimar")
-        CANCEL_REQUEST = "cancel_request", _("Cancelar solicitação")
-        CANCEL_AUTHORIZED = "cancel_authorized", _("Cancelar retirada autorizada")
-        ARBITRATE = "arbitrate", _("Resolver como árbitro")
+        REQUEST = "request", _("Solicitação de resgate")
+        AUTHORIZE = "authorize", _("Autorização de retirada")
+        COMPLETE = "complete", _("Conclusão e queima")
+        CANCEL_REQUEST = "cancel_request", _("Cancelamento da solicitação")
+        CANCEL_AUTHORIZED = "cancel_authorized", _("Cancelamento da autorização")
+        ARBITRATE = "arbitrate", _("Resolução por árbitro")
 
     _LINK_ELIGIBLE_KINDS = frozenset({Kind.REQUEST, Kind.CANCEL_REQUEST})
     _OPERATOR_ONLY_KINDS = frozenset({

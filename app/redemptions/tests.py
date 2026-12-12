@@ -1671,7 +1671,7 @@ class RedemptionStageThreeAuthorizationAndCompletionTestCase(TestCase):
             args={
                 "redemptionId": self.redemption.chain_redemption_id,
                 "unitId": self.redemption.unit_chain_id,
-                "authorizer": Web3.to_checksum_address(AUTHORIZER_WALLET.address),
+                "authorizedBy": Web3.to_checksum_address(AUTHORIZER_WALLET.address),
                 "amountSJC": self.redemption.requested_amount_sjc,
             },
             contract_instance=self.soja_coin,

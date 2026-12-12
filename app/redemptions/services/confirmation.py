@@ -146,7 +146,9 @@ def _apply_withdrawal_authorized_event(
     args = event.args
     event_redemption_id = int(args.get("redemptionId", 0))
     event_unit_id = int(args.get("unitId", 0))
-    event_authorizer = normalize_wallet_address(str(args.get("authorizer", "")))
+    event_authorizer = normalize_wallet_address(
+        str(args.get("authorizedBy") or args.get("authorizer") or "")
+    )
     event_amount_sjc = int(args.get("amountSJC", 0))
 
     if (
