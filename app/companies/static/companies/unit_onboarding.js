@@ -8,26 +8,26 @@
   const modalId = "unit-blockchain-onboarding";
   const slotId = "unit-blockchain-onboarding-slot";
   const registrationId = "unit-blockchain-registration";
-  const mainElement = document.querySelector("main");
+  const scrollTarget = document.body;
 
   /** Lock the page scroll while the modal is open. */
   function lockPageScroll() {
-    if (!mainElement || mainElement.dataset.onboardingPreviousOverflow !== undefined) {
+    if (!scrollTarget || scrollTarget.dataset.onboardingPreviousOverflow !== undefined) {
       return;
     }
 
-    mainElement.dataset.onboardingPreviousOverflow = mainElement.style.overflow;
-    mainElement.style.overflow = "hidden";
+    scrollTarget.dataset.onboardingPreviousOverflow = scrollTarget.style.overflow;
+    scrollTarget.style.overflow = "hidden";
   }
 
   /** Restore the page scroll after the modal has been removed. */
   function restorePageScroll() {
-    if (!mainElement || mainElement.dataset.onboardingPreviousOverflow === undefined) {
+    if (!scrollTarget || scrollTarget.dataset.onboardingPreviousOverflow === undefined) {
       return;
     }
 
-    mainElement.style.overflow = mainElement.dataset.onboardingPreviousOverflow;
-    delete mainElement.dataset.onboardingPreviousOverflow;
+    scrollTarget.style.overflow = scrollTarget.dataset.onboardingPreviousOverflow;
+    delete scrollTarget.dataset.onboardingPreviousOverflow;
   }
 
   /** Focus the registration controls after the user chooses to continue. */

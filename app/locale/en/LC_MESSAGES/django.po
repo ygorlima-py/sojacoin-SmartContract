@@ -6531,3 +6531,6 @@ msgstr "Go to unit to sign"
 
 msgid "Fazer depois"
 msgstr "Do this later"
+
+msgid "Operadores autorizados on-chain para recebimentos, emissões e retiradas."
+msgstr "On-chain authorized operators for receiving, issuance, and withdrawals."

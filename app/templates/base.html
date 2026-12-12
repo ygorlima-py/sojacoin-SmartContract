@@ -16,8 +16,8 @@
 </head>
 <body class="min-h-screen bg-[#F6F7F4] font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A] antialiased">
     {% firstof company.pk selected_company_membership.company_id as nav_company_id %}
-    <div class="min-h-screen lg:flex lg:h-screen lg:overflow-hidden">
-        <aside class="hidden w-[256px] shrink-0 flex-col border-r border-[#E2E5DE] bg-white lg:flex lg:h-screen lg:min-h-0 lg:overflow-hidden">
+    <div class="min-h-screen lg:flex">
+        <aside class="hidden w-[256px] shrink-0 flex-col border-r border-[#E2E5DE] bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:min-h-0 lg:overflow-hidden">
             <div class="flex items-center p-4">
                 <a href="{% url 'accounts:profile' %}" class="inline-flex items-center" aria-label="SojaCoin">
                     {% include "includes/brand_logo.html" with logo_class="h-[40px] w-auto object-contain" only %}
@@ -162,8 +162,8 @@
             </div>
         </aside>
 
-        <div class="flex min-h-screen min-w-0 flex-1 flex-col lg:h-screen lg:min-h-0">
-            <header class="flex min-h-[64px] shrink-0 items-center justify-between gap-4 border-b border-[#E2E5DE] bg-white px-4 sm:px-7">
+        <div class="flex min-w-0 flex-1 flex-col">
+            <header class="sticky top-0 z-20 flex min-h-[64px] shrink-0 items-center justify-between gap-4 border-b border-[#E2E5DE] bg-white px-4 sm:px-7">
                 <div class="min-w-0">
                     <h1 class="flex min-w-0 items-center gap-2 text-[17px] font-semibold tracking-[-0.2px] text-[#17211A]">
                         {% block page_title_icon %}{% include "includes/page_category_icon.html" with icon_width="w-[15px]" icon_size="text-[14px]" %}{% endblock %}
@@ -188,7 +188,7 @@
                 </div>
             </header>
 
-            <main class="flex-1 px-4 py-6 sm:px-7 lg:min-h-0 lg:overflow-y-auto">
+            <main class="flex-1 px-4 py-6 sm:px-7">
                 {% if messages %}
                     <div class="mb-[18px] space-y-3" aria-live="polite">
                         {% for message in messages %}

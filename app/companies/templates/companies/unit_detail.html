@@ -76,9 +76,9 @@
         </div>
     </section>
 
-    {# Grid principal: Dados cadastrais à esquerda + Blockchain e carteiras à direita #}
-    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.08fr)_minmax(380px,0.92fr)]">
-        {# Coluna esquerda: Dados da unidade #}
+    {# Grid superior equilibrado: Dados cadastrais à esquerda + Registro blockchain à direita #}
+    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(340px,0.75fr)]">
+        {# Coluna esquerda: Dados da unidade (layout limpo estilo fintech sem excesso de caixas) #}
         <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
                 <div class="flex items-center gap-3">
@@ -86,72 +86,68 @@
                         <i class="fa-solid fa-warehouse"></i>
                     </span>
                     <div>
-                        <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Dados da unidade" %}</h2>
+                        <h2 class="text-[15.5px] font-semibold text-[#17211A]">{% translate "Dados da unidade" %}</h2>
                         <p class="mt-0.5 text-[12px] text-[#657268]">{% translate "Identificação fiscal, endereço e contato operacional." %}</p>
                     </div>
                 </div>
             </div>
 
-            <div class="space-y-5 p-5 sm:p-6">
-                {# Grupo 1: Identificação #}
+            <div class="space-y-4 p-5 sm:p-6">
+                {# Grupo 1: Identificação (grid 2x2 simétrico com borda cinza clara) #}
                 <div>
-                    <h3 class="mb-2.5 text-[11px] font-semibold uppercase tracking-[.06em] text-[#657268]">{% translate "Identificação" %}</h3>
-                    <dl class="grid gap-3 sm:grid-cols-2">
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Nome" %}</dt>
-                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{{ unit.name }}</dd>
+                    <h3 class="mb-2 text-[10.5px] font-semibold uppercase tracking-[.08em] text-[#7A867D]">{% translate "Identificação" %}</h3>
+                    <dl class="grid gap-2.5 sm:grid-cols-2">
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Nome" %}</dt>
+                            <dd class="mt-1 break-words text-[13px] font-medium text-[#17211A]">{{ unit.name }}</dd>
                         </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Código" %}</dt>
-                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{{ unit.code }}</dd>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Código" %}</dt>
+                            <dd class="mt-1 break-words font-mono text-[12.5px] text-[#17211A]">{{ unit.code }}</dd>
                         </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">CNPJ</dt>
-                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{{ unit.cnpj }}</dd>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">CNPJ</dt>
+                            <dd class="mt-1 break-words font-mono text-[12.5px] text-[#17211A]">{{ unit.cnpj }}</dd>
                         </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Inscrição estadual" %}</dt>
-                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{{ unit.state_registration }}</dd>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Inscrição estadual" %}</dt>
+                            <dd class="mt-1 break-words font-mono text-[12.5px] text-[#17211A]">{{ unit.state_registration }}</dd>
                         </div>
                     </dl>
                 </div>
 
-                {# Grupo 2: Localização #}
+                {# Grupo 2: Localização (pares simétricos sem buracos) #}
                 <div>
-                    <h3 class="mb-2.5 text-[11px] font-semibold uppercase tracking-[.06em] text-[#657268]">{% translate "Localização" %}</h3>
-                    <dl class="grid gap-3 sm:grid-cols-2">
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "CEP" %}</dt>
-                            <dd class="mt-1.5 text-[13.5px] font-normal text-[#17211A]">{% if unit.postal_code %}{{ unit.formatted_postal_code }}{% else %}—{% endif %}</dd>
+                    <h3 class="mb-2 text-[10.5px] font-semibold uppercase tracking-[.08em] text-[#7A867D]">{% translate "Localização" %}</h3>
+                    <dl class="grid gap-2.5 sm:grid-cols-2">
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Endereço" %}</dt>
+                            <dd class="mt-1 break-words text-[13px] text-[#17211A]">
+                                {% if unit.street_address %}{{ unit.street_address }}{% if unit.address_number %}, {{ unit.address_number }}{% endif %}{% elif unit.address_number %}{{ unit.address_number }}{% else %}—{% endif %}
+                            </dd>
                         </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Estado" %}</dt>
-                            <dd class="mt-1.5 text-[13.5px] font-normal text-[#17211A]">{% if unit.state %}{{ unit.get_state_display }}{% else %}—{% endif %}</dd>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Bairro ou localidade" %}</dt>
+                            <dd class="mt-1 break-words text-[13px] text-[#17211A]">{% if unit.neighborhood %}{{ unit.neighborhood }}{% else %}—{% endif %}</dd>
                         </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Município" %}</dt>
-                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{% if unit.municipality %}{{ unit.municipality }}{% else %}—{% endif %}</dd>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Município" %} / {% translate "Estado" %}</dt>
+                            <dd class="mt-1 break-words text-[13px] text-[#17211A]">
+                                {% if unit.municipality %}{{ unit.municipality }}{% else %}—{% endif %}{% if unit.state %} · {{ unit.get_state_display }}{% endif %}
+                            </dd>
                         </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Bairro ou localidade" %}</dt>
-                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{% if unit.neighborhood %}{{ unit.neighborhood }}{% else %}—{% endif %}</dd>
-                        </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Endereço" %}</dt>
-                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{% if unit.street_address %}{{ unit.street_address }}{% else %}—{% endif %}</dd>
-                        </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Número ou referência" %}</dt>
-                            <dd class="mt-1.5 break-words text-[13.5px] font-normal text-[#17211A]">{% if unit.address_number %}{{ unit.address_number }}{% else %}—{% endif %}</dd>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "CEP" %}</dt>
+                            <dd class="mt-1 font-mono text-[12.5px] text-[#17211A]">{% if unit.postal_code %}{{ unit.formatted_postal_code }}{% else %}—{% endif %}</dd>
                         </div>
                         {% if unit.has_coordinates %}
-                            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                                <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Latitude" %}</dt>
-                                <dd class="mt-1.5 font-mono text-[12.5px] font-normal text-[#17211A]">{{ unit.latitude }}</dd>
+                            <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                                <dt class="text-[11px] font-medium text-[#657268]">{% translate "Latitude" %}</dt>
+                                <dd class="mt-1 font-mono text-[12px] text-[#17211A]">{{ unit.latitude }}</dd>
                             </div>
-                            <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                                <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Longitude" %}</dt>
-                                <dd class="mt-1.5 font-mono text-[12.5px] font-normal text-[#17211A]">{{ unit.longitude }}</dd>
+                            <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                                <dt class="text-[11px] font-medium text-[#657268]">{% translate "Longitude" %}</dt>
+                                <dd class="mt-1 font-mono text-[12px] text-[#17211A]">{{ unit.longitude }}</dd>
                             </div>
                         {% endif %}
                     </dl>
@@ -159,35 +155,31 @@
 
                 {# Grupo 3: Contato e identificação técnica #}
                 <div>
-                    <h3 class="mb-2.5 text-[11px] font-semibold uppercase tracking-[.06em] text-[#657268]">{% translate "Contato e registro local" %}</h3>
-                    <dl class="grid gap-3 sm:grid-cols-2">
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "E-mail da unidade" %}</dt>
-                            <dd class="mt-1.5 break-all text-[13.5px] font-normal text-[#17211A]">{% if unit.contact_email %}{{ unit.contact_email }}{% else %}—{% endif %}</dd>
+                    <h3 class="mb-2 text-[10.5px] font-semibold uppercase tracking-[.08em] text-[#7A867D]">{% translate "Contato e registro local" %}</h3>
+                    <dl class="grid gap-2.5 sm:grid-cols-2">
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "E-mail da unidade" %}</dt>
+                            <dd class="mt-1 break-all text-[13px] text-[#17211A]">{% if unit.contact_email %}{{ unit.contact_email }}{% else %}—{% endif %}</dd>
                         </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Telefone da unidade" %}</dt>
-                            <dd class="mt-1.5 text-[13.5px] font-normal text-[#17211A]">{% if unit.contact_phone %}{{ unit.contact_phone }}{% else %}—{% endif %}</dd>
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Telefone da unidade" %}</dt>
+                            <dd class="mt-1 text-[13px] text-[#17211A]">{% if unit.contact_phone %}{{ unit.contact_phone }}{% else %}—{% endif %}</dd>
                         </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11.5px] font-medium text-[#657268]">{% translate "Status do cadastro local" %}</dt>
-                            <dd class="mt-1.5 text-[13.5px] font-normal text-[#17211A]">{% if unit.active %}{% translate "Ativa" %}{% else %}{% translate "Inativa" %}{% endif %}</dd>
-                        </div>
-                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3 sm:col-span-2">
-                            <dt class="flex items-center justify-between gap-2 text-[11.5px] font-medium text-[#657268]">
+                        <div class="min-w-0 rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-2">
+                            <dt class="flex items-center justify-between gap-2 text-[11px] font-medium text-[#657268]">
                                 <span>{% translate "Hash de identificação da unidade" %}</span>
                                 {% if unit.registration_hash %}
                                     <button type="button" data-copy-value="{{ unit.registration_hash }}"
-                                            class="inline-flex cursor-pointer items-center gap-1 rounded-[6px] border border-[#E2E5DE] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#536057] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
+                                            class="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-[#E2E5DE] bg-white px-2 py-0.5 text-[10.5px] font-semibold text-[#536057] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
                                         <i class="fa-regular fa-copy text-[10px]" aria-hidden="true"></i>
                                         <span>{% translate "Copiar" %}</span>
                                     </button>
                                 {% endif %}
                             </dt>
                             {% if unit.registration_hash %}
-                                <dd class="mt-1.5"><code class="block break-all font-mono text-[11px] leading-5 text-[#465349]">{{ unit.registration_hash }}</code></dd>
+                                <dd class="mt-1"><code class="block break-all font-mono text-[11px] leading-5 text-[#465349]">{{ unit.registration_hash }}</code></dd>
                             {% else %}
-                                <dd class="mt-1.5 text-[12.5px] text-[#8A948B]">{% translate "A hash local ainda não foi calculada." %}</dd>
+                                <dd class="mt-1 text-[12.5px] text-[#8A948B]">{% translate "A hash local ainda não foi calculada." %}</dd>
                             {% endif %}
                         </div>
                     </dl>
@@ -195,22 +187,21 @@
             </div>
         </section>
 
-        {# Coluna direita: Registro blockchain + Carteiras da unidade #}
-        <div class="space-y-5">
-            <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
-                    <div class="flex items-center gap-3">
-                        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
-                            <i class="fa-solid fa-link"></i>
-                        </span>
-                        <div>
-                            <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Registro blockchain" %}</h2>
-                            <p class="mt-0.5 text-[12px] text-[#657268]">{% translate "Situação da unidade no contrato UnitRegistry." %}</p>
-                        </div>
+        {# Coluna direita: Registro blockchain #}
+        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                        <i class="fa-solid fa-link"></i>
+                    </span>
+                    <div>
+                        <h2 class="text-[15.5px] font-semibold text-[#17211A]">{% translate "Registro blockchain" %}</h2>
+                        <p class="mt-0.5 text-[12px] text-[#657268]">{% translate "Situação da unidade no contrato UnitRegistry." %}</p>
                     </div>
                 </div>
+            </div>
 
-                <div class="space-y-4 p-5 text-[13px] sm:p-6">
+            <div class="space-y-3.5 p-5 text-[13px] sm:p-6">
                     {% if unit.chain_unit_id %}
                         <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
                             <div class="flex items-start gap-3">
@@ -262,7 +253,7 @@
                     {% endif %}
 
                     {% if can_manage_units and not unit.chain_unit_id %}
-                        <div id="unit-blockchain-registration" tabindex="-1" class="border-t border-[#E2E5DE] pt-4"
+                        <div id="unit-blockchain-registration" tabindex="-1" class="scroll-mt-24 border-t border-[#E2E5DE] pt-4"
                              data-prepare-url="{% url 'companies:unit_registration_prepare' company_id=company.pk unit_id=unit.pk %}">
                             <form class="hidden" aria-hidden="true">{% csrf_token %}</form>
 
@@ -358,10 +349,10 @@
                     {% endif %}
                 </div>
             </section>
-
-            {% include "companies/_unit_wallet_permissions.html" %}
-        </div>
     </div>
+
+    {# Seção inferior em largura total: Carteiras da unidade em grid 2x2 #}
+    {% include "companies/_unit_wallet_permissions.html" %}
 </div>
 {% endblock %}
 
