@@ -6553,3 +6553,47 @@ msgstr "Authorization cancellation"
 
 msgid "Resolução por árbitro"
 msgstr "Arbitrator resolution"
+
+
+msgid "Concluir retirada e queimar SojaCoin"
+msgstr "Complete withdrawal and burn SojaCoin"
+
+msgid "Informe o peso entregue na balança, a chave da NF-e de retorno e os comprovantes em PDF."
+msgstr "Enter the scale-delivered weight, return NF-e access key, and PDF supporting documents."
+
+msgid "Máximo autorizado"
+msgstr "Maximum authorized"
+
+msgid "Prévia da liquidação"
+msgstr "Settlement preview"
+
+msgid "Exige carteira distinta da que autorizou a retirada."
+msgstr "Requires a wallet different from the one that authorized the withdrawal."
+
+msgid "Conclusão disponível"
+msgstr "Completion ready"
+
+msgid "Preencha o formulário de entrega e queima ao lado e assine com sua carteira."
+msgstr "Fill out the delivery and burn form on the left and sign with your wallet."
+
+msgid "Segregação"
+msgstr "Role separation"
+
+msgid "Carteira distinta"
+msgstr "Distinct wallet"
+
+msgid "Prazo de arbitragem"
+msgstr "Arbitration deadline"
+
+
+msgid "Identificação das partes, unidade, contrato e trilha de aprovação."
+msgstr "Identification of parties, unit, contract, and approval trail."
+
+msgid "Participante e retirada"
+msgstr "Participant and withdrawal"
+
+msgid "Responsáveis e etapas"
+msgstr "Operators and milestones"
+
+msgid "Operador autorizado"
+msgstr "Authorized operator"
