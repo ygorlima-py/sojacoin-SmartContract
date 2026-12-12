@@ -2052,6 +2052,21 @@ class RedemptionRequestCancellationTests(_RedemptionStageThreeMixin, TestCase):
         return expected_calldata, tx_hash, w3_mock, soja_mock, reg_mock
 
     def test_operator_cancel_request_end_to_end_and_permissions(self) -> None:
+        detail_url = reverse(
+            "redemptions:detail",
+            kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
+        )
+        self.client.force_login(self.completer_user)
+        completer_detail = self.client.get(detail_url)
+        self.assertEqual(completer_detail.status_code, 200)
+        self.assertNotContains(completer_detail, 'id="redemption-cancel-panel"')
+
+        self.client.force_login(self.authorizer_user)
+        authorizer_detail = self.client.get(detail_url)
+        self.assertEqual(authorizer_detail.status_code, 200)
+        self.assertContains(authorizer_detail, 'id="redemption-cancel-panel"')
+        self.assertContains(authorizer_detail, 'id="cancel-request-modal"')
+
         cancel_prepare_url = reverse(
             "redemptions:cancel_prepare",
             kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
@@ -2288,6 +2303,13 @@ class RedemptionRequestCancellationTests(_RedemptionStageThreeMixin, TestCase):
             expires_at=timezone.now() + timedelta(days=2),
             created_by=self.authorizer_user,
         )
+
+        cancel_page = self.client.get(
+            reverse("redemptions:participant_cancel", kwargs={"token": raw_token})
+        )
+        self.assertEqual(cancel_page.status_code, 200)
+        self.assertContains(cancel_page, 'id="redemption-request-flow"')
+        self.assertContains(cancel_page, "Assinar e cancelar solicitação")
 
         prepare_url = reverse("redemptions:participant_cancel_prepare", kwargs={"token": raw_token})
         wrong_wallet = self.client.post(

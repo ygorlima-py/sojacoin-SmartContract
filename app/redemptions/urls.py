@@ -102,6 +102,11 @@ urlpatterns = [
         name="participant_request_confirm",
     ),
     path(
+        "cancel-request/<str:token>/",
+        views.RedemptionParticipantCancelView.as_view(),
+        name="participant_cancel",
+    ),
+    path(
         "cancel-request/<str:token>/prepare/",
         views.RedemptionParticipantCancelPrepareView.as_view(),
         name="participant_cancel_prepare",

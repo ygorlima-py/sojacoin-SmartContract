@@ -47,7 +47,9 @@ from .services import (
     confirm_participant_request_attempt,
     create_redemption_request,
     get_active_participant_link,
+    get_cancel_attempt_for_link,
     get_latest_participant_link,
+    get_participant_cancel_link,
     get_participant_request_link,
     get_request_attempt_for_link,
     mark_operator_attempt_rejected,
@@ -392,6 +394,14 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             ),
             None,
         )
+        open_cancel_attempt = next(
+            (
+                a
+                for a in attempts
+                if a.is_open and a.kind == RedemptionAttempt.Kind.CANCEL_REQUEST
+            ),
+            None,
+        )
 
         context.update(link_context)
         context.update({
@@ -415,11 +425,16 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
                 Redemption.Status.REQUESTED,
                 Redemption.Status.AUTHORIZATION_SUBMITTED,
             },
+            "show_cancel_request_panel": redemption.status in {
+                Redemption.Status.REQUESTED,
+                Redemption.Status.CANCEL_SUBMITTED,
+            },
             "show_complete_panel": redemption.status in {
                 Redemption.Status.AUTHORIZED,
                 Redemption.Status.COMPLETION_SUBMITTED,
             },
             "open_authorize_attempt": open_authorize_attempt,
+            "open_cancel_attempt": open_cancel_attempt,
             "open_complete_attempt": open_complete_attempt,
             "max_deliverable_kg": max_deliverable_kg,
             "complete_form": RedemptionCompleteForm(max_weight_kg=max_deliverable_kg),
@@ -893,6 +908,51 @@ def _prepared_attempt_response(prepared: Any) -> JsonResponse:
             "status": prepared.attempt.transaction.status,
         }
     )
+
+
+class RedemptionParticipantCancelView(View):
+    """Render the public holder page to sign cancelRequest via MetaMask."""
+
+    http_method_names = ["get"]
+
+    def get(self, request: HttpRequest, token: str) -> HttpResponse:
+        try:
+            link = get_participant_cancel_link(token, allow_submitted=True, allow_completed=True)
+        except ValidationError as error:
+            response = render(
+                request,
+                "redemptions/redemption_request_unavailable.html",
+                {"error_message": "; ".join(error.messages)},
+                status=410,
+            )
+            response["Cache-Control"] = "private, no-store"
+            return response
+
+        redemption = link.redemption
+        attempt = get_cancel_attempt_for_link(link)
+        amount_sjc = redemption.requested_amount_decimal
+        response = render(
+            request,
+            "redemptions/redemption_cancel.html",
+            {
+                "link": link,
+                "token": token,
+                "redemption": redemption,
+                "attempt": attempt,
+                "company": redemption.company,
+                "unit": redemption.unit,
+                "participant": redemption.participant,
+                "network": redemption.network,
+                "contract_address": redemption.soja_coin.address_normalized,
+                "amount_sjc": amount_sjc,
+                "mass_kg": amount_sjc * 60,
+                "minimal_units": redemption.requested_amount_sjc,
+                "holder_address_short": short_wallet(redemption.holder_address),
+            },
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["Referrer-Policy"] = "same-origin"
+        return response
 
 
 class RedemptionParticipantCancelPrepareView(View):

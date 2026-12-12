@@ -6632,3 +6632,90 @@ msgstr "delivered"
 
 msgid "Solicitado:"
 msgstr "Requested:"
+
+msgid "Cancelar solicitação na blockchain"
+msgstr "Cancel request on blockchain"
+
+msgid "Cancela este pedido antes da autorização e devolve 100% dos SJC para a carteira do detentor."
+msgstr "Cancels this request before authorization and returns 100% of the SJC to the holder's wallet."
+
+msgid "Cancelar solicitação on-chain"
+msgstr "Cancel request on-chain"
+
+msgid "Já enviou o cancelamento pela MetaMask? Cole a hash"
+msgstr "Already sent the cancellation in MetaMask? Paste the hash"
+
+msgid "Cancelamento da solicitação enviado à blockchain. Aguardando confirmação da rede."
+msgstr "Request cancellation submitted to the blockchain. Waiting for network confirmation."
+
+msgid "Confirmar cancelamento na blockchain"
+msgstr "Confirm blockchain cancellation"
+
+msgid "Esta ação é irreversível após confirmação na rede."
+msgstr "This action is irreversible once confirmed on the network."
+
+msgid "Fechar janela de confirmação"
+msgstr "Close confirmation modal"
+
+msgid "Estorno ao detentor"
+msgstr "Refund to holder"
+
+msgid "Carteira recebedora"
+msgstr "Receiving wallet"
+
+msgid "Assinar cancelamento"
+msgstr "Sign cancellation"
+
+msgid "Cancelar solicitação de resgate | SojaCoin"
+msgstr "Cancel redemption request | SojaCoin"
+
+msgid "Cancelamento de resgate"
+msgstr "Redemption cancellation"
+
+msgid "Cancelar solicitação de resgate"
+msgstr "Cancel redemption request"
+
+msgid "Confirme o cancelamento on-chain para liberar 100% dos seus tokens SJC de volta para sua carteira."
+msgstr "Confirm the on-chain cancellation to release 100% of your SJC tokens back to your wallet."
+
+msgid "Solicitação cancelada"
+msgstr "Request canceled"
+
+msgid "Aguardando cancelamento"
+msgstr "Awaiting cancellation"
+
+msgid "Resumo do estorno em custódia"
+msgstr "Escrow refund summary"
+
+msgid "Valores que retornarão imediatamente ao seu saldo livre."
+msgstr "Amounts that will immediately return to your available balance."
+
+msgid "SJC a devolver"
+msgstr "SJC to return"
+
+msgid "Lastro equivalente"
+msgstr "Equivalent backing"
+
+msgid "Solicitação on-chain"
+msgstr "On-chain request"
+
+msgid "Cancelamento confirmado na blockchain"
+msgstr "Cancellation confirmed on blockchain"
+
+msgid "Os tokens SJC foram devolvidos integralmente para a carteira do detentor."
+msgstr "The SJC tokens have been returned in full to the holder's wallet."
+
+msgid "Cancelamento enviado; aguardando confirmação"
+msgstr "Cancellation sent; awaiting confirmation"
+
+msgid "Assinar e cancelar solicitação"
+msgstr "Sign and cancel request"
+
+msgid "Este link não está mais disponível para cancelamento."
+msgstr "This link is no longer available for cancellation."
+
+msgid "Solicitação de resgate cancelada na blockchain e SJC devolvidos ao detentor."
+msgstr "Redemption request canceled on the blockchain and SJC returned to the holder."
+
+msgid "Solicitação de resgate cancelada na blockchain e SJC devolvidos."
+msgstr "Redemption request canceled on the blockchain and SJC returned."

@@ -643,56 +643,115 @@
                                 {% endif %}
                             </dl>
                         </div>
-                    {% elif show_authorize_panel %}
+                    {% elif show_authorize_panel or show_cancel_request_panel %}
                         {% if has_authorize_role %}
-                            <div
-                                id="redemption-operator-panel"
-                                data-action-kind="authorize"
-                                data-expected-chain-id="{{ redemption.network.chain_id }}"
-                                data-prepare-url="{% url 'redemptions:authorize_prepare' company_id=company.pk redemption_id=redemption.pk %}"
-                                data-started-template="{% url 'redemptions:operator_attempt_started' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
-                                data-rejected-template="{% url 'redemptions:operator_attempt_rejected' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
-                                data-hash-template="{% url 'redemptions:operator_attempt_hash' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
-                                data-confirm-template="{% url 'redemptions:operator_attempt_confirm' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
-                                data-attempt-id="{{ open_authorize_attempt.pk|default:'' }}"
-                                data-attempt-status="{{ open_authorize_attempt.transaction.status|default:'' }}"
-                                data-attempt-hash="{{ open_authorize_attempt.transaction.transaction_hash|default:'' }}"
-                                data-csrf-token="{{ csrf_token }}"
-                                class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 space-y-3"
-                            >
-                                <div>
-                                    <h3 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Autorizar retirada no armazém" %}</h3>
-                                    <p class="mt-1 text-[12px] leading-5 text-[#657268]">
-                                        {% translate "Assine com sua carteira autorizadora para reservar o estoque físico na unidade e liberar a saída." %}
-                                    </p>
-                                </div>
+                            <div class="space-y-4">
+                                {% if show_authorize_panel %}
+                                    <div
+                                        id="redemption-operator-panel"
+                                        data-action-kind="authorize"
+                                        data-expected-chain-id="{{ redemption.network.chain_id }}"
+                                        data-prepare-url="{% url 'redemptions:authorize_prepare' company_id=company.pk redemption_id=redemption.pk %}"
+                                        data-started-template="{% url 'redemptions:operator_attempt_started' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
+                                        data-rejected-template="{% url 'redemptions:operator_attempt_rejected' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
+                                        data-hash-template="{% url 'redemptions:operator_attempt_hash' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
+                                        data-confirm-template="{% url 'redemptions:operator_attempt_confirm' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='authorize' %}"
+                                        data-attempt-id="{{ open_authorize_attempt.pk|default:'' }}"
+                                        data-attempt-status="{{ open_authorize_attempt.transaction.status|default:'' }}"
+                                        data-attempt-hash="{{ open_authorize_attempt.transaction.transaction_hash|default:'' }}"
+                                        data-csrf-token="{{ csrf_token }}"
+                                        class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 space-y-3"
+                                    >
+                                        <div>
+                                            <h3 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Autorizar retirada no armazém" %}</h3>
+                                            <p class="mt-1 text-[12px] leading-5 text-[#657268]">
+                                                {% translate "Assine com sua carteira autorizadora para reservar o estoque físico na unidade e liberar a saída." %}
+                                            </p>
+                                        </div>
 
-                                <div data-operator-feedback class="hidden rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2 text-[12px] text-[#465349]"></div>
+                                        <div data-operator-feedback class="hidden rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2 text-[12px] text-[#465349]"></div>
 
-                                <button
-                                    type="button"
-                                    data-operator-submit
-                                    class="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition duration-200 hover:bg-[#175530] disabled:cursor-not-allowed disabled:opacity-60"
-                                >
-                                    <i class="fa-solid fa-shield-check" aria-hidden="true"></i>
-                                    <span>{% translate "Assinar e autorizar retirada" %}</span>
-                                </button>
-
-                                <div data-operator-recovery class="hidden space-y-2 border-t border-[#ECEFEA] pt-3">
-                                    <label for="operator-manual-tx-hash" class="block text-[11.5px] font-medium text-[#465349]">
-                                        {% translate "Já enviou pela MetaMask? Cole a hash da transação" %}
-                                    </label>
-                                    <div class="flex gap-2">
-                                        <input id="operator-manual-tx-hash" type="text" placeholder="0x..." class="w-full rounded-[8px] border border-[#D4DDD4] px-3 py-2 font-mono text-[11.5px] text-[#17211A]">
-                                        <button type="button" data-operator-save-hash class="shrink-0 cursor-pointer rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#1E6B3C] hover:bg-[#F5F9F5]">
-                                            {% translate "Conferir" %}
+                                        <button
+                                            type="button"
+                                            data-operator-submit
+                                            class="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition duration-200 hover:bg-[#175530] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35 disabled:cursor-not-allowed disabled:opacity-60"
+                                        >
+                                            <i class="fa-solid fa-shield-check" aria-hidden="true"></i>
+                                            <span>{% translate "Assinar e autorizar retirada" %}</span>
                                         </button>
+
+                                        <div data-operator-recovery class="hidden space-y-2 border-t border-[#ECEFEA] pt-3">
+                                            <label for="operator-manual-tx-hash" class="block text-[11.5px] font-medium text-[#465349]">
+                                                {% translate "Já enviou pela MetaMask? Cole a hash da transação" %}
+                                            </label>
+                                            <div class="flex gap-2">
+                                                <input id="operator-manual-tx-hash" type="text" placeholder="0x..." class="w-full rounded-[8px] border border-[#D4DDD4] px-3 py-2 font-mono text-[11.5px] text-[#17211A]">
+                                                <button type="button" data-operator-save-hash class="shrink-0 cursor-pointer rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#1E6B3C] hover:bg-[#F5F9F5]">
+                                                    {% translate "Conferir" %}
+                                                </button>
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
+                                {% endif %}
+
+                                {% if show_cancel_request_panel %}
+                                    <div
+                                        id="redemption-cancel-panel"
+                                        data-action-kind="cancel_request"
+                                        data-expected-chain-id="{{ redemption.network.chain_id }}"
+                                        data-prepare-url="{% url 'redemptions:cancel_prepare' company_id=company.pk redemption_id=redemption.pk %}"
+                                        data-started-template="{% url 'redemptions:operator_attempt_started' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='cancel_request' %}"
+                                        data-rejected-template="{% url 'redemptions:operator_attempt_rejected' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='cancel_request' %}"
+                                        data-hash-template="{% url 'redemptions:operator_attempt_hash' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='cancel_request' %}"
+                                        data-confirm-template="{% url 'redemptions:operator_attempt_confirm' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='cancel_request' %}"
+                                        data-attempt-id="{{ open_cancel_attempt.pk|default:'' }}"
+                                        data-attempt-status="{{ open_cancel_attempt.transaction.status|default:'' }}"
+                                        data-attempt-hash="{{ open_cancel_attempt.transaction.transaction_hash|default:'' }}"
+                                        data-csrf-token="{{ csrf_token }}"
+                                        class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 space-y-3"
+                                    >
+                                        <div class="flex items-start justify-between gap-2">
+                                            <div>
+                                                <h3 class="text-[13px] font-semibold text-[#17211A]">{% translate "Cancelar solicitação na blockchain" %}</h3>
+                                                <p class="mt-1 text-[12px] leading-5 text-[#657268]">
+                                                    {% translate "Cancela este pedido antes da autorização e devolve 100% dos SJC para a carteira do detentor." %}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div data-operator-feedback class="hidden rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2 text-[12px] text-[#465349]"></div>
+
+                                        <button
+                                            type="button"
+                                            data-cancel-open-modal
+                                            data-operator-submit
+                                            class="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[#E5C5C0] bg-white px-4 text-[12.5px] font-semibold text-[#A33C2E] transition duration-200 hover:bg-[#FFF5F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A33C2E]/30 disabled:cursor-not-allowed disabled:opacity-60"
+                                        >
+                                            <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                                            <span>{% translate "Cancelar solicitação on-chain" %}</span>
+                                        </button>
+
+                                        <div data-operator-recovery class="hidden space-y-2 border-t border-[#ECEFEA] pt-3">
+                                            <label for="cancel-manual-tx-hash" class="block text-[11.5px] font-medium text-[#465349]">
+                                                {% translate "Já enviou o cancelamento pela MetaMask? Cole a hash" %}
+                                            </label>
+                                            <div class="flex gap-2">
+                                                <input id="cancel-manual-tx-hash" data-operator-hash-input type="text" placeholder="0x..." class="w-full rounded-[8px] border border-[#D4DDD4] px-3 py-2 font-mono text-[11.5px] text-[#17211A]">
+                                                <button type="button" data-operator-save-hash class="shrink-0 cursor-pointer rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#1E6B3C] hover:bg-[#F5F9F5]">
+                                                    {% translate "Conferir" %}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                {% endif %}
                             </div>
                         {% else %}
                             <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 text-[12.5px] leading-5 text-[#657268]">
-                                {% translate "Aguardando um operador com permissão de autorização de retirada na unidade." %}
+                                {% if redemption.status == 'cancel_submitted' %}
+                                    {% translate "Cancelamento da solicitação enviado à blockchain. Aguardando confirmação da rede." %}
+                                {% else %}
+                                    {% translate "Aguardando um operador com permissão de autorização de retirada na unidade." %}
+                                {% endif %}
                             </div>
                         {% endif %}
                     {% elif show_complete_panel %}
@@ -791,6 +850,75 @@
         </aside>
     </div>
 </div>
+
+{% if show_cancel_request_panel and has_authorize_role %}
+    <div
+        id="cancel-request-modal"
+        class="fixed inset-0 z-50 hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cancel-request-modal-title"
+    >
+        <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#E5C5C0] bg-white text-[15px] text-[#A33C2E]" aria-hidden="true">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </span>
+                    <div>
+                        <h3 id="cancel-request-modal-title" class="text-[15px] font-semibold text-[#17211A]">
+                            {% translate "Confirmar cancelamento na blockchain" %}
+                        </h3>
+                        <p class="mt-0.5 text-[12px] text-[#657268]">
+                            {% translate "Esta ação é irreversível após confirmação na rede." %}
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    data-cancel-close-modal
+                    aria-label="{% translate 'Fechar janela de confirmação' %}"
+                    class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                >
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <dl class="mt-4 divide-y divide-[#ECEFEA] rounded-[10px] border border-[#E2E5DE] bg-white px-4 text-[12.5px]">
+                <div class="flex items-center justify-between gap-3 py-2.5">
+                    <dt class="text-[#657268]">{% translate "Pedido" %}</dt>
+                    <dd class="font-semibold tabular-nums text-[#17211A]">#{{ redemption.pk }} · On-chain #{{ redemption.chain_redemption_id }}</dd>
+                </div>
+                <div class="flex items-center justify-between gap-3 py-2.5">
+                    <dt class="text-[#657268]">{% translate "Estorno ao detentor" %}</dt>
+                    <dd class="font-semibold tabular-nums text-[#1E6B3C]">{{ amount_sjc|floatformat:2 }} SJC ({{ mass_kg|floatformat:0 }} kg)</dd>
+                </div>
+                <div class="space-y-1 py-2.5">
+                    <dt class="text-[#657268]">{% translate "Carteira recebedora" %}</dt>
+                    <dd class="break-all font-mono text-[11.5px] text-[#17211A]">{{ redemption.holder_address }}</dd>
+                </div>
+            </dl>
+
+            <div class="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+                <button
+                    type="button"
+                    data-cancel-close-modal
+                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                >
+                    {% translate "Voltar" %}
+                </button>
+                <button
+                    type="button"
+                    data-cancel-confirm-sign
+                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#A33C2E] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#8B3125] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A33C2E]/40"
+                >
+                    <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                    <span>{% translate "Assinar cancelamento" %}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}
