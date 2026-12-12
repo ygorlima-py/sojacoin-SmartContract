@@ -23,17 +23,26 @@ def hash_link_token(raw_token: str) -> str:
     return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
 
 
-def get_participant_request_link(
+def _get_participant_link_for_purpose(
     raw_token: str,
     *,
+    purpose: str,
     allow_submitted: bool = True,
     allow_completed: bool = True,
+    post_action_statuses: set[str],
+    submitted_status: str,
+    pending_status: str,
+    missing_message: str,
+    used_message: str,
+    submitted_message: str,
+    invalid_status_message: str,
+    expired_message: str,
 ) -> RedemptionParticipantLink:
-    """Resolve and validate a public participant redemption request bearer link."""
+    """Resolve and validate a public participant bearer link for one purpose."""
 
     candidate = (raw_token or "").strip()
     if not candidate:
-        raise ValidationError(_("Este link de solicitação é inválido."))
+        raise ValidationError(_("Este link é inválido."))
 
     link = (
         RedemptionParticipantLink.objects.select_related(
@@ -46,41 +55,94 @@ def get_participant_request_link(
         )
         .filter(
             token_hash=hash_link_token(candidate),
-            purpose=RedemptionParticipantLink.Purpose.REQUEST_REDEMPTION,
+            purpose=purpose,
         )
         .first()
     )
     if link is None:
-        raise ValidationError(_("Este link de solicitação não foi encontrado."))
+        raise ValidationError(missing_message)
     if link.canceled_at is not None:
-        raise ValidationError(_("Este link de solicitação foi revogado."))
+        raise ValidationError(_("Este link foi revogado."))
 
     redemption = link.redemption
-    post_request_statuses = {
-        Redemption.Status.REQUESTED,
-        Redemption.Status.AUTHORIZATION_SUBMITTED,
-        Redemption.Status.AUTHORIZED,
-        Redemption.Status.COMPLETION_SUBMITTED,
-        Redemption.Status.COMPLETED,
-        Redemption.Status.CANCEL_SUBMITTED,
-    }
-    if link.used_at is not None or redemption.status in post_request_statuses:
+    if link.used_at is not None or redemption.status in post_action_statuses:
         if allow_completed:
             return link
-        raise ValidationError(_("Este link já foi utilizado para solicitar o resgate."))
+        raise ValidationError(used_message)
 
-    if redemption.status == Redemption.Status.REQUEST_SUBMITTED:
+    if redemption.status == submitted_status:
         if allow_submitted:
             return link
-        raise ValidationError(_("A solicitação deste resgate já está em andamento na rede."))
+        raise ValidationError(submitted_message)
 
-    if redemption.status != Redemption.Status.AWAITING_PARTICIPANT:
-        raise ValidationError(_("Este resgate não está mais aguardando solicitação."))
+    if redemption.status != pending_status:
+        raise ValidationError(invalid_status_message)
 
     if link.expires_at <= timezone.now():
-        raise ValidationError(_("Este link de solicitação expirou. Peça um novo link ao armazém."))
+        raise ValidationError(expired_message)
 
     return link
+
+
+def get_participant_request_link(
+    raw_token: str,
+    *,
+    allow_submitted: bool = True,
+    allow_completed: bool = True,
+) -> RedemptionParticipantLink:
+    """Resolve and validate a public participant redemption request bearer link."""
+
+    return _get_participant_link_for_purpose(
+        raw_token,
+        purpose=RedemptionParticipantLink.Purpose.REQUEST_REDEMPTION,
+        allow_submitted=allow_submitted,
+        allow_completed=allow_completed,
+        post_action_statuses={
+            Redemption.Status.REQUESTED,
+            Redemption.Status.AUTHORIZATION_SUBMITTED,
+            Redemption.Status.AUTHORIZED,
+            Redemption.Status.COMPLETION_SUBMITTED,
+            Redemption.Status.COMPLETED,
+            Redemption.Status.CANCEL_SUBMITTED,
+        },
+        submitted_status=Redemption.Status.REQUEST_SUBMITTED,
+        pending_status=Redemption.Status.AWAITING_PARTICIPANT,
+        missing_message=_("Este link de solicitação não foi encontrado."),
+        used_message=_("Este link já foi utilizado para solicitar o resgate."),
+        submitted_message=_("A solicitação deste resgate já está em andamento na rede."),
+        invalid_status_message=_("Este resgate não está mais aguardando solicitação."),
+        expired_message=_("Este link de solicitação expirou. Peça um novo link ao armazém."),
+    )
+
+
+def get_participant_cancel_link(
+    raw_token: str,
+    *,
+    allow_submitted: bool = True,
+    allow_completed: bool = True,
+) -> RedemptionParticipantLink:
+    """Resolve and validate a public participant request-cancellation bearer link."""
+
+    return _get_participant_link_for_purpose(
+        raw_token,
+        purpose=RedemptionParticipantLink.Purpose.CANCEL_REQUEST,
+        allow_submitted=allow_submitted,
+        allow_completed=allow_completed,
+        post_action_statuses={
+            Redemption.Status.CANCELED,
+            Redemption.Status.AUTHORIZATION_SUBMITTED,
+            Redemption.Status.AUTHORIZED,
+            Redemption.Status.COMPLETION_SUBMITTED,
+            Redemption.Status.COMPLETED,
+        },
+        submitted_status=Redemption.Status.CANCEL_SUBMITTED,
+        pending_status=Redemption.Status.REQUESTED,
+        missing_message=_("Este link de cancelamento não foi encontrado."),
+        used_message=_("Este link já foi utilizado ou o resgate já avançou de etapa."),
+        submitted_message=_("O cancelamento deste resgate já está em andamento na rede."),
+        invalid_status_message=_("Este resgate não está mais disponível para cancelamento da solicitação."),
+        expired_message=_("Este link de cancelamento expirou. Peça um novo link ao armazém."),
+    )
 
 
 def get_active_participant_link(

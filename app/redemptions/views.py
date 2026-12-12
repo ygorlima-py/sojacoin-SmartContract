@@ -43,6 +43,7 @@ from .services import (
     RedemptionEmailDeliveryError,
     cancel_redemption_before_blockchain,
     confirm_operator_attempt,
+    confirm_participant_cancel_attempt,
     confirm_participant_request_attempt,
     create_redemption_request,
     get_active_participant_link,
@@ -51,12 +52,17 @@ from .services import (
     get_request_attempt_for_link,
     mark_operator_attempt_rejected,
     mark_operator_attempt_started,
+    mark_participant_cancel_rejected,
+    mark_participant_cancel_started,
     mark_participant_request_rejected,
     mark_participant_request_started,
+    prepare_participant_cancel_request,
     prepare_participant_redemption_request,
+    prepare_redemption_request_cancellation,
     prepare_withdrawal_authorization,
     prepare_withdrawal_completion,
     record_operator_attempt_hash,
+    record_participant_cancel_hash,
     record_participant_request_hash,
     regenerate_participant_request_link,
     send_redemption_request_email,
@@ -761,18 +767,27 @@ class RedemptionParticipantRequestPrepareView(View):
                 wallet_address=str(data.get("wallet_address", "")),
                 wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
             )
-            return JsonResponse(
-                {
-                    "attempt_id": prepared.attempt.pk,
-                    "transaction_id": prepared.attempt.transaction_id,
-                    "chain_id": prepared.chain_id,
-                    "from": prepared.sender_address,
-                    "to": prepared.contract_address,
-                    "data": prepared.transaction_data,
-                    "send_allowed": prepared.send_allowed,
-                    "status": prepared.attempt.transaction.status,
-                }
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionCancelPrepareView(CompanyAccessMixin, View):
+    """Prepare cancelRequest calldata for an authorized warehouse operator."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_redemption_request_cancellation(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
             )
+            return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
             return json_error_response(error)
 
@@ -859,7 +874,121 @@ class RedemptionParticipantRequestConfirmView(View):
 _OPERATOR_KIND_MAP = {
     "authorize": RedemptionAttempt.Kind.AUTHORIZE,
     "complete": RedemptionAttempt.Kind.COMPLETE,
+    "cancel_request": RedemptionAttempt.Kind.CANCEL_REQUEST,
 }
+
+
+def _prepared_attempt_response(prepared: Any) -> JsonResponse:
+    """Serialize a prepared MetaMask transaction payload as JSON."""
+
+    return JsonResponse(
+        {
+            "attempt_id": prepared.attempt.pk,
+            "transaction_id": prepared.attempt.transaction_id,
+            "chain_id": prepared.chain_id,
+            "from": prepared.sender_address,
+            "to": prepared.contract_address,
+            "data": prepared.transaction_data,
+            "send_allowed": prepared.send_allowed,
+            "status": prepared.attempt.transaction.status,
+        }
+    )
+
+
+class RedemptionParticipantCancelPrepareView(View):
+    """Verify holder wallet and prepare cancelRequest calldata for a participant link."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_participant_cancel_request(
+                token=token,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+            )
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionParticipantCancelStartedView(View):
+    """Record participant cancelRequest MetaMask prompt start."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str, attempt_id: int) -> JsonResponse:
+        try:
+            attempt, send_allowed = mark_participant_cancel_started(
+                token=token,
+                attempt_id=attempt_id,
+            )
+            return JsonResponse({**attempt_payload(attempt), "send_allowed": send_allowed})
+        except (PermissionDenied, ValidationError) as error:
+            return json_error_response(error)
+
+
+class RedemptionParticipantCancelRejectedView(View):
+    """Close a rejected participant cancelRequest MetaMask prompt."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str, attempt_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            attempt = mark_participant_cancel_rejected(
+                token=token,
+                attempt_id=attempt_id,
+                reason=str(data.get("reason", "")),
+            )
+            return JsonResponse(attempt_payload(attempt))
+        except (PermissionDenied, ValidationError) as error:
+            return json_error_response(error)
+
+
+class RedemptionParticipantCancelHashView(View):
+    """Verify broadcasted participant cancelRequest tx on RPC and store its hash."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str, attempt_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            attempt = record_participant_cancel_hash(
+                token=token,
+                attempt_id=attempt_id,
+                transaction_hash=str(data.get("transaction_hash", "")),
+            )
+            return JsonResponse(attempt_payload(attempt))
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionParticipantCancelConfirmView(View):
+    """Check transaction receipt, validate RedemptionCanceled event and confirm cancellation."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str, attempt_id: int) -> JsonResponse:
+        try:
+            result = confirm_participant_cancel_attempt(token=token, attempt_id=attempt_id)
+            labels = {
+                "pending": _("A rede ainda não confirmou esta transação."),
+                "failed": _("A transação falhou na rede. Você pode iniciar uma nova tentativa."),
+                "confirmed": _("Solicitação de resgate cancelada na blockchain e SJC devolvidos."),
+                "review": _("A transação precisa de conferência administrativa."),
+            }
+            return JsonResponse(
+                {
+                    "status": result.status,
+                    "message": labels[result.status],
+                    "transaction_status": result.transaction.status,
+                    "redemption_status": result.redemption.status,
+                }
+            )
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
 
 
 def _resolve_operator_kind(action_kind: str) -> str:
@@ -886,18 +1015,27 @@ class RedemptionAuthorizePrepareView(CompanyAccessMixin, View):
                 wallet_address=str(data.get("wallet_address", "")),
                 wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
             )
-            return JsonResponse(
-                {
-                    "attempt_id": prepared.attempt.pk,
-                    "transaction_id": prepared.attempt.transaction_id,
-                    "chain_id": prepared.chain_id,
-                    "from": prepared.sender_address,
-                    "to": prepared.contract_address,
-                    "data": prepared.transaction_data,
-                    "send_allowed": prepared.send_allowed,
-                    "status": prepared.attempt.transaction.status,
-                }
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionCancelPrepareView(CompanyAccessMixin, View):
+    """Prepare cancelRequest calldata for an authorized warehouse operator."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_redemption_request_cancellation(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
             )
+            return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
             return json_error_response(error)
 
@@ -932,18 +1070,27 @@ class RedemptionCompletePrepareView(CompanyAccessMixin, View):
                 return_tax_invoice_pdf=request.FILES.get("return_tax_invoice_pdf"),
                 outbound_weighing_ticket_pdf=request.FILES.get("outbound_weighing_ticket_pdf"),
             )
-            return JsonResponse(
-                {
-                    "attempt_id": prepared.attempt.pk,
-                    "transaction_id": prepared.attempt.transaction_id,
-                    "chain_id": prepared.chain_id,
-                    "from": prepared.sender_address,
-                    "to": prepared.contract_address,
-                    "data": prepared.transaction_data,
-                    "send_allowed": prepared.send_allowed,
-                    "status": prepared.attempt.transaction.status,
-                }
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionCancelPrepareView(CompanyAccessMixin, View):
+    """Prepare cancelRequest calldata for an authorized warehouse operator."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_redemption_request_cancellation(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
             )
+            return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
             return json_error_response(error)
 
@@ -1055,11 +1202,14 @@ class RedemptionOperatorAttemptConfirmView(CompanyAccessMixin, View):
                 attempt_id=attempt_id,
                 expected_kind=kind,
             )
-            confirmed_label = (
-                _("Retirada autorizada na blockchain.")
-                if kind == RedemptionAttempt.Kind.AUTHORIZE
-                else _("Retirada concluída e tokens SJC queimados na blockchain.")
-            )
+            confirmed_labels = {
+                RedemptionAttempt.Kind.AUTHORIZE: _("Retirada autorizada na blockchain."),
+                RedemptionAttempt.Kind.COMPLETE: _("Retirada concluída e tokens SJC queimados na blockchain."),
+                RedemptionAttempt.Kind.CANCEL_REQUEST: _(
+                    "Solicitação de resgate cancelada na blockchain e SJC devolvidos ao detentor."
+                ),
+            }
+            confirmed_label = confirmed_labels[kind]
             labels = {
                 "pending": _("A rede ainda não confirmou esta transação."),
                 "failed": _("A transação falhou na rede. Você pode iniciar uma nova tentativa."),

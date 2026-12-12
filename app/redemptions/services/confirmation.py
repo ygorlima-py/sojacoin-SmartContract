@@ -33,7 +33,7 @@ from ..models import (
     RedemptionParticipantLink,
 )
 from .contracts import bind_redemption_contracts
-from .links import get_participant_request_link
+from .links import get_participant_cancel_link, get_participant_request_link
 
 
 @dataclass(frozen=True)
@@ -264,6 +264,73 @@ def _apply_withdrawal_completed_event(
     redemption.save()
 
 
+def _apply_redemption_canceled_event(
+    *,
+    attempt: RedemptionAttempt,
+    transaction_record: BlockchainTransaction,
+    event: DecodedContractEvent,
+    soja_coin_contract: Contract,
+) -> None:
+    """Validate RedemptionCanceled event and persist on-chain request cancellation."""
+
+    if event.event_name != "RedemptionCanceled":
+        return
+
+    expected_tx_hash = (transaction_record.transaction_hash or "").lower()
+    if event.transaction_hash.lower() != expected_tx_hash:
+        raise ValidationError(_("O evento retornado pertence a outra transação."))
+
+    redemption = Redemption.objects.select_for_update().get(pk=attempt.redemption_id)
+    args = event.args
+    event_redemption_id = int(args.get("redemptionId", 0))
+    event_unit_id = int(args.get("unitId", 0))
+    event_holder = normalize_wallet_address(str(args.get("holder") or ""))
+
+    if (
+        event_redemption_id != redemption.chain_redemption_id
+        or event_unit_id != redemption.unit_chain_id
+        or event_holder != redemption.holder_address
+    ):
+        raise ValidationError(
+            _("O evento RedemptionCanceled diverge dos parâmetros registrados neste resgate.")
+        )
+
+    on_chain = soja_coin_contract.functions.redemptions(redemption.chain_redemption_id).call()
+    chain_status = int(on_chain[4])
+    if chain_status != 4:
+        raise ValidationError(
+            _("O estado gravado atualmente no contrato SojaCoin diverge do cancelamento esperado.")
+        )
+
+    now = timezone.now()
+    if redemption.canceled_by_id is None and attempt.requested_by_id is not None:
+        redemption.canceled_by = attempt.requested_by
+    if not redemption.canceled_by_address:
+        redemption.canceled_by_address = attempt.sender_address
+    if redemption.canceled_at is None:
+        redemption.canceled_at = transaction_record.confirmed_at or now
+    if redemption.status in {
+        Redemption.Status.REQUESTED,
+        Redemption.Status.CANCEL_SUBMITTED,
+    }:
+        redemption.status = Redemption.Status.CANCELED
+    redemption.save()
+
+    open_cancel_links = RedemptionParticipantLink.objects.select_for_update().filter(
+        redemption=redemption,
+        purpose=RedemptionParticipantLink.Purpose.CANCEL_REQUEST,
+        used_at__isnull=True,
+        canceled_at__isnull=True,
+    )
+    for open_link in open_cancel_links:
+        if attempt.link_id == open_link.pk:
+            open_link.used_at = now
+            open_link.save(update_fields=("used_at", "updated_at"))
+        else:
+            open_link.canceled_at = now
+            open_link.save(update_fields=("canceled_at", "updated_at"))
+
+
 def _reconcile_attempt_confirmation(
     *,
     attempt: RedemptionAttempt,
@@ -384,6 +451,46 @@ def confirm_participant_request_attempt(
     )
 
 
+def confirm_participant_cancel_attempt(
+    *,
+    token: str,
+    attempt_id: int,
+) -> RedemptionTransactionResult:
+    """Check receipt and reconcile a submitted participant cancelRequest attempt."""
+
+    link = get_participant_cancel_link(token, allow_submitted=True, allow_completed=True)
+    attempt = (
+        RedemptionAttempt.objects.select_related(
+            "redemption__network",
+            "redemption__soja_coin",
+            "redemption__unit_registry",
+            "transaction",
+        )
+        .filter(
+            pk=attempt_id,
+            redemption=link.redemption,
+            kind=RedemptionAttempt.Kind.CANCEL_REQUEST,
+        )
+        .first()
+    )
+    if attempt is None:
+        raise ValidationError(_("Tentativa de cancelamento não encontrada para este link."))
+
+    return _reconcile_attempt_confirmation(
+        attempt=attempt,
+        already_confirmed_check=lambda r: (
+            r.status == Redemption.Status.CANCELED and r.canceled_at is not None
+        ),
+        event_handler=lambda tx, event, contract: _apply_redemption_canceled_event(
+            attempt=attempt,
+            transaction_record=tx,
+            event=event,
+            soja_coin_contract=contract,
+        ),
+        required_event_names=("RedemptionCanceled",),
+    )
+
+
 _OPERATOR_CONFIRMATION_SPECS: dict[
     str,
     tuple[
@@ -401,6 +508,11 @@ _OPERATOR_CONFIRMATION_SPECS: dict[
         ("WithdrawalCompleted",),
         lambda r: r.status == Redemption.Status.COMPLETED and r.completed_at is not None,
         _apply_withdrawal_completed_event,
+    ),
+    RedemptionAttempt.Kind.CANCEL_REQUEST: (
+        ("RedemptionCanceled",),
+        lambda r: r.status == Redemption.Status.CANCELED and r.canceled_at is not None,
+        _apply_redemption_canceled_event,
     ),
 }
 
@@ -438,6 +550,8 @@ def confirm_operator_attempt(
         require_withdrawal_authorization_access(user, company_id, attempt.redemption.unit_id)
     elif expected_kind == RedemptionAttempt.Kind.COMPLETE:
         require_withdrawal_completion_access(user, company_id, attempt.redemption.unit_id)
+    elif expected_kind == RedemptionAttempt.Kind.CANCEL_REQUEST:
+        require_withdrawal_authorization_access(user, company_id, attempt.redemption.unit_id)
 
     spec = _OPERATOR_CONFIRMATION_SPECS.get(expected_kind)
     if spec is None:

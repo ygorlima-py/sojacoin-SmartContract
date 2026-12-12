@@ -39,12 +39,13 @@ from .contracts import (
     ensure_wallet_chain,
     require_expected_holder_wallet,
     require_verified_operator_wallet,
+    validate_live_redemption_request_cancellation_state,
     validate_live_redemption_request_state,
     validate_live_withdrawal_authorization_state,
     validate_live_withdrawal_completion_state,
 )
 from .documents import attach_outbound_redemption_documents
-from .links import get_participant_request_link
+from .links import get_participant_cancel_link, get_participant_request_link
 
 
 _HEX_DATA_RE = re.compile(r"0x(?:[0-9a-f]{2})+\Z")
@@ -62,6 +63,10 @@ _SUBMITTED_STATUS_BY_KIND = {
     RedemptionAttempt.Kind.COMPLETE: (
         Redemption.Status.AUTHORIZED,
         Redemption.Status.COMPLETION_SUBMITTED,
+    ),
+    RedemptionAttempt.Kind.CANCEL_REQUEST: (
+        Redemption.Status.REQUESTED,
+        Redemption.Status.CANCEL_SUBMITTED,
     ),
 }
 
@@ -112,6 +117,22 @@ def _get_open_attempt(
 def get_request_attempt_for_link(link: RedemptionParticipantLink) -> RedemptionAttempt | None:
     """Return the open request attempt or most recent attempt for status display."""
 
+    return _get_attempt_for_link(link, kind=RedemptionAttempt.Kind.REQUEST)
+
+
+def get_cancel_attempt_for_link(link: RedemptionParticipantLink) -> RedemptionAttempt | None:
+    """Return the open cancel-request attempt or most recent attempt for status display."""
+
+    return _get_attempt_for_link(link, kind=RedemptionAttempt.Kind.CANCEL_REQUEST)
+
+
+def _get_attempt_for_link(
+    link: RedemptionParticipantLink,
+    *,
+    kind: str,
+) -> RedemptionAttempt | None:
+    """Return the open or most recent attempt of one kind for a participant link."""
+
     attempts = (
         RedemptionAttempt.objects.select_related(
             "transaction",
@@ -120,7 +141,7 @@ def get_request_attempt_for_link(link: RedemptionParticipantLink) -> RedemptionA
         )
         .filter(
             redemption=link.redemption,
-            kind=RedemptionAttempt.Kind.REQUEST,
+            kind=kind,
         )
         .order_by("-is_open", "-created_at", "-pk")
     )
@@ -153,10 +174,16 @@ def _load_link_and_attempt(
     attempt_id: int,
     allow_submitted: bool,
     allow_completed: bool = False,
+    expected_kind: str = RedemptionAttempt.Kind.REQUEST,
 ) -> tuple[RedemptionParticipantLink, RedemptionAttempt]:
-    """Validate token scope and lock the matching participant request attempt."""
+    """Validate token scope and lock the matching participant attempt."""
 
-    link = get_participant_request_link(
+    link_loader = (
+        get_participant_cancel_link
+        if expected_kind == RedemptionAttempt.Kind.CANCEL_REQUEST
+        else get_participant_request_link
+    )
+    link = link_loader(
         token,
         allow_submitted=allow_submitted,
         allow_completed=allow_completed,
@@ -174,12 +201,12 @@ def _load_link_and_attempt(
         .filter(
             pk=attempt_id,
             redemption=link.redemption,
-            kind=RedemptionAttempt.Kind.REQUEST,
+            kind=expected_kind,
         )
         .first()
     )
     if attempt is None:
-        raise ValidationError(_("Tentativa de solicitação não encontrada para este link."))
+        raise ValidationError(_("Tentativa de transação não encontrada para este link."))
     return link, attempt
 
 
@@ -426,6 +453,142 @@ def record_participant_request_hash(
         return _verify_and_record_attempt_hash(attempt, canonical_hash=canonical_hash)
 
 
+def prepare_participant_cancel_request(
+    *,
+    token: str,
+    wallet_address: str,
+    wallet_chain_id: int,
+) -> PreparedRedemptionTransaction:
+    """Validate pre-flight chain conditions and persist cancelRequest calldata for holder."""
+
+    link = get_participant_cancel_link(token, allow_submitted=False, allow_completed=False)
+    redemption = link.redemption
+    if redemption.chain_redemption_id is None:
+        raise ValidationError(_("Este resgate ainda não foi registrado na blockchain."))
+    ensure_wallet_chain(redemption.network, wallet_chain_id)
+    holder_address = require_expected_holder_wallet(redemption, wallet_address)
+
+    existing_attempt = _get_open_attempt(redemption, RedemptionAttempt.Kind.CANCEL_REQUEST)
+    if existing_attempt is not None:
+        if (
+            existing_attempt.transaction.status == BlockchainTransaction.Status.PREPARED
+            and existing_attempt.submission_started_at is None
+        ):
+            return _serialize_prepared_attempt(existing_attempt, send_allowed=True)
+        raise ValidationError(
+            _(
+                "Já existe um cancelamento em andamento para este resgate. "
+                "Informe a hash exibida na carteira ou aguarde a confirmação na rede."
+            )
+        )
+
+    _web3, soja_coin_contract, _unit_registry = validate_live_redemption_request_cancellation_state(
+        redemption,
+        sender_address=holder_address,
+    )
+    calldata = (
+        soja_coin_contract.functions.cancelRequest(redemption.chain_redemption_id)
+        ._encode_transaction_data()
+        .lower()
+    )
+
+    with db_transaction.atomic():
+        locked_redemption = Redemption.objects.select_for_update().get(pk=redemption.pk)
+        if locked_redemption.status != Redemption.Status.REQUESTED:
+            raise ValidationError(_("Este resgate não está mais disponível para cancelamento da solicitação."))
+
+        rechecked = _get_open_attempt(locked_redemption, RedemptionAttempt.Kind.CANCEL_REQUEST)
+        if rechecked is not None:
+            return _serialize_prepared_attempt(
+                rechecked,
+                send_allowed=rechecked.submission_started_at is None,
+            )
+
+        tx_record = BlockchainTransaction.objects.create(
+            company=locked_redemption.company,
+            network=locked_redemption.network,
+            contract=locked_redemption.soja_coin,
+            operation_type=REDEMPTION_OPERATION_TYPE,
+            sender_address=holder_address,
+        )
+        attempt = RedemptionAttempt.objects.create(
+            redemption=locked_redemption,
+            transaction=tx_record,
+            link=link,
+            requested_by=None,
+            kind=RedemptionAttempt.Kind.CANCEL_REQUEST,
+            sender_address=holder_address,
+            prepared_data=calldata,
+            expected_arguments={
+                "chain_redemption_id": locked_redemption.chain_redemption_id,
+                "unit_chain_id": locked_redemption.unit_chain_id,
+                "holder_address": holder_address,
+            },
+        )
+    return _serialize_prepared_attempt(attempt, send_allowed=True)
+
+
+def mark_participant_cancel_started(
+    *,
+    token: str,
+    attempt_id: int,
+) -> tuple[RedemptionAttempt, bool]:
+    """Record holder cancelRequest MetaMask prompt start."""
+
+    with db_transaction.atomic():
+        _link, attempt = _load_link_and_attempt(
+            token=token,
+            attempt_id=attempt_id,
+            allow_submitted=True,
+            expected_kind=RedemptionAttempt.Kind.CANCEL_REQUEST,
+        )
+        return _start_attempt_submission(attempt)
+
+
+def mark_participant_cancel_rejected(
+    *,
+    token: str,
+    attempt_id: int,
+    reason: str = "",
+) -> RedemptionAttempt:
+    """Close a rejected holder cancelRequest MetaMask prompt."""
+
+    with db_transaction.atomic():
+        _link, attempt = _load_link_and_attempt(
+            token=token,
+            attempt_id=attempt_id,
+            allow_submitted=True,
+            expected_kind=RedemptionAttempt.Kind.CANCEL_REQUEST,
+        )
+        return _reject_attempt_submission(
+            attempt,
+            reason,
+            _("Cancelamento na carteira recusado pelo participante."),
+        )
+
+
+def record_participant_cancel_hash(
+    *,
+    token: str,
+    attempt_id: int,
+    transaction_hash: str,
+) -> RedemptionAttempt:
+    """Verify broadcasted holder cancelRequest calldata on RPC and store its hash."""
+
+    if not is_valid_transaction_hash(transaction_hash):
+        raise ValidationError(_("Informe uma hash de transação válida (0x + 64 dígitos)."))
+    canonical_hash = normalize_transaction_hash(transaction_hash)
+
+    with db_transaction.atomic():
+        _link, attempt = _load_link_and_attempt(
+            token=token,
+            attempt_id=attempt_id,
+            allow_submitted=True,
+            expected_kind=RedemptionAttempt.Kind.CANCEL_REQUEST,
+        )
+        return _verify_and_record_attempt_hash(attempt, canonical_hash=canonical_hash)
+
+
 def _require_operator_redemption_access(
     *,
     user: AbstractBaseUser,
@@ -439,6 +602,8 @@ def _require_operator_redemption_access(
         require_withdrawal_authorization_access(user, company_id, unit_id)
     elif kind == RedemptionAttempt.Kind.COMPLETE:
         require_withdrawal_completion_access(user, company_id, unit_id)
+    elif kind == RedemptionAttempt.Kind.CANCEL_REQUEST:
+        require_withdrawal_authorization_access(user, company_id, unit_id)
     else:
         raise PermissionDenied(_("Ação operacional inválida para este resgate."))
 
@@ -573,6 +738,115 @@ def prepare_withdrawal_authorization(
                 "unit_chain_id": locked_redemption.unit_chain_id,
                 "amount_sjc": locked_redemption.requested_amount_sjc,
                 "authorizer_address": sender_address,
+            },
+        )
+    return _serialize_prepared_attempt(attempt, send_allowed=True)
+
+
+def prepare_redemption_request_cancellation(
+    *,
+    user: AbstractBaseUser,
+    company_id: int,
+    redemption_id: int,
+    wallet_address: str,
+    wallet_chain_id: int,
+) -> PreparedRedemptionTransaction:
+    """Validate pre-flight chain conditions and persist cancelRequest calldata."""
+
+    redemption = (
+        Redemption.objects.select_related("company", "unit", "network", "soja_coin", "unit_registry")
+        .filter(pk=redemption_id, company_id=company_id)
+        .first()
+    )
+    if redemption is None:
+        raise ValidationError(_("Resgate não encontrado nesta empresa."))
+
+    require_withdrawal_authorization_access(user, company_id, redemption.unit_id)
+    if redemption.status != Redemption.Status.REQUESTED or redemption.chain_redemption_id is None:
+        raise ValidationError(_("Este resgate não está disponível para cancelamento da solicitação."))
+
+    ensure_wallet_chain(redemption.network, wallet_chain_id)
+    sender_address = require_verified_operator_wallet(user, wallet_address)
+
+    in_flight_authorize = _get_open_attempt(redemption, RedemptionAttempt.Kind.AUTHORIZE)
+    if in_flight_authorize is not None and (
+        in_flight_authorize.submission_started_at is not None
+        or in_flight_authorize.transaction.status != BlockchainTransaction.Status.PREPARED
+    ):
+        raise ValidationError(
+            _(
+                "Já existe uma autorização de retirada em andamento na carteira. "
+                "Aguarde a confirmação antes de cancelar."
+            )
+        )
+
+    existing_attempt = _get_open_attempt(redemption, RedemptionAttempt.Kind.CANCEL_REQUEST)
+    if existing_attempt is not None:
+        if (
+            existing_attempt.transaction.status == BlockchainTransaction.Status.PREPARED
+            and existing_attempt.submission_started_at is None
+            and existing_attempt.sender_address == sender_address
+        ):
+            return _serialize_prepared_attempt(existing_attempt, send_allowed=True)
+        if (
+            existing_attempt.submission_started_at is not None
+            or existing_attempt.transaction.status != BlockchainTransaction.Status.PREPARED
+        ):
+            raise ValidationError(
+                _(
+                    "Já existe um cancelamento em andamento na carteira. "
+                    "Informe a hash da transação ou aguarde a confirmação."
+                )
+            )
+
+    _web3, soja_coin_contract, _unit_registry = validate_live_redemption_request_cancellation_state(
+        redemption,
+        sender_address=sender_address,
+    )
+    calldata = (
+        soja_coin_contract.functions.cancelRequest(redemption.chain_redemption_id)
+        ._encode_transaction_data()
+        .lower()
+    )
+
+    with db_transaction.atomic():
+        locked_redemption = Redemption.objects.select_for_update().get(pk=redemption.pk)
+        if locked_redemption.status != Redemption.Status.REQUESTED:
+            raise ValidationError(_("Este resgate não está mais disponível para cancelamento da solicitação."))
+
+        rechecked = _get_open_attempt(locked_redemption, RedemptionAttempt.Kind.CANCEL_REQUEST)
+        if rechecked is not None:
+            if (
+                rechecked.transaction.status == BlockchainTransaction.Status.PREPARED
+                and rechecked.submission_started_at is None
+            ):
+                if rechecked.sender_address == sender_address:
+                    return _serialize_prepared_attempt(rechecked, send_allowed=True)
+                fail_transaction(rechecked.transaction, _("Substituída por nova carteira canceladora."))
+            else:
+                raise ValidationError(
+                    _("Já existe um cancelamento em andamento para este resgate.")
+                )
+
+        tx_record = BlockchainTransaction.objects.create(
+            company=locked_redemption.company,
+            network=locked_redemption.network,
+            contract=locked_redemption.soja_coin,
+            operation_type=REDEMPTION_OPERATION_TYPE,
+            sender_address=sender_address,
+        )
+        attempt = RedemptionAttempt.objects.create(
+            redemption=locked_redemption,
+            transaction=tx_record,
+            link=None,
+            requested_by=user,
+            kind=RedemptionAttempt.Kind.CANCEL_REQUEST,
+            sender_address=sender_address,
+            prepared_data=calldata,
+            expected_arguments={
+                "chain_redemption_id": locked_redemption.chain_redemption_id,
+                "unit_chain_id": locked_redemption.unit_chain_id,
+                "holder_address": locked_redemption.holder_address,
             },
         )
     return _serialize_prepared_attempt(attempt, send_allowed=True)
