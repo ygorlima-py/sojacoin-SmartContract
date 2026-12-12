@@ -494,6 +494,7 @@ class RedemptionSendLinkEmailView(CompanyAccessMixin, View):
             Redemption.objects.filter(company=self.company).select_related("participant"),
             pk=redemption_id,
         )
+        
         form = RedemptionRequestEmailForm(request.POST, participant=redemption.participant)
         if not form.is_valid():
             return _link_card_response(
@@ -519,14 +520,17 @@ class RedemptionSendLinkEmailView(CompanyAccessMixin, View):
                 public_base_url=public_base_url,
                 session_raw_token=raw_session_token_candidate(request, redemption_id=redemption_id),
             )
+            
         except (ValidationError, PermissionDenied) as error:
             feedback_message = (
                 " ".join(error.messages) if isinstance(error, ValidationError) else str(error)
             )
             feedback_kind = "error"
+            
         except RedemptionEmailDeliveryError as error:
             feedback_message = str(error)
             feedback_kind = "error"
+            
         else:
             store_session_link_token(
                 request,
@@ -534,10 +538,12 @@ class RedemptionSendLinkEmailView(CompanyAccessMixin, View):
                 link_id=sent_result.link.pk,
                 raw_token=sent_result.raw_token,
             )
+            
             if sent_result.reused_existing:
                 feedback_message = _(
                     "Link enviado por e-mail para %(email)s (mantido o link ativo atual)."
                 ) % {"email": sent_result.link.email_recipient}
+            
             else:
                 feedback_message = _(
                     "Novo link válido por 7 dias emitido e enviado para %(email)s."

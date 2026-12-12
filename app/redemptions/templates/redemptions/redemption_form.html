@@ -179,7 +179,11 @@
         </form>
 
         <aside class="space-y-4">
-            <div class="redemption-summary-card rounded-[10px] border border-[#E2E5DE] bg-white p-6">
+            <div
+                id="redemption-conversion-summary"
+                data-amount-input-id="{{ form.amount_sjc.id_for_label }}"
+                class="redemption-summary-card rounded-[10px] border border-[#E2E5DE] bg-white p-6"
+            >
                 <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Resumo da conversão" %}</h2>
                 <p class="mt-1 text-[12px] text-[#6B776D]">{% translate "Cálculo automático enviado para a etapa do participante." %}</p>
 
@@ -199,7 +203,11 @@
                 </dl>
             </div>
 
-            <div class="redemption-summary-card rounded-[10px] border border-[#E2E5DE] bg-white p-6">
+            <div
+                id="redemption-conversion-summary"
+                data-amount-input-id="{{ form.amount_sjc.id_for_label }}"
+                class="redemption-summary-card rounded-[10px] border border-[#E2E5DE] bg-white p-6"
+            >
                 <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Próximos passos" %}</h2>
                 <ol class="redemption-steps-list mt-4 space-y-3 text-[13px] leading-6 text-[#536057]">
                     <li class="flex items-start gap-3">
@@ -220,39 +228,8 @@
     </div>
 </div>
 
-<script>
-(function () {
-    const amountInput = document.getElementById("{{ form.amount_sjc.id_for_label }}");
-    const previewSjc = document.getElementById("preview-sjc");
-    const previewKg = document.getElementById("preview-kg");
-    const previewMinimal = document.getElementById("preview-minimal");
-    if (!amountInput || !previewSjc || !previewKg || !previewMinimal) return;
+{% endblock %}
 
-    const ptFormatter = new Intl.NumberFormat("pt-BR", {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    });
-    const intFormatter = new Intl.NumberFormat("pt-BR");
-
-    function updatePreview() {
-        const raw = (amountInput.value || "").replace(",", ".").trim();
-        const value = Number.parseFloat(raw);
-        if (!Number.isFinite(value) || value <= 0) {
-            previewSjc.textContent = "0,00 SJC";
-            previewKg.textContent = "0,00 kg";
-            previewMinimal.textContent = "0";
-            return;
-        }
-        const rounded = Math.round(value * 100) / 100;
-        const kg = rounded * 60;
-        const minimal = Math.round(rounded * 1_000_000);
-        previewSjc.textContent = `${ptFormatter.format(rounded)} SJC`;
-        previewKg.textContent = `${ptFormatter.format(kg)} kg`;
-        previewMinimal.textContent = intFormatter.format(minimal);
-    }
-
-    amountInput.addEventListener("input", updatePreview);
-    updatePreview();
-})();
-</script>
+{% block extra_scripts %}
+    <script src="{% static 'redemptions/js/redemption_form.js' %}" defer></script>
 {% endblock %}

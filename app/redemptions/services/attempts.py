@@ -164,6 +164,7 @@ def prepare_participant_redemption_request(
     holder_address = require_expected_holder_wallet(redemption, wallet_address)
 
     existing_attempt = _get_open_attempt(redemption, RedemptionAttempt.Kind.REQUEST)
+    
     if existing_attempt is not None:
         if (
             existing_attempt.transaction.status == BlockchainTransaction.Status.PREPARED
@@ -359,3 +360,4 @@ def record_participant_request_hash(
         attempt.refresh_from_db()
 
     return attempt
+

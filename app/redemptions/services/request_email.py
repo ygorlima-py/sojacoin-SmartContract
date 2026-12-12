@@ -91,6 +91,7 @@ def send_redemption_request_email(
 
         participant = Participant.objects.select_for_update().get(pk=redemption.participant_id)
         clean_email = _clean_recipient_email(email, participant)
+        
         if not participant.email:
             participant.email = clean_email
             participant.save(update_fields=("email", "updated_at"))
@@ -124,10 +125,12 @@ def send_redemption_request_email(
             target_link = reusable_link
             raw_token = session_raw_token
             reused_existing = True
+        
         else:
             for stale_link in open_links:
                 stale_link.canceled_at = now
                 stale_link.save(update_fields=("canceled_at", "updated_at"))
+        
             raw_token = secrets.token_urlsafe(32)
             token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
             target_link = RedemptionParticipantLink(
@@ -159,6 +162,7 @@ def send_redemption_request_email(
             },
         )
         subject = _("Link para solicitação de resgate no SojaCoin")
+        
         try:
             sent_count = send_mail(
                 subject=subject,
@@ -167,10 +171,12 @@ def send_redemption_request_email(
                 recipient_list=[clean_email],
                 fail_silently=False,
             )
+        
         except (OSError, SMTPException) as error:
             raise RedemptionEmailDeliveryError(
                 _("Não foi possível enviar o e-mail pelo servidor configurado. Confira as configurações de e-mail.")
             ) from error
+        
         if sent_count < 1:
             raise RedemptionEmailDeliveryError(
                 _("O servidor de e-mail não confirmou o envio da mensagem.")

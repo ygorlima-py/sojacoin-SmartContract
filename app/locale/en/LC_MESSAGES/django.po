@@ -6040,8 +6040,8 @@ msgstr "Continue in MetaMask"
 msgid "Conecte esta carteira na MetaMask"
 msgstr "Connect this wallet in MetaMask"
 
-msgid "Solicitar resgate com MetaMask"
-msgstr "Request redemption with MetaMask"
+msgid "Assinar e solicitar resgate"
+msgstr "Sign and request redemption"
 
 msgid "Ative o JavaScript no navegador para conectar a sua carteira."
 msgstr "Enable JavaScript in your browser to connect your wallet."

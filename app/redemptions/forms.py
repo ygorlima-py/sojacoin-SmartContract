@@ -168,6 +168,7 @@ class RedemptionRequestEmailForm(forms.Form):
         super().__init__(*args, **kwargs)
         known_choices = get_participant_email_choices(participant) if participant is not None else []
         self.has_email_choices = bool(known_choices)
+        
         if known_choices:
             self.fields["email_choice"].choices = known_choices
             if not self.is_bound:

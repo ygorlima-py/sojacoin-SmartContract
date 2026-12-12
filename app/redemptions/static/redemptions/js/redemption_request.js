@@ -80,15 +80,21 @@
   function renderHashRecovery(url, hash) {
     if (!recoveryBox) return;
     recoveryBox.replaceChildren();
+
     const form = document.createElement("form");
+    
     form.className = "flex flex-wrap gap-2";
+    
     const input = document.createElement("input");
+    
     input.name = "transaction_hash";
     input.className = "min-w-[210px] flex-1 rounded-[7px] border border-[#D7DDD4] bg-white px-3 py-2 font-mono text-[11px] text-[#17211A]";
     input.setAttribute("aria-label", gettext("Hash da transação"));
     input.required = true;
     input.value = hash;
+    
     const submit = document.createElement("button");
+    
     submit.type = "submit";
     submit.className = "min-h-[40px] cursor-pointer rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white";
     submit.textContent = gettext("Tentar registrar esta hash");
@@ -161,22 +167,27 @@
   document.querySelector("#submit-redemption-request")?.addEventListener("click", async (event) => {
     const button = event.currentTarget;
     button.disabled = true;
+    
     try {
       const account = await connectExpectedWallet();
       const prepared = await postJson(root.dataset.prepareUrl, {
         wallet_address: account.wallet,
         wallet_chain_id: account.chainId,
       });
+
       if (!prepared.send_allowed) {
         window.location.reload();
         return;
       }
+
       await sendPrepared(
         { from: prepared.from, to: prepared.to, data: prepared.data },
         prepared.attempt_id
       );
+
     } catch (error) {
       showMessage(error.message, "error");
+    
     } finally {
       button.disabled = false;
     }
