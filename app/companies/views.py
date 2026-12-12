@@ -571,11 +571,67 @@ class MemberDetailView(CompanyAccessMixin, DetailView):
                 membership=self.object,
             ).select_related("unit")
         }
-        context["can_manage_unit_access"] = can_manage_roles and self.object.active
-        context["unit_access_rows"] = [
-            {"unit": unit, "access": grants.get(unit.pk)}
-            for unit in self.company.units.all().order_by("name")
+        wallet_perms_by_unit: dict[int, list[UnitWalletPermission]] = {}
+        for perm in (
+            UnitWalletPermission.objects.filter(
+                membership=self.object,
+                sync_status=UnitWalletPermission.SyncStatus.CONFIRMED,
+                permission_mask__gt=0,
+                unit__company=self.company,
+            )
+            .order_by("unit_id", "pk")
+        ):
+            wallet_perms_by_unit.setdefault(perm.unit_id, []).append(perm)
+
+        active_role_codes = {role.role for role in self.object.active_roles}
+        role_access_requirements = [
+            (
+                MembershipRole.Role.RECEIVING,
+                "can_receive",
+                _("Recebimento"),
+            ),
+            (
+                MembershipRole.Role.ISSUANCE,
+                "can_issue",
+                _("Emissão"),
+            ),
+            (
+                MembershipRole.Role.AUDITOR,
+                "can_audit",
+                _("Auditoria"),
+            ),
+            (
+                MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
+                "can_authorize_withdrawal",
+                _("Autorizar retiradas"),
+            ),
+            (
+                MembershipRole.Role.WITHDRAWAL_COMPLETER,
+                "can_complete_withdrawal",
+                _("Concluir retiradas"),
+            ),
         ]
+
+        unit_access_rows = []
+        for unit in self.company.units.all().order_by("name"):
+            access = grants.get(unit.pk)
+            missing_unit_flags = []
+            for role_code, field_name, label in role_access_requirements:
+                if role_code in active_role_codes and (
+                    access is None or not access.active or not getattr(access, field_name, False)
+                ):
+                    missing_unit_flags.append(label)
+            unit_access_rows.append(
+                {
+                    "unit": unit,
+                    "access": access,
+                    "wallet_permissions": wallet_perms_by_unit.get(unit.pk, []),
+                    "missing_unit_flags": missing_unit_flags,
+                }
+            )
+
+        context["can_manage_unit_access"] = can_manage_roles and self.object.active
+        context["unit_access_rows"] = unit_access_rows
         return context
 
 
@@ -733,9 +789,56 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
         """Show the member and unit receiving the SaaS access flags."""
 
         context = super().get_context_data(**kwargs)
-        context["member"] = self.get_target_membership()
+        member = self.get_target_membership()
+        form = context["form"]
+        active_role_codes = set(
+            member.roles.filter(active=True).values_list("role", flat=True)
+        )
+        field_specs = [
+            (
+                _("Geral e auditoria"),
+                [
+                    ("can_view", None, None, _("Consultar lotes, recibos e resgates da unidade.")),
+                    ("can_audit", MembershipRole.Role.AUDITOR, _("Auditoria"), _("Registrar relatórios de auditoria física.")),
+                ],
+            ),
+            (
+                _("Entrada e emissão"),
+                [
+                    ("can_receive", MembershipRole.Role.RECEIVING, _("Recebimento"), _("Registrar depósitos físicos de soja na entrada.")),
+                    ("can_issue", MembershipRole.Role.ISSUANCE, _("Emissão"), _("Emitir tokens SJC após conferência do depósito.")),
+                ],
+            ),
+            (
+                _("Saída e resgates"),
+                [
+                    ("can_authorize_withdrawal", MembershipRole.Role.WITHDRAWAL_AUTHORIZER, _("Autorizador de retirada"), _("Reservar lastro físico para pedidos de resgate.")),
+                    ("can_complete_withdrawal", MembershipRole.Role.WITHDRAWAL_COMPLETER, _("Operador de conclusão de retirada"), _("Confirmar entrega, anexar NF-e e queimar tokens.")),
+                ],
+            ),
+        ]
+        permission_groups = []
+        for group_title, items in field_specs:
+            rows = []
+            for field_name, required_role, role_label, description in items:
+                rows.append(
+                    {
+                        "field": form[field_name],
+                        "description": description,
+                        "requires_role": required_role is not None,
+                        "has_matching_role": (
+                            True if required_role is None else required_role in active_role_codes
+                        ),
+                        "required_role_label": role_label,
+                    }
+                )
+            permission_groups.append({"title": group_title, "rows": rows})
+
+        context["member"] = member
         context["unit"] = self.get_target_unit()
         context["current_access"] = self.get_current_access()
+        context["permission_groups"] = permission_groups
+        context["can_grant_role"] = member.user_id != self.request.user.pk
         return context
 
     def get_success_url(self) -> str:

@@ -224,10 +224,7 @@ def set_unit_access(
                 access.active = True
                 access.save(
                     update_fields=(
-                        "can_view",
-                        "can_receive",
-                        "can_issue",
-                        "can_audit",
+                        *values.keys(),
                         "active",
                         "updated_at",
                     )

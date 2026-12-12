@@ -1870,6 +1870,38 @@ class MemberUnitAccessViewTests(TestCase):
         self.assertEqual(history.actor, self.admin_user)
         self.assertEqual(history.new_value["can_receive"], True)
 
+    def test_updating_existing_access_persists_withdrawal_flags(self) -> None:
+        self.client.force_login(self.admin_user)
+        UnitAccess.objects.create(
+            membership=self.target_membership,
+            unit=self.unit,
+            can_view=True,
+            can_receive=True,
+            active=True,
+        )
+
+        response = self.client.post(
+            self.access_url(),
+            {
+                "can_view": "on",
+                "can_receive": "on",
+                "can_authorize_withdrawal": "on",
+                "can_complete_withdrawal": "on",
+            },
+        )
+
+        self.assertRedirects(response, self.detail_url())
+        access = UnitAccess.objects.get(
+            membership=self.target_membership,
+            unit=self.unit,
+        )
+        self.assertTrue(access.can_authorize_withdrawal)
+        self.assertTrue(access.can_complete_withdrawal)
+
+        form_page = self.client.get(self.access_url())
+        self.assertTrue(form_page.context["form"].initial["can_authorize_withdrawal"])
+        self.assertTrue(form_page.context["form"].initial["can_complete_withdrawal"])
+
     def test_detail_shows_units_and_configuration_link_to_administrator(self) -> None:
         self.client.force_login(self.admin_user)
 

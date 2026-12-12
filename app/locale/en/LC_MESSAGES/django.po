@@ -6369,3 +6369,144 @@ msgstr "Unsupported operational attempt kind."
 
 msgid "queimado"
 msgstr "burned"
+
+msgid "Vínculo ativo"
+msgstr "Active membership"
+
+msgid "Vínculo inativo"
+msgstr "Inactive membership"
+
+msgid "Função na empresa"
+msgstr "Company role"
+
+msgid "Define o papel geral do membro na organização."
+msgstr "Defines the member overall role in the organization."
+
+msgid "Acesso na unidade"
+msgstr "Unit access"
+
+msgid "Libera as telas operacionais de cada filial no sistema."
+msgstr "Unlocks operational screens for each branch in the platform."
+
+msgid "Permissão na carteira"
+msgstr "Wallet permission"
+
+msgid "Autoriza a carteira MetaMask do membro na página da unidade."
+msgstr "Authorizes the member MetaMask wallet on the unit page."
+
+msgid "Funções na empresa"
+msgstr "Company roles"
+
+msgid "Etapa 1 — papéis atribuídos ao membro"
+msgstr "Step 1 — roles assigned to the member"
+
+msgid "Gerencia equipe, unidades e configurações."
+msgstr "Manages team, units and settings."
+
+msgid "Cadastra e mantém participantes."
+msgstr "Registers and maintains participants."
+
+msgid "Registra entrada física de grãos."
+msgstr "Records physical soybean intake."
+
+msgid "Emite tokens SJC para depósitos."
+msgstr "Issues SJC tokens for deposits."
+
+msgid "Registra auditorias periódicas das unidades."
+msgstr "Records periodic unit audits."
+
+msgid "Autoriza pedidos de resgate e reserva lastro."
+msgstr "Authorizes redemption requests and reserves backing."
+
+msgid "Registra entrega física, NF-e e queima de SJC."
+msgstr "Records physical delivery, NF-e and SJC burn."
+
+msgid "Nenhuma função concedida até o momento."
+msgstr "No roles granted yet."
+
+msgid "Conceder primeira função"
+msgstr "Grant first role"
+
+msgid "Acesso por unidade"
+msgstr "Access by unit"
+
+msgid "Etapas 2 e 3 — permissões no sistema e carteira na unidade"
+msgstr "Steps 2 and 3 — platform permissions and unit wallet"
+
+msgid "Sem acesso"
+msgstr "No access"
+
+msgid "Configurar acessos"
+msgstr "Configure access"
+
+msgid "Pendente nesta unidade:"
+msgstr "Pending on this unit:"
+
+msgid "Liberar agora"
+msgstr "Enable now"
+
+msgid "Carteira autorizada on-chain nesta unidade"
+msgstr "Wallet authorized on-chain on this unit"
+
+msgid "Nenhuma permissão on-chain registrada nesta unidade"
+msgstr "No on-chain permission recorded on this unit"
+
+msgid "Abrir unidade e carteiras"
+msgstr "Open unit and wallets"
+
+msgid "Voltar ao membro"
+msgstr "Back to member"
+
+msgid "Permissões na unidade"
+msgstr "Unit permissions"
+
+msgid "Selecione o que"
+msgstr "Select what"
+
+msgid "pode operar em"
+msgstr "can operate at"
+
+msgid "Revise as permissões selecionadas:"
+msgstr "Review the selected permissions:"
+
+msgid "Geral e auditoria"
+msgstr "General and audit"
+
+msgid "Consultar lotes, recibos e resgates da unidade."
+msgstr "View unit batches, receipts and redemptions."
+
+msgid "Registrar relatórios de auditoria física."
+msgstr "Submit physical audit reports."
+
+msgid "Entrada e emissão"
+msgstr "Receiving and issuance"
+
+msgid "Registrar depósitos físicos de soja na entrada."
+msgstr "Record physical soybean intake deposits."
+
+msgid "Emitir tokens SJC após conferência do depósito."
+msgstr "Issue SJC tokens after deposit verification."
+
+msgid "Saída e resgates"
+msgstr "Outbound and redemptions"
+
+msgid "Reservar lastro físico para pedidos de resgate."
+msgstr "Reserve physical backing for redemption orders."
+
+msgid "Confirmar entrega, anexar NF-e e queimar tokens."
+msgstr "Confirm delivery, attach NF-e and burn tokens."
+
+msgid "Função na empresa ativa"
+msgstr "Active company role"
+
+msgid "Requer função:"
+msgstr "Requires role:"
+
+msgid "Essas opções liberam o acesso no sistema. Para assinar transações na blockchain, conceda também a permissão da carteira na página da unidade."
+msgstr "These options grant platform access. To sign blockchain transactions, also grant the wallet permission on the unit page."
+
+msgid "Ir para permissões de carteira da unidade"
+msgstr "Go to unit wallet permissions"
+
+msgid "Permissões na plataforma e carteira na unidade"
+msgstr "Platform permissions and unit wallet"
