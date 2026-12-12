@@ -20,11 +20,15 @@ from web3.contract import Contract
 from web3.exceptions import Web3Exception
 from accounts.models import UserWallet
 from accounts.rules.wallet_access import require_verified_wallet
-from blockchain.models import BlockchainTransaction, ContractInstance
+from blockchain.models import (
+    BlockchainTransaction,
+    ContractInstance,
+    RECEIPT_COMPLETE_OPERATION_TYPE,
+)
 from blockchain.services.contracts import bind_contract_to_web3
 from blockchain.services.rpc import connect_to_rpc
 from companies.rules.role_access import require_issuance_access
-from receipts.models import Receipt, ReceiptBlockchainAttempt, ReceiptBlockchainOperation
+from receipts.models import Receipt, ReceiptBlockchainOperation
 from utils.identifiers import is_valid_wallet_address, normalize_bytes32_hash, normalize_wallet_address
 from ..models import (
     IssuanceBatch,
@@ -41,12 +45,6 @@ logger = logging.getLogger("issuance_batches.services")
 LINK_LIFETIME = timedelta(days=7)
 # Canonical lowercase byte strings persisted as the exact wallet calldata.
 HEX_BYTES_RE = re.compile(r"0x(?:[0-9a-f]{2})+\Z")
-# Every source receipt operation must have its three ordered calls confirmed.
-REQUIRED_RECEIPT_CALLS = {
-    ReceiptBlockchainAttempt.CallKind.OPEN,
-    ReceiptBlockchainAttempt.CallKind.CONFIRM_WEIGHING,
-    ReceiptBlockchainAttempt.CallKind.LINK_INVOICE,
-}
 # These states keep a receipt reserved. Only a confirmed cancellation releases it.
 ACTIVE_BATCH_STATUSES = {
     IssuanceBatch.Status.CREATION_PREPARED,
@@ -231,7 +229,7 @@ def get_issuance_candidate_receipts(
 
 
 def _get_live_receipt_operation(receipt: Receipt) -> ReceiptBlockchainOperation:
-    """Require a fully reconciled receipt operation and all three confirmed calls."""
+    """Require the receipt's single atomic registration to be confirmed."""
 
     try:
         operation = receipt.blockchain_operation
@@ -244,26 +242,19 @@ def _get_live_receipt_operation(receipt: Receipt) -> ReceiptBlockchainOperation:
     ):
         raise ValidationError("O recebimento não está confirmado e livre de revisão.")
 
-    attempts = list(operation.attempts.select_related("transaction").all())
-    latest_by_kind: dict[str, ReceiptBlockchainAttempt] = {}
-
-    for attempt in attempts:
-        if attempt.call_kind not in latest_by_kind or attempt.pk > latest_by_kind[attempt.call_kind].pk:
-            latest_by_kind[attempt.call_kind] = attempt
-
-    if set(latest_by_kind) != REQUIRED_RECEIPT_CALLS or any(
-        latest_by_kind[kind].transaction.status != BlockchainTransaction.Status.CONFIRMED
-        for kind in REQUIRED_RECEIPT_CALLS
-    ):
-
-        raise ValidationError("As três transações do recebimento precisam estar confirmadas.")
-
-    if any(
-        attempt.transaction.status == BlockchainTransaction.Status.REORGED
-        for attempt in attempts
-    ):
-
-        raise ValidationError("O histórico do recebimento contém uma transação reorganizada.")
+    attempt = (
+        operation.attempts.select_related("transaction")
+        .filter(transaction__operation_type=RECEIPT_COMPLETE_OPERATION_TYPE)
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+    if attempt is None or attempt.transaction.status != BlockchainTransaction.Status.CONFIRMED:
+        raise ValidationError("A transação única do recebimento não está confirmada.")
+    if operation.attempts.filter(
+        transaction__operation_type=RECEIPT_COMPLETE_OPERATION_TYPE,
+        transaction__status=BlockchainTransaction.Status.REORGED,
+    ).exists():
+        raise ValidationError("A transação do recebimento foi reorganizada e precisa de conferência.")
 
     return operation
 

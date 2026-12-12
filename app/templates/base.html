@@ -8,16 +8,16 @@
     <title>{% block title %}SojaCoin{% endblock %}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
     <script src="{% url 'javascript-catalog' %}"></script>
     {% block extra_head %}{% endblock %}
 </head>
-<body class="min-h-screen bg-[#F6F7F4] font-[Inter,system-ui,sans-serif] text-[#17211A] antialiased">
+<body class="min-h-screen bg-[#F6F7F4] font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A] antialiased">
     {% firstof company.pk selected_company_membership.company_id as nav_company_id %}
-    <div class="min-h-screen lg:flex lg:h-screen lg:overflow-hidden">
-        <aside class="hidden w-[256px] shrink-0 flex-col border-r border-[#E2E5DE] bg-white lg:flex lg:h-screen lg:min-h-0 lg:overflow-hidden">
+    <div class="min-h-screen lg:flex">
+        <aside class="hidden w-[256px] shrink-0 flex-col border-r border-[#E2E5DE] bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:min-h-0 lg:overflow-hidden">
             <div class="flex items-center p-4">
                 <a href="{% url 'accounts:profile' %}" class="inline-flex items-center" aria-label="SojaCoin">
                     {% include "includes/brand_logo.html" with logo_class="h-[40px] w-auto object-contain" only %}
@@ -28,11 +28,13 @@
 
             <nav class="min-h-0 flex-1 space-y-px overflow-y-auto px-2.5 pb-4" aria-label="{% translate 'Navegação principal' %}">
                 {% block sidebar_nav %}
-                    {% if nav_company_id %}
+                    {% if nav_company_id and company_has_units %}
                         <a href="{% url 'dashboard:home' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'dashboard' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
                             <i class="fa-solid fa-house w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
                             <span>{% translate "Início" %}</span>
                         </a>
+                    {% elif nav_company_id %}
+                        {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-house w-[15px] shrink-0 text-center text-[12px]" label="Início" %}
                     {% else %}
                         {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-house w-[15px] shrink-0 text-center text-[12px]" label="Início" %}
                     {% endif %}
@@ -43,25 +45,35 @@
                             <span>{% translate "OPERAÇÕES" %}</span>
                         </h2>
                         <div class="ml-3 mt-1 pl-2">
-                            {% if nav_company_id %}
+                            {% if nav_company_id and company_has_units %}
                             <a href="{% url 'receipts:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'receipts' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
                                 <i class="fa-solid fa-truck w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
                                 <span>{% translate "Recebimentos" %}</span>
                             </a>
+                            {% elif nav_company_id %}
+                            {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-truck w-[15px] shrink-0 text-center text-[12px]" label="Recebimentos" %}
                             {% else %}
                             {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-truck w-[15px] shrink-0 text-center text-[12px]" label="Recebimentos" %}
                             {% endif %}
-                            <span class="flex min-h-[38px] items-center gap-[9px] rounded-[6px] px-2.5 py-1 text-[12.5px] font-medium text-[#8A948B]" aria-disabled="true">
-                                <i class="fa-solid fa-file-lines w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
-                                <span>{% translate "CPRs" %}</span>
-                            </span>
-                            {% if nav_company_id %}
+                            {% if nav_company_id and company_has_units %}
                                 <a href="{% url 'issuance_batches:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'issuance_batches' and request.resolver_match.url_name == 'list' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
                                     <i class="fa-solid fa-boxes-stacked w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
                                     <span>{% translate "Emissões" %}</span>
                                 </a>
+                            {% elif nav_company_id %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-boxes-stacked w-[15px] shrink-0 text-center text-[12px]" label="Emissões" %}
                             {% else %}
                                 {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-boxes-stacked w-[15px] shrink-0 text-center text-[12px]" label="Emissões" %}
+                            {% endif %}
+                            {% if nav_company_id and company_has_units %}
+                                <a href="{% url 'redemptions:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'redemptions' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
+                                    <i class="fa-solid fa-fire w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
+                                    <span>{% translate "Resgates" %}</span>
+                                </a>
+                            {% elif nav_company_id %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-fire w-[15px] shrink-0 text-center text-[12px]" label="Resgates" %}
+                            {% else %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-fire w-[15px] shrink-0 text-center text-[12px]" label="Resgates" %}
                             {% endif %}
                         </div>
                     </section>
@@ -72,11 +84,13 @@
                             <span>{% translate "CADASTROS" %}</span>
                         </h2>
                         <div class="ml-3 mt-1 pl-2">
-                            {% if nav_company_id %}
+                            {% if nav_company_id and company_has_units %}
                             <a href="{% url 'participants:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'participants' and request.resolver_match.url_name != 'accept' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
                                 <i class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
                                 <span>{% translate "Participantes" %}</span>
                             </a>
+                            {% elif nav_company_id %}
+                            {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" label="Participantes" %}
                             {% else %}
                             {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" label="Participantes" %}
                             {% endif %}
@@ -97,9 +111,13 @@
                             <span>{% translate "FINANCEIRO" %}</span>
                         </h2>
                         <div class="ml-3 mt-1 pl-2">
-                            <span class="flex min-h-[38px] items-center gap-[9px] rounded-[6px] px-2.5 py-1 text-[12.5px] font-medium text-[#8A948B]" aria-disabled="true">
+                            <span class="flex min-h-[38px] cursor-not-allowed items-center gap-[9px] rounded-[6px] px-2.5 py-1 text-[12.5px] font-medium text-[#8A948B]" aria-disabled="true">
                                 <i class="fa-solid fa-chart-line w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
                                 <span>{% translate "Saldos" %}</span>
+                            </span>
+                            <span class="flex min-h-[38px] cursor-not-allowed items-center gap-[9px] rounded-[6px] px-2.5 py-1 text-[12.5px] font-medium text-[#8A948B]" aria-disabled="true">
+                                <i class="fa-solid fa-file-lines w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
+                                <span>{% translate "CPRs" %}</span>
                             </span>
                         </div>
                     </section>
@@ -144,8 +162,8 @@
             </div>
         </aside>
 
-        <div class="flex min-h-screen min-w-0 flex-1 flex-col lg:h-screen lg:min-h-0">
-            <header class="flex min-h-[64px] shrink-0 items-center justify-between gap-4 border-b border-[#E2E5DE] bg-white px-4 sm:px-7">
+        <div class="flex min-w-0 flex-1 flex-col">
+            <header class="sticky top-0 z-20 flex min-h-[64px] shrink-0 items-center justify-between gap-4 border-b border-[#E2E5DE] bg-white px-4 sm:px-7">
                 <div class="min-w-0">
                     <h1 class="flex min-w-0 items-center gap-2 text-[17px] font-semibold tracking-[-0.2px] text-[#17211A]">
                         {% block page_title_icon %}{% include "includes/page_category_icon.html" with icon_width="w-[15px]" icon_size="text-[14px]" %}{% endblock %}
@@ -170,11 +188,15 @@
                 </div>
             </header>
 
-            <main class="flex-1 px-4 py-6 sm:px-7 lg:min-h-0 lg:overflow-y-auto">
+            <main class="flex-1 px-4 py-6 sm:px-7">
                 {% if messages %}
                     <div class="mb-[18px] space-y-3" aria-live="polite">
                         {% for message in messages %}
-                            <div class="rounded-[8px] border border-[#E2E5DE] bg-white px-4 py-3 text-[12px] text-[#5C685E]">{% translate message.message %}</div>
+                            <div class="rounded-[8px] border border-[#E2E5DE] bg-white px-4 py-3 text-[12px] text-[#5C685E] {% if message.extra_tags == 'invite-sent' %}transition-opacity duration-300{% endif %}"
+                                 {% if message.extra_tags == "invite-sent" %}data-auto-dismiss="true" role="status" aria-live="polite"{% endif %}>
+                                {% if message.extra_tags == "invite-sent" %}<i class="fa-solid fa-circle-check mr-2 text-[#1E6B3C]" aria-hidden="true"></i>{% endif %}
+                                {% translate message.message %}
+                            </div>
                         {% endfor %}
                     </div>
                 {% endif %}

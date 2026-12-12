@@ -1,0 +1,193 @@
+{% load i18n %}
+<section class="audit-card"
+         data-audit-reports
+         data-refresh-url="{% url 'companies:audits:unit_detail' company_id=company.pk unit_id=unit.pk %}"
+         data-chain-id="{{ audit_snapshot.chain_id|default:'' }}"
+         aria-labelledby="audit-reports-title">
+    <header class="audit-card__head">
+        <h2 id="audit-reports-title" class="audit-title">
+            <i class="fa-solid fa-clipboard-list" aria-hidden="true"></i>
+            {% translate "Contagens e relatórios" %}
+        </h2>
+        {% if can_submit_audit %}
+            <a href="{% url 'companies:audits:report_create' company_id=company.pk unit_id=unit.pk %}"
+               class="audit-action audit-action--primary">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                {% translate "Novo rascunho" %}
+            </a>
+        {% endif %}
+    </header>
+
+    <p class="audit-card__body hidden break-words border-b border-[#E2E5DE] text-[13px]" data-audit-report-message role="status" aria-live="polite"></p>
+
+    {% if audit_report_rows %}
+        {% for row in audit_report_rows %}
+            <article class="audit-record">
+                <header class="audit-row">
+                    <div class="min-w-0 flex-1 basis-48">
+                        <h3 class="wrap-anywhere text-sm font-semibold">
+                            {% if row.report.report_pdf %}{{ row.report.original_filename }}{% else %}{% translate "Relatório de auditoria" %}{% endif %}
+                        </h3>
+                        <p class="audit-meta mt-1">{{ row.report.created_at|date:"SHORT_DATETIME_FORMAT" }}</p>
+                    </div>
+                    {% if row.report.status == "confirmed" %}
+                        <span class="audit-status audit-status--current"><i class="fa-solid fa-check" aria-hidden="true"></i>{% translate "Confirmada" %}</span>
+                    {% elif row.report.status == "needs_review" %}
+                        <span class="audit-status audit-status--review">{% translate "Precisa de conferência" %}</span>
+                    {% elif row.report.status == "prepared" %}
+                        <span class="audit-status audit-status--pending">
+                            {% if row.open_attempt and row.open_attempt.transaction.status == "submitted" %}
+                                {% translate "Aguardando confirmação" %}
+                            {% else %}
+                                {% translate "Aguardando envio" %}
+                            {% endif %}
+                        </span>
+                    {% else %}
+                        <span class="audit-status">{% translate "Rascunho" %}</span>
+                    {% endif %}
+                </header>
+
+                <dl class="audit-metrics mt-4">
+                    <div>
+                        <dt class="audit-label">{% translate "Estoque contado" %}</dt>
+                        <dd class="audit-value">
+                            {% if row.has_inventory %}{{ row.report.physical_inventory_kg|floatformat:"0g" }} kg{% else %}—{% endif %}
+                        </dd>
+                    </div>
+                    {% if row.has_difference %}
+                        <div>
+                            <dt class="audit-label">{% translate "Estoque registrado na rede" %}</dt>
+                            <dd class="audit-value">{{ audit_snapshot.registered_inventory_kg|floatformat:"-6g" }} kg</dd>
+                        </div>
+                        <div>
+                            <dt class="audit-label">{% translate "Diferença para o registrado" %}</dt>
+                            <dd class="audit-value">{{ row.difference_kg|floatformat:"-6g" }} kg</dd>
+                        </div>
+                    {% endif %}
+                </dl>
+
+                {% if row.report.status == "confirmed" and row.report.report_pdf %}
+                    <div class="audit-row mt-3 border-t border-[#E2E5DE] pt-3">
+                        <a href="{% url 'companies:audits:report_file' company_id=company.pk unit_id=unit.pk report_id=row.report.pk %}"
+                           target="_blank" rel="noopener noreferrer"
+                           class="audit-action">
+                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
+                            {% translate "Abrir PDF" %}
+                        </a>
+                        <details class="audit-disclosure min-w-0">
+                            <summary>{% translate "Hash do relatório" %}</summary>
+                            <code class="audit-meta mt-1 block break-all">{{ row.report.report_hash }}</code>
+                        </details>
+                    </div>
+                {% endif %}
+
+                {% if row.report.status == "confirmed" and row.report.confirmed_at %}
+                    <p class="audit-meta mt-2">{% translate "Contagem registrada no bloco em" %} {{ row.report.confirmed_at|date:"SHORT_DATETIME_FORMAT" }} UTC</p>
+                {% endif %}
+
+                {% if row.report.status == "draft" and can_submit_audit %}
+                    <div class="mt-3 border-t border-[#E2E5DE] pt-3">
+                        <div class="audit-row">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <a href="{% url 'companies:audits:report_edit' company_id=company.pk unit_id=unit.pk report_id=row.report.pk %}"
+                                   class="audit-action">
+                                    <i class="fa-solid fa-pen" aria-hidden="true"></i>
+                                    {% translate "Editar rascunho" %}
+                                </a>
+                                <form method="post" action="{% url 'companies:audits:report_discard' company_id=company.pk unit_id=unit.pk report_id=row.report.pk %}">
+                                    {% csrf_token %}
+                                    <button type="submit" class="audit-action audit-action--danger">
+                                        <i class="fa-solid fa-trash-can" aria-hidden="true"></i>
+                                        {% translate "Descartar rascunho" %}
+                                    </button>
+                                </form>
+                            </div>
+                            {% if row.report.is_complete and audit_snapshot.source == "available" and not open_audit_attempt and audit_submission_wallet %}
+                                <button type="button"
+                                        class="audit-action audit-action--primary"
+                                        data-audit-prepare-url="{% url 'companies:audits:submission_prepare' company_id=company.pk unit_id=unit.pk report_id=row.report.pk %}"
+                                        data-audit-report-id="{{ row.report.pk }}"
+                                        data-audit-wallet-id="{{ audit_submission_wallet.pk }}"
+                                        data-audit-wallet-address="{{ audit_submission_wallet.wallet.address_normalized }}">
+                                    <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+                                    {% translate "Enviar auditoria" %}
+                                </button>
+                            {% endif %}
+                        </div>
+
+                        {% if not row.report.is_complete %}
+                            <p class="audit-meta mt-2">{% translate "Informe o estoque e anexe o PDF para enviar." %}</p>
+                        {% elif audit_snapshot.source != "available" %}
+                            <p class="audit-meta mt-2">{% translate "A consulta à rede precisa estar disponível para preparar o envio." %}</p>
+                        {% elif not open_audit_attempt %}
+                            {% if audit_submission_wallet %}
+                                {% with wallet=audit_submission_wallet.wallet %}
+                                    <p class="audit-meta mt-2 wrap-anywhere sm:text-right">
+                                        {% translate "Carteira designada" %}
+                                        {% if wallet.label %}<strong class="ml-1 font-semibold text-[#344238]">{{ wallet.label }}</strong>{% endif %}
+                                        <code class="ml-1 whitespace-nowrap" title="{{ wallet.address_normalized }}">{{ wallet.address_normalized|slice:":6" }}…{{ wallet.address_normalized|slice:"-4:" }}</code>
+                                    </p>
+                                {% endwith %}
+                            {% elif audit_snapshot.auditor_address %}
+                                <p class="audit-meta mt-2">{% translate "A carteira designada não está verificada no seu perfil." %}</p>
+                            {% else %}
+                                <p class="audit-meta mt-2">{% translate "Nenhum auditor designado" %}</p>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+                {% endif %}
+
+                {% if row.report.transaction_attempts.all %}
+                    <details class="audit-disclosure mt-3 border-t border-[#E2E5DE] pt-3" {% if row.open_attempt %}open{% endif %}>
+                        <summary>{% translate "Histórico das transações" %}</summary>
+                        <div class="mt-2 divide-y divide-[#E2E5DE]">
+                            {% for attempt in row.report.transaction_attempts.all %}
+                                <div class="py-2.5" data-audit-attempt="{{ attempt.pk }}">
+                                    <div class="audit-row">
+                                        <p class="text-xs font-semibold">{% translate "Envio da auditoria" %} · {{ attempt.transaction.get_status_display }}</p>
+                                        {% if attempt.transaction.status == "submitted" and can_submit_audit %}
+                                            <button type="button" class="audit-action audit-action--primary" data-audit-confirm-url="{% url 'companies:audits:submission_confirm' company_id=company.pk unit_id=unit.pk attempt_id=attempt.pk %}">
+                                                <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                                                {% translate "Consultar confirmação" %}
+                                            </button>
+                                        {% elif attempt.is_open and attempt.submission_started_at and not attempt.returned_transaction_hash and can_submit_audit %}
+                                            <div class="grid w-full gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                                                <input type="text" class="audit-input font-mono" placeholder="0x…" aria-label="{% translate 'Hash da transação' %}" data-audit-hash-input>
+                                                <button type="button" class="audit-action justify-self-start" data-audit-hash-url="{% url 'companies:audits:submission_hash' company_id=company.pk unit_id=unit.pk attempt_id=attempt.pk %}">
+                                                    {% translate "Recuperar hash" %}
+                                                </button>
+                                            </div>
+                                        {% elif attempt.is_open and attempt.submission_started_at and attempt.returned_transaction_hash and can_submit_audit %}
+                                            <button type="button" class="audit-action" data-audit-hash-url="{% url 'companies:audits:submission_hash' company_id=company.pk unit_id=unit.pk attempt_id=attempt.pk %}" data-audit-hash-value="{{ attempt.returned_transaction_hash }}">
+                                                {% translate "Consultar a mesma hash" %}
+                                            </button>
+                                        {% endif %}
+                                    </div>
+                                    {% if attempt.transaction.transaction_hash %}
+                                        <details class="audit-disclosure mt-1">
+                                            <summary>{% translate "Hash da transação" %}</summary>
+                                            <code class="audit-meta mt-1 block break-all">{{ attempt.transaction.transaction_hash }}</code>
+                                        </details>
+                                    {% endif %}
+                                    {% if attempt.needs_review %}
+                                        <p class="mt-2 break-words text-xs text-[#A52B20]">{{ attempt.review_reason }}</p>
+                                    {% endif %}
+                                    {% if attempt.is_open and attempt.returned_transaction_hash and attempt.transaction.status == "prepared" %}
+                                        <p class="mt-2 text-xs text-[#8A5200]">{% translate "A hash foi guardada e será consultada novamente no mesmo envio." %}</p>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </details>
+                {% endif %}
+            </article>
+        {% endfor %}
+    {% else %}
+        <p class="audit-card__body audit-meta">{% translate "Nenhuma contagem registrada" %}</p>
+    {% endif %}
+
+    {% if can_submit_audit %}
+        <p class="audit-card__foot audit-meta">{% translate "A contagem usa o horário do bloco como corte. Confira cargas e retiradas pendentes até a confirmação da transação." %}</p>
+    {% endif %}
+    {% csrf_token %}
+</section>

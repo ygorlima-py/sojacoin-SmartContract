@@ -132,6 +132,7 @@ function restoreAttemptRecovery() {
   }
 
   const rejection = readWalletRejection(attemptId);
+
   if (!rejection?.rejectedUrl) return;
 
   const wrapper = input.closest(".flex");
@@ -182,9 +183,11 @@ async function registerHash(input, button) {
 async function confirmRegistration(button) {
   setBusy(button, true);
   showMessage(gettext("Consultando a confirmação da rede…"));
+
   try {
     const result = await postForm(button.dataset.unitConfirmUrl);
     showMessage(result.message);
+    
     if (result.status === "confirmed" || result.status === "failed") {
       window.location.reload();
       return;
@@ -243,7 +246,7 @@ async function prepareAndSend(button) {
     }
 
     if (prepared.owner_address.toLowerCase() !== senderAddress.toLowerCase()) {
-      throw new Error(gettext("Conecte a carteira dona do UnitRegistry."));
+      throw new Error(gettext("Conecte a carteira dona do contrato de unidades."));
     }
 
     // Store the uncertain-send marker before asking the wallet to sign.
@@ -263,7 +266,9 @@ async function prepareAndSend(button) {
           },
         ],
       });
+
     } catch (error) {
+      
       if (error?.code === 4001) {
         rememberWalletRejection(prepared.attempt_id, prepared.rejected_url);
         await recordWalletRejection(
@@ -285,6 +290,7 @@ async function prepareAndSend(button) {
     rememberHash(prepared.attempt_id, transactionHash);
     showMessage(gettext("Hash recebida pela carteira. Conferindo a transação na rede…"));
     let result;
+
     try {
       result = await postForm(prepared.register_url, {
         transaction_hash: transactionHash,
@@ -297,13 +303,16 @@ async function prepareAndSend(button) {
       setBusy(button, true);
       return;
     }
+
     if (result.status === "waiting_for_rpc") {
       window.location.reload();
       return;
     }
+
     clearHash(prepared.attempt_id);
     showMessage(result.message);
     window.location.reload();
+
   } catch (error) {
     showMessage(error.message);
     setBusy(button, false);
@@ -331,3 +340,26 @@ if (registrationPanel) {
     if (confirmButton) confirmRegistration(confirmButton);
   });
 }
+
+document.addEventListener("click", (event) => {
+  const copyButton = event.target.closest("[data-copy-value]");
+  if (!copyButton || !navigator.clipboard?.writeText) return;
+  const value = copyButton.getAttribute("data-copy-value") || "";
+  if (!value) return;
+  navigator.clipboard.writeText(value).then(() => {
+    const label = copyButton.querySelector("span");
+    const original = label ? label.textContent : copyButton.textContent;
+    if (label) {
+      label.textContent = "Copiado";
+    } else {
+      copyButton.textContent = "Copiado";
+    }
+    window.setTimeout(() => {
+      if (label) {
+        label.textContent = original;
+      } else {
+        copyButton.textContent = original;
+      }
+    }, 1800);
+  });
+});

@@ -116,7 +116,7 @@ For a new load added after an empty-unit audit, use a weighing timestamp after t
 ## Walk through the MVP
 
 1. As the company administrator, open **Company → Manage terms** and publish a test terms PDF. Under **Participants**, register a participant's name and public wallet, then propose the registration using the SojaCoin owner wallet.
-2. Once the proposal is confirmed, create and copy the acceptance link. The participant opens it, reviews the PDF, connects their own wallet, signs the terms and confirms a separate transaction. Check the registration confirmation.
+2. Once the proposal is confirmed, review the participant's email and send the acceptance link. The current Django console email backend prints the message and link in the server terminal; forward it to the participant. They open it, review the PDF, connect their own wallet, sign the terms and confirm a separate transaction. Check the registration confirmation.
 3. Sign in as the receiving employee. Under **Receipts**, create a receipt with the confirmed participant, authorized unit, crop season, weights, deductions, NF-e key and PDFs. Open its detail page and confirm the three blockchain calls: open the receipt, confirm weighing, and link the invoice.
 4. Sign in as the issuance employee. Open **Issuances**, select the confirmed receipt and create an issuance batch with an approval deadline. Once confirmed, create and copy its participant approval link.
 5. The participant opens the link, reviews the load and confirms **Approve and receive tokens** with the registered wallet. That transaction approves the single-receipt batch and issues the tokens. Check the confirmation and the amount shown on the receipt page.

@@ -25,6 +25,7 @@ async function postForm(url, values = {}) {
     },
     body: new URLSearchParams(values),
   });
+
   let result = {};
   try {
     result = await response.json();
@@ -110,6 +111,7 @@ function recoveryForm(row, attemptId, registerUrl) {
 
   const wrapper = document.createElement("div");
   wrapper.className = "deployment-recovery";
+
   input = document.createElement("input");
   input.type = "text";
   input.maxLength = 66;
@@ -120,16 +122,21 @@ function recoveryForm(row, attemptId, registerUrl) {
   input.value = savedHash(attemptId);
 
   const button = document.createElement("button");
+  
   button.type = "button";
   button.className = "button";
   button.dataset.registerHash = "";
   button.textContent = gettext("Conferir hash");
 
   const message = document.createElement("span");
+  
   message.className = "deployment-row-message";
   message.setAttribute("role", "status");
+  
   wrapper.append(input, button, message);
+  
   const actionCell = row.querySelector("td:last-child") || row;
+  
   actionCell.appendChild(wrapper);
   return input;
 }
@@ -174,12 +181,15 @@ async function beginDeployment(button) {
   button.disabled = true;
   try {
     const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    
     if (!accounts || !accounts.length) {
       throw new Error(gettext("Conecte uma carteira para continuar."));
     }
+    
     const operatorAddress = accounts[0];
     const walletChainHex = await window.ethereum.request({ method: "eth_chainId" });
     const walletChainId = Number.parseInt(walletChainHex, 16);
+    
     if (!Number.isSafeInteger(walletChainId) || walletChainId !== expectedChainId) {
       rowMessage(
         row,
@@ -189,6 +199,7 @@ async function beginDeployment(button) {
           true,
         ),
       );
+    
       return;
     }
 
@@ -196,6 +207,7 @@ async function beginDeployment(button) {
       operator_address: operatorAddress,
       wallet_chain_id: String(walletChainId),
     });
+
     if (prepared.chain_id !== expectedChainId) {
       throw new Error(gettext("A rede informada pelo servidor não corresponde a esta carteira."));
     }
@@ -218,6 +230,7 @@ async function beginDeployment(button) {
     rowMessage(row, gettext("Confirme a criação do contrato na MetaMask."));
 
     let transactionHash;
+
     try {
       transactionHash = await window.ethereum.request({
         method: "eth_sendTransaction",
@@ -228,8 +241,11 @@ async function beginDeployment(button) {
           },
         ],
       });
+
     } catch (error) {
+      
       if (error && error.code === 4001) {
+      
         try {
           await postForm(prepared.rejected_url);
           rowMessage(row, gettext("Envio cancelado na carteira. Você pode tentar novamente."));
@@ -253,9 +269,12 @@ async function beginDeployment(button) {
     }
 
     saveReturnedHash(prepared.attempt_id, transactionHash);
+
     const input = recoveryForm(row, prepared.attempt_id, prepared.register_url);
+    
     input.value = transactionHash;
     await registerHash(row, input, transactionHash);
+  
   } catch (error) {
     rowMessage(row, error.message);
   } finally {

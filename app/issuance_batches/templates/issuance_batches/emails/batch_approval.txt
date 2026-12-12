@@ -1,0 +1,9 @@
+{% load i18n %}{% translate "Solicitação de assinatura do lote de emissão" %}
+
+{% translate "Você recebeu uma solicitação para assinar um lote de emissão na plataforma SojaCoin." %}
+
+{% translate "Acesse o link abaixo para revisar as informações do lote e confirmar a transação na sua carteira:" %}
+
+{{ approval_url }}
+
+{% translate "Se você não esperava este e-mail, desconsidere esta mensagem." %}

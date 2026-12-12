@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 from django.db.models import QuerySet
 from django.http import Http404, HttpRequest
+from django.urls import reverse
 
 from companies.models import CompanyMembership
 
@@ -74,6 +75,20 @@ def remember_company_selection(
     """Remember a membership that the caller has already validated."""
 
     request.session[ACTIVE_COMPANY_SESSION_KEY] = membership.company_id
+
+
+def get_company_landing_url(membership: CompanyMembership) -> str:
+    """Choose the first useful page for a member's selected company.
+
+    Members enter the dashboard when the company already has units. If it has
+    none, send them to the unit list, whose empty state offers unit creation to
+    administrators and explains the missing setup to other members.
+    """
+
+    company_id = membership.company_id
+    if membership.company.units.exists():
+        return reverse("dashboard:home", kwargs={"company_id": company_id})
+    return reverse("companies:unit_list", kwargs={"company_id": company_id})
 
 
 def select_company_for_user(

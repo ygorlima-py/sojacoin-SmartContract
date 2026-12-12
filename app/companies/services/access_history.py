@@ -156,6 +156,8 @@ def set_unit_access(
     can_receive: bool,
     can_issue: bool,
     can_audit: bool,
+    can_authorize_withdrawal: bool = False,
+    can_complete_withdrawal: bool = False,
 ) -> UnitAccess | None:
     """Create, update or deactivate one company-scoped unit grant.
 
@@ -176,6 +178,8 @@ def set_unit_access(
         "can_receive": can_receive,
         "can_issue": can_issue,
         "can_audit": can_audit,
+        "can_authorize_withdrawal": can_authorize_withdrawal,
+        "can_complete_withdrawal": can_complete_withdrawal,
     }
     access = UnitAccess.objects.filter(
         membership=membership,
@@ -220,10 +224,7 @@ def set_unit_access(
                 access.active = True
                 access.save(
                     update_fields=(
-                        "can_view",
-                        "can_receive",
-                        "can_issue",
-                        "can_audit",
+                        *values.keys(),
                         "active",
                         "updated_at",
                     )
@@ -261,6 +262,8 @@ def deactivate_unit_access(
         "can_receive": access.can_receive,
         "can_issue": access.can_issue,
         "can_audit": access.can_audit,
+        "can_authorize_withdrawal": access.can_authorize_withdrawal,
+        "can_complete_withdrawal": access.can_complete_withdrawal,
     }
     with db_transaction.atomic():
         access.active = False

@@ -15,6 +15,7 @@
   const networkSelect = document.getElementById(root.dataset.networkSelect || "");
   const csrfToken = root.querySelector("[name=csrfmiddlewaretoken]")?.value || "";
   const provider = window.ethereum;
+  let preparedCall = null;
 
   function showMessage(text, tone = "info") {
     if (!message) return;
@@ -62,12 +63,17 @@
   function selectedNetwork() {
     if (networkSelect) {
       const option = networkSelect.selectedOptions[0];
+
       if (!option || !networkSelect.value) throw new Error(gettext("Selecione uma rede disponível."));
+
       return { id: networkSelect.value, chainId: Number(option.dataset.chainId) };
     }
+
     const id = root.dataset.pinnedNetworkId;
     const chainId = root.dataset.pinnedChainId;
+
     if (!id || !chainId) throw new Error(gettext("A operação não tem uma rede selecionada."));
+
     return { id, chainId: Number(chainId) };
   }
 
@@ -75,11 +81,15 @@
     if (!provider || typeof provider.request !== "function") {
       throw new Error(gettext("Abra esta página em um navegador com uma carteira EVM, como a MetaMask."));
     }
+
     const accounts = await provider.request({ method: "eth_requestAccounts" });
     const sender = Array.isArray(accounts) ? accounts[0] : "";
+
     if (!sender) throw new Error(gettext("A carteira não retornou uma conta conectada."));
+
     const chainIdHex = await provider.request({ method: "eth_chainId" });
     const actualChainId = Number.parseInt(chainIdHex, 16);
+
     if (actualChainId !== expectedChainId) {
       throw new Error(interpolate(
         gettext("A MetaMask está na rede %(chainId)s. Troque para a rede do processo (ID %(expected)s)."),
@@ -92,22 +102,29 @@
 
   function createRecoveryForm(attemptId, value = "") {
     let form = root.querySelector(`[data-receipt-hash-form="${attemptId}"]`);
+
     if (form) {
       const input = form.querySelector("[name=transaction_hash]");
       if (input && value) input.value = value;
       return form;
     }
-    const currentCard = root.querySelector("button[data-receipt-send]")?.closest("li");
+
+    const currentCard = root.querySelector("[data-receipt-action-area]");
+
     if (!currentCard) return null;
-    const wrapper = currentCard.querySelector(".w-full.shrink-0") || currentCard;
+
     form = document.createElement("form");
     form.dataset.receiptHashForm = String(attemptId);
     form.className = "mt-2 flex w-full flex-col gap-2 sm:w-[300px]";
+
     const label = document.createElement("label");
+
     label.className = "text-[10px] font-medium text-[#657268]";
     label.htmlFor = `receipt-hash-${attemptId}`;
     label.textContent = gettext("Hash retornada pela carteira");
+
     const input = document.createElement("input");
+
     input.id = label.htmlFor;
     input.name = "transaction_hash";
     input.inputMode = "text";
@@ -116,12 +133,17 @@
     input.required = true;
     input.value = value;
     input.className = "h-[40px] w-full rounded-[7px] border border-[#D7DDD4] px-3 font-mono text-[10px] outline-none focus:border-[#1E6B3C]";
+
     const submit = document.createElement("button");
+
     submit.type = "submit";
     submit.className = "inline-flex min-h-[40px] items-center justify-center gap-2 rounded-[7px] border border-[#C7D9CB] bg-white px-4 text-[11px] font-semibold text-[#1E6B3C] hover:bg-[#F4F8F4]";
     submit.textContent = gettext("Conferir hash");
+
     form.append(label, input, submit);
-    wrapper.append(form);
+
+    currentCard.append(form);
+
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       registerHash(form);
@@ -137,85 +159,212 @@
     }
   }
 
-  async function sendNextCall(button) {
+  /**
+   * Connects the receiving wallet and asks the server to prepare the receipt
+   * transaction. The transaction is not broadcast until the user chooses the
+   * separate send action.
+   *
+   * @param {HTMLButtonElement} button Preparation button that initiated the flow.
+   * @returns {Promise<void>}
+   */
+  async function prepareReceiptTransaction(button) {
     button.disabled = true;
     try {
+      // Selected blockchain network and its expected chain ID.
       const network = selectedNetwork();
+
+      // Wallet address authorized to submit this receipt transaction.
       const sender = await connectReceivingWallet(network.chainId);
+
+      // Server-validated transaction data and persisted attempt details.
       const prepared = await post(root.dataset.prepareUrl, {
         network_id: network.id,
         sender_address: sender,
       });
 
       if (prepared.status === "submitted") {
-        showMessage(gettext("Esta etapa já foi enviada. Consulte a confirmação da transação existente."), "warning");
+        showMessage(gettext("Esta transação já foi enviada. Consulte a confirmação existente."), "warning");
         window.location.reload();
         return;
       }
       if (prepared.status === "recover") {
         button.hidden = true;
         createRecoveryForm(prepared.attempt_id, cachedHash(prepared.attempt_id));
-        showMessage(gettext("O envio desta etapa ficou incerto. Informe a hash da carteira para recuperar a mesma tentativa; ela não será enviada novamente."), "warning");
+        showMessage(gettext("O envio ficou incerto. Informe a hash retornada pela carteira para recuperar esta tentativa; ela não será enviada novamente."), "warning");
         return;
       }
       if (Number(prepared.chain_id) !== network.chainId) {
         throw new Error(gettext("A rede mudou entre a preparação e a abertura da carteira. Atualize a página."));
       }
 
-      const attemptId = prepared.attempt_id;
-      await post(attemptUrl(attemptId, "started"), { sender_address: sender });
+      // Keep the prepared request in memory for the separate wallet-send step.
+      preparedCall = {
+        attemptId: prepared.attempt_id,
+        chainId: Number(prepared.chain_id),
+        sender,
+        transaction: prepared,
+      };
+
+      // Reveal the send/cancel choices after a successful preparation.
+      const panel = root.querySelector("[data-receipt-prepared-panel]");
+      if (!panel) throw new Error(gettext("Não foi possível mostrar as opções de envio. Atualize a página."));
+      panel.hidden = false;
+      button.hidden = true;
+
+      // Hide the old-attempt cancellation control; the new panel owns this attempt.
+      const existingCancelButton = root.querySelector("[data-receipt-cancel-existing]");
+      
+      if (existingCancelButton) existingCancelButton.hidden = true;
+      if (networkSelect) networkSelect.disabled = true;
+      showMessage(gettext("A transação está preparada, mas ainda não foi enviada à blockchain."), "warning");
+
+    // Show wallet, network, or server validation errors in the page status area.
+    } catch (error) {
+      showMessage(error.message || gettext("Não foi possível preparar o registro."), "error");
+    } finally {
+      // Re-enable the button if it remains visible after the attempt.
+      button.disabled = false;
+    }
+  }
+
+  async function verifyPreparedWallet() {
+    if (!provider || typeof provider.request !== "function") {
+      throw new Error(gettext("Abra esta página em um navegador com uma carteira EVM, como a MetaMask."));
+    }
+
+    const accounts = await provider.request({ method: "eth_accounts" });
+    const sender = Array.isArray(accounts) ? accounts[0] : "";
+
+    if (!sender || sender.toLowerCase() !== preparedCall.sender) {
+      throw new Error(gettext("A carteira conectada mudou. Conecte novamente a carteira usada na preparação."));
+    }
+
+    const chainIdHex = await provider.request({ method: "eth_chainId" });
+    const actualChainId = Number.parseInt(chainIdHex, 16);
+
+    if (actualChainId !== preparedCall.chainId) {
+      throw new Error(interpolate(
+        gettext("A MetaMask está na rede %(chainId)s. Troque para a rede do processo (ID %(expected)s)."),
+        { chainId: actualChainId, expected: preparedCall.chainId },
+        true,
+      ));
+    }
+  }
+
+  async function sendPreparedReceiptTransaction(button) {
+    if (!preparedCall) return;
+
+    const cancelButton = root.querySelector("button[data-receipt-cancel]");
+    button.disabled = true;
+
+    if (cancelButton) cancelButton.disabled = true;
+    let submissionStarted = false;
+
+    try {
+      await verifyPreparedWallet();
+      await post(attemptUrl(preparedCall.attemptId, "started"), {
+        sender_address: preparedCall.sender,
+      });
+
+      submissionStarted = true;
+      const preparedPanel = root.querySelector("[data-receipt-prepared-panel]");
+
+      if (preparedPanel) preparedPanel.hidden = true;
+
       let transactionHash;
+
       try {
         transactionHash = await provider.request({
           method: "eth_sendTransaction",
           params: [
             {
-              from: sender,
-              to: prepared.contract_address,
-              data: prepared.transaction_data,
+              from: preparedCall.sender,
+              to: preparedCall.transaction.contract_address,
+              data: preparedCall.transaction.transaction_data,
               value: "0x0",
             },
           ],
         });
+
       } catch (error) {
         if (error && Number(error.code) === 4001) {
-          await post(attemptUrl(attemptId, "rejected"));
-          showMessage(gettext("A carteira recusou a solicitação. Você pode iniciar uma nova tentativa."), "warning");
+          await post(attemptUrl(preparedCall.attemptId, "rejected"));
+
+          showMessage(gettext("A carteira recusou a solicitação. Você pode tentar o registro novamente."), "warning");
           window.location.reload();
+
           return;
         }
+
         button.hidden = true;
-        createRecoveryForm(attemptId, cachedHash(attemptId));
-        showMessage(gettext("A carteira não informou se transmitiu a chamada. Não envie de novo: recupere esta tentativa usando a hash, se ela aparecer na carteira."), "warning");
+
+        createRecoveryForm(preparedCall.attemptId, cachedHash(preparedCall.attemptId));
+
+        showMessage(gettext("A carteira não informou se transmitiu a transação. Não envie outra: recupere esta tentativa usando a hash, se ela aparecer na carteira."), "warning");
         return;
       }
 
       try {
-        window.sessionStorage.setItem(`sojacoin:receipt-attempt:${attemptId}`, transactionHash);
+        window.sessionStorage.setItem(`sojacoin:receipt-attempt:${preparedCall.attemptId}`, transactionHash);
       } catch (_error) {
         // The hash remains visible to the operator and can be copied manually.
       }
-      const registered = await post(attemptUrl(attemptId, "hash"), {
+      const registered = await post(attemptUrl(preparedCall.attemptId, "hash"), {
         transaction_hash: transactionHash,
       });
+      
       if (registered.status === "pending") {
         button.hidden = true;
-        const form = createRecoveryForm(attemptId, transactionHash);
+        const form = createRecoveryForm(preparedCall.attemptId, transactionHash);
         form?.scrollIntoView({ behavior: "smooth", block: "center" });
         showMessage(registered.message || gettext("O RPC ainda não encontrou a hash. A tentativa foi preservada para nova conferência."), "warning");
         return;
       }
+
       try {
-        window.sessionStorage.removeItem(`sojacoin:receipt-attempt:${attemptId}`);
+        window.sessionStorage.removeItem(`sojacoin:receipt-attempt:${preparedCall.attemptId}`);
       } catch (_error) {
         // Session storage is optional; the database record is authoritative.
       }
+
+      preparedCall = null;
       showMessage(gettext("Hash conferida. A rede ainda precisa confirmar a transação."), "success");
       window.location.reload();
+
     } catch (error) {
-      showMessage(error.message || gettext("Não foi possível preparar esta chamada."), "error");
+      if (submissionStarted) {
+        button.hidden = true;
+        const attemptId = preparedCall.attemptId;
+        createRecoveryForm(attemptId, cachedHash(attemptId));
+        showMessage(gettext("O servidor não confirmou a etapa de envio. Não envie outra: atualize a página e confira o estado da tentativa."), "warning");
+        return;
+      }
+      
+      showMessage(error.message || gettext("Não foi possível preparar o registro."), "error");
     } finally {
       button.disabled = false;
+      if (cancelButton) cancelButton.disabled = false;
+    }
+  }
+
+  async function cancelPreparedReceiptTransaction(button) {
+    const attemptId = preparedCall?.attemptId || button.dataset.receiptCancelExisting;
+    if (!attemptId) return;
+    const broadcastButton = root.querySelector("button[data-receipt-broadcast]");
+    button.disabled = true;
+    if (broadcastButton) broadcastButton.disabled = true;
+    try {
+      await post(attemptUrl(attemptId, "cancel"));
+      preparedCall = null;
+      const panel = root.querySelector("[data-receipt-prepared-panel]");
+      if (panel) panel.hidden = true;
+      showMessage(gettext("Envio cancelado antes de abrir a carteira."), "warning");
+      window.location.reload();
+    } catch (error) {
+      showMessage(error.message || gettext("Não foi possível cancelar o envio."), "error");
+    } finally {
+      button.disabled = false;
+      if (broadcastButton) broadcastButton.disabled = false;
     }
   }
 
@@ -253,17 +402,17 @@
     try {
       const result = await post(attemptUrl(attemptId, "confirm"));
       if (result.status === "pending") {
-        showMessage(gettext("A rede ainda não confirmou esta transação. Consulte novamente depois."), "warning");
+        showMessage(gettext("A rede ainda não confirmou o recebimento. Consulte novamente depois."), "warning");
         return;
       }
       if (result.status === "failed") {
-        showMessage(gettext("A transação foi revertida. A etapa pode ser preparada novamente."), "error");
+        showMessage(gettext("A transação foi revertida. Você pode tentar o registro novamente."), "error");
         window.location.reload();
         return;
       }
       if (result.status === "needs_review") {
         showMessage(
-          gettext("A transação exige conferência: os dados confirmados diferem do esperado. Nenhuma etapa posterior será liberada."),
+          gettext("A transação exige conferência: os dados confirmados diferem do esperado. O recebimento foi bloqueado."),
           "error",
         );
         window.location.reload();
@@ -272,11 +421,11 @@
       showMessage(
         result.deposit_id
           ? interpolate(
-              gettext("Etapa confirmada. ID do recebimento na rede: %(depositId)s."),
+          gettext("Recebimento confirmado. ID na rede: %(depositId)s."),
               { depositId: result.deposit_id },
               true,
             )
-          : gettext("Etapa confirmada na blockchain."),
+          : gettext("Recebimento confirmado na blockchain."),
         "success",
       );
       window.location.reload();
@@ -288,14 +437,29 @@
   }
 
   root.querySelectorAll("button[data-receipt-send]").forEach((button) => {
-    button.addEventListener("click", () => sendNextCall(button));
+    button.addEventListener("click", () => prepareReceiptTransaction(button));
   });
+
+  root.querySelectorAll("button[data-receipt-broadcast]").forEach((button) => {
+    button.addEventListener("click", () => sendPreparedReceiptTransaction(button));
+  });
+
+  root.querySelectorAll("button[data-receipt-cancel]").forEach((button) => {
+    button.addEventListener("click", () => cancelPreparedReceiptTransaction(button));
+  });
+
+  root.querySelectorAll("button[data-receipt-cancel-existing]").forEach((button) => {
+    button.addEventListener("click", () => cancelPreparedReceiptTransaction(button));
+  });
+
   root.querySelectorAll("button[data-receipt-confirm]").forEach((button) => {
     button.addEventListener("click", () => checkConfirmation(button));
   });
+
   root.querySelectorAll("form[data-receipt-hash-form]").forEach((form) => {
     const attemptId = form.dataset.receiptHashForm;
     const hashInput = form.querySelector("[name=transaction_hash]");
+
     if (hashInput && !hashInput.value) hashInput.value = cachedHash(attemptId);
     form.addEventListener("submit", (event) => {
       event.preventDefault();

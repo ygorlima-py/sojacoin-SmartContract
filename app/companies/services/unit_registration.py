@@ -160,15 +160,71 @@ def _normalize_text(value: object) -> str:
     return " ".join(text.strip().split())
 
 
+def _normalize_unit_location(data: Mapping[str, object]) -> dict[str, str]:
+    """Normalize the structured address fields stored on a unit."""
+    postal_code = "".join(
+        character
+        for character in _normalize_text(data.get("postal_code"))
+        if character in "0123456789"
+    )
+    if postal_code and len(postal_code) != 8:
+        raise ValidationError({"postal_code": "Informe um CEP com oito dígitos."})
+
+    state = _normalize_text(data.get("state")).upper()
+    municipality = _normalize_text(data.get("municipality"))
+    if not municipality:
+        raise ValidationError({"municipality": "Informe o município da unidade."})
+    if state not in {choice for choice, _label in Unit.BrazilianState.choices}:
+        raise ValidationError({"state": "Selecione um estado válido."})
+
+    return {
+        "postal_code": postal_code,
+        "state": state,
+        "municipality": municipality,
+        "neighborhood": _normalize_text(data.get("neighborhood")),
+        "street_address": _normalize_text(data.get("street_address")),
+        "address_number": _normalize_text(data.get("address_number")),
+    }
+
+
+def _format_registration_address(location: Mapping[str, str]) -> str:
+    """Build the stable address string included in the existing unit hash."""
+    street_line = location["street_address"]
+    if location["address_number"]:
+        street_line = ", ".join(
+            part for part in (street_line, location["address_number"]) if part
+        )
+
+    municipality_state = f'{location["municipality"]} - {location["state"]}'
+    postal_code = location["postal_code"]
+    if len(postal_code) == 8:
+        postal_code = f"{postal_code[:5]}-{postal_code[5:]}"
+
+    return ", ".join(
+        part
+        for part in (
+            street_line,
+            location["neighborhood"],
+            municipality_state,
+            f"CEP {postal_code}" if postal_code else "",
+        )
+        if part
+    )
+
+
 def normalize_unit_registration_data(data: Mapping[str, object]) -> dict[str, str]:
     """Return the canonical fields that participate in a unit registration.
 
     Database identifiers, timestamps, ``active`` and ``chain_unit_id`` are
     deliberately excluded because they describe SaaS or blockchain state, not
-    the registration form signed by the company.
+    the registration form. Contacts and map coordinates remain local metadata;
+    the composed postal address continues to occupy the existing ``address``
+    key in the hash payload.
     """
+    location = _normalize_unit_location(data)
     normalized = {
-        "address": _normalize_text(data.get("address")),
+        # Keep the existing hash schema and registerUnit(bytes32) interface.
+        "address": _format_registration_address(location),
         "cnpj": normalize_cnpj(_normalize_text(data.get("cnpj"))),
         "code": _normalize_text(data.get("code")).upper(),
         "name": _normalize_text(data.get("name")),
@@ -219,7 +275,7 @@ def save_unit_registration(unit: "Unit", data: Mapping[str, object]) -> "Unit":
     """
     is_new_unit = unit._state.adding
     normalized = normalize_unit_registration_data(data)
-    new_registration_hash = calculate_unit_registration_hash(normalized)
+    new_registration_hash = calculate_unit_registration_hash(data)
     if not is_new_unit:
         open_attempt = UnitRegistrationAttempt.objects.filter(
             unit_id=unit.pk,
@@ -234,11 +290,23 @@ def save_unit_registration(unit: "Unit", data: Mapping[str, object]) -> "Unit":
                 "estiver aguardando uma resposta."
             )
 
+    location = _normalize_unit_location(data)
     unit.name = normalized["name"]
     unit.code = normalized["code"]
-    unit.address = normalized["address"]
     unit.cnpj = normalized["cnpj"]
     unit.state_registration = normalized["state_registration"]
+    unit.postal_code = location["postal_code"]
+    unit.state = location["state"]
+    unit.municipality = location["municipality"]
+    unit.neighborhood = location["neighborhood"]
+    unit.street_address = location["street_address"]
+    unit.address_number = location["address_number"]
+    latitude = data.get("latitude")
+    longitude = data.get("longitude")
+    unit.latitude = None if latitude in (None, "") else latitude
+    unit.longitude = None if longitude in (None, "") else longitude
+    unit.contact_email = _normalize_text(data.get("contact_email"))
+    unit.contact_phone = _normalize_text(data.get("contact_phone"))
     unit.registration_hash = new_registration_hash
     if is_new_unit:
         unit.chain_unit_id = None

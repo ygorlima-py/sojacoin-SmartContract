@@ -1,115 +1,173 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n static tz %}
 
-{% block title %}{% translate "Novo recebimento — SojaCoin" %}{% endblock %}
-{% block page_title %}{% translate "Novo recebimento" %}{% endblock %}
-{% block page_subtitle %}<p class="mt-0.5 text-[11.5px] text-[#7A867D]">{% translate "Registro local de uma carga recebida por" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+{% block title %}{% if editing_receipt %}{% translate "Editar recebimento" %} — SojaCoin{% else %}{% translate "Novo recebimento — SojaCoin" %}{% endif %}{% endblock %}
+{% block page_title %}{% if editing_receipt %}{% translate "Editar recebimento" %}{% else %}{% translate "Novo recebimento" %}{% endif %}{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 truncate text-[12px] text-[#5C685E]">{{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'receipts/receipt_form.css' %}">
+{% endblock %}
 
 {% block content %}
-<div class="mx-auto w-full max-w-[1120px] space-y-5">
-    <div class="rounded-[8px] border border-[#CFE2D3] bg-[#E9F2EC] px-4 py-3 text-[12px] leading-5 text-[#28563A]">
-        {% translate "Este formulário salva os dados e PDFs no SaaS. Ele ainda não envia nem confirma transações na blockchain." %}
-    </div>
-    {% if not has_eligible_units %}
-        <div class="rounded-[8px] border border-[#F0D6A4] bg-[#FFF9EA] px-4 py-3 text-[12px] leading-5 text-[#76530E]" role="status">
-            {% translate "Não há uma unidade ativa, registrada na blockchain e liberada para recebimento por sua conta. Peça ao administrador da empresa para conferir o cadastro e seus acessos." %}
-        </div>
-    {% elif not has_confirmed_participants %}
-        <div class="rounded-[8px] border border-[#F0D6A4] bg-[#FFF9EA] px-4 py-3 text-[12px] leading-5 text-[#76530E]" role="status">
-            {% translate "Esta empresa ainda não tem um participante com cadastro confirmado na blockchain. Conclua o cadastro do participante antes de criar a carga." %}
-        </div>
+{% get_current_timezone as weighing_timezone %}
+{% blocktranslate asvar timezone_help %}Fuso do sistema ({{ weighing_timezone }}){% endblocktranslate %}
+{% blocktranslate with size=pdf_limit_megabytes|floatformat:"-2" asvar pdf_help %}PDF de até {{ size }} MB por arquivo.{% endblocktranslate %}
+{% translate "Exemplo de safra: 2026/2027." as crop_help %}
+
+{% if editing_receipt %}
+    {% url 'receipts:detail' company_id=company.pk receipt_id=editing_receipt.pk as form_back_url %}
+{% else %}
+    {% url 'receipts:list' company_id=company.pk as form_back_url %}
+{% endif %}
+
+<div class="receipt-entry">
+    <a href="{{ form_back_url }}" class="receipt-entry__back">
+        <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
+        {% if editing_receipt %}{% translate "Voltar ao recebimento" %}{% else %}{% translate "Voltar aos recebimentos" %}{% endif %}
+    </a>
+
+    {% if not has_eligible_units or not has_confirmed_participants %}
+        <p class="receipt-entry__notice" role="status">
+            {% if not has_eligible_units %}
+                {% translate "Você precisa de acesso de recebimento a uma unidade ativa e registrada na blockchain. Peça ao administrador para conferir seus acessos." %}
+            {% else %}
+                {% translate "Cadastre e confirme um participante antes de registrar o recebimento." %}
+            {% endif %}
+        </p>
     {% endif %}
 
-    {% if form.non_field_errors %}
-        <div class="rounded-[8px] border border-[#E7B8B3] bg-[#FFF4F2] px-4 py-3 text-[12px] text-[#9B332A]" role="alert">
-            {% for error in form.non_field_errors %}<p>{% translate error %}</p>{% endfor %}
-        </div>
-    {% endif %}
-
-    <form method="post" enctype="multipart/form-data" class="space-y-5">
+    <form method="post" enctype="multipart/form-data" class="receipt-entry__form"
+          id="receipt-entry-form" data-receipt-ocr-url="{% url 'receipts:document-ocr' %}"
+          {% if not form.is_bound %}data-select-only-unit{% endif %}>
         {% csrf_token %}
-        <section class="overflow-hidden rounded-[10px] border border-[#E0E4DC] bg-white">
-            <div class="border-b border-[#E2E5DE] px-5 py-4">
-                <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Identificação da carga" %}</h2>
-                <p class="mt-1 text-[11.5px] text-[#7A867D]">{% translate "As opções são limitadas à empresa da página e às unidades liberadas para seu usuário." %}</p>
-            </div>
-            <div class="grid gap-5 p-5 md:grid-cols-2">
-                {% include "receipts/_field.html" with field=form.participant %}
-                {% include "receipts/_field.html" with field=form.unit %}
-                {% include "receipts/_field.html" with field=form.crop_year %}
-            </div>
-        </section>
 
-        <section class="overflow-hidden rounded-[10px] border border-[#E0E4DC] bg-white">
-            <div class="border-b border-[#E2E5DE] px-5 py-4">
-                <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Pesagem e classificação" %}</h2>
-                <p class="mt-1 text-[11.5px] text-[#7A867D]">{% translate "Pesos e descontos são informados em quilogramas inteiros, como no contrato." %}</p>
+        {% if form.errors %}
+            <div class="receipt-entry__notice receipt-entry__notice--error" role="alert"
+                 tabindex="-1" data-receipt-errors>
+                {% if form.non_field_errors %}
+                    {% for error in form.non_field_errors %}<p>{% translate error %}</p>{% endfor %}
+                {% else %}
+                    <p>{% translate "Confira os campos destacados." %}</p>
+                {% endif %}
+                {% if not editing_receipt or request.FILES %}
+                    <p>{% translate "Selecione novamente os PDFs antes de salvar." %}</p>
+                {% endif %}
             </div>
-            <div class="grid gap-5 p-5 sm:grid-cols-2 lg:grid-cols-3">
-                {% include "receipts/_field.html" with field=form.gross_weight_kg %}
-                {% include "receipts/_field.html" with field=form.tare_weight_kg %}
-                {% include "receipts/_field.html" with field=form.weighed_at %}
-                {% include "receipts/_field.html" with field=form.moisture_percent %}
-                {% include "receipts/_field.html" with field=form.moisture_deduction_kg %}
-                {% include "receipts/_field.html" with field=form.impurities_percent %}
-                {% include "receipts/_field.html" with field=form.impurities_deduction_kg %}
-                {% include "receipts/_field.html" with field=form.damaged_grain_percent %}
-                {% include "receipts/_field.html" with field=form.damaged_grain_deduction_kg %}
-                {% include "receipts/_field.html" with field=form.other_deductions_kg %}
-                <div class="rounded-[8px] border border-[#CFE2D3] bg-[#F4F8F4] px-4 py-3 sm:col-span-2 lg:col-span-2">
-                    <div class="text-[11px] font-semibold text-[#657268]">{% translate "Peso líquido calculado" %}</div>
-                    <div id="net-weight-preview" class="mt-1 text-[19px] font-semibold tabular-nums text-[#1E6B3C]">{% translate "Preencha os pesos para calcular" %}</div>
-                    <p class="mt-1 text-[10.5px] leading-4 text-[#7A867D]">{% translate "Prévia para conferência. O servidor recalcula o valor antes de salvar." %}</p>
+        {% endif %}
+
+        <div class="receipt-entry__body">
+            <div class="receipt-entry__operations">
+                <section class="receipt-entry__section" aria-labelledby="receipt-load-title">
+                    <h2 id="receipt-load-title">
+                        <i class="fa-solid fa-truck" aria-hidden="true"></i>{% translate "Identificação da carga" %}
+                    </h2>
+                    <div class="receipt-entry__load-row">
+                        {% include "receipts/_field.html" with field=form.unit only %}
+                    </div>
+                    <div class="receipt-entry__load-row">
+                        {% include "receipts/_field.html" with field=form.participant only %}
+                        {% include "receipts/_field.html" with field=form.crop_year description=crop_help only %}
+                    </div>
+                </section>
+
+                <section class="receipt-entry__section" aria-labelledby="receipt-weighing-title">
+                    <h2 id="receipt-weighing-title">
+                        <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>{% translate "Pesagem e classificação" %}
+                    </h2>
+                    <div class="receipt-entry__row receipt-entry__row--weights">
+                        {% include "receipts/_field.html" with field=form.gross_weight_kg only %}
+                        {% include "receipts/_field.html" with field=form.tare_weight_kg only %}
+                        {% include "receipts/_field.html" with field=form.weighed_at description=timezone_help show_help=True only %}
+                    </div>
+
+                    <div class="receipt-entry__classification">
+                        <div class="receipt-entry__classification-head" aria-hidden="true">
+                            <span>{% translate "Classificação" %}</span>
+                            <span>%</span>
+                            <span>{% translate "Desconto (kg)" %}</span>
+                        </div>
+                        <div class="receipt-entry__classification-row">
+                            <span aria-hidden="true"><span class="receipt-entry__required">*</span>{% translate "Umidade" %}</span>
+                            {% include "receipts/_field.html" with field=form.moisture_percent compact=True only %}
+                            {% include "receipts/_field.html" with field=form.moisture_deduction_kg compact=True only %}
+                        </div>
+                        <div class="receipt-entry__classification-row">
+                            <span aria-hidden="true"><span class="receipt-entry__required">*</span>{% translate "Impurezas" %}</span>
+                            {% include "receipts/_field.html" with field=form.impurities_percent compact=True only %}
+                            {% include "receipts/_field.html" with field=form.impurities_deduction_kg compact=True only %}
+                        </div>
+                        <div class="receipt-entry__classification-row">
+                            <span aria-hidden="true"><span class="receipt-entry__required">*</span>{% translate "Grãos avariados" %}</span>
+                            {% include "receipts/_field.html" with field=form.damaged_grain_percent compact=True only %}
+                            {% include "receipts/_field.html" with field=form.damaged_grain_deduction_kg compact=True only %}
+                        </div>
+                        <div class="receipt-entry__classification-row receipt-entry__classification-row--other">
+                            <span aria-hidden="true">{% translate "Outros descontos" %}</span>
+                            {% include "receipts/_field.html" with field=form.other_deductions_kg compact=True only %}
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <section class="receipt-entry__section receipt-entry__documents" aria-labelledby="receipt-documents-title">
+                <div class="receipt-entry__section-heading">
+                    <h2 id="receipt-documents-title">
+                        <i class="fa-solid fa-folder-open" aria-hidden="true"></i>{% translate "Documentos da carga" %}
+                    </h2>
+                    <p>{{ pdf_help }}</p>
                 </div>
-            </div>
-        </section>
 
-        <section class="overflow-hidden rounded-[10px] border border-[#E0E4DC] bg-white">
-            <div class="border-b border-[#E2E5DE] px-5 py-4">
-                <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Documentos da carga" %}</h2>
-                <p class="mt-1 text-[11.5px] text-[#7A867D]">{% translate "Arquivos PDF privados, até" %} {{ pdf_limit_megabytes|floatformat:0 }} {% translate "MB cada. As hashes identificam os bytes exatos armazenados." %}</p>
-            </div>
-            <div class="grid gap-5 p-5 md:grid-cols-2">
-                {% include "receipts/_field.html" with field=form.weighing_ticket_pdf %}
-                {% include "receipts/_field.html" with field=form.classification_report_pdf %}
-                {% include "receipts/_field.html" with field=form.invoice_access_key %}
-                {% include "receipts/_field.html" with field=form.invoice_pdf %}
-            </div>
-        </section>
+                <div class="receipt-entry__document-group">
+                    <div>
+                        {% include "receipts/_field.html" with field=form.weighing_ticket_pdf description=pdf_help existing_document=existing_documents.weighing_ticket only %}
+                        <p class="receipt-entry__help" role="status"
+                           data-receipt-ocr="weighing_ticket"
+                           data-reading="{% translate 'Lendo o romaneio…' %}"
+                           data-complete="{% translate 'Leitura concluída. Confira os campos do romaneio.' %}"
+                           data-unchanged="{% translate 'Leitura concluída. Nenhum campo foi alterado.' %}"
+                           data-error="{% translate 'Não foi possível ler o romaneio. Preencha os campos manualmente.' %}"></p>
+                    </div>
+                    <div class="receipt-entry__invoice" role="group" aria-labelledby="receipt-invoice-title">
+                        <h4 id="receipt-invoice-title">{% translate "Nota fiscal" %}</h4>
+                        <div>
+                            {% include "receipts/_field.html" with field=form.invoice_pdf description=pdf_help existing_document=existing_documents.tax_invoice only %}
+                            <p class="receipt-entry__help" role="status"
+                               data-receipt-ocr="tax_invoice"
+                               data-reading="{% translate 'Lendo a nota fiscal…' %}"
+                               data-complete="{% translate 'Chave da NF-e preenchida. Confira o valor.' %}"
+                               data-unchanged="{% translate 'Leitura concluída. A chave da NF-e não foi alterada.' %}"
+                               data-error="{% translate 'Não foi possível ler a nota fiscal. Informe a chave manualmente.' %}"></p>
+                        </div>
+                        {% include "receipts/_field.html" with field=form.invoice_access_key only %}
+                    </div>
+                </div>
 
-        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-            <a href="{% url 'receipts:list' company_id=company.pk %}" class="inline-flex min-h-[46px] items-center justify-center rounded-[8px] border border-[#CBD6CC] px-5 text-[13px] font-semibold text-[#465349] hover:bg-[#F8F9F6]">{% translate "Cancelar" %}</a>
-            <button type="submit" {% if not has_eligible_units or not has_confirmed_participants %}disabled{% endif %} class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[8px] px-6 text-[13px] font-semibold shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/30 {% if not has_eligible_units or not has_confirmed_participants %}cursor-not-allowed bg-[#A9B3AA] text-white{% else %}bg-[#1E6B3C] text-white hover:bg-[#185832]{% endif %}">
-                <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i> {% translate "Salvar recebimento" %}
-            </button>
+                <div class="receipt-entry__document-group receipt-entry__document-group--optional">
+                    <h3 class="receipt-entry__document-priority">{% translate "Opcional" %}</h3>
+                    {% include "receipts/_field.html" with field=form.classification_report_pdf description=pdf_help existing_document=existing_documents.classification_report only %}
+                </div>
+            </section>
+        </div>
+
+        <div class="receipt-entry__footer">
+            <div class="receipt-entry__total">
+                <label for="net-weight-preview">{% translate "Peso líquido" %}</label>
+                <output id="net-weight-preview" for="id_gross_weight_kg id_tare_weight_kg id_moisture_deduction_kg id_impurities_deduction_kg id_damaged_grain_deduction_kg id_other_deductions_kg"
+                        data-invalid-message="{% translate 'Confira os pesos e descontos.' %}" aria-live="polite">—</output>
+            </div>
+            <div class="receipt-entry__actions">
+                <a href="{{ form_back_url }}">{% translate "Cancelar" %}</a>
+                <button type="submit" {% if not has_eligible_units or not has_confirmed_participants %}disabled{% endif %}>
+                    {% if editing_receipt %}{% translate "Salvar" %}{% else %}{% translate "Salvar recebimento" %}{% endif %}
+                </button>
+            </div>
         </div>
     </form>
 </div>
-<script>
-    (() => {
-        const selectors = [
-            "#id_gross_weight_kg",
-            "#id_tare_weight_kg",
-            "#id_moisture_deduction_kg",
-            "#id_impurities_deduction_kg",
-            "#id_damaged_grain_deduction_kg",
-            "#id_other_deductions_kg",
-        ];
-        const fields = selectors.map((selector) => document.querySelector(selector));
-        const output = document.querySelector("#net-weight-preview");
-        if (!output || fields.some((field) => !field)) return;
+{% endblock %}
 
-        const update = () => {
-            const values = fields.map((field) => Number.parseInt(field.value || "0", 10));
-            if (values.slice(0, 2).some(Number.isNaN)) {
-                output.textContent = "Preencha os pesos para calcular";
-                return;
-            }
-            const net = values[0] - values.slice(1).reduce((sum, value) => sum + (Number.isNaN(value) ? 0 : value), 0);
-            output.textContent = net > 0 ? `${new Intl.NumberFormat("pt-BR").format(net)} kg` : "Confira os pesos e descontos";
-        };
-        fields.forEach((field) => field.addEventListener("input", update));
-        update();
-    })();
-</script>
+{% block extra_scripts %}
+    <script src="{% static 'receipts/receipt_form.js' %}" defer></script>
+    <script src="{% static 'receipts/receipt_ocr.js' %}" defer></script>
 {% endblock %}

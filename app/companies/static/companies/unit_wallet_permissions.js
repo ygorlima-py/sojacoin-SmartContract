@@ -1,9 +1,13 @@
 "use strict";
 
-const permissionSection = document.querySelector("[data-unit-wallet-permissions]");
+function getPermissionSection() {
+  return document.querySelector("[data-unit-wallet-permissions]");
+}
 
 function permissionCsrfToken() {
-  const input = permissionSection?.querySelector('input[name="csrfmiddlewaretoken"]');
+  const input = getPermissionSection()?.querySelector(
+    'input[name="csrfmiddlewaretoken"]',
+  );
   if (input?.value) return input.value;
 
   const cookie = document.cookie
@@ -37,9 +41,37 @@ async function postPermissionForm(url, values = {}) {
   return result;
 }
 
-function showPermissionMessage(message) {
-  const target = permissionSection?.querySelector("[data-wallet-permission-message]");
-  if (target) target.textContent = gettext(message);
+function showPermissionMessage(message, tone = "info") {
+  const target = getPermissionSection()?.querySelector(
+    "[data-wallet-permission-message]",
+  );
+  if (!target) return;
+
+  const isError = tone === "error";
+  target.classList.toggle("text-[#9B2C22]", isError);
+  target.classList.toggle("font-semibold", isError);
+  target.classList.toggle("text-[#5C685E]", !isError);
+  target.textContent = gettext(message);
+}
+
+async function refreshWalletPermissionPanel(message = "", tone = "info") {
+  const panel = getPermissionSection();
+  const refreshUrl = panel?.dataset.walletPermissionRefreshUrl;
+  if (!panel || !refreshUrl || !window.htmx) {
+    throw new Error(
+      gettext("O servidor não retornou uma resposta válida. Atualize a página e tente novamente."),
+    );
+  }
+
+  const url = new URL(refreshUrl, window.location.href);
+  url.searchParams.set("fragment", "wallet-permissions");
+  await window.htmx.ajax("GET", url.toString(), {
+    target: panel,
+    swap: "outerHTML",
+  });
+
+  restorePermissionHashes();
+  if (message) showPermissionMessage(message, tone);
 }
 
 function setPermissionButtonBusy(button, busy) {
@@ -61,7 +93,7 @@ function rememberPermissionHash(attemptId, hash) {
 }
 
 function restorePermissionHashes() {
-  permissionSection
+  getPermissionSection()
     ?.querySelectorAll("[data-wallet-permission-hash-input]")
     .forEach((input) => {
       try {
@@ -79,7 +111,7 @@ async function registerPermissionHash(input, button) {
   const attemptId = input.dataset.walletPermissionHashInput;
   const transactionHash = input.value.trim();
   if (!transactionHash) {
-    showPermissionMessage(gettext("Informe a hash retornada pela carteira dona."));
+    showPermissionMessage(gettext("Informe a hash retornada pela carteira dona."), "error");
     return;
   }
 
@@ -95,9 +127,9 @@ async function registerPermissionHash(input, button) {
       setPermissionButtonBusy(button, false);
       return;
     }
-    window.location.reload();
+    await refreshWalletPermissionPanel(result.message);
   } catch (error) {
-    showPermissionMessage(`${error.message} Tente novamente com esta mesma hash.`);
+    showPermissionMessage(`${error.message} Tente novamente com esta mesma hash.`, "error");
     setPermissionButtonBusy(button, false);
   }
 }
@@ -109,20 +141,23 @@ async function confirmWalletPermission(button) {
     const result = await postPermissionForm(
       button.dataset.walletPermissionConfirmUrl,
     );
-    showPermissionMessage(result.message);
     if (result.status === "confirmed" || result.status === "failed") {
-      window.location.reload();
+      await refreshWalletPermissionPanel(
+        result.message,
+        result.status === "failed" ? "error" : "info",
+      );
       return;
     }
+    showPermissionMessage(result.message);
   } catch (error) {
-    showPermissionMessage(error.message);
+    showPermissionMessage(error.message, "error");
   }
   setPermissionButtonBusy(button, false);
 }
 
 async function sendPermissionChange(button) {
   if (!window.ethereum) {
-    showPermissionMessage(gettext("Carteira compatível não encontrada neste navegador."));
+    showPermissionMessage(gettext("Carteira compatível não encontrada neste navegador."), "error");
     return;
   }
 
@@ -131,7 +166,7 @@ async function sendPermissionChange(button) {
     : null;
   const target = button.dataset.walletTarget || select?.value;
   if (!target) {
-    showPermissionMessage(gettext("Selecione a pessoa e a carteira que receberão a permissão."));
+    showPermissionMessage(gettext("Selecione a pessoa e a carteira que receberão a permissão."), "error");
     return;
   }
 
@@ -163,10 +198,9 @@ async function sendPermissionChange(button) {
 
     // An open or submitted attempt is recovered from its saved payload and never resent here.
     if (prepared.status === "submitted" || prepared.status === "recover") {
-      showPermissionMessage(
+      await refreshWalletPermissionPanel(
         gettext("Já existe uma solicitação aberta para esta carteira. Confira a hash ou a confirmação na página."),
       );
-      window.location.reload();
       return;
     }
     if (prepared.owner_address.toLowerCase() !== ownerAddress.toLowerCase()) {
@@ -192,15 +226,17 @@ async function sendPermissionChange(button) {
     } catch (error) {
       if (error?.code === 4001) {
         await postPermissionForm(prepared.rejected_url);
-        showPermissionMessage(gettext("A solicitação foi recusada. Você pode tentar novamente."));
-        window.location.reload();
+        await refreshWalletPermissionPanel(
+          gettext("A solicitação foi recusada. Você pode tentar novamente."),
+          "error",
+        );
         return;
       }
 
-      showPermissionMessage(
-        gettext("Não foi possível saber se a carteira enviou a transação. Recarregue e informe a hash nesta tentativa; não inicie outro envio."),
+      await refreshWalletPermissionPanel(
+        gettext("Não foi possível saber se a chamada foi enviada. Não envie outra; informe a hash nesta mesma tentativa."),
+        "error",
       );
-      window.location.reload();
       return;
     }
 
@@ -210,39 +246,50 @@ async function sendPermissionChange(button) {
       const result = await postPermissionForm(prepared.register_url, {
         transaction_hash: transactionHash,
       });
-      showPermissionMessage(result.message);
+      if (result.status === "waiting_for_rpc") {
+        showPermissionMessage(result.message);
+        setPermissionButtonBusy(button, false);
+        return;
+      }
+      await refreshWalletPermissionPanel(result.message);
     } catch (error) {
-      // Reload the saved attempt so the returned hash can be retried safely.
-      showPermissionMessage(`${error.message} A hash foi guardada para conferência novamente.`);
+      // Keep the saved attempt visible and restore its hash without a full page load.
+      await refreshWalletPermissionPanel(
+        `${error.message} A hash foi guardada para conferência novamente.`,
+      );
     }
-    window.location.reload();
   } catch (error) {
-    showPermissionMessage(error.message);
+    showPermissionMessage(error.message, "error");
     setPermissionButtonBusy(button, false);
   }
 }
 
-if (permissionSection) {
-  restorePermissionHashes();
-  permissionSection.addEventListener("click", (event) => {
-    const actionButton = event.target.closest("[data-wallet-permission-action]");
-    if (actionButton) {
-      sendPermissionChange(actionButton);
-      return;
-    }
+restorePermissionHashes();
 
-    const hashButton = event.target.closest("[data-wallet-permission-register-hash]");
-    if (hashButton) {
-      const input = hashButton
-        .closest(".flex")
-        ?.querySelector("[data-wallet-permission-hash-input]");
-      if (input) registerPermissionHash(input, hashButton);
-      return;
-    }
+// Delegate events from the document because HTMX replaces this panel after each
+// blockchain update, creating new buttons and form fields inside it.
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) return;
 
-    const confirmButton = event.target.closest(
-      "[data-wallet-permission-confirm-url]",
-    );
-    if (confirmButton) confirmWalletPermission(confirmButton);
-  });
-}
+  const actionButton = event.target.closest("[data-wallet-permission-action]");
+  if (actionButton?.closest("[data-unit-wallet-permissions]")) {
+    sendPermissionChange(actionButton);
+    return;
+  }
+
+  const hashButton = event.target.closest("[data-wallet-permission-register-hash]");
+  if (hashButton?.closest("[data-unit-wallet-permissions]")) {
+    const input = hashButton
+      .closest(".flex")
+      ?.querySelector("[data-wallet-permission-hash-input]");
+    if (input) registerPermissionHash(input, hashButton);
+    return;
+  }
+
+  const confirmButton = event.target.closest(
+    "[data-wallet-permission-confirm-url]",
+  );
+  if (confirmButton?.closest("[data-unit-wallet-permissions]")) {
+    confirmWalletPermission(confirmButton);
+  }
+});

@@ -35,12 +35,13 @@ class ReadOnlyHistoryAdmin(admin.ModelAdmin):
 class ParticipantAdmin(ReadOnlyHistoryAdmin):
     """Expose company, address and creation metadata for support review."""
 
-    list_display = ("name", "company", "wallet_address_normalized", "created_at")
+    list_display = ("name", "email", "company", "wallet_address_normalized", "created_at")
     list_filter = ("company",)
-    search_fields = ("name", "wallet_address_normalized", "company__legal_name")
+    search_fields = ("name", "email", "wallet_address_normalized", "company__legal_name")
     readonly_fields = (
         "company",
         "name",
+        "email",
         "wallet_address",
         "wallet_address_normalized",
         "created_by",
@@ -75,8 +76,16 @@ class ParticipantRegistrationAttemptAdmin(ReadOnlyHistoryAdmin):
 class ParticipantAcceptanceLinkAdmin(ReadOnlyHistoryAdmin):
     """Show only the token digest, never a usable raw acceptance link."""
 
-    list_display = ("terms", "expires_at", "used_at", "canceled_at", "created_by")
-    list_filter = ("expires_at", "used_at", "canceled_at")
+    list_display = (
+        "terms",
+        "email_recipient",
+        "email_sent_at",
+        "expires_at",
+        "used_at",
+        "canceled_at",
+        "created_by",
+    )
+    list_filter = ("email_sent_at", "expires_at", "used_at", "canceled_at")
     readonly_fields = tuple(field.name for field in ParticipantAcceptanceLink._meta.fields)
 
 

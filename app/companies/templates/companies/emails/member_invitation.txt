@@ -1,0 +1,15 @@
+{% load i18n %}{% translate "Convite de teste para a equipe" %}
+
+{% blocktranslate with inviter=inviter_name company=company_name %}{{ inviter }} convidou você para acessar {{ company }} no SojaCoin.{% endblocktranslate %}
+
+{% translate "E-mail" %}: {{ recipient_email }}
+{% translate "Funções incluídas" %}: {{ role_names|join:", " }}
+
+{% if unit_accesses %}{% translate "Acessos iniciais por unidade" %}:
+{% for access in unit_accesses %}- {{ access.unit_name }}: {{ access.permissions|join:", " }}
+{% endfor %}{% else %}{% translate "Nenhum acesso a unidade foi selecionado neste convite." %}{% endif %}
+
+{% translate "Link individual do convite" %}: {{ invitation_url }}
+{% blocktranslate with expiry=expires_at|date:"d/m/Y H:i" %}Validade até {{ expiry }}.{% endblocktranslate %}
+
+{% translate "E-mail de teste impresso no terminal do servidor. O link acima abre a página de aceite do convite." %}

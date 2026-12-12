@@ -31,7 +31,6 @@ from .common import (
     _restore_batch_after_revert,
     LINK_LIFETIME,
     HEX_BYTES_RE,
-    REQUIRED_RECEIPT_CALLS,
     ACTIVE_BATCH_STATUSES,
 )
 from .creation import (

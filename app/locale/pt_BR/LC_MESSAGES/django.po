@@ -239,7 +239,7 @@ msgid "Recebimento"
 msgstr "Recebimento"
 
 msgid "Recebimento salvo no SaaS. Nenhuma transação foi enviada à blockchain."
-msgstr "Recebimento salvo no SaaS. Nenhuma transação foi enviada à blockchain."
+msgstr "Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."
 
 msgid "Receiving"
 msgstr "Recebimento"
@@ -534,8 +534,601 @@ msgstr "Nenhuma empresa vinculada"
 msgid "Selecione uma empresa para acessar esta área."
 msgstr "Selecione uma empresa para acessar esta área."
 
+
 msgid "Escolha a empresa que deseja acessar."
 msgstr "Escolha a empresa que deseja acessar."
 
 msgid "Sua conta ainda não está vinculada a uma empresa. Peça ao administrador responsável pelo acesso da sua empresa para vincular sua conta."
 msgstr "Sua conta ainda não está vinculada a uma empresa. Peça ao administrador responsável pelo acesso da sua empresa para vincular sua conta."
+
+msgid "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar."
+msgstr "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar."
+
+msgid "A confirmação do recebimento depende de uma única transação."
+msgstr "A confirmação do recebimento depende de uma única transação."
+
+msgid "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade."
+msgstr "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira."
+
+msgid "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira."
+msgstr "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira."
+
+msgid "Editar"
+msgstr "Editar"
+
+msgid "Editar recebimento"
+msgstr "Editar recebimento"
+
+msgid "Voltar ao recebimento"
+msgstr "Voltar ao recebimento"
+
+msgid "Salvar"
+msgstr "Salvar"
+
+msgid "PDF atual:"
+msgstr "PDF atual:"
+
+msgid "Este recebimento não está mais disponível para edição."
+msgstr "Este recebimento não está mais disponível para edição."
+
+msgid "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar."
+msgstr "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar."
+
+msgid "Registro completo do recebimento"
+msgstr "Registro completo do recebimento"
+
+msgid "Pronto para enviar"
+msgstr "Pronto para enviar"
+
+msgid "Tentar o registro novamente"
+msgstr "Tentar o registro novamente"
+
+msgid "Conectar carteira e registrar"
+msgstr "Conectar carteira e registrar"
+
+msgid "O lote ficará disponível depois que o registro completo for confirmado na blockchain."
+msgstr "O lote ficará disponível depois que o registro completo for confirmado na blockchain."
+
+msgid "PRÓXIMA ETAPA"
+msgstr "PRÓXIMA ETAPA"
+
+msgid "Registre a unidade na blockchain"
+msgstr "Registre a unidade na blockchain"
+
+msgid "O próximo passo é registrar a unidade na blockchain. Clique em “Prosseguir” e, na próxima etapa, em “Registrar unidade na blockchain”. Sua carteira será aberta para confirmar a transação. Use a carteira administradora do contrato."
+msgstr "O próximo passo é registrar a unidade na blockchain. Clique em “Prosseguir” e, na próxima etapa, em “Registrar unidade na blockchain”. Sua carteira será aberta para confirmar a transação. Use a carteira administradora do contrato."
+
+msgid "Prosseguir"
+msgstr "Prosseguir"
+
+msgid "Fechar"
+msgstr "Fechar"
+
+msgid "Ações"
+msgstr "Ações"
+
+msgid "Registrada"
+msgstr "Registrada"
+
+msgid "Não registrada"
+msgstr "Não registrada"
+
+msgid "Hash de identificação da unidade"
+msgstr "Hash de identificação da unidade"
+
+msgid "Ações"
+msgstr "Ações"
+
+msgid "Aceite um convite para acessar uma empresa no SojaCoin."
+msgstr "Aceite um convite para acessar uma empresa no SojaCoin."
+
+msgid "Aceitar convite | SojaCoin"
+msgstr "Aceitar convite | SojaCoin"
+
+msgid "Convite para a equipe"
+msgstr "Convite para a equipe"
+
+msgid "Convite da empresa"
+msgstr "Convite da empresa"
+
+msgid "Acesse a equipe"
+msgstr "Acesse a equipe"
+
+msgid "Você foi convidado para trabalhar na equipe de %(company)s."
+msgstr "Você foi convidado para trabalhar na equipe de %(company)s."
+
+msgid "Convite enviado para"
+msgstr "Convite enviado para"
+
+msgid "Acesso incluído"
+msgstr "Acesso incluído"
+
+msgid "Este convite foi enviado para outro e-mail. Saia da conta atual e entre com a conta correspondente ao convite."
+msgstr "Este convite foi enviado para outro e-mail. Saia da conta atual e entre com a conta correspondente ao convite."
+
+msgid "Sair e entrar com outra conta"
+msgstr "Sair e entrar com outra conta"
+
+msgid "Esta conta está inativa. Peça ao administrador da empresa para verificar o acesso."
+msgstr "Esta conta está inativa. Peça ao administrador da empresa para verificar o acesso."
+
+msgid "Esta conta já tem um vínculo com a empresa. O convite não criará outro vínculo."
+msgstr "Esta conta já tem um vínculo com a empresa. O convite não criará outro vínculo."
+
+msgid "Você está conectado com o e-mail correto. Confirme para entrar na empresa e receber os acessos acima."
+msgstr "Você está conectado com o e-mail correto. Confirme para entrar na empresa e receber os acessos acima."
+
+msgid "Este e-mail já tem uma conta no SojaCoin. Entre nessa conta para aceitar o convite; nenhuma senha será solicitada por este link."
+msgstr "Este e-mail já tem uma conta no SojaCoin. Entre nessa conta para aceitar o convite; nenhuma senha será solicitada por este link."
+
+msgid "Entrar para aceitar"
+msgstr "Entrar para aceitar"
+
+msgid "Crie seu acesso"
+msgstr "Crie seu acesso"
+
+msgid "O e-mail do convite fica vinculado à conta e não pode ser alterado nesta página."
+msgstr "O e-mail do convite fica vinculado à conta e não pode ser alterado nesta página."
+
+msgid "Ao aceitar, sua conta receberá somente os acessos listados acima."
+msgstr "Ao aceitar, sua conta receberá somente os acessos listados acima."
+
+msgid "Criar conta e aceitar"
+msgstr "Criar conta e aceitar"
+
+msgid "Convite expirado"
+msgstr "Convite expirado"
+
+msgid "Peça ao administrador da empresa para enviar um novo convite."
+msgstr "Peça ao administrador da empresa para enviar um novo convite."
+
+msgid "Convite cancelado"
+msgstr "Convite cancelado"
+
+msgid "Peça ao administrador da empresa para verificar seu acesso."
+msgstr "Peça ao administrador da empresa para verificar seu acesso."
+
+msgid "Convite já utilizado"
+msgstr "Convite já utilizado"
+
+msgid "Este convite já foi aceito e não pode ser usado novamente."
+msgstr "Este convite já foi aceito e não pode ser usado novamente."
+
+msgid "Empresa indisponível"
+msgstr "Empresa indisponível"
+
+msgid "O administrador da empresa precisa verificar este convite."
+msgstr "O administrador da empresa precisa verificar este convite."
+
+msgid "Convite indisponível"
+msgstr "Convite indisponível"
+
+msgid "Este link é inválido. Peça ao administrador da empresa para enviar outro convite."
+msgstr "Este link é inválido. Peça ao administrador da empresa para enviar outro convite."
+
+msgid "Ir para o login"
+msgstr "Ir para o login"
+
+msgid "O convite concede acesso ao SaaS. A carteira e as permissões na blockchain são configuradas separadamente."
+msgstr "O convite concede acesso ao SaaS. A carteira e as permissões na blockchain são configuradas separadamente."
+
+msgid "Telefone (opcional)"
+msgstr "Telefone (opcional)"
+
+msgid "Usuário"
+msgstr "Usuário"
+
+msgid "Confirme a senha"
+msgstr "Confirme a senha"
+
+msgid "Este convite não está disponível."
+msgstr "Este convite não está disponível."
+
+msgid "Este convite já foi utilizado."
+msgstr "Este convite já foi utilizado."
+
+msgid "Este convite não está mais ativo."
+msgstr "Este convite não está mais ativo."
+
+msgid "A pessoa que enviou o convite não pode aceitá-lo para a própria conta."
+msgstr "A pessoa que enviou o convite não pode aceitá-lo para a própria conta."
+
+msgid "Esta conta já está vinculada à empresa do convite."
+msgstr "Esta conta já está vinculada à empresa do convite."
+
+msgid "A conta ou o vínculo mudou durante o aceite. Atualize a página e confira o convite."
+msgstr "A conta ou o vínculo mudou durante o aceite. Atualize a página e confira o convite."
+
+msgid "Este convite expirou. Peça um novo convite à empresa."
+msgstr "Este convite expirou. Peça um novo convite à empresa."
+
+msgid "Não foi possível concluir o aceite do convite."
+msgstr "Não foi possível concluir o aceite do convite."
+
+msgid "A empresa deste convite está inativa."
+msgstr "A empresa deste convite está inativa."
+
+msgid "Este convite precisa ser renovado por um administrador."
+msgstr "Este convite precisa ser renovado por um administrador."
+
+msgid "O convite não contém funções para conceder."
+msgstr "O convite não contém funções para conceder."
+
+msgid "Entre com a conta que usa o e-mail informado no convite."
+msgstr "Entre com a conta que usa o e-mail informado no convite."
+
+msgid "Esta conta está inativa."
+msgstr "Esta conta está inativa."
+
+msgid "Informe os dados da nova conta."
+msgstr "Informe os dados da nova conta."
+
+msgid "Este e-mail já tem uma conta. Entre nela para aceitar o convite."
+msgstr "Este e-mail já tem uma conta. Entre nela para aceitar o convite."
+
+msgid "Informe nome de usuário e senha."
+msgstr "Informe nome de usuário e senha."
+
+msgid "Este nome de usuário já está em uso."
+msgstr "Este nome de usuário já está em uso."
+
+msgid "Informe seu nome completo."
+msgstr "Informe seu nome completo."
+
+msgid "Uma unidade do convite foi desativada. Peça ao administrador para enviar outro convite."
+msgstr "Uma unidade do convite foi desativada. Peça ao administrador para enviar outro convite."
+
+msgid "E-mail de teste: a mensagem aparece no terminal do servidor. O link abre a página para aceitar o convite."
+msgstr "E-mail de teste: a mensagem aparece no terminal do servidor. O link abre a página para aceitar o convite."
+
+msgid "E-mail de teste impresso no terminal do servidor. O link acima abre a página de aceite do convite."
+msgstr "E-mail de teste impresso no terminal do servidor. O link acima abre a página de aceite do convite."
+
+msgid "Este e-mail já pertence a uma conta inativa. Peça ao suporte para verificar a conta antes de aceitar o convite."
+msgstr "Este e-mail já pertence a uma conta inativa. Peça ao suporte para verificar a conta antes de aceitar o convite."
+
+msgid "Convites pendentes"
+msgstr "Convites pendentes"
+
+msgid "Reenviar em {seconds}s"
+msgstr "Reenviar em {seconds}s"
+
+msgid "Reenviar convite"
+msgstr "Reenviar convite"
+
+msgid "Este convite não está mais pendente ou expirou."
+msgstr "Este convite não está mais pendente ou expirou."
+
+msgid "Não foi possível reenviar o convite."
+msgstr "Não foi possível reenviar o convite."
+
+msgid "Convite reenviado. O e-mail de teste foi impresso no terminal."
+msgstr "Convite reenviado. O e-mail de teste foi impresso no terminal."
+
+msgid "Convite enviado com sucesso. No ambiente de teste, o e-mail aparece no terminal do servidor."
+msgstr "Convite enviado com sucesso. No ambiente de teste, o e-mail aparece no terminal do servidor."
+
+msgid "Permissões na plataforma"
+msgstr "Permissões na plataforma"
+
+msgid "Escolha seu usuário"
+msgstr "Escolha seu usuário"
+
+msgid "Seu nome completo"
+msgstr "Seu nome completo"
+
+msgid "Crie sua senha"
+msgstr "Crie sua senha"
+
+msgid "Digite a senha novamente"
+msgstr "Digite a senha novamente"
+
+msgid "DDD + número"
+msgstr "DDD + número"
+
+msgid "Informe um endereço e uma rede válidos."
+msgstr "Informe um endereço e uma rede válidos."
+
+msgid "Os dados da assinatura estão incompletos ou inválidos."
+msgstr "Os dados da assinatura estão incompletos ou inválidos."
+
+msgid "Solicitação de verificação não encontrada."
+msgstr "Solicitação de verificação não encontrada."
+
+msgid "Carteira verificada e vinculada à sua conta."
+msgstr "Carteira verificada e vinculada à sua conta."
+
+msgid "A rede da unidade mudou. Atualize a página e tente novamente."
+msgstr "A rede da unidade mudou. Atualize a página e tente novamente."
+
+msgid "A verificação não foi confirmada. Conecte e tente novamente."
+msgstr "A verificação não foi confirmada. Conecte e tente novamente."
+
+msgid "Carteira conectada e verificada"
+msgstr "Carteira conectada e verificada"
+
+msgid "Continuar"
+msgstr "Continuar"
+
+msgid "Conecte sua carteira"
+msgstr "Conecte sua carteira"
+
+msgid "Carteira"
+msgstr "Carteira"
+
+msgid "Confirme que você controla sua carteira assinando uma mensagem. A assinatura não envia transação nem cobra taxa."
+msgstr "Confirme que você controla sua carteira assinando uma mensagem. A assinatura não envia transação nem cobra taxa."
+
+msgid "As unidades liberadas para sua conta usam redes diferentes. Peça ao administrador para conferir o acesso antes de conectar a carteira."
+msgstr "As unidades liberadas para sua conta usam redes diferentes. Peça ao administrador para conferir o acesso antes de conectar a carteira."
+
+msgid "Não encontrei uma rede ativa vinculada às unidades liberadas para sua conta. Peça ao administrador para conferir o cadastro da unidade."
+msgstr "Não encontrei uma rede ativa vinculada às unidades liberadas para sua conta. Peça ao administrador para conferir o cadastro da unidade."
+
+msgid "Conectar carteira"
+msgstr "Conectar carteira"
+
+msgid "Agora não"
+msgstr "Agora não"
+
+msgid "Abra esta página em um navegador com uma carteira EVM, como a MetaMask."
+msgstr "Abra esta página em um navegador com uma carteira EVM, como a MetaMask."
+
+msgid "Nenhuma conta foi selecionada na carteira."
+msgstr "Nenhuma conta foi selecionada na carteira."
+
+msgid "A MetaMask está em outra rede. Troque para a rede indicada e tente novamente."
+msgstr "A MetaMask está em outra rede. Troque para a rede indicada e tente novamente."
+
+msgid "Você recusou a solicitação na carteira. Nenhuma transação foi enviada."
+msgstr "Você recusou a solicitação na carteira. Nenhuma transação foi enviada."
+
+msgid "Conecte a carteira e confira o endereço selecionado."
+msgstr "Conecte a carteira e confira o endereço selecionado."
+
+msgid "Preparando a mensagem de verificação."
+msgstr "Preparando a mensagem de verificação."
+
+msgid "Confira a mensagem na carteira e assine para provar que controla o endereço."
+msgstr "Confira a mensagem na carteira e assine para provar que controla o endereço."
+
+msgid "Verificando a assinatura."
+msgstr "Verificando a assinatura."
+
+msgid "Não foi possível verificar a carteira. Tente novamente."
+msgstr "Não foi possível verificar a carteira. Tente novamente."
+
+msgid "A assinatura não corresponde a esta carteira."
+msgstr "A assinatura não corresponde a esta carteira."
+
+msgid "Esta solicitação expirou ou já foi usada. Tente conectar a carteira novamente."
+msgstr "Esta solicitação expirou ou já foi usada. Tente conectar a carteira novamente."
+
+msgid "Esta carteira não está aguardando verificação. Atualize a página e tente novamente."
+msgstr "Esta carteira não está aguardando verificação. Atualize a página e tente novamente."
+
+msgid "Sua conta está desativada."
+msgstr "Sua conta está desativada."
+
+msgid "Informe um endereço EVM válido."
+msgstr "Informe um endereço EVM válido."
+
+msgid "A rede selecionada não está ativa no SaaS."
+msgstr "A rede selecionada não está ativa no SaaS."
+
+msgid "Esta carteira já está verificada na sua conta."
+msgstr "Esta carteira já está verificada na sua conta."
+
+msgid "Esta carteira foi revogada. Vincule outra carteira."
+msgstr "Esta carteira foi revogada. Vincule outra carteira."
+
+msgid "Esta carteira está desativada."
+msgstr "Esta carteira está desativada."
+
+msgid "E-mail do participante"
+msgstr "E-mail do participante"
+
+msgid "Hash do termo de adesão"
+msgstr "Hash do termo de adesão"
+
+
+msgid "Link para aceite do cadastro no SojaCoin"
+msgstr "Link para aceite do cadastro no SojaCoin"
+
+msgid "O link de aceite será enviado para este endereço."
+msgstr "O link de aceite será enviado para este endereço."
+
+msgid "nome@exemplo.com"
+msgstr "nome@exemplo.com"
+
+msgid "Informe o e-mail para enviar o link de aceite após a proposta ser confirmada."
+msgstr "Informe o e-mail para enviar o link de aceite após a proposta ser confirmada."
+
+msgid "E-mail para aceite"
+msgstr "E-mail para aceite"
+
+msgid "Link enviado ao backend de e-mail"
+msgstr "Link enviado ao backend de e-mail"
+
+msgid "Processado em"
+msgstr "Processado em"
+
+msgid "válido até"
+msgstr "válido até"
+
+msgid "Enviar link para este e-mail"
+msgstr "Enviar link para este e-mail"
+
+msgid "Reenviar link de aceite por e-mail"
+msgstr "Reenviar link de aceite por e-mail"
+
+msgid "Enviar link de aceite por e-mail"
+msgstr "Enviar link de aceite por e-mail"
+
+msgid "E-mail enviado."
+msgstr "E-mail enviado."
+
+msgid "Termo exato associado à proposta"
+msgstr "Termo exato associado à proposta"
+
+msgid "Informe o e-mail do participante antes de enviar o link."
+msgstr "Informe o e-mail do participante antes de enviar o link."
+
+msgid "Configure um endereço público para gerar o link de aceite."
+msgstr "Configure um endereço público para gerar o link de aceite."
+
+msgid "O termo do participante não foi encontrado."
+msgstr "O termo do participante não foi encontrado."
+
+msgid "Informe um e-mail válido para o participante."
+msgstr "Informe um e-mail válido para o participante."
+
+msgid "O backend de e-mail não conseguiu processar a mensagem."
+msgstr "O backend de e-mail não conseguiu processar a mensagem."
+
+msgid "O backend de e-mail não confirmou o processamento da mensagem."
+msgstr "O backend de e-mail não confirmou o processamento da mensagem."
+
+msgid "Olá"
+msgstr "Olá"
+
+msgid "{{ company_name }} enviou para você o termo de aceite do cadastro como participante no SojaCoin."
+msgstr "{{ company_name }} enviou para você o termo de aceite do cadastro como participante no SojaCoin."
+
+msgid "Confira se esta é a carteira que você usa no SojaCoin"
+msgstr "Confira se esta é a carteira que você usa no SojaCoin"
+
+msgid "Leia o termo e aceite pelo link individual abaixo"
+msgstr "Leia o termo e aceite pelo link individual abaixo"
+
+msgid "O link é válido até"
+msgstr "O link é válido até"
+
+msgid "Proposta registrada"
+msgstr "Proposta registrada"
+
+msgid "Registro salvo no SaaS. Nenhuma transação foi enviada à blockchain."
+msgstr "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+
+msgid "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+msgstr "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+
+msgid "Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+msgstr "Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual do SaaS."
+msgstr "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+msgstr "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+
+msgid "A versão de termos confirmada no SaaS difere da autorização atual na blockchain."
+msgstr "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+
+msgid "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+msgstr "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+
+msgid "Os eventos do recebimento divergem dos dados preparados no SaaS."
+msgstr "Os eventos do recebimento divergem dos dados preparados na plataforma."
+
+msgid "Os eventos do recebimento divergem dos dados preparados na plataforma."
+msgstr "Os eventos do recebimento divergem dos dados preparados na plataforma."
+
+msgid "O evento BatchCreated diverge do lote preparado pelo SaaS."
+msgstr "O evento BatchCreated diverge do lote preparado pela plataforma."
+
+msgid "O evento BatchCreated diverge do lote preparado pela plataforma."
+msgstr "O evento BatchCreated diverge do lote preparado pela plataforma."
+
+msgid "Os eventos de aprovação e emissão divergem do lote salvo no SaaS."
+msgstr "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+
+msgid "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+msgstr "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+
+msgid "O lote salvo no SaaS diverge do estado atual na blockchain."
+msgstr "O lote salvo na plataforma diverge do estado atual na blockchain."
+
+msgid "O lote salvo na plataforma diverge do estado atual na blockchain."
+msgstr "O lote salvo na plataforma diverge do estado atual na blockchain."
+
+msgid "O lote na rede não corresponde ao recebimento salvo no SaaS."
+msgstr "O lote na rede não corresponde ao recebimento salvo na plataforma."
+
+msgid "O lote na rede não corresponde ao recebimento salvo na plataforma."
+msgstr "O lote na rede não corresponde ao recebimento salvo na plataforma."
+
+msgid "Os dados enviados diferem da chamada salva no SaaS."
+msgstr "Os dados enviados diferem da chamada salva na plataforma."
+
+msgid "Os dados enviados diferem da chamada salva na plataforma."
+msgstr "Os dados enviados diferem da chamada salva na plataforma."
+
+msgid "Envio cancelado"
+msgstr "Envio cancelado"
+
+msgid "Preparar envio"
+msgstr "Preparar envio"
+
+msgid "Preparar envio novamente"
+msgstr "Preparar envio novamente"
+
+msgid "Enviar para a carteira"
+msgstr "Enviar para a carteira"
+
+msgid "Cancelar envio"
+msgstr "Cancelar envio"
+
+msgid "A transação está preparada, mas ainda não foi enviada à blockchain."
+msgstr "A transação está preparada, mas ainda não foi enviada à blockchain."
+
+msgid "Envio cancelado antes de abrir a carteira."
+msgstr "Envio cancelado antes de abrir a carteira."
+
+msgid "Nenhuma transação foi transmitida. O recebimento continua salvo."
+msgstr "Nenhuma transação foi transmitida. O recebimento continua salvo."
+
+msgid "O envio já começou e não pode ser cancelado por esta página."
+msgstr "O envio já começou e não pode ser cancelado por esta página."
+
+msgid "Somente uma transação preparada pode ser cancelada."
+msgstr "Somente uma transação preparada pode ser cancelada."
+
+msgid "Recebimento cancelado"
+msgstr "Recebimento cancelado"
+
+msgid "Nenhuma transação foi enviada à blockchain. O registro permanece no histórico."
+msgstr "Nenhuma transação foi enviada à blockchain. O registro permanece no histórico."
+
+msgid "Cancelar este recebimento? Ele permanecerá no histórico e não poderá ser enviado à blockchain."
+msgstr "Cancelar este recebimento? Ele permanecerá no histórico e não poderá ser enviado à blockchain."
+
+msgid "Cancelar recebimento"
+msgstr "Cancelar recebimento"
+
+msgid "O recebimento não foi encontrado nesta empresa."
+msgstr "O recebimento não foi encontrado nesta empresa."
+
+msgid "Somente um recebimento ainda não iniciado pode ser cancelado."
+msgstr "Somente um recebimento ainda não iniciado pode ser cancelado."
+
+msgid "Este recebimento já possui uma operação blockchain."
+msgstr "Este recebimento já possui uma operação blockchain."
+
+msgid "Recebimento cancelado. Ele permanece no histórico."
+msgstr "Recebimento cancelado. Ele permanece no histórico."
+
+msgid "Um recebimento com operação blockchain não pode ser cancelado."
+msgstr "Um recebimento com operação blockchain não pode ser cancelado."
+
+msgid "Withdrawal authorizer"
+msgstr "Autorizador de retirada"
+
+msgid "Withdrawal completer"
+msgstr "Operador de conclusão de retirada"
+
+msgid "Authorize withdrawals"
+msgstr "Autorização de retiradas"
+
+msgid "Complete withdrawals"
+msgstr "Conclusão de retiradas"

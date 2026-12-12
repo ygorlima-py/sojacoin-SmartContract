@@ -1,8 +1,7 @@
 {% load i18n %}
 
-<span class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] font-medium text-[#8A948B]"
-      aria-disabled="true"
-      title="{% translate 'Selecione uma empresa para acessar esta área.' %}">
+<span class="flex h-[34px] cursor-not-allowed items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] font-medium text-[#8A948B]"
+      aria-disabled="true">
     <i class="{{ icon_class }}" aria-hidden="true"></i>
     <span>{% translate label %}</span>
 </span>

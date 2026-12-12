@@ -39,6 +39,10 @@ TransactionEventHandler = Callable[
 ]
 
 
+class RequiredContractEventMissing(ValidationError):
+    """Signal that a successful receipt omitted an operation's required event."""
+
+
 def _decode_receipt_events(
     contract: Contract,
     receipt: TxReceipt,
@@ -160,6 +164,7 @@ def confirm_transaction_from_chain(
         return None
 
     receipt_hash = Web3.to_hex(receipt["transactionHash"]).lower()
+    
     if receipt_hash != transaction.transaction_hash:
         raise ValidationError("The RPC returned a receipt for a different transaction.")
 
@@ -170,6 +175,7 @@ def confirm_transaction_from_chain(
                 "A confirmed transaction now has a reverted receipt; "
                 "handle it through reorganization recovery."
             )
+            
         return fail_transaction(
             transaction,
             "The blockchain transaction reverted (receipt status 0).",
@@ -196,6 +202,7 @@ def confirm_transaction_from_chain(
         # still need to be readable while their submitted transaction is checked.
         event_contracts = (event_contract, *additional_event_contracts)
         unique_contracts: dict[str, ContractInstance] = {}
+        
         for contract_instance in event_contracts:
             if (
                 contract_instance.company_id != transaction.company_id
@@ -225,7 +232,7 @@ def confirm_transaction_from_chain(
         }
         if missing_event_names:
             missing_names = ", ".join(sorted(missing_event_names))
-            raise ValidationError(
+            raise RequiredContractEventMissing(
                 f"The successful receipt is missing required event(s): {missing_names}."
             )
 

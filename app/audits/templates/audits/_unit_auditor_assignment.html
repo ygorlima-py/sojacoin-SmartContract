@@ -1,0 +1,153 @@
+{% load i18n %}
+
+<section id="unit-auditor-assignment"
+         data-unit-auditor-assignment
+         data-chain-id="{{ audit_snapshot.chain_id }}"
+         data-prepare-url="{% url 'companies:audits:assignment_prepare' company_id=company.pk unit_id=unit.pk %}"
+         data-refresh-url="{{ request.path }}"
+         class="audit-card"
+         aria-labelledby="audit-assignment-title">
+    <input type="hidden" name="csrfmiddlewaretoken" value="{{ csrf_token }}">
+    <header class="audit-card__head">
+        <h2 id="audit-assignment-title" class="audit-title">
+            <i class="fa-solid fa-user-shield" aria-hidden="true"></i>
+            {% translate "Auditor da unidade" %}
+        </h2>
+    </header>
+
+    <div class="audit-card__body">
+        <dl>
+            <dt class="audit-label">{% translate "Auditor atual" %}</dt>
+            <dd class="audit-value break-words">
+                {% if current_auditor_name %}{{ current_auditor_name }}{% else %}{% translate "Nenhum auditor designado" %}{% endif %}
+            </dd>
+        </dl>
+
+        {% if can_assign_auditor %}
+            {% if open_assignment %}
+                <div class="mt-4 border-t border-[#E2E5DE] pt-3" data-assignment-attempt="{{ open_assignment.pk }}">
+                    <p class="text-[13px] font-semibold">{% translate "Designação em andamento" %}</p>
+                    <p class="audit-meta mt-1 break-words">
+                        {{ open_assignment.membership.user.profile.full_name|default:open_assignment.membership.user.username }}
+                        · …{{ open_assignment.auditor_address|slice:"-6:" }}
+                    </p>
+                    <div class="mt-2">
+                        {% if open_assignment.needs_review or open_assignment.transaction.status == "reorged" %}
+                            <span class="audit-status audit-status--review">{% translate "Precisa de conferência" %}</span>
+                        {% elif open_assignment.transaction.status == "submitted" %}
+                            <span class="audit-status audit-status--pending">{% translate "Aguardando confirmação" %}</span>
+                        {% elif open_assignment.submission_started_at %}
+                            <span class="audit-status audit-status--pending">{% translate "Hash a conferir" %}</span>
+                        {% else %}
+                            <span class="audit-status">{% translate "Pronta para envio" %}</span>
+                        {% endif %}
+                    </div>
+
+                    {% if open_assignment.needs_review %}
+                        <p class="mt-2 break-words text-xs leading-5 text-[#A52B20]">{{ open_assignment.review_reason }}</p>
+                    {% elif open_assignment.transaction.status == "submitted" %}
+                        <button type="button"
+                                data-assignment-confirm-url="{% url 'companies:audits:assignment_confirm' company_id=company.pk unit_id=unit.pk attempt_id=open_assignment.pk %}"
+                                class="audit-action audit-action--primary mt-3">
+                            <i class="fa-solid fa-rotate" aria-hidden="true"></i>
+                            {% translate "Consultar confirmação" %}
+                        </button>
+                    {% elif open_assignment.submission_started_at %}
+                        <p class="audit-meta mt-2">
+                            {% translate "A carteira foi aberta. Se a solicitação chegou a ser enviada, informe a hash da atividade para recuperar esta mesma tentativa." %}
+                        </p>
+                        <div class="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-1" data-assignment-hash-form>
+                            <input type="text"
+                                   value="{{ open_assignment.returned_transaction_hash }}"
+                                   data-assignment-hash-input
+                                   autocomplete="off"
+                                   spellcheck="false"
+                                   placeholder="0x…"
+                                   aria-label="{% translate 'Hash da transação' %}"
+                                   class="audit-input font-mono">
+                            <button type="button"
+                                    data-assignment-hash-submit
+                                    data-url="{% url 'companies:audits:assignment_hash' company_id=company.pk unit_id=unit.pk attempt_id=open_assignment.pk %}"
+                                    class="audit-action justify-self-start">
+                                <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                                {% translate "Conferir hash" %}
+                            </button>
+                        </div>
+                    {% else %}
+                        <button type="button"
+                                data-assignment-action
+                                data-target="{{ open_assignment.membership_id }}:{{ open_assignment.user_wallet_id }}"
+                                class="audit-action audit-action--primary mt-3">
+                            <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+                            {% translate "Continuar designação" %}
+                        </button>
+                    {% endif %}
+                </div>
+            {% elif auditor_candidates %}
+                <div class="mt-4">
+                    <label for="auditor-candidate" class="audit-label mb-1.5 block">
+                        {% translate "Pessoa e carteira verificadas" %}
+                    </label>
+                    <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-1">
+                        <select id="auditor-candidate" data-auditor-candidate class="audit-input">
+                            <option value="">{% translate "Selecione um auditor" %}</option>
+                            {% for candidate in auditor_candidates %}
+                                <option value="{{ candidate.value }}">
+                                    {{ candidate.name }} · …{{ candidate.wallet_suffix }}{% if candidate.wallet_label %} ({{ candidate.wallet_label }}){% endif %}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <button type="button"
+                                data-assignment-action
+                                disabled
+                                class="audit-action audit-action--primary justify-self-start">
+                            <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+                            {% if audit_snapshot.auditor_address %}{% translate "Substituir auditor" %}{% else %}{% translate "Designar auditor" %}{% endif %}
+                        </button>
+                    </div>
+                </div>
+            {% else %}
+                <p class="audit-meta mt-3">
+                    {% translate "Conceda acesso de auditoria à unidade e peça ao membro para verificar a carteira." %}
+                </p>
+            {% endif %}
+        {% endif %}
+    </div>
+
+    <p data-assignment-message class="audit-card__foot hidden break-words text-xs leading-5" role="status" aria-live="polite"></p>
+
+    {% if assignment_attempts %}
+        <details class="audit-disclosure audit-card__foot">
+            <summary>{% translate "Histórico de designações" %}</summary>
+            <ul class="mt-2 divide-y divide-[#E2E5DE]">
+                {% for attempt in assignment_attempts %}
+                    <li class="py-2.5">
+                        <div class="audit-row">
+                            <span class="min-w-0 break-words text-xs font-semibold">
+                                {{ attempt.membership.user.profile.full_name|default:attempt.membership.user.username }}
+                            </span>
+                            {% if attempt.needs_review or attempt.transaction.status == "reorged" %}
+                                <span class="text-xs font-semibold text-[#A52B20]">{% translate "Precisa de conferência" %}</span>
+                            {% elif attempt.transaction.status == "confirmed" %}
+                                <span class="text-xs font-semibold text-[#1E6B3C]">{% translate "Confirmada" %}</span>
+                            {% elif attempt.transaction.status == "submitted" %}
+                                <span class="text-xs font-semibold text-[#8A5200]">{% translate "Aguardando confirmação" %}</span>
+                            {% elif attempt.transaction.status == "failed" %}
+                                <span class="text-xs font-semibold text-[#A52B20]">{% translate "Falhou" %}</span>
+                            {% else %}
+                                <span class="audit-meta">{% translate "Preparada" %}</span>
+                            {% endif %}
+                        </div>
+                        <p class="audit-meta mt-1">{{ attempt.created_at|date:"SHORT_DATETIME_FORMAT" }}</p>
+                        {% if attempt.transaction.transaction_hash %}
+                            <details class="audit-disclosure mt-1">
+                                <summary>{% translate "Hash da transação" %}</summary>
+                                <code class="audit-meta mt-1 block break-all">{{ attempt.transaction.transaction_hash }}</code>
+                            </details>
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </details>
+    {% endif %}
+</section>

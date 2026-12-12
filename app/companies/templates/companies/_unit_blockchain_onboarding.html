@@ -1,0 +1,52 @@
+{% load i18n %}
+
+<div id="unit-blockchain-onboarding"
+     class="fixed inset-0 z-[100] flex items-center justify-center bg-[#17211A]/40 p-4 backdrop-blur-sm"
+     role="presentation">
+    <section class="relative w-full max-w-[440px] rounded-[14px] border border-[#E2E5DE] bg-white px-6 py-7 text-center shadow-[0_24px_80px_rgba(23,33,26,0.24)] sm:px-8"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="unit-blockchain-onboarding-title"
+             aria-describedby="unit-blockchain-onboarding-description">
+        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E9F2EC] text-[#344238]">
+            <i class="fa-solid fa-link text-[18px]" aria-hidden="true"></i>
+        </div>
+
+        <p class="mt-5 text-[10px] font-bold tracking-[1px] text-[#7A857C]">
+            {% translate "PRÓXIMA ETAPA" %}
+        </p>
+        <h2 id="unit-blockchain-onboarding-title" class="mt-2 text-[19px] font-semibold leading-7 text-[#17211A]">
+            {% translate "Registre a unidade na blockchain" %}
+        </h2>
+        <p id="unit-blockchain-onboarding-description" class="mt-3 text-[13px] leading-6 text-[#5C685E]">
+            {% translate "O próximo passo é registrar a unidade na blockchain. Clique em “Prosseguir” e, na próxima etapa, em “Registrar unidade na blockchain”. Sua carteira será aberta para confirmar a transação. Use a carteira administradora do contrato." %}
+        </p>
+
+        <div class="mt-6 grid gap-2.5">
+            <form hx-post="{% url 'companies:unit_blockchain_onboarding' company_id=company.pk unit_id=unit.pk %}"
+                  hx-target="#unit-blockchain-onboarding"
+                  hx-swap="delete">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="continue">
+                <button type="submit"
+                        class="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white transition hover:bg-[#185832] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/30 focus:ring-offset-2"
+                        data-unit-onboarding-proceed>
+                    {% translate "Prosseguir" %}
+                    <i class="fa-solid fa-arrow-right text-[12px]" aria-hidden="true"></i>
+                </button>
+            </form>
+
+            <form hx-post="{% url 'companies:unit_blockchain_onboarding' company_id=company.pk unit_id=unit.pk %}"
+                  hx-target="#unit-blockchain-onboarding"
+                  hx-swap="delete">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="close">
+                <button type="submit"
+                        class="inline-flex min-h-[42px] w-full items-center justify-center rounded-[8px] border border-[#D8DED6] bg-white px-5 text-[12px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2"
+                        data-unit-onboarding-close>
+                    {% translate "Fechar" %}
+                </button>
+            </form>
+        </div>
+    </section>
+</div>

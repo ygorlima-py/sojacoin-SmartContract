@@ -86,6 +86,7 @@
 
   /** Ask MetaMask to broadcast one already persisted call and record its hash. */
   async function submitPrepared(prepared, sender) {
+
     if (prepared.status === "submitted") {
       showMessage(gettext("Esta ação já foi enviada. Atualizando a situação da tentativa existente."), "warning");
       window.location.reload();
@@ -112,6 +113,7 @@
         method: "eth_sendTransaction",
         params: [{ from: sender, to: prepared.contract_address, data: prepared.transaction_data, value: "0x0" }],
       });
+
     } catch (error) {
       if (error && Number(error.code) === 4001) {
         await post(endpoint("rejected"));
@@ -136,17 +138,25 @@
   /** Create or retry the batch using its saved deadline and verified operator wallet. */
   async function createBatch(button) {
     button.disabled = true;
+
     try {
       const chainId = Number(root.dataset.chainId);
+
       if (!chainId) throw new Error(gettext("Este recebimento ainda não tem uma rede confirmada."));
+
       const sender = await connectWallet(chainId);
       const deadlineInput = document.getElementById("issuance-batch-deadline");
+
       if (!deadlineInput?.value) throw new Error(gettext("Informe o prazo de aprovação do participante."));
+
       const deadline = Math.floor(new Date(deadlineInput.value).getTime() / 1000);
       const prepared = await post(root.dataset.prepareUrl, { sender_address: sender, deadline });
+
       await submitPrepared(prepared, sender);
+
     } catch (error) {
       showMessage(error.message || gettext("Não foi possível preparar o lote."), "error");
+    
     } finally {
       button.disabled = false;
     }
@@ -155,17 +165,22 @@
   /** Generate a replacement participant link and expose it for copying once. */
   async function createApprovalLink(button) {
     button.disabled = true;
+
     try {
       const result = await post(root.dataset.linkUrl);
       const wrapper = root.querySelector("[data-batch-link-result]");
       const input = document.getElementById("batch-approval-url");
+
       if (!wrapper || !input) throw new Error(gettext("O campo do link não está disponível nesta página."));
+
       input.value = result.url;
       wrapper.classList.remove("hidden");
       wrapper.scrollIntoView({ behavior: "smooth", block: "center" });
-      showMessage(gettext("Link criado. Copie e encaminhe ao participante; gerar outro invalida este."), "success");
+
+      showMessage(gettext("Solicitação enviada por e-mail ao participante. O link também está disponível para cópia; gerar outro o invalidará."), "success");
     } catch (error) {
       showMessage(error.message || gettext("Não foi possível criar o link."), "error");
+    
     } finally {
       button.disabled = false;
     }
@@ -222,10 +237,15 @@
     }
   }
 
+  // "Criar lote" buttons start the issuance batch creation flow.
   root.querySelectorAll("[data-batch-create]").forEach((button) => button.addEventListener("click", () => createBatch(button)));
+  // The "Gerar link de aprovação" button creates a link for the participant.
   root.querySelectorAll("[data-batch-create-link]").forEach((button) => button.addEventListener("click", () => createApprovalLink(button)));
+  // The "Cancelar lote e liberar recebimento" button cancels the batch.
   root.querySelectorAll("[data-batch-cancel]").forEach((button) => button.addEventListener("click", () => cancelBatch(button)));
+  // "Consultar confirmação" buttons check whether a transaction was confirmed.
   root.querySelectorAll("[data-batch-confirm]").forEach((button) => button.addEventListener("click", () => confirmBatch(button)));
+  // The "Conferir hash" form submits a transaction hash returned by the wallet.
   root.querySelectorAll("[data-batch-hash-form]").forEach((form) => form.addEventListener("submit", (event) => {
     event.preventDefault();
     recoverHash(form);

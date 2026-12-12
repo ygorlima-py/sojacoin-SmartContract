@@ -26,7 +26,7 @@ contract SojaCoinDeposits is DepositsModule, ISojaCoinModule {
     constructor() TokenModule(address(1)) {}
 
     function moduleIdentifier() external pure returns (bytes32) {
-        return keccak256("SojaCoin.Deposits.v2");
+        return keccak256("SojaCoin.Deposits.v3");
     }
 }
 

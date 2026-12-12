@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% load i18n static %}
+
+{% block title %}{% translate "Resgates — SojaCoin" %}{% endblock %}
+{% block page_title %}{% translate "Resgates" %}{% endblock %}
+{% block page_subtitle %}
+    <p class="mt-0.5 text-[11.5px] text-[#7A867D]">
+        {% translate "Retiradas físicas de soja e queima de SJC para" %} {{ company.trade_name|default:company.legal_name }}
+    </p>
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto w-full max-w-[1440px] space-y-5">
+    <section class="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-label="{% translate 'Resumo de resgates' %}">
+        <div class="rounded-[10px] border border-[#E0E4DC] bg-white px-5 py-4">
+            <div class="flex items-center justify-between gap-3">
+                <span class="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#657268]">{% translate "Aguardando participante" %}</span>
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-white text-[13px] text-[#B45309]" aria-hidden="true">
+                    <i class="fa-regular fa-clock"></i>
+                </span>
+            </div>
+            <p class="mt-2 text-[22px] font-semibold tabular-nums text-[#17211A]">{{ awaiting_count }}</p>
+            <p class="mt-0.5 text-[11px] text-[#7A867D]">{% translate "Pedidos aguardando assinatura na rede" %}</p>
+        </div>
+
+        <div class="rounded-[10px] border border-[#E0E4DC] bg-white px-5 py-4">
+            <div class="flex items-center justify-between gap-3">
+                <span class="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#657268]">{% translate "Em andamento" %}</span>
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-white text-[13px] text-[#1E6B3C]" aria-hidden="true">
+                    <i class="fa-solid fa-scale-balanced"></i>
+                </span>
+            </div>
+            <p class="mt-2 text-[22px] font-semibold tabular-nums text-[#17211A]">{{ in_progress_count }}</p>
+            <p class="mt-0.5 text-[11px] text-[#7A867D]">{% translate "Solicitados ou autorizados para retirada" %}</p>
+        </div>
+
+        <div class="rounded-[10px] border border-[#E0E4DC] bg-white px-5 py-4">
+            <div class="flex items-center justify-between gap-3">
+                <span class="text-[11px] font-semibold uppercase tracking-[0.5px] text-[#657268]">{% translate "Concluídos" %}</span>
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-white text-[13px] text-[#1E6B3C]" aria-hidden="true">
+                    <i class="fa-solid fa-fire"></i>
+                </span>
+            </div>
+            <p class="mt-2 text-[22px] font-semibold tabular-nums text-[#17211A]">{{ completed_count }}</p>
+            <p class="mt-0.5 text-[11px] text-[#7A867D]">{% translate "Retiradas liquidadas e SJC queimados" %}</p>
+        </div>
+    </section>
+
+    <section class="rounded-[10px] border border-[#E0E4DC] bg-white p-4 sm:p-5">
+        <form
+            method="get"
+            action="{% url 'redemptions:list' company_id=company.pk %}"
+            hx-get="{% url 'redemptions:list' company_id=company.pk %}"
+            hx-target="#redemption-results"
+            hx-swap="outerHTML"
+            hx-push-url="true"
+            hx-trigger="submit, change from:#redemption-unit-filter, change from:#redemption-status-filter, input changed delay:350ms from:#redemption-search, search from:#redemption-search"
+            class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(150px,0.8fr)_minmax(170px,0.85fr)_auto] lg:items-end"
+        >
+            <div>
+                <label for="redemption-search" class="mb-1.5 block text-[11px] font-semibold text-[#465349]">{% translate "Participante, nº do resgate ou carteira" %}</label>
+                <input id="redemption-search" name="q" value="{{ selected_query }}" type="search" placeholder="{% translate 'Buscar por nome, ID ou 0x...' %}" class="h-[42px] w-full rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[12px] text-[#17211A] outline-none transition focus:border-[#1E6B3C]">
+            </div>
+            <div>
+                <label for="redemption-unit-filter" class="mb-1.5 block text-[11px] font-semibold text-[#465349]">{% translate "Unidade" %}</label>
+                <select id="redemption-unit-filter" name="unit" class="h-[42px] w-full rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[12px] text-[#17211A] outline-none transition focus:border-[#1E6B3C]">
+                    <option value="">{% translate "Todas as unidades" %}</option>
+                    {% for unit in units %}
+                        <option value="{{ unit.pk }}" {% if selected_unit_id == unit.pk %}selected{% endif %}>{{ unit.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="redemption-status-filter" class="mb-1.5 block text-[11px] font-semibold text-[#465349]">{% translate "Situação" %}</label>
+                <select id="redemption-status-filter" name="status" class="h-[42px] w-full rounded-[7px] border border-[#D7DDD4] bg-white px-3 text-[12px] text-[#17211A] outline-none transition focus:border-[#1E6B3C]">
+                    <option value="all" {% if selected_status == "all" %}selected{% endif %}>{% translate "Todas as situações" %}</option>
+                    <option value="awaiting_participant" {% if selected_status == "awaiting_participant" %}selected{% endif %}>{% translate "Aguardando participante" %}</option>
+                    <option value="requested" {% if selected_status == "requested" %}selected{% endif %}>{% translate "Solicitado (SJC em custódia)" %}</option>
+                    <option value="authorized" {% if selected_status == "authorized" %}selected{% endif %}>{% translate "Retirada autorizada" %}</option>
+                    <option value="completed" {% if selected_status == "completed" %}selected{% endif %}>{% translate "Concluído (SJC queimado)" %}</option>
+                    <option value="canceled" {% if selected_status == "canceled" %}selected{% endif %}>{% translate "Cancelado" %}</option>
+                    <option value="needs_review" {% if selected_status == "needs_review" %}selected{% endif %}>{% translate "Precisa de conferência" %}</option>
+                </select>
+            </div>
+            <div class="flex gap-2">
+                <button type="submit" class="inline-flex min-h-[42px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185832] lg:flex-none">
+                    <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
+                    <span>{% translate "Filtrar" %}</span>
+                </button>
+                <a
+                    href="{% url 'redemptions:list' company_id=company.pk %}"
+                    hx-get="{% url 'redemptions:list' company_id=company.pk %}"
+                    hx-target="#redemption-results"
+                    hx-swap="outerHTML"
+                    hx-push-url="true"
+                    data-clear-redemption-filters
+                    class="inline-flex min-h-[42px] items-center justify-center rounded-[7px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#465349] transition hover:bg-[#F8F9F6]"
+                >
+                    {% translate "Limpar" %}
+                </a>
+            </div>
+        </form>
+    </section>
+
+    {% include "redemptions/_redemption_list_results.html" %}
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+    <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg" crossorigin="anonymous" defer></script>
+    <script src="{% static 'redemptions/js/redemption_list.js' %}" defer></script>
+{% endblock %}

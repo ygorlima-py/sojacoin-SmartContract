@@ -1,0 +1,9 @@
+{% load i18n %}
+<div class="min-w-0">
+    <label for="{{ field.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#4E5B51]">
+        {% translate field.label %}{% if field.field.required %}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span>{% endif %}
+    </label>
+    {{ field }}
+    {% if help_text %}<p class="mt-1.5 text-[10.5px] leading-4 text-[#7A857C]">{% translate help_text %}</p>{% endif %}
+    {% for error in field.errors %}<p class="mt-1.5 text-[11px] text-[#AE3026]">{% translate error %}</p>{% endfor %}
+</div>

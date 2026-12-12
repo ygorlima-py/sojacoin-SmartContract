@@ -310,6 +310,26 @@ contract SojaCoinOperationsTest is SojaCoinTestBase {
         batches.createIssuanceBatch(depositIds, block.timestamp + 1 days);
     }
 
+    /// @dev The deployed contract currently gates issuance on every active unit's audit date.
+    function test_newActiveUnitBlocksBatchUntilItsFirstAudit() public {
+        registry.registerUnit(bytes32("UNIT-THREE"), keccak256("third unit registration"));
+        uint256 depositId = _receivedLoad(600, "third-unit-audit-gate");
+        uint256[] memory depositIds = new uint256[](1);
+        depositIds[0] = depositId;
+
+        vm.expectRevert(abi.encodeWithSignature("Error(string)", "Audit does not exist"));
+        vm.prank(issuer);
+        batches.createIssuanceBatch(depositIds, block.timestamp + 1 days);
+
+        registry.setUnitAuditor(3, auditor);
+        vm.prank(auditor);
+        registry.recordUnitAudit(3, 0, keccak256("third unit first audit"));
+
+        vm.prank(issuer);
+        uint256 batchId = batches.createIssuanceBatch(depositIds, block.timestamp + 1 days);
+        _eq(batchId, 1, "batch can be created after every active unit is audited");
+    }
+
     function test_rejectsMismatchedAndRepeatedConfiguration() public {
         SojaCoinAdministration administration = new SojaCoinAdministration();
         SojaCoinDeposits deposits = new SojaCoinDeposits();

@@ -1,0 +1,30 @@
+/* Fintech payment/authorization order styling for public redemption signing */
+
+.fintech-amount {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.fintech-order-card {
+  box-shadow: 0 1px 2px rgba(23, 33, 26, 0.04);
+}
+
+.fintech-checkout-card {
+  box-shadow: 0 4px 14px rgba(23, 33, 26, 0.04);
+}
+
+.fintech-mini-rail {
+  height: 2px;
+  background-color: #E2E5DE;
+  transition: background-color 200ms ease;
+}
+
+.fintech-mini-rail--done {
+  background-color: #1E6B3C;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fintech-mini-rail {
+    transition: none;
+  }
+}

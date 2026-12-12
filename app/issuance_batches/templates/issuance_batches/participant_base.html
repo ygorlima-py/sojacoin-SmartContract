@@ -1,0 +1,25 @@
+{% load i18n static %}
+{% get_current_language as current_language %}
+<!doctype html>
+<html lang="{{ current_language }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}SojaCoin{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'issuance_batches/participant_approval.css' %}?v=20261209b">
+    {% block scripts %}{% endblock %}
+</head>
+<body>
+    <header class="approval-header">
+        <div class="approval-width approval-header-inner">
+            <div class="approval-brand">{% include "includes/brand_logo.html" %}</div>
+            {% include "includes/language_switcher.html" %}
+        </div>
+    </header>
+    {% block content %}{% endblock %}
+</body>
+</html>

@@ -23,7 +23,7 @@ from .common import (
 
 def create_approval_link(
     *, user: AbstractBaseUser, company_id: int, batch_id: int
-) -> tuple[IssuanceBatchApprovalLink, str]:
+) -> tuple[IssuanceBatchApprovalLink, str, str]:
     """Create a seven-day participant link after the batch is confirmed."""
 
     batch = _load_batch(company_id=company_id, batch_id=batch_id)
@@ -74,7 +74,7 @@ def create_approval_link(
         )
         link.save()
 
-    return link, raw_token
+    return link, raw_token, batch.participant.email
 
 
 def cancel_approval_link(

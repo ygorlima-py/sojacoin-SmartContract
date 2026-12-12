@@ -39,6 +39,7 @@ from .services import (
     register_batch_transaction_hash,
     reject_batch_action,
 )
+from .services.send_email import send_batch_approval_email
 
 
 logger = logging.getLogger(__name__)
@@ -267,6 +268,7 @@ def _action_response(
     transaction.refresh_from_db()
     batch = attempt.batch
     batch.refresh_from_db()
+    
     payload: dict[str, Any] = {
         "attempt_id": attempt.pk,
         "kind": attempt.kind,
@@ -276,6 +278,7 @@ def _action_response(
         "chain_batch_id": batch.chain_batch_id,
         "error": transaction.error_message,
     }
+    
     if pending_message:
         payload["message"] = pending_message
     return JsonResponse(payload)
@@ -316,12 +319,16 @@ class PrepareBatchView(IssuanceCompanyActionView):
                 sender_address=request.POST.get("sender_address", ""),
             )
             return _prepared_json(prepared)
+        
         except (TypeError, ValueError):
             return JsonResponse({"error": "Informe um prazo de aprovação válido."}, status=400)
+        
         except ValidationError as error:
             return JsonResponse({"error": _validation_messages(error)}, status=400)
+        
         except PermissionDenied as error:
             return JsonResponse({"error": str(error)}, status=403)
+        
         except (ConnectionError, Web3Exception) as error:
             logger.warning("Issuance batch preparation RPC failed: %s", error)
             return JsonResponse({"error": "Não foi possível consultar a rede. Tente novamente."}, status=503)
@@ -354,23 +361,28 @@ class BatchAttemptActionView(IssuanceCompanyActionView):
                     user=request.user,
                 )
                 return _action_response(attempt=attempt)
+            
             if action == "rejected":
                 attempt = reject_batch_action(attempt=attempt, user=request.user)
                 return _action_response(attempt=attempt)
+            
             if action == "hash":
                 record = register_batch_transaction_hash(
                     attempt=attempt,
                     transaction_hash=request.POST.get("transaction_hash", ""),
                     user=request.user,
                 )
+                
                 if record is None:
                     return _action_response(
                         attempt=attempt,
                         status="pending",
                         pending_message="O RPC ainda não encontrou esta hash. A tentativa foi preservada.",
                     )
+                    
                 attempt.refresh_from_db()
                 return _action_response(attempt=attempt)
+            
             if action == "confirm":
                 result = confirm_batch_transaction(attempt=attempt, user=request.user)
                 attempt.refresh_from_db()
@@ -392,7 +404,7 @@ class ApprovalLinkView(IssuanceCompanyActionView):
         """Return a bearer URL once; the database stores only its token digest."""
 
         try:
-            link, token = create_approval_link(
+            link, token, recipient_email = create_approval_link(
                 user=request.user,
                 company_id=self.company.pk,
                 batch_id=batch_id,
@@ -400,9 +412,16 @@ class ApprovalLinkView(IssuanceCompanyActionView):
             url = request.build_absolute_uri(
                 reverse("issuance_batches:participant-approval", kwargs={"token": token})
             )
+            send_batch_approval_email(
+                email=recipient_email,
+                link=url,
+                batch_id=batch_id,
+            )
             return JsonResponse({"url": url, "expires_at": link.expires_at.isoformat()})
+        
         except ValidationError as error:
             return JsonResponse({"error": _validation_messages(error)}, status=400)
+        
         except PermissionDenied as error:
             return JsonResponse({"error": str(error)}, status=403)
 
@@ -465,35 +484,59 @@ class ParticipantApprovalView(View):
                 allow_cancel=True,
             )
         except ValidationError as error:
-            return render(request, "issuance_batches/link_unavailable.html", {"error": _validation_messages(error)}, status=410)
+            response = render(
+                request,
+                "issuance_batches/link_unavailable.html",
+                {"error": _validation_messages(error)},
+                status=410,
+            )
+            response["Cache-Control"] = "private, no-store"
+            response["Referrer-Policy"] = "same-origin"
+            return response
+
         batch = link.batch
-        attempts = batch.attempts.select_related("transaction").order_by("created_at", "pk")
-        current_link = link
+        receipt_rows = batch.receipt_rows.select_related(
+            "receipt__weighing_ticket", "receipt__tax_invoice", "receipt__unit"
+        ).prefetch_related("receipt__documents")
+        
+        attempts = list(link.attempts.select_related("transaction").order_by("-created_at", "-pk"))
+        pending_attempts = [
+            attempt for attempt in attempts
+            if attempt.is_open
+            and attempt.submission_started_at
+            and attempt.transaction.status in {
+                BlockchainTransaction.Status.PREPARED,
+                BlockchainTransaction.Status.SUBMITTED,
+            }
+        ]
+        awaiting_approval = batch.status == IssuanceBatch.Status.AWAITING_APPROVAL
+        approval_expired = batch.approval_expired
         context = {
             "batch": batch,
-            "link": current_link,
-            "receipts": [row.receipt for row in batch.receipt_rows.select_related(
-                "receipt__weighing_ticket", "receipt__tax_invoice", "receipt__unit", "receipt__participant"
-            ).prefetch_related("receipt__documents")],
-            "attempts": attempts,
+            "receipt_rows": receipt_rows,
+            "pending_attempts": pending_attempts,
+            "history_attempts": [attempt for attempt in attempts if attempt not in pending_attempts],
             "prepare_approval_url": reverse("issuance_batches:participant-prepare", kwargs={"token": token}),
             "prepare_cancel_url": reverse("issuance_batches:participant-cancel-prepare", kwargs={"token": token}),
             "attempt_url_prefix": reverse(
                 "issuance_batches:participant-approval", kwargs={"token": token}
             ).rstrip("/") + "/attempt/",
             "link_token": token,
-            "approval_available": batch.status == IssuanceBatch.Status.AWAITING_APPROVAL and not batch.approval_expired and link.is_usable,
+            "approval_available": (
+                awaiting_approval and not approval_expired and link.is_usable and not pending_attempts
+            ),
             "cancellation_available": (
-                batch.status == IssuanceBatch.Status.AWAITING_APPROVAL
+                awaiting_approval
                 and link.canceled_at is None
                 and link.expires_at > timezone.now()
+                and not pending_attempts
             ),
-            "expired": batch.approval_expired or link.expires_at <= timezone.now(),
+            "approval_expired": approval_expired,
             "issuance_display": get_batch_issuance_display(batch),
         }
         response = render(request, "issuance_batches/participant_approval.html", context)
         response["Cache-Control"] = "private, no-store"
-        response["Referrer-Policy"] = "no-referrer"
+        response["Referrer-Policy"] = "same-origin"
         return response
 
 
@@ -521,9 +564,11 @@ class PrepareParticipantApprovalView(ParticipantPublicActionView):
 
         try:
             chain_id = int(request.POST.get("chain_id", ""))
+            wallet_address = request.POST.get("wallet_address", "")
+            
             prepared = prepare_participant_approval_and_issue(
                 token=token,
-                wallet_address=request.POST.get("wallet_address", ""),
+                wallet_address=wallet_address,
                 wallet_chain_id=chain_id,
             )
             return _prepared_json(prepared)
@@ -575,26 +620,33 @@ class ParticipantAttemptActionView(ParticipantPublicActionView):
                 )
                 attempt.refresh_from_db()
                 return _action_response(attempt=attempt)
+            
             if action == "rejected":
                 attempt = reject_batch_action(attempt=attempt, token=token)
                 return _action_response(attempt=attempt)
+            
             if action == "hash":
                 record = register_batch_transaction_hash(
                     attempt=attempt,
                     transaction_hash=request.POST.get("transaction_hash", ""),
                     token=token,
                 )
+                
                 if record is None:
                     return _action_response(attempt=attempt, status="pending", pending_message="O RPC ainda não encontrou a hash. A tentativa foi preservada.")
                 attempt.refresh_from_db()
                 return _action_response(attempt=attempt)
+            
             if action == "confirm":
                 result = confirm_batch_transaction(attempt=attempt, token=token)
                 attempt.refresh_from_db()
                 return _action_response(attempt=attempt, status=result.status)
+            
             return JsonResponse({"error": "Ação desconhecida."}, status=404)
+        
         except ValidationError as error:
             return JsonResponse({"error": _validation_messages(error)}, status=400)
+        
         except (ConnectionError, Web3Exception) as error:
             logger.warning("Participant batch transaction RPC failed: %s", error)
             return JsonResponse({"error": "A rede não respondeu. A tentativa foi preservada."}, status=503)

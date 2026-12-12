@@ -297,17 +297,22 @@ def prepare_unit_registration(
                 .select_related("company")
                 .get(pk=unit_id, company_id=company_id)
             )
+            
             if not unit.company.active:
                 raise ValidationError("A empresa está inativa.")
+            
             if not unit.active:
                 raise ValidationError("Unidades inativas não podem ser registradas.")
+            
             if unit.chain_unit_id is not None:
                 raise ValidationError("Esta unidade já possui um ID confirmado na blockchain.")
+            
             if not is_valid_bytes32_hash(unit.registration_hash):
                 raise ValidationError("A unidade ainda não tem uma hash de cadastro válida.")
 
             encoded_code = _encode_unit_code(unit.code)
             network = Network.objects.get(pk=network_id)
+            
             if wallet_chain_id != network.chain_id:
                 raise ValidationError(
                     f"A MetaMask está na rede {wallet_chain_id}; selecione {network.name} "
@@ -320,15 +325,18 @@ def prepare_unit_registration(
                 .filter(unit=unit, is_open=True)
                 .first()
             )
+            
             if open_attempt is not None:
                 if (
                     open_attempt.transaction.network_id != network.pk
                     or open_attempt.transaction.sender_address != normalized_sender
                 ):
+                    
                     raise ValidationError(
                         "Esta unidade já tem uma tentativa aberta em outra carteira ou rede. "
                         "Retome a tentativa existente."
                     )
+                    
                 if (
                     open_attempt.unit_code != unit.code
                     or open_attempt.registration_hash != unit.registration_hash
@@ -341,8 +349,10 @@ def prepare_unit_registration(
                 transaction_record = open_attempt.transaction
                 if transaction_record.status == BlockchainTransaction.Status.SUBMITTED:
                     status: Literal["ready", "recover", "submitted"] = "submitted"
+                    
                 elif open_attempt.submission_started_at is not None:
                     status = "recover"
+                    
                 else:
                     # A new wallet prompt is allowed only while the saved
                     # deployment and network are still active.
@@ -357,9 +367,11 @@ def prepare_unit_registration(
                         normalized_sender,
                     )
                     status = "ready"
+                    
                 if status != "ready":
                     current_owner = normalized_sender
                     contract_address = transaction_record.contract.address_normalized
+                    
                 return PreparedUnitRegistration(
                     status=status,
                     attempt=open_attempt,
@@ -384,9 +396,11 @@ def prepare_unit_registration(
                 soja_coin,
                 normalized_sender,
             )
+            
             existing_chain_id = int(
                 registry_contract.functions.unitIdByCode(encoded_code).call()
             )
+            
             if existing_chain_id != 0:
                 raise ValidationError(
                     "Este código já existe no UnitRegistry, mas não está vinculado à unidade local. "
@@ -408,6 +422,7 @@ def prepare_unit_registration(
                 status=BlockchainTransaction.Status.PREPARED,
             )
             transaction_record.save()
+           
             attempt = UnitRegistrationAttempt(
                 unit=unit,
                 transaction=transaction_record,
@@ -426,14 +441,18 @@ def prepare_unit_registration(
                 contract_address=registry.address_normalized,
                 transaction_data=prepared_data,
             )
+            
     except Unit.DoesNotExist as error:
         raise ValidationError("A unidade não pertence à empresa informada.") from error
+    
     except Network.DoesNotExist as error:
         raise ValidationError("A rede selecionada não existe.") from error
+    
     except IntegrityError as error:
         raise ValidationError(
             "Já existe uma tentativa aberta para esta unidade. Recarregue a página e retome-a."
         ) from error
+        
     except Web3Exception as error:
         raise ConnectionError(
             "Não foi possível consultar o UnitRegistry na rede selecionada."
@@ -466,19 +485,26 @@ def mark_unit_registration_submission_started(
         )
         if not locked_attempt.is_open:
             raise ValidationError("Esta tentativa já foi encerrada.")
+        
         if record.status == BlockchainTransaction.Status.SUBMITTED:
             return locked_attempt
+        
         if record.status != BlockchainTransaction.Status.PREPARED:
             raise ValidationError("Esta tentativa não pode abrir uma solicitação na carteira.")
+        
         if not locked_attempt.unit.active or not locked_attempt.unit.company.active:
             raise ValidationError("A empresa e a unidade precisam estar ativas para enviar.")
+        
         if not locked_attempt.transaction.network.active:
             raise ValidationError("A rede desta tentativa está inativa.")
+        
         if not locked_attempt.transaction.contract.active:
             raise ValidationError("O UnitRegistry desta tentativa está inativo.")
+        
         if locked_attempt.submission_started_at is None:
             locked_attempt.submission_started_at = timezone.now()
             locked_attempt.save(update_fields=("submission_started_at", "updated_at"))
+            
         return locked_attempt
 
 
@@ -517,10 +543,12 @@ def register_unit_registration_transaction_hash(
     record = attempt.transaction
     if not attempt.is_open or attempt.submission_started_at is None:
         raise ValidationError("A tentativa não está aguardando o resultado da carteira.")
+    
     if record.transaction_hash:
         if record.transaction_hash == canonical_hash:
             return record
         raise ValidationError("Esta tentativa já está vinculada a outra hash.")
+    
     if record.status != BlockchainTransaction.Status.PREPARED:
         raise ValidationError("Somente uma tentativa preparada pode receber uma hash.")
 
@@ -535,8 +563,10 @@ def register_unit_registration_transaction_hash(
     found_hash = normalize_transaction_hash(Web3.to_hex(chain_transaction["hash"]))
     if found_hash != canonical_hash:
         raise ValidationError("O RPC retornou uma transação com outra hash.")
+    
     if normalize_wallet_address(str(chain_transaction["from"])) != record.sender_address:
         raise ValidationError("A transação foi enviada por outra carteira.")
+    
     if normalize_wallet_address(str(chain_transaction.get("to") or "")) != (
         record.contract.address_normalized
     ):
@@ -545,12 +575,14 @@ def register_unit_registration_transaction_hash(
     chain_id = chain_transaction.get("chainId")
     if chain_id is None or int(chain_id) != record.network.chain_id:
         raise ValidationError("A transação pertence a uma rede diferente da tentativa.")
+    
     if int(chain_transaction.get("value", 0)) != 0:
         raise ValidationError("O registro da unidade não pode transferir saldo nativo.")
 
     transaction_input = chain_transaction.get("input")
     if transaction_input is None:
         transaction_input = chain_transaction.get("data")
+        
     if _transaction_data(transaction_input) != attempt.prepared_data:
         raise ValidationError("Os dados enviados diferem da chamada preparada pelo servidor.")
 
@@ -607,19 +639,24 @@ def confirm_unit_registration_attempt(
             event_handler=handle_unit_registered_event,
             required_event_names=("UnitRegistered",),
         )
+        
     except Web3Exception as error:
         raise ConnectionError(
             "Não foi possível consultar o recibo da transação no RPC."
         ) from error
+        
     attempt.refresh_from_db()
     attempt.unit.refresh_from_db()
 
     if confirmed_record is None:
         status: Literal["pending", "failed", "confirmed"] = "pending"
+        
     elif confirmed_record.status == BlockchainTransaction.Status.FAILED:
         status = "failed"
+        
     elif confirmed_record.status == BlockchainTransaction.Status.CONFIRMED:
         status = "confirmed"
+        
     else:
         raise ValidationError("A consulta retornou uma situação de transação inesperada.")
 

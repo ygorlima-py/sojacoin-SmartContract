@@ -72,6 +72,47 @@ contract UnitRegistryTest is SojaCoinTestBase {
         _eq(registry.registeredInventoryMg(), 700 * 1_000_000, "aggregate changes by the physical difference");
     }
 
+    /// @dev A later same-block movement changes live stock but leaves the audit evidence intact.
+    function test_sameBlockTransferChangesLiveStockWithoutChangingAuditEvidence() public {
+        bytes32 reportHash = keccak256("same-block-audit");
+        vm.prank(auditor);
+        registry.recordUnitAudit(1, 100, reportHash);
+        uint256 auditedAt = block.timestamp;
+
+        registry.setPermissions(
+            1,
+            employee,
+            registry.PERMISSION_TRANSFER_INVENTORY()
+        );
+        vm.prank(employee);
+        uint256 transferId = registry.requestInventoryTransfer(
+            1,
+            2,
+            10,
+            keccak256("same-block-transfer")
+        );
+        vm.prank(employee);
+        registry.recordTransferDispatch(
+            transferId,
+            10,
+            keccak256("same-block-dispatch")
+        );
+
+        (
+            ,
+            ,
+            bytes32 savedReportHash,
+            uint256 liveInventoryMg,
+            uint256 lastAuditAt,
+
+        ) = registry.units(1);
+
+        require(savedReportHash == reportHash, "audit evidence remains unchanged");
+        _eq(liveInventoryMg, 90 * 1_000_000, "live inventory reflects same-block dispatch");
+        _eq(lastAuditAt, auditedAt, "movement does not rewrite the audit timestamp");
+        require(registry.allUnitAuditsCurrent(), "the audit remains current in this block");
+    }
+
     function test_unitCannotBeDeactivatedWithInventoryOrPendingTransfer() public {
         vm.prank(auditor);
         registry.recordUnitAudit(1, 100, keccak256("unit inventory"));

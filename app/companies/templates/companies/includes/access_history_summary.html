@@ -1,0 +1,44 @@
+{% load i18n tz %}
+
+<span class="col-span-2 flex items-center gap-2.5 pr-7 xl:col-span-1 xl:pr-0">
+    <span class="inline-flex size-8 shrink-0 items-center justify-center rounded-[7px] bg-[#F1F4F0] text-[12px] text-[#1E6B3C]" aria-hidden="true">
+        {% if row.change.action == "wallet_permission_updated" %}
+            <i class="fa-solid fa-wallet"></i>
+        {% elif row.change.action == "unit_access_updated" %}
+            <i class="fa-solid fa-warehouse"></i>
+        {% else %}
+            <i class="fa-solid fa-user-shield"></i>
+        {% endif %}
+    </span>
+    <span class="min-w-0 break-words text-[13px] font-semibold leading-snug">
+        {% translate row.action_label %}
+        {% if row.change.action == "wallet_permission_updated" %}
+            <span class="mt-0.5 block text-[11px] font-normal text-[#5C685E]">{% translate "Blockchain" %}</span>
+        {% endif %}
+    </span>
+</span>
+
+<span class="min-w-0 break-words text-[13px] font-medium">
+    <span class="block text-[11px] font-normal text-[#5C685E] xl:sr-only">{% translate "Membro afetado" %}</span>
+    {{ row.change.membership.user.profile.full_name|default:row.change.membership.user.username }}
+</span>
+
+<span class="min-w-0 break-words text-[12px] text-[#536057]">
+    <span class="block text-[11px] xl:sr-only">{% translate "Unidade" %}</span>
+    {% if row.change.unit %}{{ row.change.unit.name }}{% else %}{% translate "Empresa" %}{% endif %}
+</span>
+
+<span class="min-w-0 break-words text-[12px] text-[#536057]">
+    <span class="block text-[11px] xl:sr-only">{% translate "Responsável" %}</span>
+    {{ row.change.actor.profile.full_name|default:row.change.actor.username }}
+</span>
+
+{% with timestamp=row.change.occurred_at|localtime %}
+    <span class="min-w-0 text-[12px] tabular-nums text-[#536057]">
+        <span class="block text-[11px] xl:sr-only">{% translate "Date/time" %}</span>
+        <time datetime="{{ timestamp|date:'c' }}">
+            <span class="whitespace-nowrap">{{ timestamp|date:"SHORT_DATE_FORMAT" }}</span>
+            <span class="whitespace-nowrap text-[11px] xl:block">{{ timestamp|time:"TIME_FORMAT" }}</span>
+        </time>
+    </span>
+{% endwith %}

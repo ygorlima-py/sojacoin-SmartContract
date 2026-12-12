@@ -2487,6 +2487,112 @@
   },
   {
     "type": "function",
+    "name": "registerCompleteReceipt",
+    "inputs": [
+      {
+        "name": "producer",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "unitId",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "cropYear",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "weighingTicket",
+        "type": "tuple",
+        "internalType": "struct SojaCoinStorage.WeighingTicket",
+        "components": [
+          {
+            "name": "grossWeightKg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "tareKg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "moistureBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "impuritiesBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "damagedGrainBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
+            "name": "moistureDeductionKg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "impuritiesDeductionKg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "damagedGrainDeductionKg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "otherDeductionsKg",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "weighingTicketHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "reportHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          },
+          {
+            "name": "timestamp",
+            "type": "uint256",
+            "internalType": "uint256"
+          }
+        ]
+      },
+      {
+        "name": "taxInvoiceKeyHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      },
+      {
+        "name": "taxInvoicePdfHash",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "depositId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "registeredInventoryMg",
     "inputs": [],
     "outputs": [
@@ -2850,6 +2956,25 @@
     ],
     "outputs": [],
     "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "taxInvoicePdfHashByDeposit",
+    "inputs": [
+      {
+        "name": "depositId",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "view"
   },
   {
     "type": "function",
@@ -4281,6 +4406,25 @@
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "TaxInvoicePdfRecorded",
+    "inputs": [
+      {
+        "name": "depositId",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "pdfHash",
+        "type": "bytes32",
+        "indexed": false,
+        "internalType": "bytes32"
       }
     ],
     "anonymous": false

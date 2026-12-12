@@ -1,13 +1,45 @@
 {% load i18n %}
-<div class="min-w-0 space-y-1.5">
-    <label for="{{ field.id_for_label }}" class="block text-[12px] font-semibold text-[#344138]">
-        {% translate field.label %}{% if field.field.required %}<span class="text-[#AE3026]"> *</span>{% endif %}
+<div class="receipt-entry__field">
+    <label for="{{ field.id_for_label }}"{% if compact %} class="sr-only"{% endif %}>
+        {% if field.field.required %}<span class="receipt-entry__required" aria-hidden="true">*</span>{% endif %}
+        {% translate field.label %}
     </label>
-    {{ field }}
-    {% if field.help_text %}
-        <p class="text-[11px] leading-5 text-[#7A867D]">{% translate field.help_text %}</p>
+
+    {% if field.widget_type == "file" %}
+        <div data-receipt-file
+             data-multiple-files="{% translate 'Selecione um PDF por vez.' %}"
+             data-invalid-file="{% translate 'Envie este documento em um arquivo PDF.' %}">
+            <div class="receipt-entry__file" data-receipt-drop-zone>
+                {{ field }}
+                <div class="receipt-entry__file-face" aria-hidden="true" hidden>
+                    <i class="fa-solid fa-arrow-up-from-bracket receipt-entry__file-upload-icon"></i>
+                    <i class="fa-solid fa-file-pdf receipt-entry__file-selected-icon"></i>
+                    <span class="receipt-entry__filename" data-receipt-filename>{% translate "Arraste ou selecione um PDF" %}</span>
+                    <span class="receipt-entry__file-change">{% translate "Trocar" %}</span>
+                </div>
+            </div>
+            <p class="receipt-entry__file-error" data-receipt-file-error aria-live="polite"></p>
+        </div>
+        {% if existing_document %}
+            <p class="receipt-entry__help">
+                {% translate "PDF atual:" %}
+                <a href="{% url 'receipts:document' company_id=existing_document.receipt.company_id receipt_id=existing_document.receipt_id document_id=existing_document.pk %}" target="_blank" rel="noopener noreferrer" class="underline">{{ existing_document.original_filename }}</a>
+            </p>
+        {% endif %}
+    {% else %}
+        {{ field }}
     {% endif %}
-    {% for error in field.errors %}
-        <p class="text-[11px] font-medium text-[#AE3026]">{% translate error %}</p>
-    {% endfor %}
+
+    {% if field.help_text %}
+        <p id="{{ field.auto_id }}_helptext" class="{% if show_help %}receipt-entry__help{% else %}sr-only{% endif %}">
+            {% if description %}{{ description }}{% else %}{% translate field.help_text %}{% endif %}
+        </p>
+    {% endif %}
+
+    {% if field.errors %}
+        <ul id="{{ field.auto_id }}_error" class="receipt-entry__field-errors">
+            {% for error in field.errors %}<li>{% translate error %}</li>{% endfor %}
+        </ul>
+    {% endif %}
+    
 </div>

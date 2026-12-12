@@ -13,6 +13,50 @@ msgstr ". This exact text is the one represented by the recorded hash."
 msgid "44 dígitos"
 msgstr "44 digits"
 
+msgid "Cadastre e confirme um participante antes de registrar o recebimento."
+msgstr "Register and confirm a participant before creating the receipt."
+
+msgid "Classificação"
+msgstr "Grading"
+
+msgid "Confira os campos destacados."
+msgstr "Review the highlighted fields."
+
+msgid "Confira os pesos e descontos."
+msgstr "Check the weights and deductions."
+
+msgid "Desconto (kg)"
+msgstr "Deduction (kg)"
+
+msgid "Exemplo de safra: 2026/2027."
+msgstr "Crop year example: 2026/2027."
+
+#, python-format
+msgid "Fuso do sistema (%(weighing_timezone)s)"
+msgstr "System time zone (%(weighing_timezone)s)"
+
+#, python-format
+msgid "PDF de até %(size)s MB por arquivo."
+msgstr "PDF only, up to %(size)s MB per file."
+
+msgid "Selecione novamente os PDFs antes de salvar."
+msgstr "Select the PDFs again before saving."
+
+msgid "Você precisa de acesso de recebimento a uma unidade ativa e registrada na blockchain. Peça ao administrador para conferir seus acessos."
+msgstr "You need receiving access to an active unit registered on the blockchain. Ask your administrator to review your access."
+
+msgid "Obrigatórios"
+msgstr "Required"
+
+msgid "Opcional"
+msgstr "Optional"
+
+msgid "Arraste ou selecione um PDF"
+msgstr "Drop or select a PDF"
+
+msgid "Trocar"
+msgstr "Replace"
+
 msgid "A MetaMask está na rede %(chainId)s. Troque para a rede do processo (ID %(expected)s)."
 msgstr "MetaMask is on network %(chainId)s. Switch to the process network (ID %(expected)s)."
 
@@ -46,8 +90,8 @@ msgstr "A permission change must not transfer native currency."
 msgid "A aprovação com emissão automática está disponível para um recebimento por lote."
 msgstr "Approval with automatic issuance supports one receipt per batch."
 
-msgid "A aprovação e a emissão foram confirmadas na blockchain."
-msgstr "Batch approval and token issuance were confirmed on the blockchain."
+msgid "A aprovação e a emissão foram confirmadas na blockchain. Seus tokens SJC já foram enviados para a sua carteira — caso ainda não apareçam na MetaMask, basta importar o endereço do contrato SojaCoin na aba de tokens."
+msgstr "Batch approval and token issuance were confirmed on the blockchain. Your SJC tokens have been sent to your wallet — if they do not appear in MetaMask yet, simply import the SojaCoin contract address in the tokens tab."
 
 msgid "A assinatura EIP-712 não pôde ser validada."
 msgstr "The EIP-712 signature could not be validated."
@@ -349,9 +393,6 @@ msgstr "The network rejected the deployment. You can start a new attempt."
 msgid "A rede reverteu a chamada. Uma nova tentativa pode ser iniciada."
 msgstr "The network reverted the call. You can start a new attempt."
 
-msgid "A sequência exige até três transações: abrir o recebimento, confirmar romaneio e pesagem, e vincular a NF-e. A carteira conectada precisa estar verificada no seu perfil e autorizada para recebimento nesta unidade."
-msgstr "This process requires up to three transactions: open the receipt, confirm the weigh ticket and weighing details, and link the e-invoice. The connected wallet must be verified in your profile and authorized to receive at this unit."
-
 msgid "A solicitação de envio não foi aberta para esta tentativa."
 msgstr "The wallet submission request was not opened for this attempt."
 
@@ -637,9 +678,6 @@ msgstr "Approval and issuance submitted"
 msgid "Arquivo"
 msgstr "File"
 
-msgid "Arquivo publicado pela empresa:"
-msgstr "File published by the company:"
-
 msgid "Arquivos PDF privados, até"
 msgstr "Private PDF files, up to"
 
@@ -651,12 +689,6 @@ msgstr "Accounts are created by the company administrator. If you have not recei
 
 msgid "As opções são limitadas à empresa da página e às unidades liberadas para seu usuário."
 msgstr "Options are limited to this company and the units available to your account."
-
-msgid "As três chamadas são acompanhadas separadamente. O recebimento só fica disponível para a próxima etapa depois da confirmação de todas."
-msgstr "The three calls are tracked separately. The receipt is available for the next step only after all three are confirmed."
-
-msgid "As três transações do recebimento precisam estar confirmadas."
-msgstr "All three receipt transactions must be confirmed."
 
 msgid "Assinado"
 msgstr "Signed"
@@ -1001,7 +1033,7 @@ msgid "Confirmo que a empresa aprovou este PDF para uso com seus participantes."
 msgstr "I confirm that the company approved this PDF for use with its participants."
 
 msgid "Consulta no bloco"
-msgstr "Block lookup"
+msgstr "Read at block"
 
 msgid "Consultando a confirmação da rede…"
 msgstr "Checking network confirmation…"
@@ -1222,9 +1254,6 @@ msgstr "Sign in to your account"
 msgid "Entrar | SojaCoin"
 msgstr "Sign in | SojaCoin"
 
-msgid "Envia os campos do romaneio e a hash do PDF para confirmLoadReceipt."
-msgstr "Sends the weighing ticket fields and PDF hash to confirmLoadReceipt."
-
 msgid "Enviar instruções"
 msgstr "Send instructions"
 
@@ -1262,7 +1291,7 @@ msgid "Envio à blockchain em andamento"
 msgstr "Blockchain submission in progress"
 
 msgid "Equipe de"
-msgstr "Team role:"
+msgstr "Team at"
 
 msgid "Equipe e permissões"
 msgstr "Team and permissions"
@@ -1498,8 +1527,26 @@ msgstr "Active roles"
 msgid "Funções concedidas"
 msgstr "Granted roles"
 
-msgid "Gerar link de aprovação"
-msgstr "Generate approval link"
+msgid "Solicitar assinatura"
+msgstr "Request signature"
+
+msgid "Solicitação de assinatura do lote #%(batch_id)s"
+msgstr "Signature request for batch #%(batch_id)s"
+
+msgid "Solicitação de assinatura do lote de emissão"
+msgstr "Issuance batch signature request"
+
+msgid "Você recebeu uma solicitação para assinar um lote de emissão na plataforma SojaCoin."
+msgstr "You have received a request to sign an issuance batch on the SojaCoin platform."
+
+msgid "Acesse o link abaixo para revisar as informações do lote e confirmar a transação na sua carteira:"
+msgstr "Open the link below to review the batch details and confirm the transaction in your wallet:"
+
+msgid "Se você não esperava este e-mail, desconsidere esta mensagem."
+msgstr "If you were not expecting this email, you can ignore it."
+
+msgid "Ao solicitar a assinatura, enviaremos um e-mail ao depositante %(participant_name)s com o link para assinar o lote."
+msgstr "When you request the signature, we will email the depositor %(participant_name)s a link to sign the batch."
 
 msgid "Gere o link para o participante abrir esta carga no próprio navegador. Se já havia um link ativo, gerar outro invalida o anterior. O endereço aparece uma vez para ser copiado."
 msgstr "Generate a link for the participant to review this receipt in their own browser. Creating a new link invalidates the previous active link. The URL is shown once for copying."
@@ -1543,8 +1590,8 @@ msgstr "Summary hash"
 msgid "Hash do termo:"
 msgstr "Terms hash:"
 
-msgid "Hash local calculada"
-msgstr "Calculated local hash"
+msgid "Hash de identificação da unidade"
+msgstr "Unit identification hash"
 
 msgid "Hash recebida pela carteira. Conferindo a transação na rede…"
 msgstr "Hash received from the wallet. Checking the transaction on the network…"
@@ -1786,8 +1833,8 @@ msgstr "Link unavailable — SojaCoin"
 msgid "Link inválido ou expirado"
 msgstr "Invalid or expired link"
 
-msgid "Link para encaminhar ao participante"
-msgstr "Link to share with participant"
+msgid "Link que foi enviado ao participante"
+msgstr "Link sent to the participant"
 
 msgid "Link selecionado para copiar."
 msgstr "Link selected for copying."
@@ -1987,8 +2034,8 @@ msgstr "No active SojaCoin contract for this company was found on the selected n
 msgid "Não encontrei uma carteira Web3 neste navegador."
 msgstr "No Web3 wallet was found in this browser."
 
-msgid "Não feche esta página antes de copiar: o código secreto não é salvo em formato recuperável."
-msgstr "Do not close this page before copying the secret code. It cannot be retrieved later."
+msgid "Por segurança, copie o link do lote antes de fechar esta página. Se o depositante não receber o e-mail, você poderá encaminhá-lo manualmente. O link não poderá ser recuperado depois."
+msgstr "For security, copy the batch link before closing this page. If the depositor does not receive the email, you can forward the link manually. The link cannot be retrieved later."
 
 msgid "Não foi encontrada uma transação confirmada de registro para esta unidade."
 msgstr "No confirmed registration transaction was found for this unit."
@@ -2234,7 +2281,7 @@ msgid "O evento BatchCanceled não corresponde à carteira autorizada."
 msgstr "The BatchCanceled event does not match the authorized wallet."
 
 msgid "O evento BatchCreated diverge do lote preparado pelo SaaS."
-msgstr "The BatchCreated event differs from the batch prepared by the SaaS."
+msgstr "The BatchCreated event differs from the batch prepared on the platform."
 
 msgid "O evento BatchCreated não corresponde ao estado das cargas no bloco."
 msgstr "The BatchCreated event does not match the load state at that block."
@@ -2275,9 +2322,6 @@ msgstr "The approval link is no longer active."
 msgid "O link expirou, foi cancelado ou não está mais associado a um lote que possa ser consultado."
 msgstr "The link expired, was canceled, or is no longer associated with a batch that can be viewed."
 
-msgid "O link mostra somente esta proposta. Ele não cria uma conta no SaaS nem dá acesso a dados de outras pessoas."
-msgstr "This link only shows this proposal. It does not create a SaaS account or grant access to other people's data."
-
 msgid "O link não autoriza esta tentativa."
 msgstr "This link does not authorize this attempt."
 
@@ -2305,9 +2349,6 @@ msgstr "The link can only be created while the batch is waiting for approval."
 msgid "O lote deixou de aguardar aprovação."
 msgstr "The batch is no longer waiting for approval."
 
-msgid "O lote ficará disponível depois que as três chamadas do recebimento forem confirmadas na blockchain."
-msgstr "The batch will be available after all three receipt calls are confirmed on the blockchain."
-
 msgid "O lote foi cancelado e o recebimento foi liberado após a confirmação."
 msgstr "The batch was canceled and the receipt was released after confirmation."
 
@@ -2318,7 +2359,7 @@ msgid "O lote já tem uma aprovação ou cancelamento em andamento."
 msgstr "An approval or cancellation is already in progress for this batch."
 
 msgid "O lote na rede não corresponde ao recebimento salvo no SaaS."
-msgstr "The on-chain batch does not match the receipt saved in the SaaS."
+msgstr "The on-chain batch does not match the receipt saved on the platform."
 
 msgid "O lote não aparece aprovado no estado da blockchain deste bloco."
 msgstr "The batch is not approved in the blockchain state at this block."
@@ -2333,7 +2374,7 @@ msgid "O lote não pertence à empresa selecionada."
 msgstr "The batch does not belong to the selected company."
 
 msgid "O lote salvo no SaaS diverge do estado atual na blockchain."
-msgstr "The batch saved in the SaaS differs from its current blockchain state."
+msgstr "The batch saved on the platform differs from its current blockchain state."
 
 msgid "O módulo de lotes está ligado a outra SojaCoin."
 msgstr "The batch module is linked to a different SojaCoin contract."
@@ -2353,8 +2394,8 @@ msgstr "The participant is not registered in the contract yet."
 msgid "O participante ainda não tem um termo salvo."
 msgstr "The participant does not have saved terms yet."
 
-msgid "O participante confirma uma transação para aprovar o lote e emitir os tokens."
-msgstr "The participant confirms one transaction to approve the batch and issue the tokens."
+msgid "Quando o participante confirmar a transação na carteira, o lote será aprovado e os tokens serão emitidos para a carteira dele."
+msgstr "When the participant confirms the transaction in their wallet, the batch will be approved and the tokens will be issued to their wallet."
 
 msgid "O percentual precisa ficar entre 0% e 100%."
 msgstr "The percentage must be between 0% and 100%."
@@ -2453,7 +2494,7 @@ msgid "Os PDFs são privados e só aparecem para pessoas com acesso de recebimen
 msgstr "PDFs are private and visible only to people with receiving or issuance access at this unit."
 
 msgid "Os dados enviados diferem da chamada salva no SaaS."
-msgstr "The submitted data differs from the call saved in the SaaS."
+msgstr "The submitted data differs from the call saved on the platform."
 
 msgid "Os dados enviados não correspondem à chamada preparada."
 msgstr "The submitted data does not match the prepared call."
@@ -2471,7 +2512,7 @@ msgid "Os eventos ERC-20 não correspondem à quantidade de TokensIssued."
 msgstr "The ERC-20 events do not match the TokensIssued amount."
 
 msgid "Os eventos de aprovação e emissão divergem do lote salvo no SaaS."
-msgstr "The approval and issuance events differ from the batch saved in the SaaS."
+msgstr "The approval and issuance events differ from the batch saved on the platform."
 
 msgid "Outra solicitação já iniciou um lote para esta carga."
 msgstr "Another request has already started a batch for this load."
@@ -2586,6 +2627,9 @@ msgstr "Access permissions"
 
 msgid "Permissões do SaaS"
 msgstr "SaaS permissions"
+
+msgid "Permissões na plataforma"
+msgstr "Platform permissions"
 
 msgid "Pesagem confirmada"
 msgstr "Weighing confirmed"
@@ -2747,7 +2791,7 @@ msgid "Recebimento precisa de conferência"
 msgstr "Receipt needs review"
 
 msgid "Recebimento salvo no SaaS. Nenhuma transação foi enviada à blockchain."
-msgstr "Receipt saved in the SaaS. No transaction was sent to the blockchain."
+msgstr "Receipt saved on the platform. No transaction was sent to the blockchain."
 
 msgid "Recebimentos"
 msgstr "Receipts"
@@ -2775,9 +2819,6 @@ msgstr "Blockchain network"
 
 msgid "Rede da SojaCoin"
 msgstr "SojaCoin network"
-
-msgid "Rede fixada para esta operação:"
-msgstr "Network fixed for this operation:"
 
 msgid "Rede usada para identificar a assinatura"
 msgstr "Network used to identify the signature"
@@ -2825,7 +2866,7 @@ msgid "Registro local de uma carga recebida por"
 msgstr "Local record of a load received by"
 
 msgid "Registro salvo no SaaS. Nenhuma transação foi enviada à blockchain."
-msgstr "Record saved in the SaaS. No blockchain transaction was submitted."
+msgstr "Record saved on the platform. No blockchain transaction was submitted."
 
 msgid "Resolva a tentativa aberta do participante antes de gerar outro link."
 msgstr "Resolve the participant’s open attempt before creating another link."
@@ -3106,11 +3147,18 @@ msgstr "Try again with this same hash."
 msgid "Termo apresentado ao participante"
 msgstr "Terms shown to the participant"
 
+msgid "Termo exato associado à proposta"
+msgstr "Exact terms linked to the proposal"
+
 msgid "Termo exato associado à proposta · versão"
 msgstr "Exact terms linked to the proposal · version"
 
 msgid "Termo versão"
 msgstr "Terms version"
+
+msgid "Hash do termo de adesão"
+msgstr "Participation terms hash"
+
 
 msgid "Termos do participante"
 msgstr "Participant terms"
@@ -3411,6 +3459,96 @@ msgstr "| SojaCoin"
 msgid "· Abrir PDF"
 msgstr "· Open PDF"
 
+msgid "Convidar funcionário | SojaCoin"
+msgstr "Invite employee | SojaCoin"
+
+msgid "Convidar funcionário"
+msgstr "Invite employee"
+
+msgid "Dados do convite"
+msgstr "Invitation details"
+
+msgid "Informe o e-mail e escolha as ações para cada unidade."
+msgstr "Enter the email address and choose what this person can do at each unit."
+
+msgid "E-mail do funcionário"
+msgstr "Employee email"
+
+msgid "O convite será enviado para este endereço."
+msgstr "The invitation will be sent to this address."
+
+msgid "Quais poderes na empresa deseja dar a esse funcionário?"
+msgstr "What company-wide permissions would you like to grant this employee?"
+
+msgid "Administrar equipe e unidades"
+msgstr "Manage team and units"
+
+msgid "Cadastrar participantes"
+msgstr "Register participants"
+
+msgid "Acessos às unidades"
+msgstr "Unit access"
+
+msgid "Escolha o que essa pessoa poderá fazer em cada unidade."
+msgstr "Choose what this person can do at each unit."
+
+msgid "Registrar recebimentos"
+msgstr "Record receipts"
+
+msgid "Criar lotes de emissão"
+msgstr "Create issuance batches"
+
+msgid "Registrar auditorias"
+msgstr "Record audits"
+
+msgid "Unidade inativa; não é possível conceder acesso."
+msgstr "This unit is inactive; access cannot be granted."
+
+msgid "Os acessos são do SaaS. A autorização da carteira na blockchain é configurada separadamente."
+msgstr "These permissions apply to the SaaS. Wallet authorization on the blockchain is configured separately."
+
+msgid "E-mail de teste: a mensagem aparece no terminal do servidor. A tela de aceite será feita depois."
+msgstr "Test email: the message appears in the server terminal. The invitation acceptance page will be added later."
+
+msgid "Enviar convite"
+msgstr "Send invitation"
+
+msgid "Você não pode convidar o próprio e-mail."
+msgstr "You cannot invite your own email address."
+
+msgid "Este e-mail já pertence a uma pessoa vinculada a esta empresa."
+msgstr "This email already belongs to someone linked to this company."
+
+msgid "Já existe um convite pendente para este e-mail nesta empresa."
+msgstr "There is already a pending invitation for this email at this company."
+
+msgid "Escolha ao menos uma função da empresa ou uma ação em uma unidade."
+msgstr "Choose at least one company role or one action at a unit."
+
+msgid "Convite enviado com sucesso. No ambiente de teste, o e-mail aparece no terminal do servidor."
+msgstr "Invitation sent successfully. In the test environment, the email appears in the server terminal."
+
+msgid "Não é possível convidar pessoas para uma empresa inativa."
+msgstr "You cannot invite people to an inactive company."
+
+msgid "Informe o e-mail de quem será convidado."
+msgstr "Enter the email address of the person you want to invite."
+
+msgid "Uma função geral selecionada não é válida."
+msgstr "A selected company-wide role is not valid."
+
+msgid "O convite contém uma permissão de unidade inválida."
+msgstr "The invitation contains an invalid unit permission."
+
+msgid "Uma das unidades selecionadas não pertence à empresa ativa."
+msgstr "One of the selected units does not belong to the active company."
+
+msgid "Selecione ao menos uma função ou ação para o convite."
+msgstr "Select at least one role or action for the invitation."
+
+msgid "O backend de e-mail não confirmou a impressão do convite."
+msgstr "The email backend did not confirm that the invitation was printed."
+
 msgid "· CNPJ"
 msgstr "· Business tax ID"
 
@@ -3636,8 +3774,2782 @@ msgstr "No company linked"
 msgid "Selecione uma empresa para acessar esta área."
 msgstr "Select a company to access this area."
 
+
 msgid "Escolha a empresa que deseja acessar."
 msgstr "Choose the company you want to access."
 
 msgid "Sua conta ainda não está vinculada a uma empresa. Peça ao administrador responsável pelo acesso da sua empresa para vincular sua conta."
 msgstr "Your account is not linked to a company yet. Ask the person who manages your company's access to link your account."
+
+msgid "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar."
+msgstr "A data mismatch or previous attempt needs to be reviewed before you continue."
+
+msgid "A confirmação do recebimento depende de uma única transação."
+msgstr "Receipt confirmation depends on a single transaction."
+
+msgid "Uma única transação registra participante, safra, romaneio, pesagem e nota fiscal. Conecte uma carteira verificada e autorizada para recebimento nesta unidade."
+msgstr "Review the receipt details. If everything is correct, select an available network, connect a wallet verified and authorized to receive at this unit, and approve the transaction in your wallet."
+
+msgid "Confira os dados do recebimento. Se estiverem corretos, selecione uma rede disponível, conecte uma carteira verificada e autorizada para recebimento nesta unidade e aprove a transação na carteira."
+msgstr "Review the receipt details. If everything is correct, select an available network, connect a wallet verified and authorized to receive at this unit, and approve the transaction in your wallet."
+
+msgid "Editar"
+msgstr "Edit"
+
+msgid "Editar recebimento"
+msgstr "Edit receipt"
+
+msgid "Voltar ao recebimento"
+msgstr "Back to receipt"
+
+msgid "Salvar"
+msgstr "Save"
+
+msgid "PDF atual:"
+msgstr "Current PDF:"
+
+msgid "Este recebimento não está mais disponível para edição."
+msgstr "This receipt can no longer be edited."
+
+msgid "O histórico não permite preparar esta operação com segurança. Confira o recebimento antes de continuar."
+msgstr "The saved history does not allow this operation to be prepared safely. Review the receipt before continuing."
+
+msgid "Registro completo do recebimento"
+msgstr "Complete receipt registration"
+
+msgid "Pronto para enviar"
+msgstr "Ready to submit"
+
+msgid "Tentar o registro novamente"
+msgstr "Try registration again"
+
+msgid "Conectar carteira e registrar"
+msgstr "Connect wallet and register"
+
+msgid "O lote ficará disponível depois que o registro completo for confirmado na blockchain."
+msgstr "The batch will be available after the complete registration is confirmed on the blockchain."
+
+msgid "Cadastro de unidade para"
+msgstr "Unit registration for"
+
+msgid "Voltar às unidades"
+msgstr "Back to units"
+
+msgid "Cadastro da unidade"
+msgstr "Unit registration"
+
+msgid "Endereço, localização e contatos serão salvos com os dados da unidade."
+msgstr "The address, location, and contact details will be saved with the unit."
+
+msgid "Clique no mapa para posicionar o marcador. Depois, você pode arrastá-lo."
+msgstr "Click the map to place the marker. You can drag it afterward."
+
+msgid "Posição selecionada. Arraste o marcador para ajustar."
+msgstr "Location selected. Drag the marker to adjust it."
+
+msgid "O mapa não carregou. Confira sua conexão e recarregue a página."
+msgstr "The map did not load. Check your connection and reload the page."
+
+msgid "Identificação da unidade"
+msgstr "Unit details"
+
+msgid "Dados usados no cadastro atual."
+msgstr "Details used in the current registration."
+
+msgid "Endereço e localização"
+msgstr "Address and location"
+
+msgid "Informe o endereço e, se quiser, marque a posição exata no mapa."
+msgstr "Enter the address and, if you want, mark the exact location on the map."
+
+msgid "Número ou referência"
+msgstr "Number or reference"
+
+msgid "Aceita S/N, km 12, lote ou outra referência."
+msgstr "Enter a number, S/N, km 12, a lot number, or another reference."
+
+msgid "CEP"
+msgstr "Postal code (CEP)"
+
+msgid "Rua, avenida, rodovia ou estrada"
+msgstr "Street, avenue, highway, or road"
+
+msgid "Ex.: 120, S/N ou km 12"
+msgstr "e.g. 120, no number, or km 12"
+
+msgid "Bairro"
+msgstr "Neighborhood"
+
+msgid "Bairro ou localidade"
+msgstr "Neighborhood or locality"
+
+msgid "Município"
+msgstr "Municipality"
+
+msgid "Nome do município"
+msgstr "Municipality name"
+
+msgid "Estado"
+msgstr "State"
+
+msgid "Selecione o estado"
+msgstr "Select a state"
+
+msgid "O ponto encontrado pelo CEP é aproximado. Confira e ajuste o marcador no mapa."
+msgstr "The location returned for the postal code is approximate. Check and adjust the marker on the map."
+
+msgid "Consultando o CEP…"
+msgstr "Looking up postal code…"
+
+msgid "CEP não encontrado. Preencha o endereço manualmente."
+msgstr "Postal code not found. Enter the address manually."
+
+msgid "Endereço preenchido pelo CEP. Confira os campos e o ponto no mapa."
+msgstr "Address filled from the postal code. Review the fields and map marker."
+
+msgid "Não foi possível consultar o CEP. Você pode preencher o endereço manualmente."
+msgstr "The postal code could not be looked up. You can enter the address manually."
+
+msgid "Após conferir o local, clique no mapa para marcar a unidade."
+msgstr "After checking the location, click the map to mark the unit."
+
+msgid "Mapa interativo para escolher a localização da unidade"
+msgstr "Interactive map to select the unit location"
+
+msgid "Latitude"
+msgstr "Latitude"
+
+msgid "Longitude"
+msgstr "Longitude"
+
+msgid "Limpar ponto"
+msgstr "Clear marker"
+
+msgid "Contatos da unidade"
+msgstr "Unit contacts"
+
+msgid "Contato direto com esta unidade."
+msgstr "Direct contact for this unit."
+
+msgid "E-mail da unidade"
+msgstr "Unit email"
+
+msgid "Telefone da unidade"
+msgstr "Unit phone"
+
+msgid "PRÓXIMA ETAPA"
+msgstr "NEXT STEP"
+
+msgid "Registre a unidade na blockchain"
+msgstr "Register the unit on the blockchain"
+
+msgid "O próximo passo é registrar a unidade na blockchain. Clique em “Prosseguir” e, na próxima etapa, em “Registrar unidade na blockchain”. Sua carteira será aberta para confirmar a transação. Use a carteira administradora do contrato."
+msgstr "The next step is to register the unit on the blockchain. Click “Continue” and then, on the next screen, click “Register unit on the blockchain”. Your wallet will open so you can confirm the transaction. Use the wallet that administers the contract."
+
+msgid "Prosseguir"
+msgstr "Continue"
+
+msgid "Fechar"
+msgstr "Close"
+
+msgid "Ações"
+msgstr "Actions"
+
+msgid "Registrada"
+msgstr "Registered"
+
+msgid "Não registrada"
+msgstr "Not registered"
+
+msgid "Aceite um convite para acessar uma empresa no SojaCoin."
+msgstr "Accept an invitation to access a company in SojaCoin."
+
+msgid "Aceitar convite | SojaCoin"
+msgstr "Accept invitation | SojaCoin"
+
+msgid "Convite para a equipe"
+msgstr "Team invitation"
+
+msgid "Convite da empresa"
+msgstr "Company invitation"
+
+msgid "Acesse a equipe"
+msgstr "Join the team"
+
+msgid "Você foi convidado para trabalhar na equipe de %(company)s."
+msgstr "You have been invited to join the %(company)s team."
+
+msgid "Convite enviado para"
+msgstr "Invitation sent to"
+
+msgid "Acesso incluído"
+msgstr "Included access"
+
+msgid "Este convite foi enviado para outro e-mail. Saia da conta atual e entre com a conta correspondente ao convite."
+msgstr "This invitation was sent to a different email. Sign out and use the account that matches the invitation."
+
+msgid "Sair e entrar com outra conta"
+msgstr "Sign out and use another account"
+
+msgid "Esta conta está inativa. Peça ao administrador da empresa para verificar o acesso."
+msgstr "This account is inactive. Ask the company administrator to review its access."
+
+msgid "Esta conta já tem um vínculo com a empresa. O convite não criará outro vínculo."
+msgstr "This account is already a member of the company. The invitation will not create a duplicate membership."
+
+msgid "Você está conectado com o e-mail correto. Confirme para entrar na empresa e receber os acessos acima."
+msgstr "You are signed in with the invited email. Confirm to join the company and receive the access listed above."
+
+msgid "Este e-mail já tem uma conta no SojaCoin. Entre nessa conta para aceitar o convite; nenhuma senha será solicitada por este link."
+msgstr "This email already has a SojaCoin account. Sign in to that account to accept; this link will not ask for your password."
+
+msgid "Entrar para aceitar"
+msgstr "Sign in to accept"
+
+msgid "Crie seu acesso"
+msgstr "Create your account"
+
+msgid "O e-mail do convite fica vinculado à conta e não pode ser alterado nesta página."
+msgstr "The invitation email is tied to this account and cannot be changed here."
+
+msgid "Ao aceitar, sua conta receberá somente os acessos listados acima."
+msgstr "Accepting gives your account only the access listed above."
+
+msgid "Criar conta e aceitar"
+msgstr "Create account and accept"
+
+msgid "Convite expirado"
+msgstr "Invitation expired"
+
+msgid "Peça ao administrador da empresa para enviar um novo convite."
+msgstr "Ask the company administrator to send a new invitation."
+
+msgid "Convite cancelado"
+msgstr "Invitation canceled"
+
+msgid "Peça ao administrador da empresa para verificar seu acesso."
+msgstr "Ask the company administrator to review your access."
+
+msgid "Convite já utilizado"
+msgstr "Invitation already used"
+
+msgid "Este convite já foi aceito e não pode ser usado novamente."
+msgstr "This invitation has already been accepted and cannot be used again."
+
+msgid "Empresa indisponível"
+msgstr "Company unavailable"
+
+msgid "O administrador da empresa precisa verificar este convite."
+msgstr "The company administrator needs to review this invitation."
+
+msgid "Convite indisponível"
+msgstr "Invitation unavailable"
+
+msgid "Este link é inválido. Peça ao administrador da empresa para enviar outro convite."
+msgstr "This link is invalid. Ask the company administrator to send another invitation."
+
+msgid "Ir para o login"
+msgstr "Go to sign in"
+
+msgid "O convite concede acesso ao SaaS. A carteira e as permissões na blockchain são configuradas separadamente."
+msgstr "This invitation grants SaaS access. Wallet verification and blockchain permissions are configured separately."
+
+msgid "Telefone (opcional)"
+msgstr "Phone (optional)"
+
+msgid "Nome de usuário"
+msgstr "Username"
+
+msgid "Confirme a senha"
+msgstr "Confirm password"
+
+msgid "Este convite não está disponível."
+msgstr "This invitation is unavailable."
+
+msgid "Este convite já foi utilizado."
+msgstr "This invitation has already been used."
+
+msgid "Este convite não está mais ativo."
+msgstr "This invitation is no longer active."
+
+msgid "A pessoa que enviou o convite não pode aceitá-lo para a própria conta."
+msgstr "The person who sent the invitation cannot accept it for their own account."
+
+msgid "Esta conta já está vinculada à empresa do convite."
+msgstr "This account is already a member of the invited company."
+
+msgid "A conta ou o vínculo mudou durante o aceite. Atualize a página e confira o convite."
+msgstr "The account or membership changed while accepting. Refresh the page and check the invitation."
+
+msgid "Este convite expirou. Peça um novo convite à empresa."
+msgstr "This invitation expired. Ask the company for a new invitation."
+
+msgid "Não foi possível concluir o aceite do convite."
+msgstr "The invitation could not be accepted."
+
+msgid "A empresa deste convite está inativa."
+msgstr "The company in this invitation is inactive."
+
+msgid "Este convite precisa ser renovado por um administrador."
+msgstr "An administrator must renew this invitation."
+
+msgid "O convite não contém funções para conceder."
+msgstr "The invitation does not contain any roles to grant."
+
+msgid "Entre com a conta que usa o e-mail informado no convite."
+msgstr "Sign in with the account that uses the email in the invitation."
+
+msgid "Informe os dados da nova conta."
+msgstr "Enter the new account details."
+
+msgid "Este e-mail já tem uma conta. Entre nela para aceitar o convite."
+msgstr "This email already has an account. Sign in to accept the invitation."
+
+msgid "Informe nome de usuário e senha."
+msgstr "Enter a username and password."
+
+msgid "Este nome de usuário já está em uso."
+msgstr "This username is already in use."
+
+msgid "Informe seu nome completo."
+msgstr "Enter your full name."
+
+msgid "Uma unidade do convite foi desativada. Peça ao administrador para enviar outro convite."
+msgstr "A unit in the invitation was deactivated. Ask the administrator to send a new invitation."
+
+msgid "E-mail de teste: a mensagem aparece no terminal do servidor. O link abre a página para aceitar o convite."
+msgstr "Test email: the message appears in the server terminal. The link opens the invitation acceptance page."
+
+msgid "E-mail de teste impresso no terminal do servidor. O link acima abre a página de aceite do convite."
+msgstr "Test email printed in the server terminal. The link above opens the invitation acceptance page."
+
+msgid "Este e-mail já pertence a uma conta inativa. Peça ao suporte para verificar a conta antes de aceitar o convite."
+msgstr "This email already belongs to an inactive account. Ask support to review the account before accepting the invitation."
+
+msgid "Escolha seu usuário"
+msgstr "Choose a username"
+
+msgid "Seu nome completo"
+msgstr "Enter your full name"
+
+msgid "Crie sua senha"
+msgstr "Create a password"
+
+msgid "Digite a senha novamente"
+msgstr "Re-enter your password"
+
+msgid "DDD + número"
+msgstr "Area code + number"
+
+msgid "Convites pendentes"
+msgstr "Pending invitations"
+
+msgid "Reenviar em {seconds}s"
+msgstr "Resend in {seconds}s"
+
+msgid "Reenviar convite"
+msgstr "Resend invitation"
+
+msgid "Este convite não está mais pendente ou expirou."
+msgstr "This invitation is no longer pending or has expired."
+
+msgid "Não foi possível reenviar o convite."
+msgstr "The invitation could not be resent."
+
+msgid "Convite reenviado. O e-mail de teste foi impresso no terminal."
+msgstr "Invitation resent. The test email was printed in the terminal."
+
+msgid "Informe um endereço e uma rede válidos."
+msgstr "Enter a valid wallet address and network."
+
+msgid "Os dados da assinatura estão incompletos ou inválidos."
+msgstr "The signature data is incomplete or invalid."
+
+msgid "Solicitação de verificação não encontrada."
+msgstr "Wallet verification request was not found."
+
+msgid "Carteira verificada e vinculada à sua conta."
+msgstr "Wallet verified and linked to your account."
+
+msgid "A rede da unidade mudou. Atualize a página e tente novamente."
+msgstr "The unit network changed. Refresh the page and try again."
+
+msgid "A verificação não foi confirmada. Conecte e tente novamente."
+msgstr "Verification was not confirmed. Connect and try again."
+
+msgid "Carteira conectada e verificada"
+msgstr "Wallet connected and verified"
+
+msgid "Continuar"
+msgstr "Continue"
+
+msgid "Conecte sua carteira"
+msgstr "Connect your wallet"
+
+msgid "Confirme que você controla sua carteira assinando uma mensagem. A assinatura não envia transação nem cobra taxa."
+msgstr "Confirm that you control your wallet by signing a message. This signature does not send a transaction or incur a network fee."
+
+msgid "As unidades liberadas para sua conta usam redes diferentes. Peça ao administrador para conferir o acesso antes de conectar a carteira."
+msgstr "The units assigned to your account use different networks. Ask the company administrator to review your access before connecting a wallet."
+
+msgid "Não encontrei uma rede ativa vinculada às unidades liberadas para sua conta. Peça ao administrador para conferir o cadastro da unidade."
+msgstr "No active network was found for the units assigned to your account. Ask the company administrator to check the unit setup."
+
+msgid "Agora não"
+msgstr "Not now"
+
+msgid "A MetaMask está em outra rede. Troque para a rede indicada e tente novamente."
+msgstr "MetaMask is on a different network. Switch to the indicated network and try again."
+
+msgid "Você recusou a solicitação na carteira. Nenhuma transação foi enviada."
+msgstr "You declined the wallet request. No transaction was sent."
+
+msgid "Conecte a carteira e confira o endereço selecionado."
+msgstr "Connect your wallet and check the selected address."
+
+msgid "Preparando a mensagem de verificação."
+msgstr "Preparing the verification message."
+
+msgid "Confira a mensagem na carteira e assine para provar que controla o endereço."
+msgstr "Review the wallet message and sign to prove you control the address."
+
+msgid "Não foi possível verificar a carteira. Tente novamente."
+msgstr "Could not verify the wallet. Please try again."
+
+msgid "A assinatura não corresponde a esta carteira."
+msgstr "The signature does not match this wallet."
+
+msgid "Esta solicitação expirou ou já foi usada. Tente conectar a carteira novamente."
+msgstr "This request expired or was already used. Connect your wallet again."
+
+msgid "Esta carteira não está aguardando verificação. Atualize a página e tente novamente."
+msgstr "This wallet is not waiting for verification. Refresh the page and try again."
+
+msgid "Sua conta está desativada."
+msgstr "Your account is inactive."
+
+msgid "Informe um endereço EVM válido."
+msgstr "Enter a valid EVM address."
+
+msgid "A rede selecionada não está ativa no SaaS."
+msgstr "The selected network is not active in the SaaS."
+
+msgid "Esta carteira já está verificada na sua conta."
+msgstr "This wallet is already verified on your account."
+
+msgid "Esta carteira foi revogada. Vincule outra carteira."
+msgstr "This wallet was revoked. Link another wallet."
+
+msgid "Esta carteira está desativada."
+msgstr "This wallet is disabled."
+
+msgid "E-mail do participante"
+msgstr "Participant email"
+
+msgid "Link para aceite do cadastro no SojaCoin"
+msgstr "SojaCoin registration acceptance link"
+
+msgid "O link de aceite será enviado para este endereço."
+msgstr "The acceptance link will be sent to this address."
+
+msgid "nome@exemplo.com"
+msgstr "name@example.com"
+
+msgid "Informe o e-mail para enviar o link de aceite após a proposta ser confirmada."
+msgstr "Enter the email address for the acceptance link after the proposal is confirmed."
+
+msgid "E-mail para aceite"
+msgstr "Acceptance email"
+
+msgid "Link enviado ao backend de e-mail"
+msgstr "Link sent to the email backend"
+
+msgid "Processado em"
+msgstr "Processed on"
+
+msgid "válido até"
+msgstr "valid until"
+
+msgid "Enviar link para este e-mail"
+msgstr "Send the link to this email"
+
+msgid "Reenviar link de aceite por e-mail"
+msgstr "Resend acceptance link by email"
+
+msgid "Enviar link de aceite por e-mail"
+msgstr "Send acceptance link by email"
+
+msgid "E-mail enviado."
+msgstr "Email sent."
+
+msgid "Informe o e-mail do participante antes de enviar o link."
+msgstr "Enter the participant's email before sending the link."
+
+msgid "Configure um endereço público para gerar o link de aceite."
+msgstr "Configure a public URL to generate the acceptance link."
+
+msgid "O termo do participante não foi encontrado."
+msgstr "The participant's terms were not found."
+
+msgid "Informe um e-mail válido para o participante."
+msgstr "Enter a valid email address for the participant."
+
+msgid "O backend de e-mail não conseguiu processar a mensagem."
+msgstr "The email backend could not process the message."
+
+msgid "O backend de e-mail não confirmou o processamento da mensagem."
+msgstr "The email backend did not confirm that it processed the message."
+
+msgid "Olá"
+msgstr "Hello"
+
+msgid "{{ company_name }} enviou para você o termo de aceite do cadastro como participante no SojaCoin."
+msgstr "{{ company_name }} sent you the terms to accept your registration as a SojaCoin participant."
+
+msgid "Confira se esta é a carteira que você usa no SojaCoin"
+msgstr "Check that this is the wallet you use in SojaCoin"
+
+msgid "Leia o termo e aceite pelo link individual abaixo"
+msgstr "Read the terms and accept them using your individual link below"
+
+msgid "O link é válido até"
+msgstr "The link is valid until"
+
+msgid "Proposta registrada"
+msgstr "Proposal recorded"
+
+msgid "Auditoria da unidade"
+msgstr "Unit audit"
+
+msgid "Consulta dos dados registrados na BNB Smart Chain Testnet."
+msgstr "View the data recorded on BNB Smart Chain Testnet."
+
+msgid "Voltar à unidade"
+msgstr "Back to unit"
+
+msgid "Unidade ainda não registrada na blockchain"
+msgstr "Unit is not registered on the blockchain yet"
+
+msgid "Registre a unidade na blockchain antes de consultar a auditoria."
+msgstr "Register the unit on the blockchain before checking its audit."
+
+msgid "Registro confirmado não localizado"
+msgstr "Confirmed registration not found"
+
+msgid "Não foi possível localizar no SaaS o registro confirmado usado por esta unidade."
+msgstr "The SaaS could not find the confirmed registration used by this unit."
+
+msgid "Registro da unidade precisa de conferência"
+msgstr "Unit registration needs review"
+
+msgid "A tentativa de registro mais recente não está confirmada na blockchain."
+msgstr "The latest registration attempt is not confirmed on the blockchain."
+
+msgid "Unidade vinculada a outra rede"
+msgstr "Unit is linked to another network"
+
+msgid "Esta consulta usa a BNB Smart Chain Testnet (ID 97). A unidade está vinculada a outra rede."
+msgstr "This page checks BNB Smart Chain Testnet (ID 97). The unit is linked to another network."
+
+msgid "Consulta indisponível"
+msgstr "Audit data unavailable"
+
+msgid "Não foi possível consultar a BNB Smart Chain Testnet. Tente novamente mais tarde."
+msgstr "Could not query BNB Smart Chain Testnet. Try again later."
+
+msgid "Vínculo dos contratos precisa de conferência"
+msgstr "Contract connection needs review"
+
+msgid "Os dados da unidade ou a ligação entre UnitRegistry e SojaCoin não correspondem ao registro salvo."
+msgstr "The unit data or the link between UnitRegistry and SojaCoin does not match the saved registration."
+
+msgid "Rede do registro"
+msgstr "Registration network"
+
+msgid "ID da unidade na rede"
+msgstr "On-chain unit ID"
+
+msgid "Auditoria desta unidade"
+msgstr "Audit for this unit"
+
+msgid "Dados consultados diretamente no contrato da BNB."
+msgstr "Data read directly from the BNB contract."
+
+msgid "Válida"
+msgstr "Valid"
+
+msgid "Próxima do vencimento"
+msgstr "Expiring soon"
+
+msgid "Vencida"
+msgstr "Expired"
+
+msgid "Aguardando primeira auditoria"
+msgstr "Waiting for first audit"
+
+msgid "Última auditoria"
+msgstr "Last audit"
+
+msgid "Validade até"
+msgstr "Valid until"
+
+msgid "Estoque registrado"
+msgstr "Registered inventory"
+
+msgid "Estoque e validade"
+msgstr "Inventory and audit validity"
+
+msgid "Auditor designado"
+msgstr "Assigned auditor"
+
+msgid "Nenhum auditor designado"
+msgstr "No auditor assigned"
+
+msgid "Registro da unidade"
+msgstr "Unit record"
+
+msgid "Situação na blockchain"
+msgstr "Blockchain status"
+
+msgid "Contratos vinculados"
+msgstr "Linked contracts"
+
+msgid "Hash do último relatório"
+msgstr "Latest report hash"
+
+msgid "Auditoria geral das unidades ativas"
+msgstr "Overall audit status for active units"
+
+msgid "Todas as auditorias estão em dia"
+msgstr "All audits are current"
+
+msgid "Há auditoria pendente ou vencida em uma unidade ativa"
+msgstr "An active unit has a pending or expired audit"
+
+msgid "Período definido pelo contrato:"
+msgstr "Period set by the contract:"
+
+msgid "dias"
+msgstr "days"
+
+msgid "Auditoria mais antiga das unidades ativas"
+msgstr "Oldest audit among active units"
+
+msgid "O contrato exige auditoria válida em todas as unidades ativas para permitir a criação de lotes."
+msgstr "The contract requires current audits for every active unit before allowing batch creation."
+
+msgid "Unidade inativa"
+msgstr "Inactive unit"
+
+msgid "Não exigida enquanto a unidade estiver inativa"
+msgstr "Not required while the unit is inactive"
+
+msgid "Nenhuma unidade ativa no registro"
+msgstr "No active unit in the registry"
+
+msgid "Unidade ainda não conectada à rede"
+msgstr "Unit is not connected to the network yet"
+
+msgid "Conecte a unidade à rede antes de consultar a auditoria."
+msgstr "Connect the unit to the network before checking its audit."
+
+msgid "Cadastro da unidade não localizado na rede"
+msgstr "Unit registration not found on the network"
+
+msgid "Peça ao administrador para conferir o cadastro desta unidade."
+msgstr "Ask an administrator to check this unit's registration."
+
+msgid "Cadastro da unidade aguardando confirmação"
+msgstr "Unit registration awaiting confirmation"
+
+msgid "Aguarde a confirmação do cadastro antes de consultar a auditoria."
+msgstr "Wait for the registration to be confirmed before checking its audit."
+
+msgid "Unidade cadastrada em outra rede"
+msgstr "Unit registered on a different network"
+
+msgid "Peça ao administrador para conferir a rede usada no cadastro."
+msgstr "Ask an administrator to check the network used for registration."
+
+msgid "Cadastro da unidade precisa de conferência"
+msgstr "Unit registration needs review"
+
+msgid "Os dados salvos não correspondem às informações encontradas na rede. Peça ao administrador para conferir o cadastro."
+msgstr "The saved details do not match the information on the network. Ask an administrator to check the registration."
+
+msgid "Rede consultada"
+msgstr "Network checked"
+
+msgid "Informações atualizadas diretamente na rede BNB."
+msgstr "Information updated directly from the BNB network."
+
+msgid "A carteira anterior é inválida."
+msgstr "The previous wallet address is invalid."
+
+msgid "A carteira difere do vínculo selecionado."
+msgstr "The wallet address does not match the selected profile."
+
+msgid "A carteira dona recusou a designação."
+msgstr "The contract owner rejected the assignment."
+
+msgid "A carteira foi aberta. Se a solicitação chegou a ser enviada, informe a hash da atividade para recuperar esta mesma tentativa."
+msgstr "The wallet opened. If the request was sent, enter its transaction hash to recover this attempt."
+
+msgid "A carteira já estava designada antes do envio desta tentativa."
+msgstr "This wallet had already been assigned before this attempt was sent."
+
+msgid "A carteira não pertence ao auditor selecionado."
+msgstr "This wallet does not belong to the selected auditor."
+
+msgid "A carteira recusou a designação. Você pode tentar novamente."
+msgstr "The wallet rejected the assignment. You can try again."
+
+msgid "A carteira selecionada já está designada."
+msgstr "The selected wallet is already assigned."
+
+msgid "A chamada enviada difere dos dados preparados."
+msgstr "The sent call does not match the prepared data."
+
+msgid "A consulta à rede está indisponível. Tente novamente."
+msgstr "The network is unavailable. Try again."
+
+msgid "A conta do administrador precisa estar ativa."
+msgstr "The administrator account must be active."
+
+msgid "A conta do auditor selecionado está inativa."
+msgstr "The selected auditor's account is inactive."
+
+msgid "A designação de auditor está disponível na BNB Testnet."
+msgstr "Auditor assignment is available on BNB Testnet."
+
+msgid "A designação não pode transferir saldo nativo."
+msgstr "The assignment must not transfer native currency."
+
+msgid "A designação precisa de conferência antes de continuar."
+msgstr "The assignment needs review before you continue."
+
+msgid "A empresa ou unidade foi desativada. Atualize a página."
+msgstr "The company or unit was deactivated. Refresh the page."
+
+msgid "A empresa, unidade e rede precisam estar ativas."
+msgstr "The company, unit, and network must be active."
+
+msgid "A hash retornada pela carteira não pode ser trocada."
+msgstr "The hash returned by the wallet cannot be changed."
+
+msgid "A hash retornada pela carteira é inválida."
+msgstr "The hash returned by the wallet is invalid."
+
+msgid "A pessoa, a carteira ou a rede é inválida."
+msgstr "The person, wallet, or network is invalid."
+
+msgid "A rede ainda não confirmou a designação. Consulte novamente em instantes."
+msgstr "The network has not confirmed the assignment yet. Check again shortly."
+
+msgid "A rede ainda não encontrou esta hash. Consulte novamente com a mesma hash."
+msgstr "The network has not found this hash yet. Check again using the same hash."
+
+msgid "A rede retornou dados de chamada inválidos."
+msgstr "The network returned invalid call data."
+
+msgid "A rede retornou outra hash de transação."
+msgstr "The network returned a different transaction hash."
+
+msgid "A transação chama outro contrato."
+msgstr "The transaction calls a different contract."
+
+msgid "A transação falhou na rede. Você pode iniciar outra tentativa."
+msgstr "The transaction failed on the network. You can start another attempt."
+
+msgid "A transação foi incluída, mas o evento não corresponde à designação preparada."
+msgstr "The transaction was included, but its event does not match the prepared assignment."
+
+msgid "A transação precisa usar o registro da unidade e a rede correspondentes."
+msgstr "The transaction must use the matching unit registration and network."
+
+msgid "A unidade não pertence à empresa selecionada."
+msgstr "The unit does not belong to the selected company."
+
+msgid "Administrador responsável"
+msgstr "Responsible administrator"
+
+msgid "Apenas o administrador pode designar o auditor."
+msgstr "Only an administrator can assign the auditor."
+
+msgid "Auditor atual"
+msgstr "Current auditor"
+
+msgid "Auditor da unidade"
+msgstr "Unit auditor"
+
+msgid "Auditor designado e confirmado na rede."
+msgstr "Auditor assigned and confirmed on the network."
+
+msgid "Auditor externo"
+msgstr "External auditor"
+
+msgid "Auditor selecionado"
+msgstr "Selected auditor"
+
+msgid "Carteira anteriormente designada"
+msgstr "Previously assigned wallet"
+
+msgid "Carteira designada"
+msgstr "Assigned wallet"
+
+msgid "A carteira designada não está verificada no seu perfil."
+msgstr "The assigned wallet is not verified in your profile."
+
+msgid "Carteira verificada"
+msgstr "Verified wallet"
+
+msgid "Conceda acesso de auditoria à unidade e peça ao membro para verificar a carteira."
+msgstr "Grant this member audit access to the unit and ask them to verify a wallet."
+
+msgid "Conclua ou confira a designação que já está aberta antes de escolher outra pessoa."
+msgstr "Complete or check the open assignment before choosing another person."
+
+msgid "Conecte a carteira dona do contrato."
+msgstr "Connect the contract owner's wallet."
+
+msgid "Conecte a unidade à rede antes de designar um auditor."
+msgstr "Connect the unit to the network before assigning an auditor."
+
+msgid "Continuar designação"
+msgstr "Continue assignment"
+
+msgid "Dados preparados da chamada"
+msgstr "Prepared call data"
+
+msgid "Designar auditor"
+msgstr "Assign auditor"
+
+msgid "Designação em andamento"
+msgstr "Assignment in progress"
+
+msgid "Esta carteira já pode receber, emitir ou movimentar estoque. Remova essa permissão ou escolha outro auditor."
+msgstr "This wallet can already receive, issue tokens, or move inventory. Remove that permission or choose another auditor."
+
+msgid "Esta designação não está aguardando a carteira."
+msgstr "This assignment is not waiting for the wallet."
+
+msgid "Esta designação não está aguardando uma hash."
+msgstr "This assignment is not waiting for a hash."
+
+msgid "Esta designação não pode ser enviada neste estado."
+msgstr "This assignment cannot be sent in its current state."
+
+msgid "Esta designação não pode ser enviada novamente."
+msgstr "This assignment cannot be sent again."
+
+msgid "Esta pessoa já está designada como auditora desta unidade."
+msgstr "This person is already assigned as the unit's auditor."
+
+msgid "Esta tentativa já está ligada a outra transação."
+msgstr "This attempt is already linked to another transaction."
+
+msgid "Esta tentativa já guarda outra hash. Use a mesma hash."
+msgstr "This attempt already has a saved hash. Use the same hash."
+
+msgid "Esta transação ainda não foi enviada pela carteira."
+msgstr "This transaction has not been sent from the wallet yet."
+
+msgid "Hash a conferir"
+msgstr "Hash to check"
+
+msgid "Histórico de designações"
+msgstr "Assignment history"
+
+msgid "Informe por que esta tentativa precisa de conferência."
+msgstr "Explain why this attempt needs review."
+
+msgid "Informe uma carteira válida."
+msgstr "Enter a valid wallet address."
+
+msgid "Já existe uma designação aberta. Atualize a página e confira a situação."
+msgstr "An assignment is already open. Refresh the page and check its status."
+
+msgid "Motivo da conferência"
+msgstr "Review reason"
+
+msgid "Nenhuma designação registrada."
+msgstr "No assignments recorded."
+
+msgid "Não foi encontrado o registro confirmado desta unidade."
+msgstr "The confirmed registration for this unit was not found."
+
+msgid "Não foi possível conferir as permissões da carteira na BNB."
+msgstr "Could not check the wallet's permissions on BNB."
+
+msgid "Não foi possível consultar a transação na BNB."
+msgstr "Could not find the transaction on BNB."
+
+msgid "Não foi possível consultar o registro da unidade na BNB."
+msgstr "Could not check the unit registration on BNB."
+
+msgid "Não foi possível preparar a designação do auditor."
+msgstr "Could not prepare the auditor assignment."
+
+msgid "Não foi possível preparar a designação."
+msgstr "Could not prepare the assignment."
+
+msgid "O ID da unidade na tentativa mudou."
+msgstr "The unit ID in this attempt changed."
+
+msgid "O administrador escolhe a pessoa. A carteira dona confirma a designação na rede."
+msgstr "The administrator selects the person. The contract owner's wallet confirms the assignment on the network."
+
+msgid "O auditor e a unidade devem pertencer à mesma empresa."
+msgstr "The auditor and unit must belong to the same company."
+
+msgid "O cadastro local da unidade mudou. Confira o registro na rede."
+msgstr "The unit's saved details changed. Check its network registration."
+
+msgid "O contrato não aceita esta designação. Confira a unidade e as permissões da carteira."
+msgstr "The contract rejected this assignment. Check the unit and the wallet's permissions."
+
+msgid "O evento confirmado não corresponde à designação preparada."
+msgstr "The confirmed event does not match the prepared assignment."
+
+msgid "O evento de designação está incompleto ou sem tentativa correspondente."
+msgstr "The assignment event is incomplete or has no matching attempt."
+
+msgid "O início do envio não pode ser alterado."
+msgstr "The submission start time cannot be changed."
+
+msgid "O membro não tem acesso de auditoria a esta unidade."
+msgstr "The member does not have audit access to this unit."
+
+msgid "O registro confirmado pertence a outra unidade."
+msgstr "The confirmed registration belongs to another unit."
+
+msgid "O registro da unidade na rede precisa de conferência antes da designação."
+msgstr "The unit's network registration needs review before assignment."
+
+msgid "O registro da unidade precisa ser conferido pelo administrador."
+msgstr "An administrator needs to check the unit registration."
+
+msgid "Os dados preparados desta tentativa não podem mudar."
+msgstr "The prepared data for this attempt cannot be changed."
+
+msgid "Os dados preparados são inválidos."
+msgstr "The prepared data is invalid."
+
+msgid "Pronta para envio"
+msgstr "Ready to send"
+
+msgid "Registro confirmado da unidade"
+msgstr "Confirmed unit registration"
+
+msgid "Selecione um auditor"
+msgstr "Select an auditor"
+
+msgid "Selecione um auditor e uma carteira verificada."
+msgstr "Select an auditor and a verified wallet."
+
+msgid "Solicitação aberta na carteira em"
+msgstr "Wallet request opened at"
+
+msgid "Substituir auditor"
+msgstr "Replace auditor"
+
+msgid "Tentativa aberta"
+msgstr "Open attempt"
+
+msgid "Tentativa de designação não encontrada."
+msgstr "Assignment attempt not found."
+
+msgid "Transação blockchain"
+msgstr "Blockchain transaction"
+
+msgid "Troque a carteira para a rede %(network)s e tente novamente."
+msgstr "Switch the wallet to %(network)s and try again."
+
+msgid "Uma tentativa em conferência não pode ser reaberta."
+msgstr "An attempt under review cannot be reopened."
+
+msgid "Uma tentativa encerrada não pode ser reaberta."
+msgstr "A closed attempt cannot be reopened."
+
+msgid "Uma transação enviada não pode ser marcada como recusada."
+msgstr "A submitted transaction cannot be marked as rejected."
+
+msgid "Válida até"
+msgstr "Valid until"
+
+msgid "tentativa de designação de auditor"
+msgstr "auditor assignment attempt"
+
+msgid "tentativas de designação de auditor"
+msgstr "auditor assignment attempts"
+
+msgid "Rascunho"
+msgstr "Draft"
+
+msgid "Aguardando envio"
+msgstr "Awaiting submission"
+
+msgid "Arquivada"
+msgstr "Archived"
+
+msgid "Carteira do auditor"
+msgstr "Auditor wallet"
+
+msgid "Estoque contado (kg)"
+msgstr "Counted inventory (kg)"
+
+msgid "Hash enviada"
+msgstr "Submitted report hash"
+
+msgid "PDF desta tentativa"
+msgstr "PDF snapshot for this attempt"
+
+msgid "Data da auditoria no bloco"
+msgstr "Audit time in the block"
+
+msgid "Relatório"
+msgstr "Report"
+
+msgid "Solicitado por"
+msgstr "Requested by"
+
+msgid "A unidade e a autoria do relatório não podem mudar."
+msgstr "The report's unit and author cannot be changed."
+
+msgid "A situação deste relatório não pode voltar para um estado anterior."
+msgstr "A report cannot move back to an earlier state."
+
+msgid "Os dados enviados de um relatório não podem mudar."
+msgstr "Submitted report data cannot be changed."
+
+msgid "O registro blockchain pertence a outra unidade."
+msgstr "The blockchain registration belongs to another unit."
+
+msgid "A hash do relatório é inválida."
+msgstr "The report hash is invalid."
+
+msgid "O PDF precisa ter nome, tamanho e hash registrados."
+msgstr "The PDF must have a recorded name, size, and hash."
+
+msgid "Informe o estoque e anexe o PDF antes do envio."
+msgstr "Enter the inventory and attach the PDF before submission."
+
+msgid "Uma auditoria confirmada precisa da data do bloco."
+msgstr "A confirmed audit must have a block timestamp."
+
+msgid "Informe quando o rascunho foi arquivado."
+msgstr "Record when the draft was archived."
+
+msgid "A carteira do auditor é inválida."
+msgstr "The auditor wallet is invalid."
+
+msgid "A tentativa não corresponde à versão preparada do relatório."
+msgstr "The attempt does not match the prepared report version."
+
+msgid "A carteira não corresponde ao auditor desta tentativa."
+msgstr "The wallet does not match this attempt's auditor."
+
+msgid "A transação não corresponde ao registro desta unidade."
+msgstr "The transaction does not match this unit's registration."
+
+msgid "Contagens e relatórios"
+msgstr "Counts and reports"
+
+msgid "O estoque é registrado em kg inteiros. O PDF fica privado no SaaS."
+msgstr "Inventory is recorded in whole kilograms. The PDF stays private in the SaaS."
+
+msgid "Novo rascunho"
+msgstr "New draft"
+
+msgid "Auditoria confirmada"
+msgstr "Audit confirmed"
+
+msgid "Rascunho de auditoria"
+msgstr "Audit draft"
+
+msgid "Estoque contado"
+msgstr "Counted inventory"
+
+msgid "Diferença para o registrado"
+msgstr "Difference from recorded inventory"
+
+msgid "Estoque registrado na rede"
+msgstr "Inventory recorded on-chain"
+
+msgid "Contagem registrada no bloco em"
+msgstr "Count recorded in the block at"
+
+msgid "Editar rascunho"
+msgstr "Edit draft"
+
+msgid "Descartar rascunho"
+msgstr "Discard draft"
+
+msgid "Selecione sua carteira"
+msgstr "Select your wallet"
+
+msgid "Enviar auditoria"
+msgstr "Submit audit"
+
+msgid "Informe o estoque e anexe o PDF para enviar."
+msgstr "Enter the inventory and attach the PDF to submit."
+
+msgid "A consulta à rede precisa estar disponível para preparar o envio."
+msgstr "The network must be available to prepare the submission."
+
+msgid "Envio da auditoria"
+msgstr "Audit submission"
+
+msgid "Recuperar hash"
+msgstr "Recover transaction hash"
+
+msgid "Consultar a mesma hash"
+msgstr "Check the same hash"
+
+msgid "A hash foi guardada e será consultada novamente no mesmo envio."
+msgstr "The hash was saved and will be checked again for this same submission."
+
+msgid "Nenhuma contagem registrada"
+msgstr "No inventory count recorded"
+
+msgid "Crie um rascunho quando a contagem física e o relatório estiverem disponíveis."
+msgstr "Create a draft when the physical count and report are available."
+
+msgid "A contagem usa o horário do bloco como corte. Confira cargas e retiradas pendentes até a confirmação da transação."
+msgstr "The block time is the inventory cutoff. Check pending receipts and withdrawals until the transaction is confirmed."
+
+msgid "Editar rascunho de auditoria"
+msgstr "Edit audit draft"
+
+msgid "Novo rascunho de auditoria"
+msgstr "New audit draft"
+
+msgid "Voltar à auditoria"
+msgstr "Back to audit"
+
+msgid "Contagem física"
+msgstr "Physical count"
+
+msgid "Estoque físico contado"
+msgstr "Counted inventory"
+
+msgid "Relatório de auditoria"
+msgstr "Audit report"
+
+msgid "Selecionar PDF"
+msgstr "Choose PDF"
+
+#, python-format
+msgid "PDF de até %(max_size)s"
+msgstr "PDF up to %(max_size)s"
+
+msgid "Limpar seleção"
+msgstr "Clear selection"
+
+msgid "Selecione um PDF por vez."
+msgstr "Choose one PDF at a time."
+
+msgid "PDF salvo"
+msgstr "Saved PDF"
+
+msgid "Anexe o PDF para salvar o rascunho."
+msgstr "Attach the PDF to save the draft."
+
+msgid "Informe o total encontrado na unidade e anexe o relatório em PDF."
+msgstr "Enter the total found at the unit and attach the PDF report."
+
+msgid "Use quilogramas inteiros. Zero é permitido."
+msgstr "Use whole kilograms. Zero is allowed."
+
+msgid "PDF de até 10 MB. A hash é calculada sobre os bytes exatos do arquivo."
+msgstr "PDF up to 10 MB. The hash is calculated from the exact file bytes."
+
+msgid "O rascunho pode ser editado ou descartado. Ao iniciar o envio pela carteira, peso e PDF ficam fixos naquela tentativa."
+msgstr "The draft can be edited or discarded. Once the wallet submission starts, the weight and PDF are fixed for that attempt."
+
+msgid "Salvar rascunho"
+msgstr "Save draft"
+
+msgid "Rascunho salvo."
+msgstr "Draft saved."
+
+msgid "Rascunho descartado."
+msgstr "Draft discarded."
+
+msgid "Apenas o administrador ou auditor pode abrir este PDF."
+msgstr "Only the company administrator or unit auditor can open this PDF."
+
+msgid "O PDF desta auditoria não está disponível."
+msgstr "This audit PDF is unavailable."
+
+msgid "Selecione uma carteira verificada."
+msgstr "Select a verified wallet."
+
+msgid "Abra esta página em um navegador com uma carteira EVM."
+msgstr "Open this page in a browser with an EVM wallet."
+
+msgid "Conecte a carteira verificada e designada como auditora desta unidade."
+msgstr "Connect the verified wallet designated as this unit's auditor."
+
+msgid "Troque a carteira para a rede BNB Smart Chain Testnet."
+msgstr "Switch the wallet to BNB Smart Chain Testnet."
+
+msgid "Conferindo o rascunho e preparando a transação…"
+msgstr "Checking the draft and preparing the transaction…"
+
+msgid "Já existe uma tentativa. Consulte a confirmação ou recupere a hash antes de iniciar outro envio."
+msgstr "An attempt already exists. Check its confirmation or recover its hash before starting another submission."
+
+msgid "A carteira conectada não corresponde à carteira auditora."
+msgstr "The connected wallet does not match the auditor wallet."
+
+msgid "Transação enviada. Conferindo a confirmação…"
+msgstr "Transaction sent. Checking confirmation…"
+
+msgid "A carteira não retornou a hash da transação."
+msgstr "The wallet did not return a transaction hash."
+
+msgid "Informe a hash da transação."
+msgstr "Enter the transaction hash."
+
+msgid "Conferindo essa mesma hash na rede…"
+msgstr "Checking this same hash on the network…"
+
+msgid "A tentativa foi preservada para conferência."
+msgstr "The attempt was preserved for review."
+
+msgid "O quadro não foi atualizado. Recarregue a página para conferir."
+msgstr "The panel could not be refreshed. Reload the page to check it."
+
+msgid "O servidor não retornou o quadro de auditorias."
+msgstr "The server did not return the audit panel."
+
+msgid "Não foi possível enviar a auditoria."
+msgstr "Could not submit the audit."
+
+msgid "O rascunho não está mais disponível para edição."
+msgstr "This draft is no longer available for editing."
+
+msgid "A unidade foi alterada. Atualize a página."
+msgstr "The unit changed. Refresh the page."
+
+msgid "O estoque não pode ser negativo."
+msgstr "Inventory cannot be negative."
+
+msgid "Envie um novo PDF ou remova o atual, não os dois."
+msgstr "Upload a new PDF or remove the current one, not both."
+
+msgid "O registro da unidade mudou. Crie um novo rascunho após conferi-lo."
+msgstr "The unit registration changed. Check it and create a new draft."
+
+msgid "Somente um rascunho pode ser descartado."
+msgstr "Only a draft can be discarded."
+
+msgid "O envio da auditoria está configurado para a BNB Testnet."
+msgstr "Audit submission is configured for BNB Testnet."
+
+msgid "Troque a carteira para a rede %(network)s."
+msgstr "Switch the wallet to %(network)s."
+
+msgid "A carteira conectada não é a carteira verificada deste auditor."
+msgstr "The connected wallet is not this auditor's verified wallet."
+
+msgid "O relatório pertence a outro registro da unidade."
+msgstr "The report belongs to another unit registration."
+
+msgid "Este relatório não pode ser enviado neste estado."
+msgstr "This report cannot be submitted in its current state."
+
+msgid "A carteira verificada não é a designada como auditora desta unidade."
+msgstr "The verified wallet is not designated as this unit's auditor."
+
+msgid "Já existe um envio de auditoria em andamento para esta unidade. Confira-o antes de iniciar outro."
+msgstr "An audit submission is already in progress for this unit. Check it before starting another."
+
+msgid "Informe o estoque contado e anexe o PDF antes de enviar."
+msgstr "Enter the counted inventory and attach the PDF before submitting."
+
+msgid "O relatório já está sendo enviado."
+msgstr "The report is already being submitted."
+
+msgid "Não foi possível preparar o envio da auditoria."
+msgstr "Could not prepare the audit submission."
+
+msgid "Não foi possível preparar a conexão com a BNB."
+msgstr "Could not prepare the BNB connection."
+
+msgid "O PDF deste rascunho não está disponível no armazenamento."
+msgstr "This draft's PDF is unavailable in storage."
+
+msgid "O PDF do rascunho mudou. Edite e salve o arquivo novamente."
+msgstr "The draft PDF changed. Edit and save the file again."
+
+msgid "O rascunho mudou durante a preparação. Atualize a página."
+msgstr "The draft changed during preparation. Refresh the page."
+
+msgid "Já existe um envio de auditoria em andamento para esta unidade. Atualize a página."
+msgstr "An audit submission is already in progress for this unit. Refresh the page."
+
+msgid "A unidade foi desativada. Atualize a página."
+msgstr "The unit was deactivated. Refresh the page."
+
+msgid "Esta auditoria não pode ser enviada neste estado."
+msgstr "This audit cannot be submitted in its current state."
+
+msgid "Esta auditoria não pode ser enviada novamente."
+msgstr "This audit cannot be submitted again."
+
+msgid "A designação ou o contrato mudou. Prepare a auditoria novamente."
+msgstr "The auditor assignment or contract changed. Prepare the audit again."
+
+msgid "Tentativa de auditoria não encontrada."
+msgstr "Audit attempt not found."
+
+msgid "Esta auditoria não está aguardando a carteira."
+msgstr "This audit is not waiting for wallet approval."
+
+msgid "O auditor recusou o envio na carteira."
+msgstr "The auditor rejected the submission in the wallet."
+
+msgid "Esta auditoria não está aguardando uma hash."
+msgstr "This audit is not waiting for a hash."
+
+msgid "A auditoria não pode transferir saldo nativo."
+msgstr "The audit cannot transfer native currency."
+
+msgid "O evento de auditoria está incompleto ou sem tentativa correspondente."
+msgstr "The audit event is incomplete or has no matching attempt."
+
+msgid "O evento confirmado não corresponde à auditoria preparada."
+msgstr "The confirmed event does not match the prepared audit."
+
+msgid "O relatório não está aguardando confirmação."
+msgstr "The report is not waiting for confirmation."
+
+msgid "O bloco da transação foi reorganizado pela rede."
+msgstr "The transaction's block was reorganized by the network."
+
+msgid "A confirmação da auditoria não possui dados de bloco completos."
+msgstr "The audit confirmation is missing complete block data."
+
+msgid "Não foi possível verificar o bloco da auditoria na BNB."
+msgstr "Could not verify the audit block on BNB."
+
+msgid "A rede ainda não confirmou a auditoria. Consulte novamente em instantes."
+msgstr "The network has not confirmed the audit yet. Check again shortly."
+
+msgid "A transação falhou na rede. Edite o rascunho e inicie outra tentativa."
+msgstr "The transaction failed on the network. Edit the draft and start another attempt."
+
+msgid "Auditoria confirmada na rede."
+msgstr "Audit confirmed on the network."
+
+msgid "A auditoria precisa de conferência antes de continuar."
+msgstr "The audit needs review before continuing."
+
+msgid "A carteira recusou o envio. O rascunho pode ser editado e enviado novamente."
+msgstr "The wallet rejected the submission. The draft can be edited and submitted again."
+
+msgid "Auditoria em conferência"
+msgstr "Audit under review"
+
+msgid "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+msgstr "Record saved on the platform. No blockchain transaction was submitted."
+
+msgid "Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."
+msgstr "Receipt saved on the platform. No transaction was sent to the blockchain."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual do SaaS."
+msgstr "The unit's on-chain registration does not match the platform's current record."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+msgstr "The unit's on-chain registration does not match the platform's current record."
+
+msgid "A versão de termos confirmada no SaaS difere da autorização atual na blockchain."
+msgstr "The terms version confirmed on the platform differs from the current blockchain authorization."
+
+msgid "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+msgstr "The terms version confirmed on the platform differs from the current blockchain authorization."
+
+msgid "Os eventos do recebimento divergem dos dados preparados no SaaS."
+msgstr "The receipt events differ from the data prepared on the platform."
+
+msgid "Os eventos do recebimento divergem dos dados preparados na plataforma."
+msgstr "The receipt events differ from the data prepared on the platform."
+
+msgid "O evento BatchCreated diverge do lote preparado pela plataforma."
+msgstr "The BatchCreated event differs from the batch prepared on the platform."
+
+msgid "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+msgstr "The approval and issuance events differ from the batch saved on the platform."
+
+msgid "O lote salvo na plataforma diverge do estado atual na blockchain."
+msgstr "The batch saved on the platform differs from its current blockchain state."
+
+msgid "O lote na rede não corresponde ao recebimento salvo na plataforma."
+msgstr "The on-chain batch does not match the receipt saved on the platform."
+
+msgid "Os dados enviados diferem da chamada salva na plataforma."
+msgstr "The submitted data differs from the call saved on the platform."
+
+msgid "Envio cancelado"
+msgstr "Sending canceled"
+
+msgid "Preparar envio"
+msgstr "Prepare submission"
+
+msgid "Preparar envio novamente"
+msgstr "Prepare submission again"
+
+msgid "Enviar para a carteira"
+msgstr "Send to wallet"
+
+msgid "Cancelar envio"
+msgstr "Cancel submission"
+
+msgid "A transação está preparada, mas ainda não foi enviada à blockchain."
+msgstr "The transaction is prepared but has not been sent to the blockchain yet."
+
+msgid "Envio cancelado antes de abrir a carteira."
+msgstr "Submission canceled before opening the wallet."
+
+msgid "Nenhuma transação foi transmitida. O recebimento continua salvo."
+msgstr "No transaction was broadcast. The receipt remains saved."
+
+msgid "O envio já começou e não pode ser cancelado por esta página."
+msgstr "Submission has started and cannot be canceled from this page."
+
+msgid "Somente uma transação preparada pode ser cancelada."
+msgstr "Only a prepared transaction can be canceled."
+
+msgid "Recebimento cancelado"
+msgstr "Receipt canceled"
+
+msgid "Nenhuma transação foi enviada à blockchain. O registro permanece no histórico."
+msgstr "No transaction was sent to the blockchain. The record remains in the history."
+
+msgid "Cancelar este recebimento? Ele permanecerá no histórico e não poderá ser enviado à blockchain."
+msgstr "Cancel this receipt? It will remain in the history and cannot be sent to the blockchain."
+
+msgid "Cancelar recebimento"
+msgstr "Cancel receipt"
+
+msgid "O recebimento não foi encontrado nesta empresa."
+msgstr "The receipt was not found in this company."
+
+msgid "Somente um recebimento ainda não iniciado pode ser cancelado."
+msgstr "Only a receipt that has not been started can be canceled."
+
+msgid "Este recebimento já possui uma operação blockchain."
+msgstr "This receipt already has a blockchain operation."
+
+msgid "Recebimento cancelado. Ele permanece no histórico."
+msgstr "Receipt canceled. It remains in the history."
+
+msgid "Um recebimento com operação blockchain não pode ser cancelado."
+msgstr "A receipt with a blockchain operation cannot be canceled."
+
+msgid "Assinatura do lote"
+msgstr "Batch signature"
+
+msgid "Ir para assinatura"
+msgstr "Go to signing"
+
+msgid "Resumo do lote"
+msgstr "Batch summary"
+
+msgid "Depositante"
+msgstr "Depositor"
+
+msgid "Dados do lote na blockchain"
+msgstr "Batch details on the blockchain"
+
+msgid "Hash do lote"
+msgstr "Batch hash"
+
+msgid "Recebimentos do lote"
+msgstr "Receipts in this batch"
+
+msgid "Nenhum recebimento está disponível para conferência."
+msgstr "No receipts are available for review."
+
+msgid "Dados do depósito e da nota fiscal"
+msgstr "Deposit and invoice details"
+
+msgid "ID do recebimento na rede"
+msgstr "Receipt ID on the blockchain"
+
+msgid "Hash da chave da NF-e"
+msgstr "Invoice access key hash"
+
+msgid "Acompanhe a transação"
+msgstr "Track the transaction"
+
+msgid "Confirme na carteira"
+msgstr "Confirm in your wallet"
+
+msgid "Emissão confirmada"
+msgstr "Issuance confirmed"
+
+msgid "Situação da assinatura"
+msgstr "Signature status"
+
+msgid "Consulte a atividade da sua carteira. Se a transação foi enviada, informe a hash abaixo."
+msgstr "Check your wallet activity. If the transaction was sent, enter its hash below."
+
+msgid "Confira os dados do lote e confirme a transação na sua carteira para receber os tokens. A carteira paga a taxa da rede."
+msgstr "Review the batch details and confirm the transaction in your wallet to receive the tokens. Your wallet pays the network fee."
+
+msgid "Carteira do depositante"
+msgstr "Depositor’s wallet"
+
+msgid "Assinar com a carteira"
+msgstr "Sign with your wallet"
+
+msgid "Ative o JavaScript no navegador para usar a carteira."
+msgstr "Enable JavaScript in your browser to use your wallet."
+
+msgid "Recebido na sua carteira"
+msgstr "Received in your wallet"
+
+msgid "Detalhes da emissão"
+msgstr "Issuance details"
+
+msgid "O cancelamento aguarda confirmação da rede."
+msgstr "The network has yet to confirm the cancellation."
+
+msgid "A assinatura está indisponível para este lote."
+msgstr "Signing is unavailable for this batch."
+
+msgid "Opções de cancelamento"
+msgstr "Cancellation options"
+
+msgid "Resgates"
+msgstr "Redemptions"
+
+msgid "Resgates — SojaCoin"
+msgstr "Redemptions — SojaCoin"
+
+msgid "Retiradas físicas de soja e queima de SJC para"
+msgstr "Physical soybean withdrawals and SJC burns for"
+
+msgid "Resumo de resgates"
+msgstr "Redemptions summary"
+
+msgid "Pedidos aguardando assinatura na rede"
+msgstr "Requests awaiting on-chain signature"
+
+msgid "Solicitados ou autorizados para retirada"
+msgstr "Requested or authorized for withdrawal"
+
+msgid "Concluídos"
+msgstr "Completed"
+
+msgid "Retiradas liquidadas e SJC queimados"
+msgstr "Settled withdrawals and burned SJC"
+
+msgid "Participante, nº do resgate ou carteira"
+msgstr "Participant, redemption ID, or wallet"
+
+msgid "Buscar por nome, ID ou 0x..."
+msgstr "Search by name, ID, or 0x..."
+
+msgid "Aguardando solicitação do participante"
+msgstr "Awaiting participant request"
+
+msgid "Solicitação enviada à blockchain"
+msgstr "Request submitted to blockchain"
+
+msgid "Solicitado (SJC em custódia)"
+msgstr "Requested (SJC in escrow)"
+
+msgid "Autorização enviada à blockchain"
+msgstr "Authorization submitted to blockchain"
+
+msgid "Retirada autorizada"
+msgstr "Withdrawal authorized"
+
+msgid "Conclusão e queima enviadas à blockchain"
+msgstr "Completion and burn submitted to blockchain"
+
+msgid "Concluído (SJC queimado)"
+msgstr "Completed (SJC burned)"
+
+msgid "Cancelamento enviado à blockchain"
+msgstr "Cancellation submitted to blockchain"
+
+msgid "Pedidos de resgate"
+msgstr "Redemption requests"
+
+msgid "Novo resgate"
+msgstr "New redemption"
+
+msgid "Resgate"
+msgstr "Redemption"
+
+msgid "Volume"
+msgstr "Volume"
+
+msgid "Em breve"
+msgstr "Coming soon"
+
+msgid "Tela de detalhes será habilitada na próxima etapa"
+msgstr "The details screen will be enabled in the next step"
+
+msgid "Nenhum resgate encontrado"
+msgstr "No redemptions found"
+
+msgid "Nenhum pedido corresponde aos filtros informados. Tente ajustar a busca ou limpar os filtros."
+msgstr "No requests match the selected filters. Try adjusting your search or clearing the filters."
+
+msgid "Limpar filtros"
+msgstr "Clear filters"
+
+msgid "Nenhum resgate cadastrado"
+msgstr "No redemptions registered"
+
+msgid "Crie um pedido de resgate para gerar o link do participante, colocar os SJC em custódia e acompanhar a retirada física até a queima dos tokens."
+msgstr "Create a redemption request to generate the participant link, place SJC in escrow, and track the physical withdrawal through token burn."
+
+msgid "Novo resgate — SojaCoin"
+msgstr "New redemption — SojaCoin"
+
+msgid "Voltar aos resgates"
+msgstr "Back to redemptions"
+
+msgid "Nenhuma unidade elegível encontrada."
+msgstr "No eligible units found."
+
+msgid "Cadastre e registre pelo menos uma unidade ativa na blockchain antes de iniciar um resgate."
+msgstr "Register at least one active unit on the blockchain before starting a redemption."
+
+msgid "Nenhum participante confirmado encontrado."
+msgstr "No confirmed participants found."
+
+msgid "Cadastre e confirme um participante na blockchain antes de criar um pedido de resgate."
+msgstr "Register and confirm a participant on the blockchain before creating a redemption request."
+
+msgid "Confira os campos destacados antes de continuar."
+msgstr "Review the highlighted fields before continuing."
+
+msgid "Unidade e participante"
+msgstr "Unit and participant"
+
+msgid "Defina o armazém de origem e a carteira detentora dos tokens SJC."
+msgstr "Select the origin warehouse and the wallet holding the SJC tokens."
+
+msgid "Unidade de retirada"
+msgstr "Withdrawal unit"
+
+msgid "Unidades ativas e já registradas na blockchain."
+msgstr "Active units already registered on the blockchain."
+
+msgid "Participante detentor"
+msgstr "Token holder participant"
+
+msgid "Somente participantes com cadastro confirmado na blockchain."
+msgstr "Only participants with a confirmed blockchain registration."
+
+msgid "Tipo e quantidade de SJC"
+msgstr "Redemption type and SJC amount"
+
+msgid "Escolha a modalidade do resgate e informe o volume a ser resgatado."
+msgstr "Choose the redemption type and enter the amount to redeem."
+
+msgid "Tipo de resgate"
+msgstr "Redemption type"
+
+msgid "Retirada física"
+msgstr "Physical withdrawal"
+
+msgid "Liquidação financeira"
+msgstr "Financial settlement"
+
+msgid "Carregamento físico do grão na unidade com emissão de NF-e de retorno."
+msgstr "Physical grain loading at the unit with a return tax invoice (NF-e)."
+
+msgid "Liquidação operacional do saldo em SJC sem retirada imediata por caminhão."
+msgstr "Operational settlement of the SJC balance without immediate truck pickup."
+
+msgid "Quantidade em SJC"
+msgstr "SJC amount"
+
+msgid "Informe até 2 casas decimais (1,00 SJC = 60,00 kg de soja)."
+msgstr "Enter up to 2 decimal places (1.00 SJC = 60.00 kg of soybeans)."
+
+msgid "Observações operacionais"
+msgstr "Operational notes"
+
+msgid "Opcional. Ex.: placa do veículo, janela de carregamento ou referência interna."
+msgstr "Optional. E.g., vehicle plate, loading window, or internal reference."
+
+msgid "Informações de apoio para a operação no armazém (opcional)"
+msgstr "Supporting details for the warehouse operation (optional)"
+
+msgid "Criar pedido de resgate"
+msgstr "Create redemption request"
+
+msgid "Resumo da conversão"
+msgstr "Conversion summary"
+
+msgid "Cálculo automático enviado para a etapa do participante."
+msgstr "Automatic calculation sent to the participant step."
+
+msgid "Quantidade SJC"
+msgstr "SJC amount"
+
+msgid "Massa equivalente"
+msgstr "Equivalent weight"
+
+msgid "Unidades mínimas"
+msgstr "Minimal units"
+
+msgid "Próximos passos"
+msgstr "Next steps"
+
+msgid "O pedido é salvo localmente aguardando a solicitação do participante."
+msgstr "The request is saved locally while awaiting the participant's submission."
+
+msgid "Um link exclusivo (válido por 7 dias) é gerado para o detentor assinar com a carteira."
+msgstr "A unique link (valid for 7 days) is generated for the holder to sign with their wallet."
+
+msgid "Após a solicitação on-chain, o armazém autoriza e conclui a queima dos tokens."
+msgstr "After the on-chain request, the warehouse authorizes and completes the token burn."
+
+msgid "Pedido de resgate #%(redemption_id)s criado com sucesso. O link inicial do participante foi gerado."
+msgstr "Redemption request #%(redemption_id)s created successfully. The initial participant link has been generated."
+
+msgid "%(redemption_count)s pedido registrado"
+msgid_plural "%(redemption_count)s pedidos registrados"
+msgstr[0] "%(redemption_count)s request registered"
+msgstr[1] "%(redemption_count)s requests registered"
+
+msgid "ERP do armazém"
+msgstr "Warehouse ERP"
+
+msgid "Portal do participante"
+msgstr "Participant portal"
+
+msgid "Resgate #"
+msgstr "Redemption #"
+
+msgid "Pedido registrado localmente. Nenhuma transação foi enviada à blockchain até o momento."
+msgstr "Request saved locally. No blockchain transaction has been submitted yet."
+
+msgid "Resgate cancelado"
+msgstr "Redemption canceled"
+
+msgid "Cancelado localmente antes do envio à blockchain. O registro permanece no histórico de auditoria."
+msgstr "Canceled locally before blockchain submission. The record remains in the audit history."
+
+msgid "O pedido foi encerrado e os tokens em custódia voltaram ao detentor."
+msgstr "The request was closed and the escrowed tokens were returned to the holder."
+
+msgid "Resgate concluído e SJC queimado"
+msgstr "Redemption completed and SJC burned"
+
+msgid "A entrega e a nota fiscal de retorno foram confirmadas na blockchain."
+msgstr "The delivery and return tax invoice were confirmed on the blockchain."
+
+msgid "Retirada autorizada na unidade"
+msgstr "Withdrawal authorized at the unit"
+
+msgid "Os tokens SJC estão reservados para queima após o registro da entrega física."
+msgstr "The SJC tokens are reserved for burning once physical delivery is recorded."
+
+msgid "Solicitação confirmada na blockchain"
+msgstr "Request confirmed on the blockchain"
+
+msgid "O participante colocou os SJC em custódia. Aguardando autorização do armazém."
+msgstr "The participant placed SJC into escrow. Awaiting warehouse authorization."
+
+msgid "Pedido precisa de conferência"
+msgstr "Request needs review"
+
+msgid "Há uma divergência operacional que precisa ser verificada antes de prosseguir."
+msgstr "There is an operational discrepancy that must be reviewed before continuing."
+
+msgid "Transação submetida e aguardando confirmação da rede."
+msgstr "Transaction submitted and awaiting network confirmation."
+
+msgid "1. Pedido criado"
+msgstr "1. Request created"
+
+msgid "Salvo localmente"
+msgstr "Saved locally"
+
+msgid "2. Solicitação na rede"
+msgstr "2. On-chain request"
+
+msgid "SJC em custódia"
+msgstr "SJC in escrow"
+
+msgid "Etapa atual — aguardando participante"
+msgstr "Current step — awaiting participant"
+
+msgid "3. Autorização e queima"
+msgstr "3. Authorization and burn"
+
+msgid "Queima concluída"
+msgstr "Burn completed"
+
+msgid "Aguardando etapas do armazém"
+msgstr "Awaiting warehouse steps"
+
+msgid "Aguardando etapa 2"
+msgstr "Awaiting step 2"
+
+msgid "Resumo do pedido"
+msgstr "Request summary"
+
+msgid "ID na blockchain:"
+msgstr "Blockchain ID:"
+
+msgid "Copiada"
+msgstr "Copied"
+
+msgid "Modalidade"
+msgstr "Type"
+
+msgid "Volume solicitado"
+msgstr "Requested volume"
+
+msgid "unid. mín."
+msgstr "min. units"
+
+msgid "Link do participante"
+msgstr "Participant link"
+
+msgid "Acesso individual válido por 7 dias para assinatura com a carteira"
+msgstr "Individual access valid for 7 days for wallet signing"
+
+msgid "Link ativo"
+msgstr "Active link"
+
+msgid "Utilizado"
+msgstr "Used"
+
+msgid "Revogado"
+msgstr "Revoked"
+
+msgid "Expirado"
+msgstr "Expired"
+
+msgid "Endereço do link gerado"
+msgstr "Generated link URL"
+
+msgid "Por segurança, este código secreto não fica salvo em texto aberto no banco. A página pública de assinatura do participante será habilitada na próxima etapa."
+msgstr "For security, this secret code is not stored in plain text in the database. The public participant signing page will be enabled in the next step."
+
+msgid "Existe um link ativo, mas o código secreto não está disponível nesta sessão."
+msgstr "An active link exists, but the secret code is not available in this session."
+
+msgid "Se precisar copiar o link novamente, gere um novo link no painel ao lado para revogar o anterior."
+msgstr "If you need to copy the link again, generate a new link in the side panel to revoke the previous one."
+
+msgid "Todos os links deste pedido foram revogados com o cancelamento."
+msgstr "All links for this request were revoked upon cancellation."
+
+msgid "Não há um link ativo aberto para este pedido no momento."
+msgstr "There is currently no open active link for this request."
+
+msgid "Gerado em"
+msgstr "Generated at"
+
+msgid "Revogado em"
+msgstr "Revoked at"
+
+msgid "Utilizado em"
+msgstr "Used at"
+
+msgid "Válido até"
+msgstr "Valid until"
+
+msgid "Observações e contratos vinculados"
+msgstr "Notes and linked contracts"
+
+msgid "Nenhuma observação informada na criação do pedido."
+msgstr "No notes provided when creating the request."
+
+msgid "Contrato SojaCoin"
+msgstr "SojaCoin contract"
+
+msgid "Contrato UnitRegistry"
+msgstr "UnitRegistry contract"
+
+msgid "Ações do pedido"
+msgstr "Request actions"
+
+msgid "Gerar novo link do participante"
+msgstr "Generate new participant link"
+
+msgid "Revoga o link anterior e emite um novo link exclusivo com validade de 7 dias."
+msgstr "Revokes the previous link and issues a new unique link valid for 7 days."
+
+msgid "Gerar novo link"
+msgstr "Generate new link"
+
+msgid "Cancelar antes da blockchain"
+msgstr "Cancel before blockchain"
+
+msgid "Como o participante ainda não enviou a solicitação na rede, o pedido pode ser cancelado localmente sem custo de gas."
+msgstr "Since the participant has not submitted the request on-chain yet, it can be canceled locally with no gas cost."
+
+msgid "Cancelar pedido"
+msgstr "Cancel request"
+
+msgid "Motivo do cancelamento"
+msgstr "Cancellation reason"
+
+msgid "Ex.: erro de digitação na quantidade ou mudança de unidade (opcional)"
+msgstr "E.g., typo in amount or unit change (optional)"
+
+msgid "Confirmar cancelamento local"
+msgstr "Confirm local cancellation"
+
+msgid "Detalhes do cancelamento"
+msgstr "Cancellation details"
+
+msgid "Cancelado em"
+msgstr "Canceled at"
+
+msgid "Motivo informado"
+msgstr "Provided reason"
+
+msgid "As ações on-chain de autorização e conclusão da retirada serão liberadas nas próximas etapas."
+msgstr "The on-chain withdrawal authorization and completion actions will be enabled in the next steps."
+
+msgid "Transações na blockchain"
+msgstr "Blockchain transactions"
+
+msgid "Nenhuma transação foi enviada à blockchain para este resgate até o momento."
+msgstr "No blockchain transactions have been submitted for this redemption yet."
+
+msgid "O pedido de resgate não foi encontrado nesta empresa."
+msgstr "The redemption request was not found in this company."
+
+msgid "Um novo link de solicitação só pode ser gerado enquanto o pedido aguarda o participante."
+msgstr "A new request link can only be generated while the order awaits the participant."
+
+msgid "Somente pedidos ainda não enviados à blockchain podem ser cancelados localmente."
+msgstr "Only orders not yet submitted to the blockchain can be canceled locally."
+
+msgid "Este pedido já possui tentativa registrada para a blockchain."
+msgstr "This order already has a blockchain submission attempt."
+
+msgid "Novo link do participante gerado com validade de 7 dias. O link anterior foi revogado."
+msgstr "New participant link generated with 7-day validity. The previous link has been revoked."
+
+msgid "Informe um motivo de cancelamento válido antes de continuar."
+msgstr "Enter a valid cancellation reason before continuing."
+
+msgid "Pedido de resgate #%(redemption_id)s cancelado localmente antes da blockchain."
+msgstr "Redemption request #%(redemption_id)s canceled locally before blockchain submission."
+
+msgid "%(company_name)s gerou um pedido de resgate vinculado à unidade %(unit_name)s no SojaCoin e aguarda a assinatura da sua carteira."
+msgstr "%(company_name)s created a redemption request linked to unit %(unit_name)s on SojaCoin and is waiting for your wallet signature."
+
+msgid "Resumo do resgate"
+msgstr "Redemption summary"
+
+msgid "Quantidade"
+msgstr "Quantity"
+
+msgid "Carteira esperada na MetaMask"
+msgstr "Expected wallet in MetaMask"
+
+msgid "Acesse o link exclusivo abaixo para conferir os dados e enviar a solicitação pela carteira"
+msgstr "Access the exclusive link below to review the details and submit the request with your wallet"
+
+msgid "Ex.: participante@fazenda.com.br"
+msgstr "e.g., participant@farm.com"
+
+msgid "Configure um endereço público para gerar o link do participante."
+msgstr "Configure a public base URL to generate the participant link."
+
+msgid "O link só pode ser enviado por e-mail enquanto o pedido aguarda o participante."
+msgstr "The link can only be emailed while the request is awaiting the participant."
+
+msgid "Link para solicitação de resgate no SojaCoin"
+msgstr "Link to submit your SojaCoin redemption request"
+
+msgid "Não foi possível enviar o e-mail pelo servidor configurado. Confira as configurações de e-mail."
+msgstr "Could not send the email through the configured server. Check your email settings."
+
+msgid "O servidor de e-mail não confirmou o envio da mensagem."
+msgstr "The mail server did not confirm message delivery."
+
+msgid "Por segurança, este código secreto não fica salvo em texto aberto no banco e aparece apenas nesta sessão."
+msgstr "For security, this secret token is not stored in plain text in the database and appears only during this session."
+
+msgid "Você pode enviar por e-mail (um novo link será gerado e enviado automaticamente) ou gerar um novo link no painel ao lado para copiar."
+msgstr "You can send it by email (a new link will be generated and sent automatically) or generate a new link in the side panel to copy."
+
+msgid "Enviar link por e-mail ao participante"
+msgstr "Email link to participant"
+
+msgid "Envia o link ativo atual sem invalidar o endereço exibido acima e atualiza o cadastro caso o e-mail seja alterado."
+msgstr "Sends the current active link without invalidating the URL above and updates the record if the email changes."
+
+msgid "Emite um novo link válido por 7 dias e envia diretamente para a caixa de entrada informada."
+msgstr "Issues a new 7-day link and delivers it directly to the entered inbox."
+
+msgid "Enviar por e-mail"
+msgstr "Send by email"
+
+msgid "Último envio por e-mail"
+msgstr "Last email delivery"
+
+msgid "Link enviado por e-mail para %(email)s (mantido o link ativo atual)."
+msgstr "Link emailed to %(email)s (kept the current active link)."
+
+msgid "Novo link válido por 7 dias emitido e enviado para %(email)s."
+msgstr "New 7-day link issued and emailed to %(email)s."
+
+msgid "A rede ainda não confirmou esta transação."
+msgstr "The network has not confirmed this transaction yet."
+
+msgid "A transação falhou na rede. Você pode iniciar uma nova tentativa."
+msgstr "The transaction failed on the network. You can start a new attempt."
+
+msgid "Solicitação de resgate confirmada na blockchain."
+msgstr "Redemption request confirmed on the blockchain."
+
+msgid "A transação precisa de conferência administrativa."
+msgstr "The transaction requires administrative review."
+
+msgid "Os dados enviados não formam um JSON válido."
+msgstr "The submitted payload is not valid JSON."
+
+msgid "Os dados enviados devem ser um objeto JSON."
+msgstr "The submitted payload must be a JSON object."
+
+msgid "Informe um %(label)s válido."
+msgstr "Enter a valid %(label)s."
+
+msgid "Informe um %(label)s positivo."
+msgstr "Enter a positive %(label)s."
+
+msgid "Ação não autorizada."
+msgstr "Action not authorized."
+
+msgid "Confira os dados enviados."
+msgstr "Review the submitted data."
+
+msgid "Não foi possível consultar a rede agora. Sua tentativa foi preservada."
+msgstr "Could not reach the network right now. Your attempt was preserved."
+
+msgid "Este link de solicitação é inválido."
+msgstr "This request link is invalid."
+
+msgid "Este link de solicitação não foi encontrado."
+msgstr "This request link was not found."
+
+msgid "Este link de solicitação foi revogado."
+msgstr "This request link has been revoked."
+
+msgid "Este link já foi utilizado para solicitar o resgate."
+msgstr "This link has already been used to submit the redemption request."
+
+msgid "A solicitação deste resgate já está em andamento na rede."
+msgstr "This redemption request is already in progress on the network."
+
+msgid "Este resgate não está mais aguardando solicitação."
+msgstr "This redemption is no longer awaiting submission."
+
+msgid "Este link de solicitação expirou. Peça um novo link ao armazém."
+msgstr "This request link has expired. Request a new link from the warehouse."
+
+msgid "Este resgate não aceita mais novas solicitações por este link."
+msgstr "This redemption no longer accepts new requests through this link."
+
+msgid "A carteira está conectada em outra rede. Selecione %(network)s (ID %(chain_id)s)."
+msgstr "Wallet is connected to another network. Select %(network)s (ID %(chain_id)s)."
+
+msgid "Informe uma carteira MetaMask válida para continuar."
+msgstr "Enter a valid MetaMask wallet address to continue."
+
+msgid "Conecte a carteira cadastrada do participante (%(expected)s) na MetaMask."
+msgstr "Connect the registered participant wallet (%(expected)s) in MetaMask."
+
+msgid "Não há código de contrato publicado no endereço %(address)s desta rede."
+msgstr "No contract bytecode is deployed at %(address)s on this network."
+
+msgid "A rede blockchain deste resgate não está ativa."
+msgstr "The blockchain network for this redemption is inactive."
+
+msgid "O contrato SojaCoin vinculado a este resgate não está ativo."
+msgstr "The SojaCoin contract linked to this redemption is inactive."
+
+msgid "O contrato UnitRegistry vinculado a este resgate não está ativo."
+msgstr "The UnitRegistry contract linked to this redemption is inactive."
+
+msgid "O contrato SojaCoin está pausado no momento e não aceita novas solicitações."
+msgstr "The SojaCoin contract is currently paused and does not accept new requests."
+
+msgid "O UnitRegistry configurado no contrato SojaCoin diverge do contrato salvo no resgate."
+msgstr "The UnitRegistry configured on SojaCoin differs from the contract saved on the redemption."
+
+msgid "A carteira do participante ainda não está registrada no contrato SojaCoin."
+msgstr "The participant wallet is not registered on the SojaCoin contract yet."
+
+msgid "Saldo disponível em SJC insuficiente na carteira para solicitar este resgate (disponível: %(available)s SJC, necessário: %(required)s SJC)."
+msgstr "Insufficient unlocked SJC balance in wallet for this redemption (available: %(available)s SJC, required: %(required)s SJC)."
+
+msgid "A unidade selecionada não possui lastro físico disponível suficiente no contrato."
+msgstr "The selected unit does not have enough available physical inventory in the contract."
+
+msgid "O nó RPC retornou dados de transação inválidos."
+msgstr "The RPC node returned invalid transaction data."
+
+msgid "A tentativa não possui rede e contrato configurados."
+msgstr "The attempt has no network and contract configured."
+
+msgid "Tentativa de solicitação não encontrada para este link."
+msgstr "Request attempt not found for this link."
+
+msgid "Já existe um envio em aberto para esta solicitação. Informe a hash exibida na carteira ou aguarde a confirmação na rede."
+msgstr "An open submission already exists for this request. Enter the hash shown in your wallet or wait for network confirmation."
+
+msgid "Esta tentativa não está preparada para início de envio."
+msgstr "This attempt is not ready to initiate submission."
+
+msgid "Não é possível cancelar uma tentativa cujo envio já recebeu hash da rede."
+msgstr "Cannot cancel an attempt whose submission already has a transaction hash."
+
+msgid "Envio cancelado na carteira pelo participante."
+msgstr "Submission canceled in wallet by the participant."
+
+msgid "Informe uma hash de transação válida (0x + 64 dígitos)."
+msgstr "Enter a valid transaction hash (0x + 64 hex characters)."
+
+msgid "Esta tentativa já possui outra hash de transação vinculada."
+msgstr "This attempt already has a different transaction hash linked."
+
+msgid "Esta tentativa não pode mais receber uma hash de envio."
+msgstr "This attempt can no longer receive a transaction hash."
+
+msgid "Esta hash de transação já foi associada a outro registro."
+msgstr "This transaction hash is already linked to another record."
+
+msgid "A transação informada ainda não aparece no nó RPC. Aguarde alguns segundos e tente conferir novamente."
+msgstr "The entered transaction does not appear on the RPC node yet. Wait a few seconds and check again."
+
+msgid "A transação encontrada na rede foi enviada por outra carteira."
+msgstr "The transaction found on the network was sent by another wallet."
+
+msgid "A transação encontrada na rede não foi enviada para o contrato SojaCoin esperado."
+msgstr "The transaction found on the network was not sent to the expected SojaCoin contract."
+
+msgid "Os parâmetros da transação encontrada divergem do resgate preparado."
+msgstr "The transaction parameters found on the network differ from the prepared redemption."
+
+msgid "O evento retornado pertence a outra transação."
+msgstr "The returned event belongs to another transaction."
+
+msgid "O evento RedemptionRequested diverge dos parâmetros registrados neste resgate."
+msgstr "The RedemptionRequested event differs from the parameters saved on this redemption."
+
+msgid "O estado gravado atualmente no contrato SojaCoin diverge deste resgate."
+msgstr "The current SojaCoin contract state differs from this redemption."
+
+msgid "Este resgate já recebeu outro identificador na blockchain."
+msgstr "This redemption already received a different blockchain identifier."
+
+msgid "Não foi possível abrir esta solicitação de resgate."
+msgstr "Could not open this redemption request."
+
+msgid "Solicite ao armazém a verificação do pedido ou a emissão de um novo link."
+msgstr "Ask the warehouse to review the order or issue a new link."
+
+msgid "Solicitação de resgate | SojaCoin"
+msgstr "Redemption request | SojaCoin"
+
+msgid "Solicitação de resgate"
+msgstr "Redemption request"
+
+msgid "Confirme e envie sua solicitação de resgate"
+msgstr "Confirm and submit your redemption request"
+
+msgid "Confira os volumes e a unidade de destino antes de enviar a transação pela sua carteira MetaMask."
+msgstr "Review the quantities and destination unit before sending the transaction from your MetaMask wallet."
+
+msgid "Solicitação registrada"
+msgstr "Request recorded"
+
+msgid "Aguardando confirmação na rede"
+msgstr "Awaiting network confirmation"
+
+msgid "Envio pendente de verificação"
+msgstr "Submission pending check"
+
+msgid "Resumo da solicitação"
+msgstr "Request summary"
+
+msgid "Modalidade do resgate"
+msgstr "Redemption modality"
+
+msgid "Unidade física selecionada"
+msgstr "Selected physical unit"
+
+msgid "Rede e contrato"
+msgstr "Network & contract"
+
+msgid "Observações do pedido"
+msgstr "Order notes"
+
+msgid "Como funciona a custódia na rede"
+msgstr "How on-chain custody works"
+
+msgid "Ao confirmar a transação na MetaMask, seus tokens SJC saem do saldo livre e ficam em custódia no contrato inteligente até que o armazém autorize e conclua o resgate."
+msgstr "Upon confirming in MetaMask, your SJC tokens leave your free balance and enter smart contract custody until the warehouse authorizes and completes the redemption."
+
+msgid "Se for retirada física com sobra no embarque, a diferença não entregue em soja volta automaticamente em SJC para a sua carteira no fechamento do resgate."
+msgstr "For physical withdrawal with unshipped remainder, the undelivered SJC balance returns automatically to your wallet upon completion."
+
+msgid "Solicitação concluída"
+msgstr "Request completed"
+
+msgid "Recuperar envio"
+msgstr "Recover submission"
+
+msgid "Concluir na carteira"
+msgstr "Finish in wallet"
+
+msgid "Enviar solicitação on-chain"
+msgstr "Submit on-chain request"
+
+msgid "O pedido #%(chain_id)s está ativo na blockchain e já pode ser autorizado pelo armazém."
+msgstr "Request #%(chain_id)s is active on the blockchain and ready for warehouse authorization."
+
+msgid "Transação enviada; aguardando confirmação"
+msgstr "Transaction sent; awaiting confirmation"
+
+msgid "Se a carteira exibiu uma hash de transação, cole abaixo para vincular esta mesma tentativa sem duplicar o resgate."
+msgstr "If your wallet displayed a transaction hash, paste it below to link this same attempt without duplicating the redemption."
+
+msgid "Transação preparada e pronta para envio."
+msgstr "Transaction prepared and ready to submit."
+
+msgid "Confirme o envio de requestRedemption pela carteira MetaMask conectada."
+msgstr "Confirm sending requestRedemption from the connected MetaMask wallet."
+
+msgid "Continuar na MetaMask"
+msgstr "Continue in MetaMask"
+
+msgid "Conecte esta carteira na MetaMask"
+msgstr "Connect this wallet in MetaMask"
+
+msgid "Assinar e solicitar resgate"
+msgstr "Sign and request redemption"
+
+msgid "Ative o JavaScript no navegador para conectar a sua carteira."
+msgstr "Enable JavaScript in your browser to connect your wallet."
+
+msgid "Este link não pode mais iniciar uma nova solicitação. Peça um novo link ao armazém."
+msgstr "This link can no longer start a new request. Request a new link from the warehouse."
+
+msgid "Sua chave privada nunca sai da carteira. O sistema prepara os parâmetros e acompanha somente a transação pública enviada por você."
+msgstr "Your private key never leaves your wallet. The system prepares parameters and tracks only the public transaction you submit."
+
+msgid "%(email)s (Principal)"
+msgstr "%(email)s (Primary)"
+
+msgid "Outro e-mail"
+msgstr "Other email"
+
+msgid "Ex.: financeiro@fazenda.com.br"
+msgstr "e.g., finance@farm.com"
+
+msgid "Informar outro e-mail..."
+msgstr "Enter another email..."
+
+msgid "Selecione um e-mail válido da lista."
+msgstr "Select a valid email from the list."
+
+msgid "Novo e-mail destinatário"
+msgstr "New recipient email"
+
+msgid "Envia o link ativo atual sem invalidar o endereço exibido acima. Você pode escolher um e-mail do participante ou informar outro destinatário."
+msgstr "Sends the current active link without invalidating the URL above. You can pick a participant email or enter another recipient."
+
+msgid "Emite um novo link válido por 7 dias e envia para o destinatário selecionado."
+msgstr "Issues a new 7-day link and delivers it to the selected recipient."
+
+msgid "Nenhum e-mail cadastrado para este participante"
+msgstr "No email registered for this participant"
+
+msgid "Cadastre um e-mail no participante antes de enviar o link."
+msgstr "Register an email on the participant before sending the link."
+
+msgid "Envia o link ativo atual sem invalidar o endereço exibido acima para o e-mail selecionado."
+msgstr "Sends the current active link without invalidating the URL above to the selected email."
+
+msgid "Emite um novo link válido por 7 dias e envia para o e-mail selecionado."
+msgstr "Issues a new 7-day link and delivers it to the selected email."
+
+msgid "Ordem de resgate"
+msgstr "Redemption order"
+
+msgid "Assinatura Web3 segura"
+msgstr "Secure Web3 signing"
+
+msgid "Carteira detentora"
+msgstr "Holder wallet"
+
+msgid "Copiar"
+msgstr "Copy"
+
+msgid "1. Conferência"
+msgstr "1. Review"
+
+msgid "2. Assinatura"
+msgstr "2. Sign"
+
+msgid "3. Confirmação"
+msgstr "3. Confirm"
+
+msgid "Withdrawal authorizer"
+msgstr "Withdrawal authorizer"
+
+msgid "Withdrawal completer"
+msgstr "Withdrawal completer"
+
+msgid "Autorizar retiradas"
+msgstr "Authorize withdrawals"
+
+msgid "Concluir retiradas"
+msgstr "Complete withdrawals"
+
+msgid "Autorizar retirada"
+msgstr "Authorize withdrawal"
+
+msgid "Concluir retirada"
+msgstr "Complete withdrawal"
+
+msgid "Authorize withdrawals"
+msgstr "Authorize withdrawals"
+
+msgid "Complete withdrawals"
+msgstr "Complete withdrawals"
+
+msgid "44 dígitos numéricos da NF-e de retorno"
+msgstr "44 numeric digits of the return NF-e"
+
+msgid "A NF-e de retorno em PDF já foi anexada e não pode ser substituída."
+msgstr "The return NF-e PDF has already been attached and cannot be replaced."
+
+msgid "A auditoria das unidades precisa estar vigente para autorizar a retirada."
+msgstr "Unit audits must be current to authorize the withdrawal."
+
+msgid "A carteira conectada não possui permissão on-chain para autorizar retiradas nesta unidade."
+msgstr "The connected wallet does not have on-chain permission to authorize withdrawals at this unit."
+
+msgid "A carteira conectada não possui permissão on-chain para concluir retiradas nesta unidade."
+msgstr "The connected wallet does not have on-chain permission to complete withdrawals at this unit."
+
+msgid "A carteira que autorizou a retirada não pode concluir a entrega e a queima dos tokens."
+msgstr "The wallet that authorized the withdrawal cannot complete delivery and burn the tokens."
+
+msgid "A chave de acesso da NF-e de retorno deve conter 44 dígitos numéricos."
+msgstr "The return NF-e access key must contain 44 numeric digits."
+
+msgid "A unidade não possui lastro físico disponível suficiente para reservar esta retirada."
+msgstr "The unit does not have sufficient available physical backing to reserve this withdrawal."
+
+msgid "Aguardando um operador com permissão de autorização de retirada na unidade."
+msgstr "Waiting for an operator with withdrawal authorization permission at the unit."
+
+msgid "Aguardando um operador com permissão de conclusão de retirada na unidade (carteira distinta da autorizadora)."
+msgstr "Waiting for an operator with withdrawal completion permission at the unit (different wallet from authorizer)."
+
+msgid "Assinar e autorizar retirada"
+msgstr "Sign and authorize withdrawal"
+
+msgid "Assinar e concluir retirada"
+msgstr "Sign and complete withdrawal"
+
+msgid "Assine com sua carteira autorizadora para reservar o estoque físico na unidade e liberar a saída."
+msgstr "Sign with your authorizing wallet to reserve physical inventory at the unit and release outbound delivery."
+
+msgid "Autorizar retirada no armazém"
+msgstr "Authorize warehouse withdrawal"
+
+msgid "Autorização do armazém"
+msgstr "Warehouse authorization"
+
+msgid "Ação operacional inválida para este resgate."
+msgstr "Invalid operational action for this redemption."
+
+msgid "Ação operacional inválida."
+msgstr "Invalid operational action."
+
+msgid "Cancelar retirada autorizada"
+msgstr "Cancel authorized withdrawal"
+
+msgid "Cancelar solicitação"
+msgstr "Cancel request"
+
+msgid "Chave de acesso da NF-e de retorno"
+msgstr "Return NF-e access key"
+
+msgid "Concluir retirada e queimar"
+msgstr "Complete withdrawal and burn"
+
+msgid "Concluir retirada e queimar SJC"
+msgstr "Complete withdrawal and burn SJC"
+
+msgid "Conclusão e queima"
+msgstr "Completion and burn"
+
+msgid "Conecte uma carteira verificada no seu perfil para assinar esta operação."
+msgstr "Connect a verified wallet from your profile to sign this operation."
+
+msgid "Conferir"
+msgstr "Verify"
+
+msgid "Devolução ao detentor"
+msgstr "Returned to holder"
+
+msgid "Devolvido ao detentor:"
+msgstr "Returned to holder:"
+
+msgid "Documentos de saída"
+msgstr "Outbound documents"
+
+msgid "Envie o PDF da NF-e de retorno para concluir a retirada."
+msgstr "Upload the return NF-e PDF to complete the withdrawal."
+
+msgid "Envio cancelado na carteira pelo operador."
+msgstr "Submission canceled in wallet by the operator."
+
+msgid "Este resgate aguarda a solicitação inicial do participante na blockchain."
+msgstr "This redemption is awaiting the participant initial on-chain request."
+
+msgid "Este resgate ainda não possui identificador confirmado na blockchain."
+msgstr "This redemption does not have a confirmed blockchain identifier yet."
+
+msgid "Este resgate não está aguardando autorização do armazém."
+msgstr "This redemption is not awaiting warehouse authorization."
+
+msgid "Este resgate não está autorizado para conclusão."
+msgstr "This redemption is not authorized for completion."
+
+msgid "Este resgate não está mais aguardando autorização."
+msgstr "This redemption is no longer awaiting authorization."
+
+msgid "Este resgate não está mais em status autorizado para conclusão."
+msgstr "This redemption is no longer in authorized status for completion."
+
+msgid "Informe o peso físico entregue em quilogramas inteiros positivos."
+msgstr "Enter the physical delivered weight in positive whole kilograms."
+
+msgid "Já enviou pela MetaMask? Cole a hash da transação"
+msgstr "Already submitted via MetaMask? Paste the transaction hash"
+
+msgid "Já existe uma autorização em andamento na carteira. Informe a hash da transação ou aguarde a confirmação."
+msgstr "An authorization is already in progress in the wallet. Enter the transaction hash or wait for confirmation."
+
+msgid "Já existe uma autorização em andamento para este resgate."
+msgstr "An authorization is already in progress for this redemption."
+
+msgid "Já existe uma conclusão em andamento na carteira. Informe a hash da transação ou aguarde a confirmação."
+msgstr "A completion is already in progress in the wallet. Enter the transaction hash or wait for confirmation."
+
+msgid "Já existe uma conclusão em andamento para este resgate."
+msgstr "A completion is already in progress for this redemption."
+
+msgid "Liquidação concluída"
+msgstr "Settlement completed"
+
+msgid "Máximo autorizado:"
+msgstr "Authorized maximum:"
+
+msgid "NF-e de retorno"
+msgstr "Return NF-e"
+
+msgid "NF-e de retorno (PDF)"
+msgstr "Return NF-e (PDF)"
+
+msgid "NF-e de retorno já anexada."
+msgstr "Return NF-e already attached."
+
+msgid "O contrato SojaCoin ainda não reflete a conclusão final deste resgate."
+msgstr "The SojaCoin contract does not yet reflect the final completion of this redemption."
+
+msgid "O contrato SojaCoin está pausado no momento e não aceita autorizações."
+msgstr "The SojaCoin contract is currently paused and does not accept authorizations."
+
+msgid "O documento deste resgate não está disponível."
+msgstr "This redemption document is unavailable."
+
+msgid "O estado gravado atualmente no contrato SojaCoin diverge da autorização esperada."
+msgstr "The current state stored in the SojaCoin contract differs from the expected authorization."
+
+msgid "O estoque físico registrado na unidade é insuficiente para baixar o peso informado."
+msgstr "The physical inventory registered at the unit is insufficient to deduct the reported weight."
+
+msgid "O evento WithdrawalAuthorized diverge dos parâmetros registrados neste resgate."
+msgstr "The WithdrawalAuthorized event differs from the parameters recorded on this redemption."
+
+msgid "O evento WithdrawalCompleted diverge dos dados de entrega e NF-e preparados."
+msgstr "The WithdrawalCompleted event differs from the prepared delivery and NF-e data."
+
+msgid "O limite global de lastro disponível no SojaCoin não comporta esta autorização."
+msgstr "The global backing limit available in SojaCoin does not support this authorization."
+
+msgid "O peso entregue não pode ultrapassar a massa autorizada para este resgate."
+msgstr "Delivered weight cannot exceed the authorized mass for this redemption."
+
+msgid "O peso entregue não pode ultrapassar a massa autorizada."
+msgstr "Delivered weight cannot exceed the authorized mass."
+
+msgid "O resgate não está autorizado para conclusão na blockchain."
+msgstr "The redemption is not authorized for completion on the blockchain."
+
+msgid "O resgate não está com status solicitado na blockchain."
+msgstr "The redemption is not in requested status on the blockchain."
+
+msgid "O romaneio de saída em PDF já foi anexado e não pode ser substituído."
+msgstr "The outbound weighing ticket PDF has already been attached and cannot be replaced."
+
+msgid "Parâmetros de conclusão atualizados antes do envio."
+msgstr "Completion parameters updated before submission."
+
+msgid "Peso entregue"
+msgstr "Delivered weight"
+
+msgid "Peso físico entregue (kg)"
+msgstr "Physical delivered weight (kg)"
+
+msgid "Queima estimada"
+msgstr "Estimated burn"
+
+msgid "Registre o peso físico entregue, a chave da NF-e de retorno e os PDFs comprobatórios. A carteira deve ser distinta da autorizadora."
+msgstr "Record the physical delivered weight, return NF-e key and supporting PDFs. The wallet must differ from the authorizer."
+
+msgid "Resgate não encontrado nesta empresa."
+msgstr "Redemption not found in this company."
+
+msgid "Resolver como árbitro"
+msgstr "Resolve as arbitrator"
+
+msgid "Retirada autorizada na blockchain."
+msgstr "Withdrawal authorized on the blockchain."
+
+msgid "Retirada concluída e tokens SJC queimados na blockchain."
+msgstr "Withdrawal completed and SJC tokens burned on the blockchain."
+
+msgid "Romaneio de saída"
+msgstr "Outbound weighing ticket"
+
+msgid "Romaneio de saída (PDF opcional)"
+msgstr "Outbound weighing ticket (optional PDF)"
+
+msgid "Romaneio de saída já anexado."
+msgstr "Outbound weighing ticket already attached."
+
+msgid "SJC devolvido"
+msgstr "SJC returned"
+
+msgid "SJC queimado"
+msgstr "SJC burned"
+
+msgid "Solicitar resgate"
+msgstr "Request redemption"
+
+msgid "Substituída por nova carteira autorizadora."
+msgstr "Replaced by a new authorizing wallet."
+
+msgid "Tentativa de transação não encontrada para este resgate."
+msgstr "Transaction attempt not found for this redemption."
+
+msgid "Tipo de tentativa operacional não suportado."
+msgstr "Unsupported operational attempt kind."
+
+msgid "queimado"
+msgstr "burned"
+
+msgid "Vínculo ativo"
+msgstr "Active membership"
+
+msgid "Vínculo inativo"
+msgstr "Inactive membership"
+
+msgid "Função na empresa"
+msgstr "Company role"
+
+msgid "Define o papel geral do membro na organização."
+msgstr "Defines the member overall role in the organization."
+
+msgid "Acesso na unidade"
+msgstr "Unit access"
+
+msgid "Libera as telas operacionais de cada filial no sistema."
+msgstr "Unlocks operational screens for each branch in the platform."
+
+msgid "Permissão na carteira"
+msgstr "Wallet permission"
+
+msgid "Autoriza a carteira MetaMask do membro na página da unidade."
+msgstr "Authorizes the member MetaMask wallet on the unit page."
+
+msgid "Funções na empresa"
+msgstr "Company roles"
+
+msgid "Etapa 1 — papéis atribuídos ao membro"
+msgstr "Step 1 — roles assigned to the member"
+
+msgid "Gerencia equipe, unidades e configurações."
+msgstr "Manages team, units and settings."
+
+msgid "Cadastra e mantém participantes."
+msgstr "Registers and maintains participants."
+
+msgid "Registra entrada física de grãos."
+msgstr "Records physical soybean intake."
+
+msgid "Emite tokens SJC para depósitos."
+msgstr "Issues SJC tokens for deposits."
+
+msgid "Registra auditorias periódicas das unidades."
+msgstr "Records periodic unit audits."
+
+msgid "Autoriza pedidos de resgate e reserva lastro."
+msgstr "Authorizes redemption requests and reserves backing."
+
+msgid "Registra entrega física, NF-e e queima de SJC."
+msgstr "Records physical delivery, NF-e and SJC burn."
+
+msgid "Nenhuma função concedida até o momento."
+msgstr "No roles granted yet."
+
+msgid "Conceder primeira função"
+msgstr "Grant first role"
+
+msgid "Acesso por unidade"
+msgstr "Access by unit"
+
+msgid "Etapas 2 e 3 — permissões no sistema e carteira na unidade"
+msgstr "Steps 2 and 3 — platform permissions and unit wallet"
+
+msgid "Sem acesso"
+msgstr "No access"
+
+msgid "Configurar acessos"
+msgstr "Configure access"
+
+msgid "Pendente nesta unidade:"
+msgstr "Pending on this unit:"
+
+msgid "Liberar agora"
+msgstr "Enable now"
+
+msgid "Carteira autorizada on-chain nesta unidade"
+msgstr "Wallet authorized on-chain on this unit"
+
+msgid "Nenhuma permissão on-chain registrada nesta unidade"
+msgstr "No on-chain permission recorded on this unit"
+
+msgid "Abrir unidade e carteiras"
+msgstr "Open unit and wallets"
+
+msgid "Voltar ao membro"
+msgstr "Back to member"
+
+msgid "Permissões na unidade"
+msgstr "Unit permissions"
+
+msgid "Selecione o que"
+msgstr "Select what"
+
+msgid "pode operar em"
+msgstr "can operate at"
+
+msgid "Revise as permissões selecionadas:"
+msgstr "Review the selected permissions:"
+
+msgid "Geral e auditoria"
+msgstr "General and audit"
+
+msgid "Consultar lotes, recibos e resgates da unidade."
+msgstr "View unit batches, receipts and redemptions."
+
+msgid "Registrar relatórios de auditoria física."
+msgstr "Submit physical audit reports."
+
+msgid "Entrada e emissão"
+msgstr "Receiving and issuance"
+
+msgid "Registrar depósitos físicos de soja na entrada."
+msgstr "Record physical soybean intake deposits."
+
+msgid "Emitir tokens SJC após conferência do depósito."
+msgstr "Issue SJC tokens after deposit verification."
+
+msgid "Saída e resgates"
+msgstr "Outbound and redemptions"
+
+msgid "Reservar lastro físico para pedidos de resgate."
+msgstr "Reserve physical backing for redemption orders."
+
+msgid "Confirmar entrega, anexar NF-e e queimar tokens."
+msgstr "Confirm delivery, attach NF-e and burn tokens."
+
+msgid "Função na empresa ativa"
+msgstr "Active company role"
+
+msgid "Requer função:"
+msgstr "Requires role:"
+
+msgid "Essas opções liberam o acesso no sistema. Para assinar transações na blockchain, conceda também a permissão da carteira na página da unidade."
+msgstr "These options grant platform access. To sign blockchain transactions, also grant the wallet permission on the unit page."
+
+msgid "Ir para permissões de carteira da unidade"
+msgstr "Go to unit wallet permissions"
+
+msgid "Permissões na plataforma e carteira na unidade"
+msgstr "Platform permissions and unit wallet"
+
+msgid "Recebimento de soja"
+msgstr "Soybean receiving"
+
+msgid "Emissão de SJC"
+msgstr "SJC issuance"
+
+msgid "Assine a permissão na unidade"
+msgstr "Sign the permission on the unit"
+
+msgid "O acesso na plataforma foi salvo. Agora falta assinar na página da unidade com a carteira administradora para liberar estas operações na blockchain:"
+msgstr "Platform access has been saved. Now sign on the unit page with the administrator wallet to enable these operations on the blockchain:"
+
+msgid "Este funcionário ainda não possui uma carteira verificada. Ele precisará vincular e verificar a carteira antes da assinatura na unidade."
+msgstr "This team member does not have a verified wallet yet. They must link and verify their wallet before signing on the unit."
+
+msgid "Ir para a unidade assinar"
+msgstr "Go to unit to sign"
+
+msgid "Fazer depois"
+msgstr "Do this later"
+
+msgid "Operadores autorizados on-chain para recebimentos, emissões e retiradas."
+msgstr "On-chain authorized operators for receiving, issuance, and withdrawals."
+
+
+msgid "Solicitação de resgate"
+msgstr "Redemption request"
+
+msgid "Autorização de retirada"
+msgstr "Withdrawal authorization"
+
+msgid "Conclusão e queima"
+msgstr "Completion and burn"
+
+msgid "Cancelamento da solicitação"
+msgstr "Request cancellation"
+
+msgid "Cancelamento da autorização"
+msgstr "Authorization cancellation"
+
+msgid "Resolução por árbitro"
+msgstr "Arbitrator resolution"

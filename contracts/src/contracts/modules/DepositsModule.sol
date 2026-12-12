@@ -9,6 +9,33 @@ import {ISojaCoinCPR} from "../interfaces/ISojaCoinCPR.sol";
 // Deposits, weighing tickets, and SJC issuance. Issuance repays compatible CPRs
 // in queue order and sends the producer only the amount exceeding those debts.
 abstract contract DepositsModule is TokenModule {
+    /// @notice Registers a complete receipt in a single transaction.
+    /// @dev The existing opening, weighing and invoice checks execute with the
+    /// original caller. A revert in any step rolls back the entire receipt.
+    /// A fiscal invoice may be associated with multiple distinct receipts.
+    /// @param producer Registered participant who delivered the load.
+    /// @param unitId Unit receiving the load.
+    /// @param cropYear Crop year associated with the load.
+    /// @param weighingTicket Weighing data and hash of the source ticket PDF.
+    /// @param taxInvoiceKeyHash Hash of the invoice access key.
+    /// @param taxInvoicePdfHash Hash of the exact invoice PDF supplied by the operator.
+    /// @return depositId Identifier of the newly registered receipt.
+    function registerCompleteReceipt(
+        address producer,
+        uint256 unitId,
+        bytes32 cropYear,
+        WeighingTicket calldata weighingTicket,
+        bytes32 taxInvoiceKeyHash,
+        bytes32 taxInvoicePdfHash
+    ) external returns (uint256 depositId) {
+        require(taxInvoicePdfHash != bytes32(0), "Invalid tax invoice PDF hash");
+        depositId = _openLoadReceipt(producer, unitId, cropYear);
+        _confirmLoadReceipt(depositId, weighingTicket);
+        _linkTaxInvoice(depositId, taxInvoiceKeyHash);
+        _invoicePdfStorage().hashes[depositId] = taxInvoicePdfHash;
+        emit TaxInvoicePdfRecorded(depositId, taxInvoicePdfHash);
+    }
+
     /// @notice Opens a receipt for a load that arrived at the warehouse.
     /// @dev Called by an employee with receipt permission for the unit.
     /// The terms hash recorded in the producer's registration authorizes per-load entries,
@@ -23,6 +50,14 @@ abstract contract DepositsModule is TokenModule {
         uint256 unitId,
         bytes32 cropYear
     ) external returns (uint256 depositId) {
+        return _openLoadReceipt(producer, unitId, cropYear);
+    }
+
+    /// @dev Shared opening logic retains the original caller for registry authorization.
+    function _openLoadReceipt(address producer, uint256 unitId, bytes32 cropYear)
+        internal
+        returns (uint256 depositId)
+    {
         require(participantRegistered[producer], "Producer is not registered");
         require(
             depositAuthorizationActive[producer] && participationTermsHashByParticipant[producer] != bytes32(0),
@@ -59,6 +94,11 @@ abstract contract DepositsModule is TokenModule {
     /// @param depositId Unique receipt identifier.
     /// @param taxInvoiceKeyHash Hash of the tax document linked to the load.
     function linkTaxInvoice(uint256 depositId, bytes32 taxInvoiceKeyHash) external {
+        _linkTaxInvoice(depositId, taxInvoiceKeyHash);
+    }
+
+    /// @dev Shared invoice logic permits the same invoice key on multiple deposits.
+    function _linkTaxInvoice(uint256 depositId, bytes32 taxInvoiceKeyHash) internal {
         Deposit storage deposit = deposits[depositId];
         require(deposit.depositor != address(0), "Deposit does not exist");
         require(!deposit.canceled, "Deposit is canceled");
@@ -160,6 +200,11 @@ abstract contract DepositsModule is TokenModule {
     /// @param depositId Identifier of the previously registered deposit.
     /// @param weighingTicket Weights, deductions, document hashes, and receipt timestamp.
     function confirmLoadReceipt(uint256 depositId, WeighingTicket calldata weighingTicket) external {
+        _confirmLoadReceipt(depositId, weighingTicket);
+    }
+
+    /// @dev Shared weighing logic reverts the complete transaction on invalid data.
+    function _confirmLoadReceipt(uint256 depositId, WeighingTicket calldata weighingTicket) internal {
         Deposit storage deposit = deposits[depositId];
         require(deposit.depositor != address(0), "Deposit does not exist");
         require(!deposit.canceled, "Deposit is canceled");

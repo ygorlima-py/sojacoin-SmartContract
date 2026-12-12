@@ -1,0 +1,56 @@
+{% load i18n %}
+
+<div id="unit-access-wallet-onboarding"
+     class="fixed inset-0 z-[100] flex items-center justify-center bg-[#17211A]/40 p-4 backdrop-blur-sm"
+     role="presentation">
+    <section class="relative w-full max-w-[460px] rounded-[14px] border border-[#E2E5DE] bg-white px-6 py-7 text-center shadow-[0_24px_80px_rgba(23,33,26,0.24)] sm:px-8"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="unit-access-wallet-onboarding-title"
+             aria-describedby="unit-access-wallet-onboarding-description">
+        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E9F2EC] text-[#1E6B3C]">
+            <i class="fa-solid fa-wallet text-[18px]" aria-hidden="true"></i>
+        </div>
+
+        <p class="mt-5 text-[10px] font-bold tracking-[1px] text-[#7A857C]">
+            {% translate "PRÓXIMA ETAPA" %}
+        </p>
+        <h2 id="unit-access-wallet-onboarding-title" class="mt-2 text-[19px] font-semibold leading-7 text-[#17211A]">
+            {% translate "Assine a permissão na unidade" %}
+        </h2>
+        <p id="unit-access-wallet-onboarding-description" class="mt-3 text-[13px] leading-6 text-[#5C685E]">
+            {% translate "O acesso na plataforma foi salvo. Agora falta assinar na página da unidade com a carteira administradora para liberar estas operações na blockchain:" %}
+        </p>
+
+        <div class="mt-4 flex flex-wrap items-center justify-center gap-1.5">
+            {% for label in pending_wallet_permission_labels %}
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#BFE0CA] bg-[#E9F2EC] px-3 py-1 text-[11.5px] font-semibold text-[#175530]">
+                    <i class="fa-solid fa-key text-[10px]" aria-hidden="true"></i>
+                    {{ label }}
+                </span>
+            {% endfor %}
+        </div>
+
+        {% if not member_has_verified_wallet %}
+            <p class="mt-4 rounded-[8px] border border-[#F0D9B5] bg-[#FFF8EB] px-3.5 py-2.5 text-left text-[12px] leading-5 text-[#7A5218]">
+                <i class="fa-solid fa-triangle-exclamation mr-1.5" aria-hidden="true"></i>
+                {% translate "Este funcionário ainda não possui uma carteira verificada. Ele precisará vincular e verificar a carteira antes da assinatura na unidade." %}
+            </p>
+        {% endif %}
+
+        <div class="mt-6 grid gap-2.5">
+            <a href="{{ unit_wallet_permissions_url }}"
+               class="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white transition hover:bg-[#185832] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/30 focus:ring-offset-2"
+               data-unit-access-onboarding-proceed>
+                {% translate "Ir para a unidade assinar" %}
+                <i class="fa-solid fa-arrow-right text-[12px]" aria-hidden="true"></i>
+            </a>
+
+            <a href="{{ member_detail_url }}"
+               class="inline-flex min-h-[42px] w-full items-center justify-center rounded-[8px] border border-[#D8DED6] bg-white px-5 text-[12px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2"
+               data-unit-access-onboarding-later>
+                {% translate "Fazer depois" %}
+            </a>
+        </div>
+    </section>
+</div>

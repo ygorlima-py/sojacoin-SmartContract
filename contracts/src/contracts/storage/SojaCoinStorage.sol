@@ -308,6 +308,29 @@ abstract contract SojaCoinStorage {
     // slots already used by modules sharing this layout.
     uint256 public nextDepositId;
 
+    // Keep invoice PDF hashes in a dedicated storage namespace. Adding an
+    // ordinary variable here would shift storage inherited after this base.
+    bytes32 private constant INVOICE_PDF_STORAGE_SLOT = keccak256("SojaCoin.storage.InvoicePdf.v1");
+
+    struct InvoicePdfStorage {
+        mapping(uint256 => bytes32) hashes;
+    }
+
+    /// @notice Returns the invoice PDF hash recorded for a complete receipt.
+    /// @param depositId Receipt identifier.
+    /// @return The exact PDF hash, or zero for legacy receipts without one.
+    function taxInvoicePdfHashByDeposit(uint256 depositId) public view returns (bytes32) {
+        return _invoicePdfStorage().hashes[depositId];
+    }
+
+    /// @dev Use a namespace to preserve the existing module and token storage layout.
+    function _invoicePdfStorage() internal pure returns (InvoicePdfStorage storage store) {
+        bytes32 slot = INVOICE_PDF_STORAGE_SLOT;
+        assembly ("memory-safe") {
+            store.slot := slot
+        }
+    }
+
     // Deadline for the owner to arbitrate an authorized redemption that was not resolved.
     uint256 public constant WITHDRAWAL_PERIOD = 7 days;
 
@@ -384,6 +407,9 @@ abstract contract SojaCoinStorage {
         address indexed linkedBy,
         uint256 timestamp
     );
+
+    /// @notice Associates a receipt with the exact invoice PDF used by the operator.
+    event TaxInvoicePdfRecorded(uint256 indexed depositId, bytes32 pdfHash);
 
     event LoadReceiptCanceled(
         uint256 indexed depositId,

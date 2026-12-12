@@ -1,0 +1,15 @@
+{% load i18n %}{% autoescape off %}
+{% translate "Olá" %} {{ participant.name }},
+
+{% blocktranslate with company_name=company_name unit_name=unit_name %}{{ company_name }} gerou um pedido de resgate vinculado à unidade {{ unit_name }} no SojaCoin e aguarda a assinatura da sua carteira.{% endblocktranslate %}
+
+{% translate "Resumo do resgate" %}
+- {% translate "Modalidade" %}: {{ kind_label }}
+- {% translate "Quantidade" %}: {{ amount_sjc|floatformat:2 }} SJC ({{ mass_kg|floatformat:2 }} kg)
+- {% translate "Carteira esperada na MetaMask" %}: {{ holder_address }}
+
+{% translate "Acesse o link exclusivo abaixo para conferir os dados e enviar a solicitação pela carteira" %}
+{{ request_url }}
+
+{% translate "O link é válido até" %} {{ expires_at|date:"d/m/Y H:i" }}.
+{% endautoescape %}

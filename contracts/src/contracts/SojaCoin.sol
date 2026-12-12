@@ -37,7 +37,7 @@ contract SojaCoin is TokenModule {
         address _redemptionsModule
     ) TokenModule(initialOwner) {
         _validateModule(_administrationModule, keccak256("SojaCoin.Administration.v2"));
-        _validateModule(_depositsModule, keccak256("SojaCoin.Deposits.v2"));
+        _validateModule(_depositsModule, keccak256("SojaCoin.Deposits.v3"));
         _validateModule(_cprModule, keccak256("SojaCoin.CPR.v2"));
         _validateModule(_servicesModule, keccak256("SojaCoin.Services.v2"));
         _validateModule(_locksModule, keccak256("SojaCoin.Locks.v2"));
@@ -151,6 +151,27 @@ contract SojaCoin is TokenModule {
     }
 
     // Deposits and CPRs
+
+    /// @notice Registers one complete receipt, weighing ticket and invoice atomically.
+    /// @dev The deposits module validates the receiving wallet and all document
+    /// references. The invoice PDF hash identifies the bytes kept off-chain.
+    /// @param producer Participant delivering the load.
+    /// @param unitId Receiving unit identifier.
+    /// @param cropYear Crop year associated with the load.
+    /// @param weighingTicket Weights, deductions, document hashes and timestamp.
+    /// @param taxInvoiceKeyHash Hash of the invoice access key.
+    /// @param taxInvoicePdfHash Hash of the invoice PDF.
+    /// @return depositId Identifier assigned to the complete receipt.
+    function registerCompleteReceipt(
+        address producer,
+        uint256 unitId,
+        bytes32 cropYear,
+        WeighingTicket calldata weighingTicket,
+        bytes32 taxInvoiceKeyHash,
+        bytes32 taxInvoicePdfHash
+    ) external returns (uint256 depositId) {
+        depositId = abi.decode(_delegate(depositsModule), (uint256));
+    }
 
     /// @notice Opens a load receipt identified by the producer, unit, and crop year.
     /// @return depositId Sequential identifier assigned to the receipt.

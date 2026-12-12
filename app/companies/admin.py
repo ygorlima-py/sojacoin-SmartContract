@@ -37,7 +37,22 @@ class CompanyUnitInline(admin.TabularInline):
 
     model = Unit
     form = CompanyUnitInlineForm
-    fields = ("name", "code", "address", "cnpj", "state_registration")
+    fields = (
+        "name",
+        "code",
+        "cnpj",
+        "state_registration",
+        "postal_code",
+        "state",
+        "municipality",
+        "neighborhood",
+        "street_address",
+        "address_number",
+        "latitude",
+        "longitude",
+        "contact_email",
+        "contact_phone",
+    )
     extra = 1
     show_change_link = True
 
@@ -232,6 +247,8 @@ class UnitAccessAdmin(admin.ModelAdmin):
         "can_receive",
         "can_issue",
         "can_audit",
+        "can_authorize_withdrawal",
+        "can_complete_withdrawal",
         "active",
     )
     list_filter = (
@@ -240,6 +257,8 @@ class UnitAccessAdmin(admin.ModelAdmin):
         "can_receive",
         "can_issue",
         "can_audit",
+        "can_authorize_withdrawal",
+        "can_complete_withdrawal",
         "unit__company",
     )
     search_fields = (
@@ -274,7 +293,15 @@ class UnitAccessAdmin(admin.ModelAdmin):
 
         previous = (
             UnitAccess.objects.filter(pk=obj.pk)
-            .only("active", "can_view", "can_receive", "can_issue", "can_audit")
+            .only(
+                "active",
+                "can_view",
+                "can_receive",
+                "can_issue",
+                "can_audit",
+                "can_authorize_withdrawal",
+                "can_complete_withdrawal",
+            )
             .first()
             if change
             else None
@@ -287,6 +314,8 @@ class UnitAccessAdmin(admin.ModelAdmin):
             "can_receive": obj.can_receive,
             "can_issue": obj.can_issue,
             "can_audit": obj.can_audit,
+            "can_authorize_withdrawal": obj.can_authorize_withdrawal,
+            "can_complete_withdrawal": obj.can_complete_withdrawal,
         }
         previous_value = (
             {
@@ -295,6 +324,8 @@ class UnitAccessAdmin(admin.ModelAdmin):
                 "can_receive": previous.can_receive,
                 "can_issue": previous.can_issue,
                 "can_audit": previous.can_audit,
+                "can_authorize_withdrawal": previous.can_authorize_withdrawal,
+                "can_complete_withdrawal": previous.can_complete_withdrawal,
             }
             if previous is not None
             else {}

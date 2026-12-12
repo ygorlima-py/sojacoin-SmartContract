@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% load i18n l10n static %}
+
+{% block title %}{% if report %}{% translate "Editar rascunho de auditoria" %}{% else %}{% translate "Novo rascunho de auditoria" %}{% endif %} | SojaCoin{% endblock %}
+{% block page_title_icon %}<i class="fa-solid fa-clipboard-list w-[15px] text-center text-[14px] text-[#17211A]" aria-hidden="true"></i>{% endblock %}
+{% block page_title %}{% if report %}{% translate "Editar rascunho de auditoria" %}{% else %}{% translate "Novo rascunho de auditoria" %}{% endif %}{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{{ unit.name }}</p>{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl space-y-4">
+    <a href="{% url 'companies:audits:unit_detail' company_id=company.pk unit_id=unit.pk %}"
+       class="inline-flex min-h-[36px] items-center gap-2 text-[12px] font-semibold text-[#536057] hover:text-[#17211A]">
+        <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>{% translate "Voltar à auditoria" %}
+    </a>
+
+    <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
+        <div class="border-b border-[#E2E5DE] px-4 py-3.5 sm:px-5">
+            <h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#17211A]">
+                <i class="fa-solid fa-clipboard-list w-4 text-center" aria-hidden="true"></i>
+                {% translate "Contagem física" %}
+            </h2>
+        </div>
+        <form method="post" enctype="multipart/form-data">
+            {% csrf_token %}
+            <div class="space-y-5 p-4 sm:p-5">
+                {% if form.non_field_errors %}
+                    <div class="rounded-[7px] border border-[#E5C5C1] bg-[#FAEEEC] px-3 py-2.5 text-[12px] text-[#A52B20]" role="alert">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                <div class="space-y-5">
+                    <div class="w-full max-w-[11rem]">
+                        <label for="{{ form.physical_inventory_kg.id_for_label }}" class="mb-2 block text-[13px] font-semibold text-[#344238]">
+                            {{ form.physical_inventory_kg.label }} <span class="sr-only">(kg)</span>
+                        </label>
+                        <div class="relative">
+                            <input
+                                id="{{ form.physical_inventory_kg.id_for_label }}"
+                                name="{{ form.physical_inventory_kg.html_name }}"
+                                type="number"
+                                min="0"
+                                step="1"
+                                inputmode="numeric"
+                                value="{{ form.physical_inventory_kg.value|default_if_none:''|unlocalize }}"
+                                class="h-11 w-full rounded-[8px] border bg-white pl-3 pr-11 text-[14px] tabular-nums text-[#17211A] focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/20 focus:outline-none {% if form.physical_inventory_kg.errors %}border-[#A52B20]{% else %}border-[#D7DDD4]{% endif %}"
+                                aria-describedby="audit-inventory-help{% if form.physical_inventory_kg.errors %} audit-inventory-errors{% endif %}"
+                                {% if form.physical_inventory_kg.errors %}aria-invalid="true"{% endif %}
+                            >
+                            <span class="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[12px] font-medium text-[#536057]" aria-hidden="true">kg</span>
+                        </div>
+                        <p id="audit-inventory-help" class="mt-2 text-[12px] leading-5 text-[#536057]">{% translate "Use quilogramas inteiros. Zero é permitido." %}</p>
+                        {% if form.physical_inventory_kg.errors %}
+                            <div id="audit-inventory-errors" class="mt-2 text-[12px] text-[#A52B20]">{{ form.physical_inventory_kg.errors }}</div>
+                        {% endif %}
+                    </div>
+
+                    <div
+                        class="min-w-0"
+                        data-audit-pdf-picker
+                        data-drop-error="{% translate 'Selecione um PDF por vez.' %}"
+                    >
+                        <label id="audit-pdf-label" for="{{ form.report_pdf.id_for_label }}" class="mb-2 block text-[13px] font-semibold text-[#344238]">
+                            {{ form.report_pdf.label }}
+                            {% if form.report_pdf.field.required %}<span class="text-[#A52B20]" aria-hidden="true">*</span>{% endif %}
+                        </label>
+                        <input
+                            id="{{ form.report_pdf.id_for_label }}"
+                            name="{{ form.report_pdf.html_name }}"
+                            type="file"
+                            accept="application/pdf,.pdf"
+                            class="peer block w-full cursor-pointer rounded-[8px] border border-[#D7DDD4] bg-white text-[12px] text-[#536057] focus-visible:outline-2 focus-visible:outline-[#1E6B3C] file:mr-3 file:h-11 file:border-0 file:bg-[#F6F7F4] file:px-3 file:font-semibold file:text-[#344238]"
+                            aria-labelledby="audit-pdf-label"
+                            aria-describedby="audit-pdf-help{% if form.report_pdf.errors %} audit-pdf-errors{% endif %}"
+                            {% if form.report_pdf.errors %}aria-invalid="true"{% endif %}
+                            {% if form.report_pdf.field.required %}required{% endif %}
+                            data-audit-pdf-input
+                        >
+                        <label
+                            for="{{ form.report_pdf.id_for_label }}"
+                            class="flex min-h-[64px] cursor-pointer flex-wrap items-center gap-3 rounded-[8px] border border-dashed bg-white px-3 py-2.5 transition hover:border-[#1E6B3C] hover:bg-[#F9FAF7] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#1E6B3C] data-[dragging=true]:border-[#1E6B3C] data-[dragging=true]:bg-[#E9F2EC] {% if form.report_pdf.errors %}border-[#A52B20]{% else %}border-[#B9C5BA]{% endif %}"
+                            data-audit-pdf-drop
+                            aria-hidden="true"
+                            hidden
+                        >
+                            <span class="pointer-events-none inline-flex size-9 shrink-0 items-center justify-center rounded-[7px] bg-[#F6F7F4] text-[#536057]">
+                                <i class="fa-solid fa-file-pdf"></i>
+                            </span>
+                            <span class="pointer-events-none min-w-0 flex-1 wrap-anywhere text-[12px] font-medium text-[#344238]" data-audit-pdf-name>
+                                {% translate "Arraste o PDF para esta área" %}
+                            </span>
+                            <span class="pointer-events-none inline-flex min-h-8 shrink-0 items-center rounded-[6px] border border-[#D7DDD4] bg-white px-2.5 text-[12px] font-semibold text-[#344238]">
+                                {% translate "Selecionar PDF" %}
+                            </span>
+                        </label>
+                        <div class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                            <p id="audit-pdf-help" class="text-[12px] leading-5 text-[#536057]">
+                                {% blocktranslate with max_size=report_pdf_max_size|filesizeformat %}PDF de até {{ max_size }}{% endblocktranslate %}
+                            </p>
+                            <button type="button" class="inline-flex min-h-7 items-center gap-1.5 rounded-[4px] text-[12px] font-medium text-[#536057] hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E6B3C]" data-audit-pdf-clear hidden>
+                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                {% translate "Limpar seleção" %}
+                            </button>
+                        </div>
+                        <p class="text-[12px] text-[#A52B20] empty:sr-only" aria-live="polite" data-audit-pdf-error></p>
+                        <span class="sr-only" aria-live="polite" data-audit-pdf-status></span>
+                        {% if form.report_pdf.errors %}
+                            <div id="audit-pdf-errors" class="mt-2 text-[12px] text-[#A52B20]">{{ form.report_pdf.errors }}</div>
+                        {% endif %}
+
+                        {% if report.report_pdf %}
+                            <div class="mt-3 rounded-[8px] border border-[#E2E5DE] px-3 py-2.5">
+                                <p class="text-[11px] font-medium text-[#536057]">{% translate "PDF salvo" %}</p>
+                                <a href="{% url 'companies:audits:report_file' company_id=company.pk unit_id=unit.pk report_id=report.pk %}" target="_blank" rel="noopener noreferrer" class="mt-0.5 inline-flex max-w-full items-baseline gap-1.5 text-[12px] font-semibold text-[#1E6B3C] hover:underline">
+                                    <span class="min-w-0 wrap-anywhere">{{ report.original_filename }}</span>
+                                    <i class="fa-solid fa-arrow-up-right-from-square shrink-0 text-[10px]" aria-hidden="true"></i>
+                                </a>
+                            </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap justify-end gap-2 border-t border-[#E2E5DE] px-4 py-3.5 sm:px-5">
+                <a href="{% url 'companies:audits:unit_detail' company_id=company.pk unit_id=unit.pk %}" class="inline-flex min-h-10 items-center justify-center rounded-[7px] border border-[#D7DDD4] px-4 text-[12px] font-semibold text-[#344238] hover:bg-[#F9FAF7]">{% translate "Cancelar" %}</a>
+                <button type="submit" class="inline-flex min-h-10 items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white hover:bg-[#185A32]">
+                    <i class="fa-solid fa-floppy-disk" aria-hidden="true"></i>{% translate "Salvar rascunho" %}
+                </button>
+            </div>
+        </form>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+    <script src="{% static 'audits/unit_audit_report_form.js' %}" defer></script>
+{% endblock %}

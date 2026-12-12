@@ -1,0 +1,131 @@
+{% load i18n %}
+
+<section class="approval-card approval-actions" aria-labelledby="approval-action-title">
+    <div class="approval-card-header">
+        <div class="approval-title-group">
+            <span class="approval-icon-badge" aria-hidden="true">
+                {% if batch.status == 'completed' %}
+                    <i class="fa-solid fa-circle-check"></i>
+                {% else %}
+                    <i class="fa-solid fa-wallet"></i>
+                {% endif %}
+            </span>
+            <h2 id="approval-action-title" tabindex="-1">
+                {% if pending_attempts or batch.status == 'approval_submitted' or batch.status == 'cancel_submitted' %}
+                    {% translate "Acompanhe a transação" %}
+                {% elif approval_available %}
+                    {% translate "Confirme na carteira" %}
+                {% elif batch.status == 'completed' %}
+                    {% translate "Emissão confirmada" %}
+                {% else %}
+                    {% translate "Situação da assinatura" %}
+                {% endif %}
+            </h2>
+        </div>
+    </div>
+
+    <div class="approval-card-body approval-actions-body">
+
+    {% if pending_attempts %}
+        {% for attempt in pending_attempts %}
+            <div class="approval-attempt">
+                <h3>{{ attempt.get_kind_display }}</h3>
+                {% if attempt.transaction.status == 'submitted' %}
+                    <p class="approval-muted">{% translate "A transação ainda aguarda confirmação da rede." %}</p>
+                    <button type="button" class="approval-button approval-button-secondary" data-participant-confirm="{{ attempt.pk }}">
+                        {% translate "Consultar confirmação" %}
+                    </button>
+                {% else %}
+                    <p class="approval-muted" id="participant-recovery-{{ attempt.pk }}">{% translate "Consulte a atividade da sua carteira. Se a transação foi enviada, informe a hash abaixo." %}</p>
+                    <form data-participant-hash-form="{{ attempt.pk }}">
+                        <label class="approval-label-with-icon" for="participant-hash-{{ attempt.pk }}"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i>{% translate "Hash retornada pela carteira" %}</label>
+                        <input id="participant-hash-{{ attempt.pk }}" name="transaction_hash" required spellcheck="false"
+                            autocomplete="off" placeholder="0x…" aria-describedby="participant-recovery-{{ attempt.pk }}">
+                        <button type="submit" class="approval-button approval-button-secondary">{% translate "Conferir hash" %}</button>
+                    </form>
+                {% endif %}
+            </div>
+        {% endfor %}
+    {% elif approval_available %}
+        <p class="approval-muted">{% translate "Confira os dados do lote e confirme a transação na sua carteira para receber os tokens. A carteira paga a taxa da rede." %}</p>
+        <dl class="approval-wallet approval-wallet-split">
+            <div>
+                <dt class="approval-label-with-icon"><i class="fa-solid fa-wallet" aria-hidden="true"></i>{% translate "Carteira do depositante" %}</dt>
+                <dd><code>{{ batch.participant.wallet_address_normalized }}</code></dd>
+            </div>
+            <div>
+                <dt class="approval-label-with-icon"><i class="fa-solid fa-hexagon-nodes" aria-hidden="true"></i>{% translate "Rede" %}</dt>
+                <dd>{{ batch.network.name }}</dd>
+            </div>
+        </dl>
+        <button type="button" class="approval-button" data-participant-approve>
+            {% translate "Assinar com a carteira" %}
+        </button>
+        <noscript><p class="approval-muted">{% translate "Ative o JavaScript no navegador para usar a carteira." %}</p></noscript>
+    {% elif batch.status == 'completed' %}
+        <p class="approval-muted">{% translate "A aprovação e a emissão foram confirmadas na blockchain. Seus tokens SJC já foram enviados para a sua carteira — caso ainda não apareçam na MetaMask, basta importar o endereço do contrato SojaCoin na aba de tokens." %}</p>
+        {% if issuance_display %}
+            <dl class="approval-wallet">
+                <div>
+                    <dt>{% translate "Recebido na sua carteira" %}</dt>
+                    <dd class="approval-token-amount">{{ issuance_display.participant_amount }} SJC</dd>
+                </div>
+                <div>
+                    <dt>{% translate "Saldo atual na carteira" %}</dt>
+                    <dd>{% if issuance_display.balance != None %}{{ issuance_display.balance }} SJC{% else %}{% translate "Indisponível nesta consulta" %}{% endif %}</dd>
+                </div>
+            </dl>
+            <details class="approval-disclosure">
+                <summary>{% translate "Detalhes da emissão" %}</summary>
+                <dl class="approval-tech">
+                    <div><dt>{% translate "Emitido nesta operação" %}</dt><dd>{{ issuance_display.issued_amount }} SJC</dd></div>
+                    {% if issuance_display.balance_block_number != None %}
+                        <div><dt>{% translate "Consulta no bloco" %}</dt><dd>{{ issuance_display.balance_block_number }}</dd></div>
+                    {% endif %}
+                    <div><dt>{% translate "Contrato do token" %}</dt><dd><code>{{ issuance_display.token_address }}</code></dd></div>
+                    <div><dt>{% translate "Transação confirmada · bloco" %} {{ issuance_display.block_number }}</dt><dd><code>{{ issuance_display.transaction_hash }}</code></dd></div>
+                </dl>
+            </details>
+        {% endif %}
+    {% elif batch.status == 'needs_review' %}
+        <p class="approval-muted">{% translate "A empresa precisa conferir o lote antes de continuar." %}</p>
+    {% elif batch.status == 'canceled' %}
+        <p class="approval-muted">{% translate "O lote foi cancelado e o recebimento foi liberado após a confirmação." %}</p>
+    {% elif approval_expired %}
+        <p class="approval-muted">{% translate "O prazo de aprovação terminou. O lote ainda bloqueia a carga até que um cancelamento seja confirmado." %}</p>
+    {% elif batch.status == 'approval_submitted' %}
+        <p class="approval-muted">{% translate "Aguardando confirmação da aprovação e emissão." %}</p>
+    {% elif batch.status == 'cancel_submitted' %}
+        <p class="approval-muted">{% translate "O cancelamento aguarda confirmação da rede." %}</p>
+    {% else %}
+        <p class="approval-muted">{% translate "A assinatura está indisponível para este lote." %}</p>
+    {% endif %}
+
+    {% if cancellation_available %}
+        <details class="approval-disclosure">
+            <summary>{% translate "Opções de cancelamento" %}</summary>
+            <p class="approval-muted">{% translate "Se não concordar com os dados, você pode cancelar o lote pela carteira indicada. A carga só será liberada após a rede confirmar." %}</p>
+            <button type="button" class="approval-button approval-button-danger" data-participant-cancel>
+                {% translate "Cancelar lote" %}
+            </button>
+        </details>
+    {% endif %}
+
+    <p id="participant-batch-message" class="approval-message" role="status"></p>
+
+    {% if history_attempts %}
+        <details class="approval-disclosure">
+            <summary>{% translate "Histórico da carteira" %}</summary>
+            <ul class="approval-history">
+                {% for attempt in history_attempts %}
+                    <li>
+                        <p>{{ attempt.get_kind_display }} · {{ attempt.transaction.get_status_display }}</p>
+                        {% if attempt.transaction.transaction_hash %}<code>{{ attempt.transaction.transaction_hash }}</code>{% endif %}
+                        {% if attempt.transaction.error_message %}<p class="approval-muted">{% translate attempt.transaction.error_message %}</p>{% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        </details>
+    {% endif %}
+    </div>
+</section>

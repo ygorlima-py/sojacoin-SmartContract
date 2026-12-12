@@ -436,9 +436,6 @@ msgstr "An optional contact telephone number."
 msgid "Aprovação e emissão confirmadas."
 msgstr "Approval and issuance confirmed."
 
-msgid "As três transações do recebimento precisam estar confirmadas."
-msgstr "All three receipt transactions must be confirmed."
-
 msgid "Ativa"
 msgstr "Active"
 
@@ -654,9 +651,6 @@ msgstr "Address"
 
 msgid "Endereço do contrato"
 msgstr "Contract address"
-
-msgid "Envia os campos do romaneio e a hash do PDF para confirmLoadReceipt."
-msgstr "Sends the weighing ticket fields and PDF hash to confirmLoadReceipt."
 
 msgid "Envie este documento em um arquivo PDF."
 msgstr "Upload this document as a PDF file."
@@ -982,8 +976,14 @@ msgstr "Link copied"
 msgid "Link copiado."
 msgstr "Link copied."
 
-msgid "Link criado. Copie e encaminhe ao participante; gerar outro invalida este."
-msgstr "Link created. Copy and send it to the participant; creating another link will invalidate this one."
+msgid "Revise a transação na sua carteira e confirme para continuar."
+msgstr "Review the transaction in your wallet and confirm to continue."
+
+msgid "Aguardando a conexão da carteira."
+msgstr "Waiting for your wallet to connect."
+
+msgid "Solicitação enviada por e-mail ao participante. O link também está disponível para cópia; gerar outro o invalidará."
+msgstr "The signature request was emailed to the participant. You can also copy the link; generating another will invalidate this one."
 
 msgid "Link de aceite para copiar"
 msgstr "Acceptance link to copy"
@@ -1304,7 +1304,7 @@ msgid "O evento BatchCanceled não corresponde à carteira autorizada."
 msgstr "The BatchCanceled event does not match the authorized wallet."
 
 msgid "O evento BatchCreated diverge do lote preparado pelo SaaS."
-msgstr "The BatchCreated event differs from the batch prepared by the SaaS."
+msgstr "The BatchCreated event differs from the batch prepared on the platform."
 
 msgid "O evento BatchCreated não corresponde ao estado das cargas no bloco."
 msgstr "The BatchCreated event does not match the load state at that block."
@@ -1370,7 +1370,7 @@ msgid "O lote já tem uma aprovação ou cancelamento em andamento."
 msgstr "An approval or cancellation is already in progress for this batch."
 
 msgid "O lote na rede não corresponde ao recebimento salvo no SaaS."
-msgstr "The on-chain batch does not match the receipt saved in the SaaS."
+msgstr "The on-chain batch does not match the receipt saved on the platform."
 
 msgid "O lote não aparece aprovado no estado da blockchain deste bloco."
 msgstr "The batch is not approved in the blockchain state at this block."
@@ -1385,7 +1385,7 @@ msgid "O lote não pertence à empresa selecionada."
 msgstr "The batch does not belong to the selected company."
 
 msgid "O lote salvo no SaaS diverge do estado atual na blockchain."
-msgstr "The batch saved in the SaaS differs from its current blockchain state."
+msgstr "The batch saved on the platform differs from its current blockchain state."
 
 msgid "O módulo de lotes está ligado a outra SojaCoin."
 msgstr "The batch module is linked to a different SojaCoin contract."
@@ -1481,7 +1481,7 @@ msgid "Opcional. Se enviado, seu hash também ficará vinculado ao recebimento."
 msgstr "Optional. If uploaded, its hash will also be linked to the receipt."
 
 msgid "Os dados enviados diferem da chamada salva no SaaS."
-msgstr "The submitted data differs from the call saved in the SaaS."
+msgstr "The submitted data differs from the call saved on the platform."
 
 msgid "Os dados enviados não correspondem à chamada preparada."
 msgstr "The submitted data does not match the prepared call."
@@ -1499,7 +1499,7 @@ msgid "Os eventos ERC-20 não correspondem à quantidade de TokensIssued."
 msgstr "The ERC-20 events do not match the TokensIssued amount."
 
 msgid "Os eventos de aprovação e emissão divergem do lote salvo no SaaS."
-msgstr "The approval and issuance events differ from the batch saved in the SaaS."
+msgstr "The approval and issuance events differ from the batch saved on the platform."
 
 msgid "Outra solicitação já iniciou um lote para esta carga."
 msgstr "Another request has already started a batch for this load."
@@ -1866,3 +1866,156 @@ msgstr "issuance"
 
 msgid "recebimento"
 msgstr "receiving"
+
+msgid "Esta transação já foi enviada. Consulte a confirmação existente."
+msgstr "This transaction was already submitted. Check its existing confirmation."
+
+msgid "O envio ficou incerto. Informe a hash retornada pela carteira para recuperar esta tentativa; ela não será enviada novamente."
+msgstr "The submission result is uncertain. Enter the hash returned by your wallet to recover this attempt; it will not be sent again."
+
+msgid "A carteira recusou a solicitação. Você pode tentar o registro novamente."
+msgstr "The wallet declined the request. You can try the registration again."
+
+msgid "A carteira não informou se transmitiu a transação. Não envie outra: recupere esta tentativa usando a hash, se ela aparecer na carteira."
+msgstr "The wallet did not report whether it submitted the transaction. Do not send another one; recover this attempt with its hash if it appears in your wallet."
+
+msgid "Não foi possível preparar o registro."
+msgstr "The registration request could not be prepared."
+
+msgid "A rede ainda não confirmou o recebimento. Consulte novamente depois."
+msgstr "The network has not confirmed the receipt yet. Check again later."
+
+msgid "A transação foi revertida. Você pode tentar o registro novamente."
+msgstr "The transaction reverted. You can try the registration again."
+
+msgid "Recebimento confirmado. ID na rede: %(depositId)s."
+msgstr "Receipt confirmed. Network ID: %(depositId)s."
+
+msgid "Recebimento confirmado na blockchain."
+msgstr "Receipt confirmed on the blockchain."
+
+msgid "A transação exige conferência: os dados confirmados diferem do esperado. O recebimento foi bloqueado."
+msgstr "This transaction needs review: the confirmed data differs from what was expected. The receipt has been blocked."
+
+msgid "Reenviar link de aceite por e-mail"
+msgstr "Resend acceptance link by email"
+
+msgid "A tentativa foi mantida para conferência."
+msgstr "The attempt was kept for review."
+
+msgid "Abra esta página em um navegador com uma carteira EVM."
+msgstr "Open this page in a browser with an EVM wallet."
+
+msgid "Conecte a carteira dona do contrato."
+msgstr "Connect the contract owner's wallet."
+
+msgid "Conferindo a mesma hash na rede…"
+msgstr "Checking the same hash on the network…"
+
+msgid "Conferindo o auditor e preparando a transação…"
+msgstr "Checking the auditor and preparing the transaction…"
+
+msgid "Confirme a designação na carteira dona."
+msgstr "Confirm the assignment with the contract owner's wallet."
+
+msgid "Informe a hash da atividade da carteira."
+msgstr "Enter the transaction hash from the wallet activity."
+
+msgid "Já existe uma tentativa aberta. Confira a hash ou a confirmação antes de continuar."
+msgstr "An attempt is already open. Check its hash or confirmation before continuing."
+
+msgid "Não foi possível concluir a designação."
+msgstr "Could not complete the assignment."
+
+msgid "Não foi possível saber se a solicitação foi enviada. Confira a atividade da carteira e recupere esta tentativa pela hash."
+msgstr "It is unclear whether the request was sent. Check the wallet activity and recover this attempt using its hash."
+
+msgid "O quadro não foi atualizado. Recarregue a página para conferir."
+msgstr "The panel was not updated. Reload the page to check it."
+
+msgid "O servidor não retornou o quadro de designação."
+msgstr "The server did not return the assignment panel."
+
+msgid "Selecione uma pessoa e uma carteira verificadas."
+msgstr "Select a person and a verified wallet."
+
+msgid "Troque a carteira para a rede BNB Smart Chain Testnet."
+msgstr "Switch the wallet to BNB Smart Chain Testnet."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual do SaaS."
+msgstr "The unit's on-chain registration does not match the platform's current record."
+
+msgid "O registro da unidade na rede não corresponde ao cadastro atual da plataforma."
+msgstr "The unit's on-chain registration does not match the platform's current record."
+
+msgid "A versão de termos confirmada no SaaS difere da autorização atual na blockchain."
+msgstr "The terms version confirmed on the platform differs from the current blockchain authorization."
+
+msgid "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
+msgstr "The terms version confirmed on the platform differs from the current blockchain authorization."
+
+msgid "Os eventos do recebimento divergem dos dados preparados no SaaS."
+msgstr "The receipt events differ from the data prepared on the platform."
+
+msgid "Os eventos do recebimento divergem dos dados preparados na plataforma."
+msgstr "The receipt events differ from the data prepared on the platform."
+
+msgid "O evento BatchCreated diverge do lote preparado pela plataforma."
+msgstr "The BatchCreated event differs from the batch prepared on the platform."
+
+msgid "Os eventos de aprovação e emissão divergem do lote salvo na plataforma."
+msgstr "The approval and issuance events differ from the batch saved on the platform."
+
+msgid "O lote salvo na plataforma diverge do estado atual na blockchain."
+msgstr "The batch saved on the platform differs from its current blockchain state."
+
+msgid "O lote na rede não corresponde ao recebimento salvo na plataforma."
+msgstr "The on-chain batch does not match the receipt saved on the platform."
+
+msgid "Os dados enviados diferem da chamada salva na plataforma."
+msgstr "The submitted data differs from the call saved on the platform."
+
+msgid "A carteira conectada mudou. Conecte novamente a carteira usada na preparação."
+msgstr "The connected wallet changed. Reconnect the wallet used to prepare the transaction."
+
+msgid "Não foi possível mostrar as opções de envio. Atualize a página."
+msgstr "Could not show the submission options. Refresh the page."
+
+msgid "A transação está preparada, mas ainda não foi enviada à blockchain."
+msgstr "The transaction is prepared but has not been sent to the blockchain yet."
+
+msgid "Envio cancelado antes de abrir a carteira."
+msgstr "Submission canceled before opening the wallet."
+
+msgid "Não foi possível cancelar o envio."
+msgstr "Could not cancel the submission."
+
+msgid "O servidor não confirmou a etapa de envio. Não envie outra: atualize a página e confira o estado da tentativa."
+msgstr "The server did not confirm the submission step. Do not submit again; refresh the page and check the attempt status."
+
+msgid "Abra este link em um navegador com MetaMask ou outra carteira EVM."
+msgstr "Open this link in a browser with MetaMask or another EVM wallet."
+
+msgid "A carteira conectada não corresponde ao detentor deste resgate."
+msgstr "The connected wallet does not match this redemption holder."
+
+msgid "A carteira está na rede %(chainId)s. Troque para a rede do resgate (ID %(expected)s)."
+msgstr "The wallet is on network %(chainId)s. Switch to the redemption network (ID %(expected)s)."
+
+msgid "Esta tentativa já abriu a carteira. Informe a hash exibida ou aguarde a confirmação."
+msgstr "This attempt already opened the wallet. Enter the displayed hash or wait for confirmation."
+
+msgid "Você recusou o envio na carteira. Você pode tentar novamente quando desejar."
+msgstr "You declined the submission in your wallet. You can try again whenever you wish."
+
+msgid "A carteira não retornou uma confirmação clara. Se uma hash foi exibida, informe-a abaixo."
+msgstr "The wallet did not return a clear confirmation. If a hash appeared, enter it below."
+
+msgid "Hash registrada. Consultando confirmação na blockchain..."
+msgstr "Hash recorded. Checking blockchain confirmation..."
+
+msgid "A hash retornada ficou disponível abaixo para tentar registrar novamente."
+msgstr "The returned hash is available below to retry registration."
+
+msgid "Copiado"
+msgstr "Copied"

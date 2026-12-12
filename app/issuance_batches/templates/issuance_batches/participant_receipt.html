@@ -1,0 +1,70 @@
+{% load i18n %}
+
+<article class="approval-card approval-receipt" aria-labelledby="approval-receipt-{{ receipt.pk }}">
+    <div class="approval-card-header">
+        <div class="approval-title-group">
+            <span class="approval-icon-badge" aria-hidden="true"><i class="fa-solid fa-truck"></i></span>
+            <h3 id="approval-receipt-{{ receipt.pk }}">{% translate "Recebimento #" %}{{ receipt.pk }}</h3>
+        </div>
+        <p class="approval-pill">{% translate "Safra" %} {{ receipt.crop_year }}</p>
+    </div>
+
+    <div class="approval-card-body">
+        <dl class="approval-weighing">
+            <div>
+                <dt>{% translate "Peso bruto" %}</dt>
+                <dd>{{ receipt.weighing_ticket.gross_weight_kg }} kg</dd>
+            </div>
+            <div>
+                <dt>{% translate "Tara" %}</dt>
+                <dd>{{ receipt.weighing_ticket.tare_weight_kg }} kg</dd>
+            </div>
+            <div>
+                <dt>{% translate "Descontos totais" %}</dt>
+                <dd>{{ receipt.weighing_ticket.total_deductions_kg }} kg</dd>
+            </div>
+            <div>
+                <dt>{% translate "Peso líquido" %}</dt>
+                <dd>{{ row.net_weight_kg }} kg</dd>
+            </div>
+        </dl>
+
+        <div class="approval-documents">
+            <h4 class="approval-documents-title"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i>{% translate "Documentos para conferência" %}</h4>
+            {% if receipt.documents.all %}
+                <ul>
+                    {% for document in receipt.documents.all %}
+                        <li>
+                            <a class="approval-document" target="_blank" rel="noopener noreferrer"
+                                href="{% url 'issuance_batches:participant-document' token=link_token receipt_id=receipt.pk document_id=document.pk %}">
+                                <span class="approval-document-name">{{ document.get_kind_display }}</span>
+                                <span class="approval-document-action" aria-hidden="true">{% translate "Abrir PDF" %} <i class="fa fa-external-link" aria-hidden="true"></i></span>
+                                <span class="sr-only">({% translate "Abrir PDF em outra aba" %})</span>
+                            </a>
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p class="approval-muted">{% translate "Nenhum PDF está anexado ao recebimento." %}</p>
+            {% endif %}
+        </div>
+
+        <details class="approval-disclosure">
+            <summary>{% translate "Dados do depósito e da nota fiscal" %}</summary>
+            <dl class="approval-tech">
+                <div>
+                    <dt>{% translate "ID do recebimento na rede" %}</dt>
+                    <dd>{{ row.deposit_id }}</dd>
+                </div>
+                <div>
+                    <dt class="approval-label-with-icon"><i class="fa-solid fa-key" aria-hidden="true"></i>{% translate "Chave de acesso da NF-e" %}</dt>
+                    <dd><code>{{ receipt.tax_invoice.access_key }}</code></dd>
+                </div>
+                <div>
+                    <dt class="approval-label-with-icon"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i>{% translate "Hash da chave da NF-e" %}</dt>
+                    <dd><code>{{ row.invoice_key_hash }}</code></dd>
+                </div>
+            </dl>
+        </details>
+    </div>
+</article>

@@ -63,12 +63,16 @@ def read_valid_participant_terms_pdf(document: BinaryDocument) -> bytes:
         # Read one byte past the configured limit so untrusted uploads cannot
         # cause an unbounded in-memory read if their reported size is wrong.
         content = document.read(maximum_size + 1)
+        
     finally:
         document.seek(original_position)
+        
     if len(content) > maximum_size:
         raise ValidationError("O PDF excede o limite configurado.")
+    
     if not content.startswith(b"%PDF-") or b"%%EOF" not in content[-2048:]:
         raise ValidationError("O arquivo enviado não parece ser um PDF válido.")
+    
     return content
 
 

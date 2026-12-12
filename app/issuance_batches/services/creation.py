@@ -88,10 +88,13 @@ def prepare_issuance_batch(
 
     if receipt.company_id != company_id or membership.company_id != receipt.company_id:
         raise PermissionDenied("O recebimento não pertence à empresa autorizada.")
+    
     if operation.network_id != receipt.blockchain_operation.network_id:
         raise ValidationError("A rede do lote deve ser a mesma rede que confirmou o recebimento.")
+    
     if operation.status == ReceiptBlockchainOperation.Status.NEEDS_REVIEW:
         raise ValidationError("O recebimento precisa de conferência antes da criação do lote.")
+    
     if deadline <= int(timezone.now().timestamp()):
         raise ValidationError("O prazo de aprovação precisa estar no futuro.")
 

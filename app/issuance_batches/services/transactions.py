@@ -166,7 +166,7 @@ def _verify_transaction(
 
     if not HEX_BYTES_RE.fullmatch(normalized_data) or normalized_data != attempt.prepared_data:
 
-        raise ValidationError("Os dados enviados diferem da chamada salva no SaaS.")
+        raise ValidationError("Os dados enviados diferem da chamada salva na plataforma.")
     return True
 
 
