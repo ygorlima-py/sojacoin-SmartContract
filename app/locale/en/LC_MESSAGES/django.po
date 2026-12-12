@@ -6087,3 +6087,24 @@ msgstr "Sends the current active link without invalidating the URL above to the 
 
 msgid "Emite um novo link válido por 7 dias e envia para o e-mail selecionado."
 msgstr "Issues a new 7-day link and delivers it to the selected email."
+
+msgid "Ordem de resgate"
+msgstr "Redemption order"
+
+msgid "Assinatura Web3 segura"
+msgstr "Secure Web3 signing"
+
+msgid "Carteira detentora"
+msgstr "Holder wallet"
+
+msgid "Copiar"
+msgstr "Copy"
+
+msgid "1. Conferência"
+msgstr "1. Review"
+
+msgid "2. Assinatura"
+msgstr "2. Sign"
+
+msgid "3. Confirmação"
+msgstr "3. Confirm"

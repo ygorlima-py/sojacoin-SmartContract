@@ -58,7 +58,7 @@
                         data-copy-value="{{ participant_link_preview_url }}"
                         data-copy-target="participant-link-url"
                         data-copied-label="{% translate 'Copiado!' %}"
-                        class="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185832]"
+                        class="inline-flex min-h-[40px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition duration-200 hover:bg-[#185832]"
                     >
                         <i class="fa-regular fa-copy text-[12px]" aria-hidden="true"></i>
                         <span data-copy-label>{% translate "Copiar link" %}</span>
@@ -118,7 +118,7 @@
                     <button
                         type="submit"
                         {% if not request_email_form.has_email_choices %}disabled{% endif %}
-                        class="inline-flex min-h-[42px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#CBD6CC] bg-white px-4 text-[12.5px] font-semibold text-[#1E6B3C] transition hover:bg-[#F5F9F5] disabled:cursor-not-allowed disabled:opacity-60"
+                        class="inline-flex min-h-[42px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-4 text-[12.5px] font-semibold text-[#1E6B3C] transition duration-200 hover:bg-[#F5F9F5] disabled:cursor-not-allowed disabled:opacity-60"
                     >
                         <i class="fa-regular fa-paper-plane text-[12px]" aria-hidden="true"></i>
                         <span>{% translate "Enviar por e-mail" %}</span>

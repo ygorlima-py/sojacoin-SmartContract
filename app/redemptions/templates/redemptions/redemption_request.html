@@ -12,22 +12,30 @@
     <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <link rel="stylesheet" href="{% static 'redemptions/css/redemption_request.css' %}">
     <script src="{% url 'javascript-catalog' %}"></script>
 </head>
 <body class="min-h-screen bg-[#F6F7F4] font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A] antialiased">
     <header class="border-b border-[#E2E5DE] bg-white">
-        <div class="mx-auto flex min-h-16 max-w-[1240px] items-center justify-between gap-4 px-4 py-2.5 sm:px-6 lg:px-8">
+        <div class="mx-auto flex min-h-16 max-w-[1200px] items-center justify-between gap-4 px-4 py-2.5 sm:px-6 lg:px-8">
             <div class="flex items-center gap-3">
-                {% include "includes/brand_logo.html" with logo_class="h-[38px] w-auto object-contain" only %}
-                <span class="hidden border-l border-[#E2E5DE] pl-3 text-[12px] font-medium text-[#657268] sm:inline">
-                    {% translate "Solicitação de resgate" %}
+                {% include "includes/brand_logo.html" with logo_class="h-[36px] w-auto object-contain" only %}
+                <span class="hidden border-l border-[#E2E5DE] pl-3 text-[12px] font-medium text-[#536057] sm:inline">
+                    {% translate "Ordem de resgate" %}
                 </span>
             </div>
-            {% include "includes/language_switcher.html" %}
+
+            <div class="flex items-center gap-3">
+                <span class="hidden items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11px] font-medium text-[#465349] md:inline-flex">
+                    <i class="fa-solid fa-shield-halved text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "Assinatura Web3 segura" %}</span>
+                </span>
+                {% include "includes/language_switcher.html" %}
+            </div>
         </div>
     </header>
 
-    <main class="mx-auto max-w-[1240px] px-4 py-6 sm:px-6 lg:px-8">
+    <main class="mx-auto max-w-[1200px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <form id="redemption-request-csrf" class="hidden">{% csrf_token %}</form>
 
         <div id="redemption-request-flow"
@@ -39,15 +47,22 @@
             data-hash-template="{% url 'redemptions:participant_request_hash' token=token attempt_id=0 %}"
             data-rejected-template="{% url 'redemptions:participant_request_rejected' token=token attempt_id=0 %}"
             data-confirm-template="{% url 'redemptions:participant_request_confirm' token=token attempt_id=0 %}"
-            class="space-y-5">
+            class="space-y-6">
 
+            {# Order heading & live status pills #}
             <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                 <div class="min-w-0">
-                    <p class="flex items-center gap-1.5 text-[12px] font-medium text-[#657268]">
-                        <i class="fa-regular fa-building text-[11px]" aria-hidden="true"></i>
-                        <span>{{ company.trade_name|default:company.legal_name }} · {{ unit.name }}</span>
+                    <p class="flex flex-wrap items-center gap-2 text-[12px] font-medium text-[#657268]">
+                        <span class="inline-flex items-center gap-1.5">
+                            <i class="fa-regular fa-building text-[11px]" aria-hidden="true"></i>
+                            <span>{{ company.trade_name|default:company.legal_name }}</span>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{{ unit.name }}</span>
+                        <span aria-hidden="true">·</span>
+                        <span class="tabular-nums">{% translate "Resgate #" %}{{ redemption.pk }}</span>
                     </p>
-                    <h1 class="mt-1 text-[24px] font-bold tracking-[-0.025em] text-[#17211A]">
+                    <h1 class="mt-1.5 text-[23px] font-bold tracking-[-0.025em] text-[#17211A] sm:text-[26px]">
                         {% translate "Confirme e envie sua solicitação de resgate" %}
                     </h1>
                     <p class="mt-1 text-[13px] text-[#5C685E]">
@@ -56,112 +71,156 @@
                 </div>
 
                 <div class="flex shrink-0 flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#536057]">
+                        <i class="fa-solid fa-network-wired text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                        <span>{{ network.name }}</span>
+                    </span>
+
                     {% if redemption.chain_redemption_id %}
                         <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[12px] font-semibold text-[#1E6B3C]">
-                            <i class="fa-solid fa-circle-check text-[11px]" aria-hidden="true"></i>
+                            <span class="h-1.5 w-1.5 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
                             {% translate "Solicitação registrada" %} · #{{ redemption.chain_redemption_id }}
                         </span>
                     {% elif attempt and attempt.transaction.status == "submitted" %}
                         <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[12px] font-semibold text-[#344238]">
-                            <i class="fa-solid fa-clock text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                            <span class="h-1.5 w-1.5 rounded-full bg-[#B45309]" aria-hidden="true"></span>
                             {% translate "Aguardando confirmação na rede" %}
                         </span>
                     {% elif attempt and attempt.transaction.status == "prepared" and attempt.is_open and attempt.submission_started_at %}
                         <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[12px] font-semibold text-[#75520A]">
-                            <i class="fa-solid fa-triangle-exclamation text-[11px]" aria-hidden="true"></i>
+                            <span class="h-1.5 w-1.5 rounded-full bg-[#B45309]" aria-hidden="true"></span>
                             {% translate "Envio pendente de verificação" %}
                         </span>
                     {% else %}
                         <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[12px] font-semibold text-[#344238]">
-                            <i class="fa-regular fa-clock text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                            <span class="h-1.5 w-1.5 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
                             {% translate "Aguardando assinatura" %}
                         </span>
                     {% endif %}
                 </div>
             </div>
 
-            <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
-                {# Left column: Redemption details and custody summary #}
+            <div class="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_400px] lg:items-start">
+                {# Left column: Fintech receipt-style redemption order #}
                 <div class="space-y-5">
-                    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-                        <div class="flex items-center gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
-                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
-                                <i class="fa-solid fa-scale-balanced"></i>
-                            </span>
-                            <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Resumo da solicitação" %}</h2>
-                        </div>
-
-                        <div class="space-y-4 p-5 sm:p-6">
-                            <dl class="grid gap-3 sm:grid-cols-3">
-                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
-                                    <dt class="text-[11px] font-medium text-[#657268]">{% translate "Quantidade SJC" %}</dt>
-                                    <dd class="mt-1 text-[20px] tabular-nums text-[#17211A]">{{ amount_sjc|floatformat:2 }} SJC</dd>
-                                </div>
-                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
-                                    <dt class="text-[11px] font-medium text-[#657268]">{% translate "Massa equivalente" %}</dt>
-                                    <dd class="mt-1 text-[20px] tabular-nums text-[#17211A]">{{ mass_kg|floatformat:2 }} kg</dd>
-                                </div>
-                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
-                                    <dt class="text-[11px] font-medium text-[#657268]">{% translate "Unidades mínimas" %}</dt>
-                                    <dd class="mt-1 text-[20px] tabular-nums text-[#17211A]">{{ minimal_units }}</dd>
-                                </div>
-                            </dl>
-
-                            <dl class="grid gap-3 sm:grid-cols-2">
-                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3">
-                                    <dt class="text-[11px] font-medium text-[#657268]">{% translate "Participante detentor" %}</dt>
-                                    <dd class="mt-1 text-[13.5px] text-[#17211A]">{{ participant.name }}</dd>
-                                </div>
-                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3">
-                                    <dt class="text-[11px] font-medium text-[#657268]">{% translate "Modalidade do resgate" %}</dt>
-                                    <dd class="mt-1 text-[13.5px] text-[#17211A]">{{ redemption.get_kind_display }}</dd>
-                                </div>
-                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3">
-                                    <dt class="text-[11px] font-medium text-[#657268]">{% translate "Unidade física selecionada" %}</dt>
-                                    <dd class="mt-1 text-[13.5px] text-[#17211A]">{{ unit.name }} (ID #{{ redemption.unit_chain_id }})</dd>
-                                </div>
-                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3">
-                                    <dt class="text-[11px] font-medium text-[#657268]">{% translate "Rede e contrato" %}</dt>
-                                    <dd class="mt-1 text-[13.5px] text-[#17211A]">{{ network.name }} (ID {{ network.chain_id }})</dd>
-                                </div>
-                            </dl>
-
-                            <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3">
-                                <p class="text-[11px] font-medium text-[#657268]">{% translate "Contrato SojaCoin" %}</p>
-                                <p class="mt-1 break-all font-mono text-[11.5px] text-[#17211A]">{{ contract_address }}</p>
+                    <section class="fintech-order-card overflow-hidden rounded-[14px] border border-[#E2E5DE] border-t-[3px] border-t-[#1E6B3C] bg-white">
+                        {# Amount hero header #}
+                        <div class="flex flex-col gap-4 border-b border-[#ECEFEA] px-5 py-5 sm:flex-row sm:items-end sm:justify-between sm:px-6">
+                            <div>
+                                <p class="text-[11.5px] font-medium uppercase tracking-[.05em] text-[#657268]">
+                                    {% translate "Volume solicitado" %}
+                                </p>
+                                <p class="fintech-amount mt-1.5 text-[32px] font-bold leading-none text-[#17211A] sm:text-[36px]">
+                                    {{ amount_sjc|floatformat:2 }} SJC
+                                </p>
                             </div>
 
-                            {% if redemption.notes %}
-                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3">
-                                    <p class="text-[11px] font-medium text-[#657268]">{% translate "Observações do pedido" %}</p>
-                                    <p class="mt-1 whitespace-pre-line text-[13px] leading-5 text-[#17211A]">{{ redemption.notes }}</p>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-1.5 text-[12.5px] font-medium tabular-nums text-[#17211A]">
+                                    <i class="fa-solid fa-scale-balanced text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                                    <span>{{ mass_kg|floatformat:2 }} kg</span>
+                                </span>
+                                <span class="inline-flex items-center rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-1.5 text-[12px] tabular-nums text-[#536057]">
+                                    {{ minimal_units }} {% translate "unid. mín." %}
+                                </span>
+                            </div>
+                        </div>
+
+                        {# Structured fintech ledger details #}
+                        <div class="px-5 py-2 sm:px-6">
+                            <dl class="divide-y divide-[#ECEFEA]">
+                                <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                                    <dt class="text-[12px] font-medium text-[#657268]">{% translate "Participante detentor" %}</dt>
+                                    <dd class="text-[13.5px] font-medium text-[#17211A] sm:text-right">{{ participant.name }}</dd>
                                 </div>
-                            {% endif %}
+
+                                <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                                    <dt class="text-[12px] font-medium text-[#657268]">{% translate "Carteira detentora" %}</dt>
+                                    <dd class="flex min-w-0 items-center gap-2 sm:justify-end">
+                                        <span class="font-mono text-[12px] text-[#17211A]" title="{{ redemption.holder_address }}">{{ holder_address_short }}</span>
+                                        <button
+                                            type="button"
+                                            data-copy-value="{{ redemption.holder_address }}"
+                                            class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1 text-[10.5px] font-medium text-[#465349] transition duration-200 hover:border-[#CBD6CC] hover:text-[#1E6B3C]"
+                                        >
+                                            <i class="fa-regular fa-copy text-[10px]" aria-hidden="true"></i>
+                                            <span>{% translate "Copiar" %}</span>
+                                        </button>
+                                    </dd>
+                                </div>
+
+                                <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                                    <dt class="text-[12px] font-medium text-[#657268]">{% translate "Modalidade do resgate" %}</dt>
+                                    <dd class="text-[13.5px] font-medium text-[#17211A] sm:text-right">{{ redemption.get_kind_display }}</dd>
+                                </div>
+
+                                <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                                    <dt class="text-[12px] font-medium text-[#657268]">{% translate "Unidade física selecionada" %}</dt>
+                                    <dd class="text-[13.5px] text-[#17211A] sm:text-right">{{ unit.name }} <span class="text-[#657268]">(ID #{{ redemption.unit_chain_id }})</span></dd>
+                                </div>
+
+                                <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                                    <dt class="text-[12px] font-medium text-[#657268]">{% translate "Rede e contrato" %}</dt>
+                                    <dd class="text-[13.5px] text-[#17211A] sm:text-right">{{ network.name }} <span class="text-[#657268]">(ID {{ network.chain_id }})</span></dd>
+                                </div>
+
+                                <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                                    <dt class="text-[12px] font-medium text-[#657268]">{% translate "Endereço do contrato" %}</dt>
+                                    <dd class="flex min-w-0 items-center gap-2 sm:justify-end">
+                                        <span class="truncate font-mono text-[11.5px] text-[#17211A]" title="{{ contract_address }}">{{ contract_address }}</span>
+                                        <button
+                                            type="button"
+                                            data-copy-value="{{ contract_address }}"
+                                            class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1 text-[10.5px] font-medium text-[#465349] transition duration-200 hover:border-[#CBD6CC] hover:text-[#1E6B3C]"
+                                        >
+                                            <i class="fa-regular fa-copy text-[10px]" aria-hidden="true"></i>
+                                            <span>{% translate "Copiar" %}</span>
+                                        </button>
+                                    </dd>
+                                </div>
+
+                                <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                                    <dt class="text-[12px] font-medium text-[#657268]">{% translate "Válido até" %}</dt>
+                                    <dd class="text-[13px] tabular-nums text-[#17211A] sm:text-right">{{ link.expires_at|date:"d/m/Y H:i" }}</dd>
+                                </div>
+
+                                {% if redemption.notes %}
+                                    <div class="flex flex-col gap-1 py-3.5 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                                        <dt class="text-[12px] font-medium text-[#657268]">{% translate "Observações do pedido" %}</dt>
+                                        <dd class="whitespace-pre-line text-[13px] leading-5 text-[#17211A] sm:max-w-[60%] sm:text-right">{{ redemption.notes }}</dd>
+                                    </div>
+                                {% endif %}
+                            </dl>
                         </div>
                     </section>
 
+                    {# Custody guarantee cards #}
                     <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-                        <div class="flex items-center gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
-                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                        <div class="flex items-center gap-3 border-b border-[#ECEFEA] bg-white px-5 py-3.5 sm:px-6">
+                            <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[13px] text-[#1E6B3C]" aria-hidden="true">
                                 <i class="fa-solid fa-lock"></i>
                             </span>
-                            <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Como funciona a custódia na rede" %}</h2>
+                            <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Como funciona a custódia na rede" %}</h2>
                         </div>
-                        <div class="space-y-2.5 p-5 text-[12.5px] leading-5 text-[#536057] sm:p-6">
-                            <p>{% translate "Ao confirmar a transação na MetaMask, seus tokens SJC saem do saldo livre e ficam em custódia no contrato inteligente até que o armazém autorize e conclua o resgate." %}</p>
-                            <p>{% translate "Se for retirada física com sobra no embarque, a diferença não entregue em soja volta automaticamente em SJC para a sua carteira no fechamento do resgate." %}</p>
+                        <div class="grid gap-4 p-5 text-[12.5px] leading-5 text-[#536057] sm:grid-cols-2 sm:p-6">
+                            <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                                <p>{% translate "Ao confirmar a transação na MetaMask, seus tokens SJC saem do saldo livre e ficam em custódia no contrato inteligente até que o armazém autorize e conclua o resgate." %}</p>
+                            </div>
+                            <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                                <p>{% translate "Se for retirada física com sobra no embarque, a diferença não entregue em soja volta automaticamente em SJC para a sua carteira no fechamento do resgate." %}</p>
+                            </div>
                         </div>
                     </section>
                 </div>
 
-                {# Right column: MetaMask transaction workflow #}
-                <aside class="space-y-4">
-                    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-                        <div class="flex items-center gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4">
-                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                {# Right column: Sticky fintech checkout / MetaMask signing panel #}
+                <aside class="space-y-4 lg:sticky lg:top-6">
+                    <section class="fintech-checkout-card overflow-hidden rounded-[14px] border border-[#E2E5DE] bg-white">
+                        <div class="flex items-center gap-3 border-b border-[#ECEFEA] bg-white px-5 py-4">
+                            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[9px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
                                 <i class="fa-solid fa-wallet"></i>
                             </span>
-                            <div>
+                            <div class="min-w-0">
                                 <h2 class="text-[15px] font-semibold text-[#17211A]">
                                     {% if redemption.chain_redemption_id %}
                                         {% translate "Solicitação concluída" %}
@@ -179,6 +238,40 @@
                                     {{ network.name }} · ID {{ network.chain_id }}
                                 </p>
                             </div>
+                        </div>
+
+                        {# Micro 3-step authorization rail #}
+                        <div class="border-b border-[#ECEFEA] px-5 py-3">
+                            <ol class="grid grid-cols-[auto_1fr_auto_1fr_auto] items-center gap-2 text-[11px] font-medium">
+                                <li class="flex items-center gap-1.5 text-[#1E6B3C]">
+                                    <span class="flex h-5 w-5 items-center justify-center rounded-full bg-[#1E6B3C] text-[9px] text-white" aria-hidden="true">
+                                        <i class="fa-solid fa-check"></i>
+                                    </span>
+                                    <span>{% translate "1. Conferência" %}</span>
+                                </li>
+                                <li class="fintech-mini-rail fintech-mini-rail--done rounded-full" aria-hidden="true"></li>
+                                <li class="flex items-center gap-1.5 {% if redemption.chain_redemption_id or attempt and attempt.transaction.status == 'submitted' %}text-[#1E6B3C]{% else %}text-[#17211A]{% endif %}">
+                                    {% if redemption.chain_redemption_id or attempt and attempt.transaction.status == "submitted" %}
+                                        <span class="flex h-5 w-5 items-center justify-center rounded-full bg-[#1E6B3C] text-[9px] text-white" aria-hidden="true">
+                                            <i class="fa-solid fa-check"></i>
+                                        </span>
+                                    {% else %}
+                                        <span class="flex h-5 w-5 items-center justify-center rounded-full border border-[#1E6B3C] bg-white text-[10px] font-bold text-[#1E6B3C]" aria-hidden="true">2</span>
+                                    {% endif %}
+                                    <span>{% translate "2. Assinatura" %}</span>
+                                </li>
+                                <li class="fintech-mini-rail {% if redemption.chain_redemption_id %}fintech-mini-rail--done{% endif %} rounded-full" aria-hidden="true"></li>
+                                <li class="flex items-center gap-1.5 {% if redemption.chain_redemption_id %}text-[#1E6B3C]{% elif attempt and attempt.transaction.status == 'submitted' %}text-[#17211A]{% else %}text-[#7A867D]{% endif %}">
+                                    {% if redemption.chain_redemption_id %}
+                                        <span class="flex h-5 w-5 items-center justify-center rounded-full bg-[#1E6B3C] text-[9px] text-white" aria-hidden="true">
+                                            <i class="fa-solid fa-check"></i>
+                                        </span>
+                                    {% else %}
+                                        <span class="flex h-5 w-5 items-center justify-center rounded-full border {% if attempt and attempt.transaction.status == 'submitted' %}border-[#1E6B3C] text-[#1E6B3C]{% else %}border-[#D7DDD4] text-[#7A867D]{% endif %} bg-white text-[10px] font-bold" aria-hidden="true">3</span>
+                                    {% endif %}
+                                    <span>{% translate "3. Confirmação" %}</span>
+                                </li>
+                            </ol>
                         </div>
 
                         <div class="p-5">
@@ -201,7 +294,7 @@
                                     <div class="mt-3 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
                                         <div class="flex items-center justify-between gap-2">
                                             <span class="text-[10.5px] font-medium uppercase tracking-[.05em] text-[#657268]">{% translate "Hash da transação" %}</span>
-                                            <button type="button" data-copy-value="{{ attempt.transaction.transaction_hash }}" class="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-[#D7DDD4] bg-white px-2 py-0.5 text-[10px] font-medium text-[#344238] transition hover:bg-[#F6F7F4]">
+                                            <button type="button" data-copy-value="{{ attempt.transaction.transaction_hash }}" class="inline-flex cursor-pointer items-center gap-1 rounded-[5px] border border-[#D7DDD4] bg-white px-2 py-0.5 text-[10px] font-medium text-[#344238] transition duration-200 hover:bg-[#F6F7F4]">
                                                 <i class="fa-regular fa-copy text-[9px]" aria-hidden="true"></i>
                                                 <span>{% translate "Copiar" %}</span>
                                             </button>
@@ -212,7 +305,7 @@
 
                                 <form class="redemption-confirm-form mt-4" method="post" data-url="{% url 'redemptions:participant_request_confirm' token=token attempt_id=attempt.pk %}">
                                     {% csrf_token %}
-                                    <button type="submit" class="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-60">
+                                    <button type="submit" class="inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition duration-200 hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-60">
                                         <i class="fa-solid fa-rotate" aria-hidden="true"></i>
                                         <span>{% translate "Consultar confirmação" %}</span>
                                     </button>
@@ -229,7 +322,7 @@
                                         <label for="redemption-hash-input" class="block text-[11px] font-semibold uppercase tracking-[.05em] text-[#5C685E]">{% translate "Hash retornada pela carteira" %}</label>
                                         <input id="redemption-hash-input" name="transaction_hash" placeholder="0x..." class="mt-1 h-[42px] w-full rounded-[8px] border border-[#D7DDD4] bg-white px-3 font-mono text-[11.5px] text-[#17211A] focus:border-[#1E6B3C] focus:outline-none" required>
                                     </div>
-                                    <button type="submit" class="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-60">
+                                    <button type="submit" class="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition duration-200 hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-60">
                                         <i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i>
                                         <span>{% translate "Conferir hash" %}</span>
                                     </button>
@@ -239,18 +332,18 @@
                                     <p class="text-[13px] font-semibold text-[#17211A]">{% translate "Transação preparada e pronta para envio." %}</p>
                                     <p class="mt-1 text-[12px] leading-5 text-[#5C685E]">{% translate "Confirme o envio de requestRedemption pela carteira MetaMask conectada." %}</p>
                                 </div>
-                                <button id="resume-redemption-request" type="button" class="mt-4 inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-60" data-attempt-id="{{ attempt.pk }}" data-sender="{{ attempt.sender_address }}" data-to="{{ attempt.transaction.contract.address_normalized }}" data-data="{{ attempt.prepared_data }}">
+                                <button id="resume-redemption-request" type="button" class="mt-4 inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition duration-200 hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-60" data-attempt-id="{{ attempt.pk }}" data-sender="{{ attempt.sender_address }}" data-to="{{ attempt.transaction.contract.address_normalized }}" data-data="{{ attempt.prepared_data }}">
                                     <i class="fa-solid fa-wallet" aria-hidden="true"></i>
                                     <span>{% translate "Continuar na MetaMask" %}</span>
                                 </button>
                             {% elif link.is_usable %}
-                                <div class="rounded-[10px] border border-[#E2E5DE] bg-white px-3.5 py-3">
+                                <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-3.5 py-3">
                                     <span class="block text-[10.5px] font-semibold uppercase tracking-[.06em] text-[#657268]">{% translate "Conecte esta carteira na MetaMask" %}</span>
                                     <span class="mt-1 block break-all font-mono text-[11.5px] text-[#17211A]">{{ redemption.holder_address }}</span>
                                 </div>
 
-                                <button id="submit-redemption-request" type="button" class="mt-4 inline-flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-60">
-                                    <i class="fa-solid fa-wallet" aria-hidden="true"></i>
+                                <button id="submit-redemption-request" type="button" class="mt-4 inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center gap-2 rounded-[9px] bg-[#1E6B3C] px-4 text-[13.5px] font-semibold text-white shadow-sm transition duration-200 hover:bg-[#185832] disabled:cursor-not-allowed disabled:opacity-60">
+                                    <i class="fa-solid fa-signature" aria-hidden="true"></i>
                                     <span>{% translate "Assinar e solicitar resgate" %}</span>
                                 </button>
                                 <noscript>

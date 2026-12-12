@@ -1,0 +1,61 @@
+/* Digital-banking refinements for redemption detail view */
+
+.bank-hero-amount {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.bank-step-node {
+  transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+
+.bank-step-rail {
+  height: 2px;
+  background-color: #E2E5DE;
+  transition: background-color 200ms ease;
+}
+
+.bank-step-rail--done {
+  background-color: #1E6B3C;
+}
+
+.bank-statement-list {
+  position: relative;
+}
+
+.bank-statement-item {
+  position: relative;
+  padding-left: 1.5rem;
+}
+
+.bank-statement-item::before {
+  content: "";
+  position: absolute;
+  left: 0.4375rem;
+  top: 1.35rem;
+  bottom: -0.85rem;
+  width: 1px;
+  background-color: #E2E5DE;
+}
+
+.bank-statement-item:last-child::before {
+  display: none;
+}
+
+.bank-statement-dot {
+  position: absolute;
+  left: 0;
+  top: 0.35rem;
+  width: 0.9375rem;
+  height: 0.9375rem;
+  border-radius: 9999px;
+  border: 2px solid #1E6B3C;
+  background-color: #FFFFFF;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bank-step-node,
+  .bank-step-rail {
+    transition: none;
+  }
+}
