@@ -690,6 +690,12 @@ def prepare_withdrawal_authorization(
             and existing_attempt.submission_started_at is None
             and existing_attempt.sender_address == sender_address
         ):
+            if existing_attempt.expected_arguments.get("cancel_reason") != cleaned_reason:
+                existing_attempt.expected_arguments = {
+                    **existing_attempt.expected_arguments,
+                    "cancel_reason": cleaned_reason,
+                }
+                existing_attempt.save(update_fields=("expected_arguments", "updated_at"))
             return _serialize_prepared_attempt(existing_attempt, send_allowed=True)
         if existing_attempt.submission_started_at is not None or existing_attempt.transaction.status != BlockchainTransaction.Status.PREPARED:
             raise ValidationError(
@@ -760,6 +766,7 @@ def _prepare_operator_cancellation(
     redemption_id: int,
     wallet_address: str,
     wallet_chain_id: int,
+    cancel_reason: str = "",
     expected_status: str,
     blocking_kind: str,
     blocking_error_message: str,
@@ -782,6 +789,10 @@ def _prepare_operator_cancellation(
     if redemption.status != expected_status or redemption.chain_redemption_id is None:
         raise ValidationError(unavailable_error_message)
 
+    cleaned_reason = (cancel_reason or "").strip()
+    if not cleaned_reason:
+        raise ValidationError(_("Informe o motivo do cancelamento."))
+
     ensure_wallet_chain(redemption.network, wallet_chain_id)
     sender_address = require_verified_operator_wallet(user, wallet_address)
 
@@ -799,6 +810,12 @@ def _prepare_operator_cancellation(
             and existing_attempt.submission_started_at is None
             and existing_attempt.sender_address == sender_address
         ):
+            if existing_attempt.expected_arguments.get("cancel_reason") != cleaned_reason:
+                existing_attempt.expected_arguments = {
+                    **existing_attempt.expected_arguments,
+                    "cancel_reason": cleaned_reason,
+                }
+                existing_attempt.save(update_fields=("expected_arguments", "updated_at"))
             return _serialize_prepared_attempt(existing_attempt, send_allowed=True)
         if (
             existing_attempt.submission_started_at is not None
@@ -856,6 +873,7 @@ def _prepare_operator_cancellation(
                 "chain_redemption_id": locked_redemption.chain_redemption_id,
                 "unit_chain_id": locked_redemption.unit_chain_id,
                 "holder_address": locked_redemption.holder_address,
+                "cancel_reason": cleaned_reason,
             },
         )
     return _serialize_prepared_attempt(attempt, send_allowed=True)
@@ -868,6 +886,7 @@ def prepare_redemption_request_cancellation(
     redemption_id: int,
     wallet_address: str,
     wallet_chain_id: int,
+    cancel_reason: str = "",
 ) -> PreparedRedemptionTransaction:
     """Validate pre-flight chain conditions and persist cancelRequest calldata."""
 
@@ -877,6 +896,7 @@ def prepare_redemption_request_cancellation(
         redemption_id=redemption_id,
         wallet_address=wallet_address,
         wallet_chain_id=wallet_chain_id,
+        cancel_reason=cancel_reason,
         expected_status=Redemption.Status.REQUESTED,
         blocking_kind=RedemptionAttempt.Kind.AUTHORIZE,
         blocking_error_message=_(
@@ -897,6 +917,7 @@ def prepare_authorized_withdrawal_cancellation(
     redemption_id: int,
     wallet_address: str,
     wallet_chain_id: int,
+    cancel_reason: str = "",
 ) -> PreparedRedemptionTransaction:
     """Validate pre-flight chain conditions and persist cancelAuthorizedWithdrawal calldata."""
 
@@ -906,6 +927,7 @@ def prepare_authorized_withdrawal_cancellation(
         redemption_id=redemption_id,
         wallet_address=wallet_address,
         wallet_chain_id=wallet_chain_id,
+        cancel_reason=cancel_reason,
         expected_status=Redemption.Status.AUTHORIZED,
         blocking_kind=RedemptionAttempt.Kind.COMPLETE,
         blocking_error_message=_(

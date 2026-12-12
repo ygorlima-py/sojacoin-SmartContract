@@ -403,6 +403,14 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             ),
             None,
         )
+        open_cancel_authorized_attempt = next(
+            (
+                a
+                for a in attempts
+                if a.is_open and a.kind == RedemptionAttempt.Kind.CANCEL_AUTHORIZED
+            ),
+            None,
+        )
 
         context.update(link_context)
         context.update({
@@ -426,16 +434,27 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
                 Redemption.Status.REQUESTED,
                 Redemption.Status.AUTHORIZATION_SUBMITTED,
             },
-            "show_cancel_request_panel": redemption.status in {
-                Redemption.Status.REQUESTED,
-                Redemption.Status.CANCEL_SUBMITTED,
-            },
+            "show_cancel_request_panel": (
+                redemption.status == Redemption.Status.REQUESTED
+                or (
+                    redemption.status == Redemption.Status.CANCEL_SUBMITTED
+                    and redemption.authorized_at is None
+                )
+            ),
+            "show_cancel_authorized_panel": (
+                redemption.status == Redemption.Status.AUTHORIZED
+                or (
+                    redemption.status == Redemption.Status.CANCEL_SUBMITTED
+                    and redemption.authorized_at is not None
+                )
+            ),
             "show_complete_panel": redemption.status in {
                 Redemption.Status.AUTHORIZED,
                 Redemption.Status.COMPLETION_SUBMITTED,
             },
             "open_authorize_attempt": open_authorize_attempt,
             "open_cancel_attempt": open_cancel_attempt,
+            "open_cancel_authorized_attempt": open_cancel_authorized_attempt,
             "open_complete_attempt": open_complete_attempt,
             "max_deliverable_kg": max_deliverable_kg,
             "complete_form": RedemptionCompleteForm(max_weight_kg=max_deliverable_kg),
@@ -802,6 +821,7 @@ class RedemptionCancelPrepareView(CompanyAccessMixin, View):
                 redemption_id=redemption_id,
                 wallet_address=str(data.get("wallet_address", "")),
                 wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+                cancel_reason=str(data.get("cancel_reason", "")),
             )
             return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
@@ -1096,6 +1116,7 @@ class RedemptionCancelPrepareView(CompanyAccessMixin, View):
                 redemption_id=redemption_id,
                 wallet_address=str(data.get("wallet_address", "")),
                 wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+                cancel_reason=str(data.get("cancel_reason", "")),
             )
             return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
@@ -1116,6 +1137,7 @@ class RedemptionCancelAuthorizedPrepareView(CompanyAccessMixin, View):
                 redemption_id=redemption_id,
                 wallet_address=str(data.get("wallet_address", "")),
                 wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+                cancel_reason=str(data.get("cancel_reason", "")),
             )
             return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
@@ -1171,6 +1193,7 @@ class RedemptionCancelPrepareView(CompanyAccessMixin, View):
                 redemption_id=redemption_id,
                 wallet_address=str(data.get("wallet_address", "")),
                 wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+                cancel_reason=str(data.get("cancel_reason", "")),
             )
             return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:

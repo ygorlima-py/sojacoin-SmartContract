@@ -303,6 +303,9 @@ def _apply_redemption_canceled_event(
         )
 
     now = timezone.now()
+    expected_reason = str((attempt.expected_arguments or {}).get("cancel_reason") or "").strip()
+    if expected_reason and not redemption.cancel_reason:
+        redemption.cancel_reason = expected_reason
     if redemption.canceled_by_id is None and attempt.requested_by_id is not None:
         redemption.canceled_by = attempt.requested_by
     if not redemption.canceled_by_address:

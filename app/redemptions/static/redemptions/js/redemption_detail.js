@@ -218,9 +218,11 @@
           formData.set("wallet_chain_id", String(walletChainId));
           prepared = await postFormData(prepareUrl, formData);
         } else {
+          const extraBody = typeof options.extraPrepareBody === "function" ? options.extraPrepareBody() : {};
           prepared = await postJson(prepareUrl, {
             wallet_address: walletAddress,
             wallet_chain_id: walletChainId,
+            ...extraBody,
           });
         }
 
@@ -323,10 +325,16 @@
     initOperatorPanel(panel);
   }
 
-  const cancelPanel = document.getElementById("redemption-cancel-panel");
-  const cancelModal = document.getElementById("cancel-request-modal");
-  if (cancelPanel) {
-    const cancelController = initOperatorPanel(cancelPanel, { deferSubmitClick: true });
+  function initCancelModalPanel(cancelPanel, cancelModal) {
+    if (!cancelPanel) return;
+    const reasonInput = cancelModal ? cancelModal.querySelector("[data-cancel-reason-input]") : null;
+    const reasonError = cancelModal ? cancelModal.querySelector("[data-cancel-reason-error]") : null;
+    const cancelController = initOperatorPanel(cancelPanel, {
+      deferSubmitClick: true,
+      extraPrepareBody: () => ({
+        cancel_reason: reasonInput ? reasonInput.value.trim() : "",
+      }),
+    });
     const openModalBtn = cancelPanel.querySelector("[data-cancel-open-modal]");
     const confirmSignBtn = cancelModal ? cancelModal.querySelector("[data-cancel-confirm-sign]") : null;
     const closeButtons = cancelModal ? cancelModal.querySelectorAll("[data-cancel-close-modal]") : [];
@@ -343,13 +351,25 @@
         cancelController?.submitWithMetaMask();
         return;
       }
+      if (reasonError) reasonError.classList.add("hidden");
       cancelModal.classList.remove("hidden");
       cancelModal.classList.add("flex");
-      if (confirmSignBtn) confirmSignBtn.focus();
+      if (reasonInput) {
+        reasonInput.focus();
+      } else if (confirmSignBtn) {
+        confirmSignBtn.focus();
+      }
     }
 
     if (openModalBtn) {
       openModalBtn.addEventListener("click", openCancelModal);
+    }
+    if (reasonInput) {
+      reasonInput.addEventListener("input", () => {
+        if (reasonError && reasonInput.value.trim()) {
+          reasonError.classList.add("hidden");
+        }
+      });
     }
     closeButtons.forEach((btn) => btn.addEventListener("click", closeCancelModal));
     if (cancelModal) {
@@ -364,11 +384,30 @@
     }
     if (confirmSignBtn) {
       confirmSignBtn.addEventListener("click", () => {
+        const reason = reasonInput ? reasonInput.value.trim() : "";
+        if (reasonInput && !reason) {
+          if (reasonError) {
+            reasonError.textContent = "Informe o motivo do cancelamento antes de assinar.";
+            reasonError.classList.remove("hidden");
+          }
+          reasonInput.focus();
+          return;
+        }
+        if (reasonError) reasonError.classList.add("hidden");
         closeCancelModal();
         cancelController?.submitWithMetaMask();
       });
     }
   }
+
+  initCancelModalPanel(
+    document.getElementById("redemption-cancel-panel"),
+    document.getElementById("cancel-request-modal")
+  );
+  initCancelModalPanel(
+    document.getElementById("redemption-cancel-authorized-panel"),
+    document.getElementById("cancel-authorized-modal")
+  );
 
   if (!panel) {
     return;

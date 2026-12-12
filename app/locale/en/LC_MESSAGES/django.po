@@ -6719,3 +6719,39 @@ msgstr "Redemption request canceled on the blockchain and SJC returned to the ho
 
 msgid "Solicitação de resgate cancelada na blockchain e SJC devolvidos."
 msgstr "Redemption request canceled on the blockchain and SJC returned."
+
+msgid "Cancelar autorização na blockchain"
+msgstr "Cancel authorization on the blockchain"
+
+msgid "Cancela esta retirada autorizada antes da entrega física, libera a reserva da unidade e devolve 100% dos SJC para o detentor."
+msgstr "Cancels this authorized withdrawal before physical delivery, releases the unit reservation, and returns 100% of the SJC to the holder."
+
+msgid "Cancelar autorização on-chain"
+msgstr "Cancel authorization on-chain"
+
+msgid "Cancelamento da autorização enviado à blockchain. Aguardando confirmação da rede."
+msgstr "Authorization cancellation sent to the blockchain. Waiting for network confirmation."
+
+msgid "Confirmar cancelamento da autorização"
+msgstr "Confirm authorization cancellation"
+
+msgid "Autorização de retirada cancelada na blockchain e SJC devolvidos ao detentor."
+msgstr "Withdrawal authorization canceled on the blockchain and SJC returned to the holder."
+
+msgid "Já existe uma conclusão de retirada em andamento na carteira. Aguarde a confirmação antes de cancelar."
+msgstr "A withdrawal completion is already in progress in the wallet. Wait for confirmation before canceling."
+
+msgid "Este resgate não está disponível para cancelamento da autorização."
+msgstr "This redemption is not available for authorization cancellation."
+
+msgid "O resgate não está com status autorizado na blockchain."
+msgstr "This redemption does not have authorized status on the blockchain."
+
+msgid "A carteira conectada não possui permissão on-chain para cancelar retiradas autorizadas nesta unidade."
+msgstr "The connected wallet does not have on-chain permission to cancel authorized withdrawals at this unit."
+
+msgid "Informe o motivo do cancelamento."
+msgstr "Enter the cancellation reason."
+
+msgid "Ex.: Peso da carga na balança excedeu o pedido ou solicitação do cliente."
+msgstr "E.g.: Scale weight exceeded the order or customer requested cancellation."

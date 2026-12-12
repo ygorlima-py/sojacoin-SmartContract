@@ -1059,6 +1059,7 @@ class RedemptionStageTwoEmailAndParticipantFlowTestCase(TestCase):
                 {
                     "wallet_address": AUTHORIZER_WALLET.address,
                     "wallet_chain_id": self.network.chain_id,
+                    "cancel_reason": "Motivo de cancelamento informado",
                 }
             ),
             content_type="application/json",
@@ -1623,6 +1624,7 @@ class RedemptionStageThreeAuthorizationAndCompletionTestCase(_RedemptionStageThr
                     {
                         "wallet_address": AUTHORIZER_WALLET.address,
                         "wallet_chain_id": self.network.chain_id,
+                        "cancel_reason": "Motivo de cancelamento informado",
                     }
                 ),
                 content_type="application/json",
@@ -2184,6 +2186,7 @@ class RedemptionRequestCancellationTests(_RedemptionStageThreeMixin, TestCase):
                     {
                         "wallet_address": AUTHORIZER_WALLET.address,
                         "wallet_chain_id": self.network.chain_id,
+                        "cancel_reason": "Motivo de cancelamento informado",
                     }
                 ),
                 content_type="application/json",
@@ -2208,6 +2211,7 @@ class RedemptionRequestCancellationTests(_RedemptionStageThreeMixin, TestCase):
                     {
                         "wallet_address": AUTHORIZER_WALLET.address,
                         "wallet_chain_id": self.network.chain_id,
+                        "cancel_reason": "Motivo de cancelamento informado",
                     }
                 ),
                 content_type="application/json",
@@ -2294,6 +2298,7 @@ class RedemptionRequestCancellationTests(_RedemptionStageThreeMixin, TestCase):
         self.assertEqual(self.redemption.status, Redemption.Status.CANCELED)
         self.assertEqual(self.redemption.canceled_by, self.authorizer_user)
         self.assertEqual(self.redemption.canceled_by_address, AUTHORIZER_WALLET.address.lower())
+        self.assertEqual(self.redemption.cancel_reason, "Motivo de cancelamento informado")
         self.assertIsNotNone(self.redemption.canceled_at)
 
     def test_operator_cancel_request_revert_rolls_back_to_requested(self) -> None:
@@ -2319,6 +2324,7 @@ class RedemptionRequestCancellationTests(_RedemptionStageThreeMixin, TestCase):
                     {
                         "wallet_address": AUTHORIZER_WALLET.address,
                         "wallet_chain_id": self.network.chain_id,
+                        "cancel_reason": "Motivo de cancelamento informado",
                     }
                 ),
                 content_type="application/json",
@@ -2397,6 +2403,7 @@ class RedemptionRequestCancellationTests(_RedemptionStageThreeMixin, TestCase):
                 {
                     "wallet_address": AUTHORIZER_WALLET.address,
                     "wallet_chain_id": self.network.chain_id,
+                    "cancel_reason": "Motivo de cancelamento informado",
                 }
             ),
             content_type="application/json",
@@ -2564,6 +2571,22 @@ class RedemptionAuthorizedWithdrawalCancellationTests(_RedemptionStageThreeMixin
         return expected_calldata, tx_hash, w3_mock, soja_mock, reg_mock
 
     def test_operator_cancel_authorized_end_to_end_and_permissions(self) -> None:
+        detail_url = reverse(
+            "redemptions:detail",
+            kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
+        )
+        self.client.force_login(self.completer_user)
+        completer_detail = self.client.get(detail_url)
+        self.assertEqual(completer_detail.status_code, 200)
+        self.assertNotContains(completer_detail, 'id="redemption-cancel-authorized-panel"')
+        self.assertNotContains(completer_detail, 'id="cancel-authorized-modal"')
+
+        self.client.force_login(self.authorizer_user)
+        authorizer_detail = self.client.get(detail_url)
+        self.assertEqual(authorizer_detail.status_code, 200)
+        self.assertContains(authorizer_detail, 'id="redemption-cancel-authorized-panel"')
+        self.assertContains(authorizer_detail, 'id="cancel-authorized-modal"')
+
         prepare_url = reverse(
             "redemptions:cancel_authorized_prepare",
             kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
@@ -2582,6 +2605,21 @@ class RedemptionAuthorizedWithdrawalCancellationTests(_RedemptionStageThreeMixin
             content_type="application/json",
         )
         self.assertEqual(forbidden.status_code, 403)
+
+        # Missing cancel_reason is rejected (400)
+        self.client.force_login(self.authorizer_user)
+        missing_reason = self.client.post(
+            prepare_url,
+            data=json.dumps(
+                {
+                    "wallet_address": AUTHORIZER_WALLET.address,
+                    "wallet_chain_id": self.network.chain_id,
+                    "cancel_reason": "   ",
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(missing_reason.status_code, 400)
 
         # Authorizer without on-chain permission is rejected (403)
         self.client.force_login(self.authorizer_user)
@@ -2602,6 +2640,7 @@ class RedemptionAuthorizedWithdrawalCancellationTests(_RedemptionStageThreeMixin
                     {
                         "wallet_address": AUTHORIZER_WALLET.address,
                         "wallet_chain_id": self.network.chain_id,
+                        "cancel_reason": "Motivo de cancelamento informado",
                     }
                 ),
                 content_type="application/json",
@@ -2626,6 +2665,7 @@ class RedemptionAuthorizedWithdrawalCancellationTests(_RedemptionStageThreeMixin
                     {
                         "wallet_address": AUTHORIZER_WALLET.address,
                         "wallet_chain_id": self.network.chain_id,
+                        "cancel_reason": "Motivo de cancelamento informado",
                     }
                 ),
                 content_type="application/json",
@@ -2714,6 +2754,7 @@ class RedemptionAuthorizedWithdrawalCancellationTests(_RedemptionStageThreeMixin
         self.assertEqual(self.redemption.status, Redemption.Status.CANCELED)
         self.assertEqual(self.redemption.canceled_by, self.authorizer_user)
         self.assertEqual(self.redemption.canceled_by_address, AUTHORIZER_WALLET.address.lower())
+        self.assertEqual(self.redemption.cancel_reason, "Motivo de cancelamento informado")
         self.assertIsNotNone(self.redemption.canceled_at)
 
     def test_cancel_authorized_guards_and_failed_tx_reverts_to_authorized(self) -> None:
@@ -2754,6 +2795,7 @@ class RedemptionAuthorizedWithdrawalCancellationTests(_RedemptionStageThreeMixin
                 {
                     "wallet_address": AUTHORIZER_WALLET.address,
                     "wallet_chain_id": self.network.chain_id,
+                    "cancel_reason": "Motivo de cancelamento informado",
                 }
             ),
             content_type="application/json",
@@ -2782,6 +2824,7 @@ class RedemptionAuthorizedWithdrawalCancellationTests(_RedemptionStageThreeMixin
                     {
                         "wallet_address": AUTHORIZER_WALLET.address,
                         "wallet_chain_id": self.network.chain_id,
+                        "cancel_reason": "Motivo de cancelamento informado",
                     }
                 ),
                 content_type="application/json",
@@ -2842,6 +2885,7 @@ class RedemptionAuthorizedWithdrawalCancellationTests(_RedemptionStageThreeMixin
                 {
                     "wallet_address": AUTHORIZER_WALLET.address,
                     "wallet_chain_id": self.network.chain_id,
+                    "cancel_reason": "Motivo de cancelamento informado",
                 }
             ),
             content_type="application/json",
