@@ -6625,3 +6625,10 @@ msgstr "Could not read the weighing ticket; please fill in manually."
 
 msgid "Tipo de documento inválido para OCR de resgate."
 msgstr "Invalid document type for redemption OCR."
+
+
+msgid "entregues"
+msgstr "delivered"
+
+msgid "Solicitado:"
+msgstr "Requested:"

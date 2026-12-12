@@ -57,13 +57,31 @@
                     </span>
                 </div>
 
-                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 pt-0.5">
-                    <span class="bank-hero-amount text-[30px] font-bold leading-none text-[#17211A] sm:text-[34px]">
-                        {{ amount_sjc|floatformat:2 }} <span class="text-[18px] font-semibold text-[#1E6B3C]">SJC</span>
-                    </span>
-                    <span class="text-[13px] font-medium tabular-nums text-[#657268]">
-                        {{ mass_kg|floatformat:2 }} kg · {{ minimal_units }} {% translate "unid. mín." %}
-                    </span>
+                <div class="pt-0.5">
+                    {% if redemption.status == 'completed' and burned_sjc_decimal is not None %}
+                        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                            <span class="bank-hero-amount text-[30px] font-bold leading-none text-[#17211A] sm:text-[34px]">
+                                {{ burned_sjc_decimal|floatformat:2 }} <span class="text-[18px] font-semibold text-[#1E6B3C]">SJC</span>
+                            </span>
+                            <span class="text-[13px] font-medium tabular-nums text-[#657268]">
+                                {{ redemption.delivered_weight_kg }} kg {% translate "entregues" %} · {{ redemption.burned_amount_sjc }} {% translate "unid. mín." %}
+                            </span>
+                        </div>
+                        {% if redemption.returned_amount_sjc %}
+                            <p class="mt-1.5 text-[12px] tabular-nums text-[#657268]">
+                                {% translate "Solicitado:" %} {{ amount_sjc|floatformat:2 }} SJC ({{ mass_kg|floatformat:0 }} kg) · {% translate "Devolvido ao detentor:" %} {{ returned_sjc_decimal|floatformat:2 }} SJC
+                            </p>
+                        {% endif %}
+                    {% else %}
+                        <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                            <span class="bank-hero-amount text-[30px] font-bold leading-none text-[#17211A] sm:text-[34px]">
+                                {{ amount_sjc|floatformat:2 }} <span class="text-[18px] font-semibold text-[#1E6B3C]">SJC</span>
+                            </span>
+                            <span class="text-[13px] font-medium tabular-nums text-[#657268]">
+                                {{ mass_kg|floatformat:2 }} kg · {{ minimal_units }} {% translate "unid. mín." %}
+                            </span>
+                        </div>
+                    {% endif %}
                 </div>
             </div>
 

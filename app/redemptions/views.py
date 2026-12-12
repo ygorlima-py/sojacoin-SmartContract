@@ -153,24 +153,42 @@ class RedemptionListView(CompanyAccessMixin, TemplateView):
                 
             filtered_queryset = filtered_queryset.filter(search_filter)
 
-        redemption_rows = [
-            {
-                "obj": redemption,
-                "id": redemption.pk,
-                "chain_redemption_id": redemption.chain_redemption_id,
-                "participant_name": redemption.participant.name,
-                "holder_address_short": short_wallet(redemption.holder_address),
-                "unit_name": redemption.unit.name,
-                "unit_code": redemption.unit.code,
-                "kind_label": redemption.get_kind_display(),
-                "amount_sjc": redemption.requested_amount_decimal,
-                "mass_kg": redemption.requested_amount_decimal * 60,
-                "status": redemption.status,
-                "status_label": redemption.get_status_display(),
-                "created_at": redemption.created_at,
-            }
-            for redemption in filtered_queryset
-        ]
+        redemption_rows = []
+        for redemption in filtered_queryset:
+            is_completed_burn = (
+                redemption.status == Redemption.Status.COMPLETED
+                and redemption.burned_amount_sjc is not None
+            )
+            if is_completed_burn:
+                scale = Decimal(10) ** redemption.token_decimals
+                display_sjc = Decimal(redemption.burned_amount_sjc) / scale
+                display_mass_kg = Decimal(redemption.delivered_weight_kg or 0)
+            else:
+                display_sjc = redemption.requested_amount_decimal
+                display_mass_kg = redemption.requested_amount_decimal * 60
+
+            redemption_rows.append(
+                {
+                    "obj": redemption,
+                    "id": redemption.pk,
+                    "chain_redemption_id": redemption.chain_redemption_id,
+                    "participant_name": redemption.participant.name,
+                    "holder_address_short": short_wallet(redemption.holder_address),
+                    "unit_name": redemption.unit.name,
+                    "unit_code": redemption.unit.code,
+                    "kind_label": redemption.get_kind_display(),
+                    "amount_sjc": display_sjc,
+                    "mass_kg": display_mass_kg,
+                    "requested_sjc": redemption.requested_amount_decimal,
+                    "is_partial_settlement": (
+                        is_completed_burn
+                        and bool(redemption.returned_amount_sjc and redemption.returned_amount_sjc > 0)
+                    ),
+                    "status": redemption.status,
+                    "status_label": redemption.get_status_display(),
+                    "created_at": redemption.created_at,
+                }
+            )
 
         units = Unit.objects.filter(company=self.company, active=True).order_by("name")
         has_active_filters = bool(
