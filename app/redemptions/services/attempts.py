@@ -9,6 +9,7 @@ from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction as db_transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from web3 import Web3
@@ -893,6 +894,17 @@ def prepare_withdrawal_completion(
         raise ValidationError(_("A chave de acesso da NF-e de retorno deve conter 44 dígitos numéricos."))
     invoice_hash = Web3.to_hex(Web3.keccak(text=clean_key)).lower()
     invoice_hash_bytes = bytes.fromhex(invoice_hash[2:])
+
+    if (
+        Redemption.objects.filter(
+            Q(return_tax_invoice_key=clean_key) | Q(return_tax_invoice_hash=invoice_hash)
+        )
+        .exclude(pk=redemption.pk)
+        .exists()
+    ):
+        raise ValidationError(
+            _("Esta chave de acesso da NF-e de retorno já foi utilizada em outro resgate.")
+        )
 
     delivered_mass_mg = delivered_weight_kg * MG_PER_KG
     if delivered_mass_mg > redemption.requested_mass_mg:

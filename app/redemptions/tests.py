@@ -1924,6 +1924,83 @@ class RedemptionStageThreeAuthorizationAndCompletionTestCase(_RedemptionStageThr
             self.assertEqual(doc_resp["Cache-Control"], "private, no-store")
             doc_resp.close()
 
+    def test_duplicate_return_tax_invoice_key_is_rejected(self) -> None:
+        duplicate_key = "35260412345678000188550010000009991000009991"
+        duplicate_hash = Web3.to_hex(Web3.keccak(text=duplicate_key)).lower()
+        Redemption.objects.create(
+            company=self.company,
+            unit=self.unit,
+            participant=self.participant,
+            created_by=self.admin_user,
+            kind=Redemption.Kind.PHYSICAL_WITHDRAWAL,
+            origin=Redemption.Origin.WAREHOUSE_ERP,
+            status=Redemption.Status.COMPLETED,
+            network=self.network,
+            soja_coin=self.soja_coin,
+            unit_registry=self.unit_registry,
+            chain_redemption_id=43,
+            unit_chain_id=1,
+            holder_address=PARTICIPANT_WALLET.address.lower(),
+            requested_amount_sjc=2_000_000,
+            token_decimals=6,
+            requested_at=timezone.now(),
+            authorized_by=self.authorizer_user,
+            authorized_by_address=AUTHORIZER_WALLET.address.lower(),
+            authorized_at=timezone.now(),
+            authorized_block_timestamp=1_700_000_000,
+            arbitration_eligible_at=timezone.now() + timedelta(days=7),
+            completed_by=self.completer_user,
+            completed_by_address=COMPLETER_WALLET.address.lower(),
+            delivered_weight_kg=120,
+            burned_amount_sjc=2_000_000,
+            returned_amount_sjc=0,
+            return_tax_invoice_key=duplicate_key,
+            return_tax_invoice_hash=duplicate_hash,
+            completed_at=timezone.now(),
+        )
+
+        self.redemption.status = Redemption.Status.AUTHORIZATION_SUBMITTED
+        self.redemption.save()
+        self.redemption.status = Redemption.Status.AUTHORIZED
+        self.redemption.authorized_by = self.authorizer_user
+        self.redemption.authorized_by_address = AUTHORIZER_WALLET.address.lower()
+        self.redemption.authorized_at = timezone.now()
+        self.redemption.authorized_block_timestamp = 1_700_000_000
+        self.redemption.arbitration_eligible_at = timezone.now() + timedelta(days=7)
+        self.redemption.save()
+
+        self.client.force_login(self.completer_user)
+        complete_url = reverse(
+            "redemptions:complete_prepare",
+            kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
+        )
+        response = self.client.post(
+            complete_url,
+            data={
+                "wallet_address": COMPLETER_WALLET.address,
+                "wallet_chain_id": self.network.chain_id,
+                "delivered_weight_kg": 100,
+                "return_tax_invoice_key": duplicate_key,
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("já foi utilizada em outro resgate", response.json()["error"])
+
+        # Also verify model full_clean + partial UniqueConstraint rejects duplicate keys.
+        self.redemption.status = Redemption.Status.COMPLETION_SUBMITTED
+        self.redemption.save()
+        self.redemption.status = Redemption.Status.COMPLETED
+        self.redemption.completed_by = self.completer_user
+        self.redemption.completed_by_address = COMPLETER_WALLET.address.lower()
+        self.redemption.delivered_weight_kg = 100
+        self.redemption.burned_amount_sjc = 1_666_667
+        self.redemption.returned_amount_sjc = 333_333
+        self.redemption.return_tax_invoice_key = duplicate_key
+        self.redemption.return_tax_invoice_hash = duplicate_hash
+        self.redemption.completed_at = timezone.now()
+        with self.assertRaises(ValidationError):
+            self.redemption.save()
+
     def test_document_ocr_extracts_return_invoice_and_weighing_ticket(self) -> None:
         from integrations.ocr import (
             OCRDocumentType,
