@@ -317,6 +317,8 @@ def _apply_invited_unit_accesses(
             "can_receive": invited_access.can_receive,
             "can_issue": invited_access.can_issue,
             "can_audit": invited_access.can_audit,
+            "can_authorize_withdrawal": invited_access.can_authorize_withdrawal,
+            "can_complete_withdrawal": invited_access.can_complete_withdrawal,
             "active": True,
         }
         access = UnitAccess.objects.create(

@@ -403,6 +403,8 @@ class CompanyInvitationForm(forms.Form):
         ("receive", "can_receive", _("Registrar recebimentos")),
         ("issue", "can_issue", _("Criar lotes de emissão")),
         ("audit", "can_audit", _("Registrar auditorias")),
+        ("authorize_withdrawal", "can_authorize_withdrawal", _("Autorizar retiradas")),
+        ("complete_withdrawal", "can_complete_withdrawal", _("Concluir retiradas")),
     )
 
     def __init__(
@@ -659,6 +661,20 @@ class UnitAccessForm(forms.Form):
             attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] text-[#1E6B3C]"}
         ),
     )
+    can_authorize_withdrawal = forms.BooleanField(
+        required=False,
+        label="Autorizar retiradas",
+        widget=forms.CheckboxInput(
+            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] text-[#1E6B3C]"}
+        ),
+    )
+    can_complete_withdrawal = forms.BooleanField(
+        required=False,
+        label="Concluir retiradas",
+        widget=forms.CheckboxInput(
+            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] text-[#1E6B3C]"}
+        ),
+    )
 
     def __init__(
         self,
@@ -675,5 +691,7 @@ class UnitAccessForm(forms.Form):
                 "can_receive",
                 "can_issue",
                 "can_audit",
+                "can_authorize_withdrawal",
+                "can_complete_withdrawal",
             ):
                 self.initial[field_name] = getattr(access, field_name)

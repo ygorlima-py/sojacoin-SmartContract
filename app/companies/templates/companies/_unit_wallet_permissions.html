@@ -36,8 +36,12 @@
                         <h3 class="flex items-center gap-2 text-[13.5px] font-semibold text-[#17211A]">
                             {% if permission_kind == "receive" %}
                                 <i class="fa-solid fa-truck text-[13px] text-[#1E6B3C]" aria-hidden="true"></i>
-                            {% else %}
+                            {% elif permission_kind == "issue" %}
                                 <i class="fa-solid fa-coins text-[13px] text-[#1E6B3C]" aria-hidden="true"></i>
+                            {% elif permission_kind == "authorize_withdrawal" %}
+                                <i class="fa-solid fa-clipboard-check text-[13px] text-[#1E6B3C]" aria-hidden="true"></i>
+                            {% else %}
+                                <i class="fa-solid fa-fire text-[13px] text-[#1E6B3C]" aria-hidden="true"></i>
                             {% endif %}
                             {% translate title %}
                         </h3>

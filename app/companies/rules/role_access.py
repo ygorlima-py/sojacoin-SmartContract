@@ -21,6 +21,8 @@ class CompanyAction:
     RECEIVE_LOAD = "receive_load"
     CREATE_ISSUANCE = "create_issuance"
     RECORD_AUDIT = "record_audit"
+    AUTHORIZE_WITHDRAWAL = "authorize_withdrawal"
+    COMPLETE_WITHDRAWAL = "complete_withdrawal"
 
 
 ACTION_ROLES: dict[str, tuple[str, ...]] = {
@@ -37,6 +39,8 @@ ACTION_ROLES: dict[str, tuple[str, ...]] = {
     CompanyAction.RECEIVE_LOAD: (MembershipRole.Role.RECEIVING,),
     CompanyAction.CREATE_ISSUANCE: (MembershipRole.Role.ISSUANCE,),
     CompanyAction.RECORD_AUDIT: (MembershipRole.Role.AUDITOR,),
+    CompanyAction.AUTHORIZE_WITHDRAWAL: (MembershipRole.Role.WITHDRAWAL_AUTHORIZER,),
+    CompanyAction.COMPLETE_WITHDRAWAL: (MembershipRole.Role.WITHDRAWAL_COMPLETER,),
 }
 
 
@@ -125,6 +129,38 @@ def require_auditor_access(
         unit_id,
         CompanyAction.RECORD_AUDIT,
         "can_audit",
+    )
+
+
+def require_withdrawal_authorization_access(
+    user: AbstractBaseUser | None,
+    company_id: int,
+    unit_id: int,
+) -> tuple[CompanyMembership, Unit, UnitAccess]:
+    """Authorize withdrawal authorization work for one designated unit."""
+
+    return _require_unit_action(
+        user,
+        company_id,
+        unit_id,
+        CompanyAction.AUTHORIZE_WITHDRAWAL,
+        "can_authorize_withdrawal",
+    )
+
+
+def require_withdrawal_completion_access(
+    user: AbstractBaseUser | None,
+    company_id: int,
+    unit_id: int,
+) -> tuple[CompanyMembership, Unit, UnitAccess]:
+    """Authorize withdrawal completion and burn work for one designated unit."""
+
+    return _require_unit_action(
+        user,
+        company_id,
+        unit_id,
+        CompanyAction.COMPLETE_WITHDRAWAL,
+        "can_complete_withdrawal",
     )
 
 

@@ -761,6 +761,8 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
                 can_receive=form.cleaned_data["can_receive"],
                 can_issue=form.cleaned_data["can_issue"],
                 can_audit=form.cleaned_data["can_audit"],
+                can_authorize_withdrawal=form.cleaned_data["can_authorize_withdrawal"],
+                can_complete_withdrawal=form.cleaned_data["can_complete_withdrawal"],
             )
         except ValidationError as error:
             form.add_error(None, error)
@@ -792,12 +794,16 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
         MembershipRole.Role.RECEIVING: _("Receiving operator"),
         MembershipRole.Role.ISSUANCE: _("Issuance operator"),
         MembershipRole.Role.AUDITOR: _("Auditor"),
+        MembershipRole.Role.WITHDRAWAL_AUTHORIZER: _("Withdrawal authorizer"),
+        MembershipRole.Role.WITHDRAWAL_COMPLETER: _("Withdrawal completer"),
     }
     PERMISSION_LABELS = {
         "can_view": _("Viewing"),
         "can_receive": _("Receiving"),
         "can_issue": _("Issuance"),
         "can_audit": _("Auditing"),
+        "can_authorize_withdrawal": _("Authorize withdrawals"),
+        "can_complete_withdrawal": _("Complete withdrawals"),
     }
 
     def get_queryset(self) -> QuerySet[AccessChange]:
@@ -988,10 +994,20 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
             key = (attempt.permission_kind, attempt.wallet_address)
             latest_attempts.setdefault(key, attempt)
 
-        result: dict[str, list[UnitWalletPermissionRow]] = {"receive": [], "issue": []}
-        # These are the UnitRegistry constants PERMISSION_RECEIVE_SOYBEANS (1) and
-        # PERMISSION_ISSUE_SJC (2), used only to read the confirmed mask snapshot.
-        permission_bits = {"receive": 1, "issue": 2}
+        result: dict[str, list[UnitWalletPermissionRow]] = {
+            "receive": [],
+            "issue": [],
+            "authorize_withdrawal": [],
+            "complete_withdrawal": [],
+        }
+        # UnitRegistry constants: PERMISSION_RECEIVE_SOYBEANS (1), PERMISSION_ISSUE_SJC (2),
+        # PERMISSION_AUTHORIZE_WITHDRAWAL (4), and PERMISSION_COMPLETE_WITHDRAWAL (8).
+        permission_bits = {
+            "receive": 1,
+            "issue": 2,
+            "authorize_withdrawal": 4,
+            "complete_withdrawal": 8,
+        }
         for permission_kind, bit in permission_bits.items():
             addresses = {
                 wallet for wallet, snapshot in snapshots.items()
@@ -1182,9 +1198,23 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
                 "issue",
             )
         )
+        authorize_withdrawal_candidates: list[WalletPermissionCandidate] = (
+            get_unit_wallet_permission_candidates(
+                self.object,
+                "authorize_withdrawal",
+            )
+        )
+        complete_withdrawal_candidates: list[WalletPermissionCandidate] = (
+            get_unit_wallet_permission_candidates(
+                self.object,
+                "complete_withdrawal",
+            )
+        )
 
         context["receive_wallet_candidates"] = receive_candidates
         context["issue_wallet_candidates"] = issue_candidates
+        context["authorize_withdrawal_wallet_candidates"] = authorize_withdrawal_candidates
+        context["complete_withdrawal_wallet_candidates"] = complete_withdrawal_candidates
         permission_rows = context["wallet_permission_rows"]
         context["wallet_permission_sections"] = [
             (
@@ -1198,6 +1228,18 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
                 "Emissão",
                 issue_candidates,
                 permission_rows["issue"],
+            ),
+            (
+                "authorize_withdrawal",
+                "Autorizar retirada",
+                authorize_withdrawal_candidates,
+                permission_rows["authorize_withdrawal"],
+            ),
+            (
+                "complete_withdrawal",
+                "Concluir retirada",
+                complete_withdrawal_candidates,
+                permission_rows["complete_withdrawal"],
             ),
         ]
         context["can_manage_wallet_permissions"] = bool(

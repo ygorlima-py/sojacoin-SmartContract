@@ -181,6 +181,10 @@ class MembershipRole(TimestampedModel):
         ISSUANCE = "issuance", _("Issuance operator")
         # User who records stock audits and cannot operate inventory flows.
         AUDITOR = "auditor", _("Auditor")
+        # User who authorizes SJC withdrawal requests for a unit.
+        WITHDRAWAL_AUTHORIZER = "withdrawal_authorizer", _("Withdrawal authorizer")
+        # User who completes withdrawals and burns SJC for a unit.
+        WITHDRAWAL_COMPLETER = "withdrawal_completer", _("Withdrawal completer")
 
     # Membership to which this role belongs.
     membership = models.ForeignKey(
@@ -490,6 +494,10 @@ class UnitAccess(TimestampedModel):
     can_issue = models.BooleanField("Pode emitir", default=False)
     # Allows reading and submitting audit records for this unit.
     can_audit = models.BooleanField("Pode auditar", default=False)
+    # Allows authorizing withdrawal requests in the SaaS; the wallet rule is separate.
+    can_authorize_withdrawal = models.BooleanField("Pode autorizar retiradas", default=False)
+    # Allows completing withdrawals and burning SJC in the SaaS; the wallet rule is separate.
+    can_complete_withdrawal = models.BooleanField("Pode concluir retiradas", default=False)
     # Inactive grants are preserved but do not authorize application actions.
     active = models.BooleanField("Ativo", default=True)
 
@@ -660,6 +668,8 @@ class CompanyInvitationUnitAccess(TimestampedModel):
     can_receive = models.BooleanField("Pode registrar recebimentos", default=False)
     can_issue = models.BooleanField("Pode criar emissões", default=False)
     can_audit = models.BooleanField("Pode registrar auditorias", default=False)
+    can_authorize_withdrawal = models.BooleanField("Pode autorizar retiradas", default=False)
+    can_complete_withdrawal = models.BooleanField("Pode concluir retiradas", default=False)
 
     class Meta:
         ordering = ["unit__name"]
@@ -671,7 +681,13 @@ class CompanyInvitationUnitAccess(TimestampedModel):
                 name="uniq_invite_unit_access",
             ),
             models.CheckConstraint(
-                condition=Q(can_receive=True) | Q(can_issue=True) | Q(can_audit=True),
+                condition=(
+                    Q(can_receive=True)
+                    | Q(can_issue=True)
+                    | Q(can_audit=True)
+                    | Q(can_authorize_withdrawal=True)
+                    | Q(can_complete_withdrawal=True)
+                ),
                 name="invite_unit_access_has_perm",
             ),
         ]
@@ -687,7 +703,13 @@ class CompanyInvitationUnitAccess(TimestampedModel):
                 )
             if self._state.adding and not self.unit.active:
                 raise ValidationError({"unit": "Não é possível convidar acesso a uma unidade inativa."})
-        if not any((self.can_receive, self.can_issue, self.can_audit)):
+        if not any((
+            self.can_receive,
+            self.can_issue,
+            self.can_audit,
+            self.can_authorize_withdrawal,
+            self.can_complete_withdrawal,
+        )):
             raise ValidationError("Selecione ao menos uma permissão para a unidade.")
 
     def save(self, *args: Any, **kwargs: Any) -> None:

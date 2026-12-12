@@ -61,6 +61,8 @@
                                             {% if access.can_receive %}{% translate "Registrar recebimentos" %}{% endif %}
                                             {% if access.can_issue %}{% if access.can_receive %} · {% endif %}{% translate "Criar lotes de emissão" %}{% endif %}
                                             {% if access.can_audit %}{% if access.can_receive or access.can_issue %} · {% endif %}{% translate "Registrar auditorias" %}{% endif %}
+                                            {% if access.can_authorize_withdrawal %}{% if access.can_receive or access.can_issue or access.can_audit %} · {% endif %}{% translate "Autorizar retiradas" %}{% endif %}
+                                            {% if access.can_complete_withdrawal %}{% if access.can_receive or access.can_issue or access.can_audit or access.can_authorize_withdrawal %} · {% endif %}{% translate "Concluir retiradas" %}{% endif %}
                                         </p>
                                     </div>
                                 {% endfor %}

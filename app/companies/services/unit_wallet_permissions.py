@@ -50,7 +50,12 @@ from ..rules.role_access import require_administrator_access
 from .access_history import record_access_change
 
 
-PermissionKind = Literal["receive", "issue"]
+PermissionKind = Literal[
+    "receive",
+    "issue",
+    "authorize_withdrawal",
+    "complete_withdrawal",
+]
 PermissionAction = Literal["grant", "revoke"]
 
 
@@ -63,8 +68,38 @@ class WalletPermissionCandidate(TypedDict):
     wallet_address: str
     wallet_label: str
 
-RECEIVE_PERMISSION = "receive"
-ISSUE_PERMISSION = "issue"
+RECEIVE_PERMISSION: PermissionKind = "receive"
+ISSUE_PERMISSION: PermissionKind = "issue"
+AUTHORIZE_WITHDRAWAL_PERMISSION: PermissionKind = "authorize_withdrawal"
+COMPLETE_WITHDRAWAL_PERMISSION: PermissionKind = "complete_withdrawal"
+
+# (saas_role, unit_access_field, solidity_constant_fn, conflicting_permission_kind)
+_PERMISSION_SPECS: dict[PermissionKind, tuple[str, str, str, PermissionKind]] = {
+    RECEIVE_PERMISSION: (
+        MembershipRole.Role.RECEIVING,
+        "can_receive",
+        "PERMISSION_RECEIVE_SOYBEANS",
+        ISSUE_PERMISSION,
+    ),
+    ISSUE_PERMISSION: (
+        MembershipRole.Role.ISSUANCE,
+        "can_issue",
+        "PERMISSION_ISSUE_SJC",
+        RECEIVE_PERMISSION,
+    ),
+    AUTHORIZE_WITHDRAWAL_PERMISSION: (
+        MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
+        "can_authorize_withdrawal",
+        "PERMISSION_AUTHORIZE_WITHDRAWAL",
+        COMPLETE_WITHDRAWAL_PERMISSION,
+    ),
+    COMPLETE_WITHDRAWAL_PERMISSION: (
+        MembershipRole.Role.WITHDRAWAL_COMPLETER,
+        "can_complete_withdrawal",
+        "PERMISSION_COMPLETE_WITHDRAWAL",
+        AUTHORIZE_WITHDRAWAL_PERMISSION,
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -102,15 +137,14 @@ def _require_member_wallet_for_grant(
     if not is_active_account(membership.user):
         raise ValidationError("A conta da pessoa selecionada está inativa.")
 
-    required_role = (
-        MembershipRole.Role.RECEIVING
-        if permission_kind == RECEIVE_PERMISSION
-        else MembershipRole.Role.ISSUANCE
-    )
+    spec = _PERMISSION_SPECS.get(permission_kind)
+    if spec is None:
+        raise ValidationError("Escolha uma permissão de unidade válida.")
+    required_role, required_access, _fn_name, _conflict = spec
+
     if not membership.roles.filter(role=required_role, active=True).exists():
         raise ValidationError("A pessoa precisa ter a função correspondente no SaaS.")
 
-    required_access = "can_receive" if permission_kind == RECEIVE_PERMISSION else "can_issue"
     if not UnitAccess.objects.filter(
         membership=membership,
         unit=unit,
@@ -132,11 +166,11 @@ def _require_member_wallet_for_grant(
 def _permission_bit(contract: Contract, permission_kind: PermissionKind) -> int:
     """Read the Solidity permission bit instead of duplicating its numeric value."""
 
-    if permission_kind == RECEIVE_PERMISSION:
-        return int(contract.functions.PERMISSION_RECEIVE_SOYBEANS().call())
-    if permission_kind == ISSUE_PERMISSION:
-        return int(contract.functions.PERMISSION_ISSUE_SJC().call())
-    raise ValidationError("Escolha recebimento ou emissão.")
+    spec = _PERMISSION_SPECS.get(permission_kind)
+    if spec is None:
+        raise ValidationError("Escolha uma permissão de unidade válida.")
+    fn_name = spec[2]
+    return int(getattr(contract.functions, fn_name)().call())
 
 
 def _get_member_wallet(
@@ -185,12 +219,10 @@ def get_unit_wallet_permission_candidates(
 ) -> list[WalletPermissionCandidate]:
     """List verified wallets of active members already authorized in the SaaS."""
 
-    role = (
-        MembershipRole.Role.RECEIVING
-        if permission_kind == RECEIVE_PERMISSION
-        else MembershipRole.Role.ISSUANCE
-    )
-    access_field = "can_receive" if permission_kind == RECEIVE_PERMISSION else "can_issue"
+    spec = _PERMISSION_SPECS.get(permission_kind)
+    if spec is None:
+        raise ValidationError("Escolha uma permissão de unidade válida.")
+    role, access_field, _fn_name, _conflict = spec
     memberships = (
         CompanyMembership.objects.filter(
             company_id=unit.company_id,
@@ -345,8 +377,9 @@ def prepare_unit_wallet_permission(
     admin_membership = require_administrator_access(actor, company_id)
     if not is_active_account(actor):
         raise ValidationError("A conta do administrador precisa estar ativa.")
-    if permission_kind not in {RECEIVE_PERMISSION, ISSUE_PERMISSION}:
-        raise ValidationError("Escolha recebimento ou emissão.")
+    spec = _PERMISSION_SPECS.get(permission_kind)
+    if spec is None:
+        raise ValidationError("Escolha uma permissão de unidade válida.")
     if action not in {"grant", "revoke"}:
         raise ValidationError("Ação de permissão inválida.")
     if not owner_address or not Web3.is_address(owner_address):
@@ -397,8 +430,8 @@ def prepare_unit_wallet_permission(
             str(contract.functions.auditorByUnit(unit_id_on_chain).call())
         )
         bit = _permission_bit(contract, permission_kind)
-        receive_bit = _permission_bit(contract, RECEIVE_PERMISSION)
-        issue_bit = _permission_bit(contract, ISSUE_PERMISSION)
+        conflict_kind = spec[3]
+        conflict_bit = _permission_bit(contract, conflict_kind)
     except Web3Exception as error:
         raise ConnectionError("Não foi possível consultar as permissões no RPC.") from error
 
@@ -407,10 +440,9 @@ def prepare_unit_wallet_permission(
     if action == "grant":
         if target_is_active:
             raise ValidationError("Esta carteira já tem essa permissão na unidade ou na empresa.")
-        other_bit = issue_bit if permission_kind == RECEIVE_PERMISSION else receive_bit
-        if effective_mask & other_bit:
+        if effective_mask & conflict_bit:
             raise ValidationError(
-                "A carteira já tem a permissão da outra categoria. Use carteiras diferentes."
+                "A carteira já tem a permissão conflitante nesta unidade. Use carteiras diferentes."
             )
         if current_auditor == target_wallet:
             raise ValidationError("A carteira designada como auditora não pode operar o estoque.")

@@ -32,16 +32,22 @@ _PERMISSION_FIELDS = (
     "can_receive",
     "can_issue",
     "can_audit",
+    "can_authorize_withdrawal",
+    "can_complete_withdrawal",
 )
 _PERMISSION_LABELS = {
     "can_receive": _("Registrar recebimentos"),
     "can_issue": _("Criar lotes de emissão"),
     "can_audit": _("Registrar auditorias"),
+    "can_authorize_withdrawal": _("Autorizar retiradas"),
+    "can_complete_withdrawal": _("Concluir retiradas"),
 }
 _PERMISSION_ROLES = {
     "can_receive": MembershipRole.Role.RECEIVING,
     "can_issue": MembershipRole.Role.ISSUANCE,
     "can_audit": MembershipRole.Role.AUDITOR,
+    "can_authorize_withdrawal": MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
+    "can_complete_withdrawal": MembershipRole.Role.WITHDRAWAL_COMPLETER,
 }
 _COMPANY_WIDE_ROLES = {
     MembershipRole.Role.ADMINISTRATOR,

@@ -600,6 +600,8 @@ class UnitWalletPermissionAttempt(NonDeletableModel):
     class PermissionKind(models.TextChoices):
         RECEIVE = "receive", _("Recebimento")
         ISSUE = "issue", _("Emissão")
+        AUTHORIZE_WITHDRAWAL = "authorize_withdrawal", _("Autorizar retirada")
+        COMPLETE_WITHDRAWAL = "complete_withdrawal", _("Concluir retirada")
 
     class Action(models.TextChoices):
         GRANT = "grant", _("Conceder")
@@ -639,7 +641,7 @@ class UnitWalletPermissionAttempt(NonDeletableModel):
     wallet_address = models.CharField("Carteira autorizada", max_length=42)
     permission_kind = models.CharField(
         "Permissão",
-        max_length=16,
+        max_length=32,
         choices=PermissionKind.choices,
     )
     action = models.CharField("Ação", max_length=8, choices=Action.choices)

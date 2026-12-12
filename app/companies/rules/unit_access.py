@@ -8,7 +8,14 @@ from ..models import CompanyMembership, Unit, UnitAccess
 
 
 UNIT_ACCESS_FIELDS: frozenset[str] = frozenset(
-    {"can_view", "can_receive", "can_issue", "can_audit"}
+    {
+        "can_view",
+        "can_receive",
+        "can_issue",
+        "can_audit",
+        "can_authorize_withdrawal",
+        "can_complete_withdrawal",
+    }
 )
 
 

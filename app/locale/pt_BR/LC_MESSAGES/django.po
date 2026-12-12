@@ -1120,3 +1120,15 @@ msgstr "Recebimento cancelado. Ele permanece no histórico."
 
 msgid "Um recebimento com operação blockchain não pode ser cancelado."
 msgstr "Um recebimento com operação blockchain não pode ser cancelado."
+
+msgid "Withdrawal authorizer"
+msgstr "Autorizador de retirada"
+
+msgid "Withdrawal completer"
+msgstr "Operador de conclusão de retirada"
+
+msgid "Authorize withdrawals"
+msgstr "Autorização de retiradas"
+
+msgid "Complete withdrawals"
+msgstr "Conclusão de retiradas"

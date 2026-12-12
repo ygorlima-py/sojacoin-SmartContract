@@ -1833,7 +1833,14 @@ class MemberUnitAccessViewTests(TestCase):
 
         self.assertEqual(
             set(form.fields),
-            {"can_view", "can_receive", "can_issue", "can_audit"},
+            {
+                "can_view",
+                "can_receive",
+                "can_issue",
+                "can_audit",
+                "can_authorize_withdrawal",
+                "can_complete_withdrawal",
+            },
         )
         self.assertFalse(form.initial)
 
@@ -2491,3 +2498,45 @@ class RoleAccessTests(TestCase):
         )
         with self.assertRaises(PermissionDenied):
             require_role_grant_access(self.registration_user, self.target_membership)
+
+    def test_withdrawal_roles_and_unit_access_authorize_only_assigned_unit(self):
+        from companies.rules.role_access import (
+            require_withdrawal_authorization_access,
+            require_withdrawal_completion_access,
+        )
+
+        MembershipRole.objects.create(
+            membership=self.receiving_membership,
+            role=MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
+            granted_by=self.admin_user,
+        )
+        self.receiving_access.can_authorize_withdrawal = True
+        self.receiving_access.save(update_fields=("can_authorize_withdrawal", "updated_at"))
+
+        MembershipRole.objects.create(
+            membership=self.issuance_membership,
+            role=MembershipRole.Role.WITHDRAWAL_COMPLETER,
+            granted_by=self.admin_user,
+        )
+        issuance_access = UnitAccess.objects.get(
+            membership=self.issuance_membership,
+            unit=self.unit,
+        )
+        issuance_access.can_complete_withdrawal = True
+        issuance_access.save(update_fields=("can_complete_withdrawal", "updated_at"))
+
+        require_withdrawal_authorization_access(
+            self.receiving_user, self.company.pk, self.unit.pk
+        )
+        require_withdrawal_completion_access(
+            self.issuance_user, self.company.pk, self.unit.pk
+        )
+
+        with self.assertRaises(PermissionDenied):
+            require_withdrawal_completion_access(
+                self.receiving_user, self.company.pk, self.unit.pk
+            )
+        with self.assertRaises(PermissionDenied):
+            require_withdrawal_authorization_access(
+                self.issuance_user, self.company.pk, self.unit.pk
+            )

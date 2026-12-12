@@ -6108,3 +6108,27 @@ msgstr "2. Sign"
 
 msgid "3. Confirmação"
 msgstr "3. Confirm"
+
+msgid "Withdrawal authorizer"
+msgstr "Withdrawal authorizer"
+
+msgid "Withdrawal completer"
+msgstr "Withdrawal completer"
+
+msgid "Autorizar retiradas"
+msgstr "Authorize withdrawals"
+
+msgid "Concluir retiradas"
+msgstr "Complete withdrawals"
+
+msgid "Autorizar retirada"
+msgstr "Authorize withdrawal"
+
+msgid "Concluir retirada"
+msgstr "Complete withdrawal"
+
+msgid "Authorize withdrawals"
+msgstr "Authorize withdrawals"
+
+msgid "Complete withdrawals"
+msgstr "Complete withdrawals"
