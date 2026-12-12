@@ -1919,3 +1919,71 @@ class RedemptionStageThreeAuthorizationAndCompletionTestCase(TestCase):
             self.assertEqual(doc_resp["Content-Type"], "application/pdf")
             self.assertEqual(doc_resp["Cache-Control"], "private, no-store")
             doc_resp.close()
+
+    def test_document_ocr_extracts_return_invoice_and_weighing_ticket(self) -> None:
+        from integrations.ocr import (
+            OCRDocumentType,
+            RedemptionReturnInvoiceOCRResult,
+            RedemptionWeighingTicketOCRResult,
+        )
+
+        ocr_url = reverse(
+            "redemptions:document_ocr",
+            kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
+        )
+        valid_pdf = SimpleUploadedFile(
+            "retorno.pdf",
+            b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n",
+            content_type="application/pdf",
+        )
+
+        # User without completion permission is rejected.
+        self.client.force_login(self.authorizer_user)
+        denied = self.client.post(
+            ocr_url,
+            data={"pdf": valid_pdf, "document_type": OCRDocumentType.REDEMPTION_RETURN_INVOICE},
+        )
+        self.assertEqual(denied.status_code, 403)
+
+        # Completer can extract NF-e key + delivered weight from return NF-e PDF.
+        self.client.force_login(self.completer_user)
+        nfe_key = "35260412345678000188550010000001231000001234"
+        valid_pdf.seek(0)
+        with patch(
+            "redemptions.views.extract_document_fields",
+            return_value=RedemptionReturnInvoiceOCRResult(
+                return_tax_invoice_key=nfe_key,
+                delivered_weight_kg=540,
+            ),
+        ) as mock_ocr:
+            nfe_resp = self.client.post(
+                ocr_url,
+                data={"pdf": valid_pdf, "document_type": OCRDocumentType.REDEMPTION_RETURN_INVOICE},
+            )
+        self.assertEqual(nfe_resp.status_code, 200)
+        self.assertEqual(
+            nfe_resp.json(),
+            {"return_tax_invoice_key": nfe_key, "delivered_weight_kg": 540},
+        )
+        mock_ocr.assert_called_once()
+
+        # Completer can also extract delivered weight from outbound weighing ticket PDF.
+        valid_pdf.seek(0)
+        with patch(
+            "redemptions.views.extract_document_fields",
+            return_value=RedemptionWeighingTicketOCRResult(delivered_weight_kg=535),
+        ):
+            ticket_resp = self.client.post(
+                ocr_url,
+                data={"pdf": valid_pdf, "document_type": OCRDocumentType.REDEMPTION_WEIGHING_TICKET},
+            )
+        self.assertEqual(ticket_resp.status_code, 200)
+        self.assertEqual(ticket_resp.json(), {"delivered_weight_kg": 535})
+
+        # Receipt-only document types are rejected on the redemption OCR endpoint.
+        valid_pdf.seek(0)
+        bad_type_resp = self.client.post(
+            ocr_url,
+            data={"pdf": valid_pdf, "document_type": OCRDocumentType.TAX_INVOICE},
+        )
+        self.assertEqual(bad_type_resp.status_code, 400)

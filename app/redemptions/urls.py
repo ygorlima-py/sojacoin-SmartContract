@@ -57,6 +57,11 @@ urlpatterns = [
         name="operator_attempt_confirm",
     ),
     path(
+        "<int:company_id>/<int:redemption_id>/documents/ocr/",
+        views.RedemptionDocumentOCRView.as_view(),
+        name="document_ocr",
+    ),
+    path(
         "<int:company_id>/<int:redemption_id>/documents/<int:document_id>/",
         views.RedemptionDocumentFileView.as_view(),
         name="document_file",

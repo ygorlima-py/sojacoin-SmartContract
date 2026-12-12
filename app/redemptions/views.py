@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from base64 import b64encode
 from decimal import Decimal
 from typing import Any
 
@@ -16,6 +17,9 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views import View
 from django.views.generic import DetailView, FormView, TemplateView
+from httpx import RequestError
+from openrouter.errors import OpenRouterError
+from pydantic import ValidationError as OCRValidationError
 from web3.exceptions import Web3Exception
 
 from companies.models import Unit
@@ -24,6 +28,8 @@ from companies.rules.role_access import (
     require_withdrawal_authorization_access,
     require_withdrawal_completion_access,
 )
+from integrations.ocr import OCRDocumentType, extract_document_fields
+from receipts.services.documents import read_valid_receipt_pdf
 
 from .forms import (
     RedemptionCompleteForm,
@@ -1095,3 +1101,86 @@ class RedemptionDocumentFileView(CompanyAccessMixin, View):
         response["Content-Security-Policy"] = "frame-ancestors 'self'"
         response["Referrer-Policy"] = "no-referrer"
         return response
+
+
+_ALLOWED_REDEMPTION_OCR_TYPES = frozenset(
+    {
+        OCRDocumentType.REDEMPTION_RETURN_INVOICE,
+        OCRDocumentType.REDEMPTION_WEIGHING_TICKET,
+    }
+)
+
+
+class RedemptionDocumentOCRView(CompanyAccessMixin, View):
+    """Extract NF-e key and delivered weight from outbound redemption PDFs."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        redemption_id: int,
+    ) -> JsonResponse:
+        redemption = get_object_or_404(
+            Redemption,
+            pk=redemption_id,
+            company=self.company,
+        )
+        require_withdrawal_completion_access(
+            request.user,
+            self.company.pk,
+            redemption.unit_id,
+        )
+
+        if request.content_type != "multipart/form-data":
+            return JsonResponse(
+                {"error": _("Envie o PDF usando multipart/form-data.")},
+                status=415,
+            )
+
+        pdf = request.FILES.get("pdf")
+        if pdf is None:
+            return JsonResponse(
+                {"error": _("Envie um arquivo no campo pdf.")},
+                status=400,
+            )
+
+        try:
+            document_type = OCRDocumentType(request.POST.get("document_type", ""))
+        except ValueError:
+            document_type = None
+
+        if document_type not in _ALLOWED_REDEMPTION_OCR_TYPES:
+            return JsonResponse(
+                {"error": _("Tipo de documento inválido para OCR de resgate.")},
+                status=400,
+            )
+
+        try:
+            pdf_base64 = b64encode(read_valid_receipt_pdf(pdf)).decode("ascii")
+        except ValidationError as error:
+            return JsonResponse({"error": " ".join(error.messages)}, status=400)
+
+        try:
+            result = extract_document_fields(pdf_base64, document_type)
+        except ImproperlyConfigured:
+            logger.error("Redemption OCR is not configured.")
+            return JsonResponse(
+                {"error": _("O serviço de OCR está indisponível.")},
+                status=503,
+            )
+        except (
+            OpenRouterError,
+            RequestError,
+            OSError,
+            RuntimeError,
+            OCRValidationError,
+        ) as error:
+            logger.warning("Redemption OCR failed (%s).", type(error).__name__)
+            return JsonResponse(
+                {"error": _("Não foi possível extrair os dados do PDF.")},
+                status=502,
+            )
+
+        return JsonResponse(result.model_dump(mode="json"))

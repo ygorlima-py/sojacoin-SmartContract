@@ -6597,3 +6597,31 @@ msgstr "Operators and milestones"
 
 msgid "Operador autorizado"
 msgstr "Authorized operator"
+
+
+msgid "Lendo PDF da NF-e..."
+msgstr "Reading NF-e PDF..."
+
+msgid "Chave e peso preenchidos a partir da NF-e."
+msgstr "Access key and weight filled from the NF-e."
+
+msgid "NF-e lida sem novos valores para preencher."
+msgstr "NF-e read with no new values to fill."
+
+msgid "Não foi possível ler a NF-e; preencha manualmente."
+msgstr "Could not read the NF-e; please fill in manually."
+
+msgid "Lendo PDF do romaneio..."
+msgstr "Reading weighing ticket PDF..."
+
+msgid "Peso preenchido a partir do romaneio."
+msgstr "Weight filled from the weighing ticket."
+
+msgid "Romaneio lido sem novo peso para preencher."
+msgstr "Weighing ticket read with no new weight to fill."
+
+msgid "Não foi possível ler o romaneio; preencha manualmente."
+msgstr "Could not read the weighing ticket; please fill in manually."
+
+msgid "Tipo de documento inválido para OCR de resgate."
+msgstr "Invalid document type for redemption OCR."

@@ -227,8 +227,69 @@
                         </div>
                     </div>
 
-                    <form id="redemption-complete-form" class="space-y-4 p-5 sm:p-6" enctype="multipart/form-data">
-                        {# Block 1: Weight input + live settlement preview #}
+                    <form
+                        id="redemption-complete-form"
+                        data-ocr-url="{% url 'redemptions:document_ocr' company_id=company.pk redemption_id=redemption.pk %}"
+                        class="space-y-4 p-5 sm:p-6"
+                        enctype="multipart/form-data"
+                    >
+                        {# Block 1: PDF attachments & fiscal key (runs OCR first) #}
+                        <div class="space-y-4 rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+                            <div class="grid gap-3.5 sm:grid-cols-2">
+                                <div class="rounded-[8px] border border-[#E2E5DE] bg-white p-3">
+                                    <label for="{{ complete_form.return_tax_invoice_pdf.id_for_label }}" class="mb-2 block text-[12px] font-semibold text-[#17211A]">
+                                        {{ complete_form.return_tax_invoice_pdf.label }}
+                                    </label>
+                                    {% if has_return_invoice_pdf %}
+                                        <div class="flex items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-3 py-2 text-[12px] font-medium text-[#1E6B3C]">
+                                            <i class="fa-solid fa-check shrink-0" aria-hidden="true"></i>
+                                            <span>{% translate "NF-e de retorno já anexada." %}</span>
+                                        </div>
+                                    {% else %}
+                                        {{ complete_form.return_tax_invoice_pdf }}
+                                        <p
+                                            class="mt-1.5 min-h-[1rem] text-[11px] text-[#657268]"
+                                            data-redemption-ocr="redemption_return_invoice"
+                                            data-reading="{% translate 'Lendo PDF da NF-e...' %}"
+                                            data-complete="{% translate 'Chave e peso preenchidos a partir da NF-e.' %}"
+                                            data-unchanged="{% translate 'NF-e lida sem novos valores para preencher.' %}"
+                                            data-error="{% translate 'Não foi possível ler a NF-e; preencha manualmente.' %}"
+                                        ></p>
+                                    {% endif %}
+                                </div>
+
+                                <div class="rounded-[8px] border border-[#E2E5DE] bg-white p-3">
+                                    <label for="{{ complete_form.outbound_weighing_ticket_pdf.id_for_label }}" class="mb-2 block text-[12px] font-semibold text-[#17211A]">
+                                        {{ complete_form.outbound_weighing_ticket_pdf.label }}
+                                    </label>
+                                    {% if has_weighing_ticket_pdf %}
+                                        <div class="flex items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-3 py-2 text-[12px] font-medium text-[#1E6B3C]">
+                                            <i class="fa-solid fa-check shrink-0" aria-hidden="true"></i>
+                                            <span>{% translate "Romaneio de saída já anexado." %}</span>
+                                        </div>
+                                    {% else %}
+                                        {{ complete_form.outbound_weighing_ticket_pdf }}
+                                        <p
+                                            class="mt-1.5 min-h-[1rem] text-[11px] text-[#657268]"
+                                            data-redemption-ocr="redemption_weighing_ticket"
+                                            data-reading="{% translate 'Lendo PDF do romaneio...' %}"
+                                            data-complete="{% translate 'Peso preenchido a partir do romaneio.' %}"
+                                            data-unchanged="{% translate 'Romaneio lido sem novo peso para preencher.' %}"
+                                            data-error="{% translate 'Não foi possível ler o romaneio; preencha manualmente.' %}"
+                                        ></p>
+                                    {% endif %}
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="{{ complete_form.return_tax_invoice_key.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#17211A]">
+                                    {{ complete_form.return_tax_invoice_key.label }}
+                                </label>
+                                {{ complete_form.return_tax_invoice_key }}
+                            </div>
+                        </div>
+
+                        {# Block 2: Weight input + live settlement preview #}
                         <div class="grid gap-4 md:grid-cols-2">
                             <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
                                 <label for="{{ complete_form.delivered_weight_kg.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#17211A]">
@@ -255,46 +316,6 @@
                                         <dd data-preview-return class="font-semibold tabular-nums text-[#17211A]">0.00 SJC</dd>
                                     </div>
                                 </dl>
-                            </div>
-                        </div>
-
-                        {# Block 2: PDF attachments & fiscal key #}
-                        <div class="space-y-4 rounded-[10px] border border-[#E2E5DE] bg-white p-4">
-                            <div class="grid gap-3.5 sm:grid-cols-2">
-                                <div class="rounded-[8px] border border-[#E2E5DE] bg-white p-3">
-                                    <label for="{{ complete_form.return_tax_invoice_pdf.id_for_label }}" class="mb-2 block text-[12px] font-semibold text-[#17211A]">
-                                        {{ complete_form.return_tax_invoice_pdf.label }}
-                                    </label>
-                                    {% if has_return_invoice_pdf %}
-                                        <div class="flex items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-3 py-2 text-[12px] font-medium text-[#1E6B3C]">
-                                            <i class="fa-solid fa-check shrink-0" aria-hidden="true"></i>
-                                            <span>{% translate "NF-e de retorno já anexada." %}</span>
-                                        </div>
-                                    {% else %}
-                                        {{ complete_form.return_tax_invoice_pdf }}
-                                    {% endif %}
-                                </div>
-
-                                <div class="rounded-[8px] border border-[#E2E5DE] bg-white p-3">
-                                    <label for="{{ complete_form.outbound_weighing_ticket_pdf.id_for_label }}" class="mb-2 block text-[12px] font-semibold text-[#17211A]">
-                                        {{ complete_form.outbound_weighing_ticket_pdf.label }}
-                                    </label>
-                                    {% if has_weighing_ticket_pdf %}
-                                        <div class="flex items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-3 py-2 text-[12px] font-medium text-[#1E6B3C]">
-                                            <i class="fa-solid fa-check shrink-0" aria-hidden="true"></i>
-                                            <span>{% translate "Romaneio de saída já anexado." %}</span>
-                                        </div>
-                                    {% else %}
-                                        {{ complete_form.outbound_weighing_ticket_pdf }}
-                                    {% endif %}
-                                </div>
-                            </div>
-
-                            <div>
-                                <label for="{{ complete_form.return_tax_invoice_key.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#17211A]">
-                                    {{ complete_form.return_tax_invoice_key.label }}
-                                </label>
-                                {{ complete_form.return_tax_invoice_key }}
                             </div>
                         </div>
 

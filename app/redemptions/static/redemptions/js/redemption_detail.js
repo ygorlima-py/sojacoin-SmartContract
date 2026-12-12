@@ -343,7 +343,103 @@
     });
   }
 
+  function bindCompleteOcr() {
+    if (actionKind !== "complete" || !completeForm) {
+      return;
+    }
+    const ocrUrl = completeForm.dataset.ocrUrl || "";
+    if (!ocrUrl || !csrfToken) {
+      return;
+    }
+
+    function setupDocumentOcr(documentType, fileField, fieldNames) {
+      const fileInput = completeForm.elements.namedItem(fileField);
+      const feedback = completeForm.querySelector(`[data-redemption-ocr="${documentType}"]`);
+      if (!fileInput || !feedback) {
+        return;
+      }
+
+      const fields = fieldNames.map((name) => completeForm.elements.namedItem(name)).filter(Boolean);
+      let activeRequest;
+
+      fileInput.addEventListener("change", async () => {
+        activeRequest?.abort();
+        feedback.textContent = "";
+        const file = fileInput.files && fileInput.files[0];
+        if (!file) {
+          return;
+        }
+
+        const controller = new AbortController();
+        activeRequest = controller;
+        const originalValues = new Map(fields.map((field) => [field, field.value]));
+        const body = new FormData();
+        body.append("pdf", file);
+        body.append("document_type", documentType);
+        feedback.textContent = feedback.dataset.reading || "";
+
+        try {
+          const response = await fetch(ocrUrl, {
+            method: "POST",
+            headers: {
+              Accept: "application/json",
+              "X-CSRFToken": csrfToken,
+            },
+            body,
+            signal: controller.signal,
+          });
+          const data = await response.json().catch(() => ({}));
+          if (controller.signal.aborted) {
+            return;
+          }
+          if (!response.ok) {
+            feedback.textContent = data?.error || feedback.dataset.error || "";
+            return;
+          }
+
+          let changed = false;
+          for (const [field, originalValue] of originalValues) {
+            if (field.value !== originalValue) {
+              continue;
+            }
+            const rawValue = data[field.name];
+            if (rawValue === null || rawValue === undefined || rawValue === "") {
+              continue;
+            }
+            const formatted = String(rawValue);
+            if (formatted === originalValue) {
+              continue;
+            }
+            field.value = formatted;
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            changed = true;
+          }
+          feedback.textContent = changed
+            ? feedback.dataset.complete || ""
+            : feedback.dataset.unchanged || "";
+        } catch {
+          if (!controller.signal.aborted) {
+            feedback.textContent = feedback.dataset.error || "";
+          }
+        } finally {
+          if (activeRequest === controller) {
+            activeRequest = undefined;
+          }
+        }
+      });
+    }
+
+    setupDocumentOcr("redemption_return_invoice", "return_tax_invoice_pdf", [
+      "return_tax_invoice_key",
+      "delivered_weight_kg",
+    ]);
+    setupDocumentOcr("redemption_weighing_ticket", "outbound_weighing_ticket_pdf", [
+      "delivered_weight_kg",
+    ]);
+  }
+
   bindCompletePreview();
+  bindCompleteOcr();
 
   const initialStatus = panel.dataset.attemptStatus || "";
   if (activeAttemptId && initialStatus === "submitted") {
