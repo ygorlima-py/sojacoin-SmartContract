@@ -21,6 +21,7 @@ from blockchain.services.transaction_confirmation import (
     confirm_transaction_from_chain,
 )
 from companies.rules.role_access import (
+    require_administrator_access,
     require_withdrawal_authorization_access,
     require_withdrawal_completion_access,
 )
@@ -564,8 +565,18 @@ def confirm_operator_attempt(
         RedemptionAttempt.Kind.CANCEL_AUTHORIZED,
     }:
         require_withdrawal_authorization_access(user, company_id, attempt.redemption.unit_id)
+    elif expected_kind == RedemptionAttempt.Kind.ARBITRATE:
+        require_administrator_access(user, company_id)
 
-    spec = _OPERATOR_CONFIRMATION_SPECS.get(expected_kind)
+    if expected_kind == RedemptionAttempt.Kind.ARBITRATE:
+        soybeans_delivered = bool((attempt.expected_arguments or {}).get("soybeans_was_delivered"))
+        spec = _OPERATOR_CONFIRMATION_SPECS[
+            RedemptionAttempt.Kind.COMPLETE
+            if soybeans_delivered
+            else RedemptionAttempt.Kind.CANCEL_AUTHORIZED
+        ]
+    else:
+        spec = _OPERATOR_CONFIRMATION_SPECS.get(expected_kind)
     if spec is None:
         raise ValidationError(_("Tipo de tentativa operacional não suportado."))
     required_events, confirmed_check, apply_fn = spec

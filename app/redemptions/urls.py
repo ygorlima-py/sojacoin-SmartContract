@@ -47,6 +47,11 @@ urlpatterns = [
         name="complete_prepare",
     ),
     path(
+        "<int:company_id>/<int:redemption_id>/arbitrate/prepare/",
+        views.RedemptionArbitratePrepareView.as_view(),
+        name="arbitrate_prepare",
+    ),
+    path(
         "<int:company_id>/<int:redemption_id>/attempts/<int:attempt_id>/<str:action_kind>/started/",
         views.RedemptionOperatorAttemptStartedView.as_view(),
         name="operator_attempt_started",

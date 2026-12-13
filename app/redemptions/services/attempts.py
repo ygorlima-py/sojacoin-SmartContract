@@ -20,6 +20,7 @@ from blockchain.models import BlockchainTransaction
 from blockchain.services.rpc import connect_to_rpc
 from blockchain.services.transactions import fail_transaction, submit_transaction
 from companies.rules.role_access import (
+    require_administrator_access,
     require_withdrawal_authorization_access,
     require_withdrawal_completion_access,
 )
@@ -41,6 +42,7 @@ from .contracts import (
     ensure_wallet_chain,
     require_expected_holder_wallet,
     require_verified_operator_wallet,
+    validate_live_arbitration_state,
     validate_live_authorized_withdrawal_cancellation_state,
     validate_live_redemption_request_cancellation_state,
     validate_live_redemption_request_state,
@@ -304,7 +306,16 @@ def _start_attempt_submission(attempt: RedemptionAttempt) -> tuple[RedemptionAtt
         attempt.submission_started_at = timezone.now()
         attempt.save(update_fields=("submission_started_at", "updated_at"))
 
-    transition = _SUBMITTED_STATUS_BY_KIND.get(attempt.kind)
+    if attempt.kind == RedemptionAttempt.Kind.ARBITRATE:
+        soybeans_delivered = bool((attempt.expected_arguments or {}).get("soybeans_was_delivered"))
+        transition = (
+            Redemption.Status.AUTHORIZED,
+            Redemption.Status.COMPLETION_SUBMITTED
+            if soybeans_delivered
+            else Redemption.Status.CANCEL_SUBMITTED,
+        )
+    else:
+        transition = _SUBMITTED_STATUS_BY_KIND.get(attempt.kind)
     if transition is not None:
         from_status, to_status = transition
         locked_redemption = Redemption.objects.select_for_update().get(pk=attempt.redemption_id)
@@ -389,7 +400,16 @@ def _verify_and_record_attempt_hash(
         attempt.submission_started_at = timezone.now()
         attempt.save(update_fields=("submission_started_at", "updated_at"))
 
-    transition = _SUBMITTED_STATUS_BY_KIND.get(attempt.kind)
+    if attempt.kind == RedemptionAttempt.Kind.ARBITRATE:
+        soybeans_delivered = bool((attempt.expected_arguments or {}).get("soybeans_was_delivered"))
+        transition = (
+            Redemption.Status.AUTHORIZED,
+            Redemption.Status.COMPLETION_SUBMITTED
+            if soybeans_delivered
+            else Redemption.Status.CANCEL_SUBMITTED,
+        )
+    else:
+        transition = _SUBMITTED_STATUS_BY_KIND.get(attempt.kind)
     if transition is not None:
         from_status, to_status = transition
         locked_redemption = Redemption.objects.select_for_update().get(pk=attempt.redemption_id)
@@ -614,6 +634,8 @@ def _require_operator_redemption_access(
         RedemptionAttempt.Kind.CANCEL_AUTHORIZED,
     }:
         require_withdrawal_authorization_access(user, company_id, unit_id)
+    elif kind == RedemptionAttempt.Kind.ARBITRATE:
+        require_administrator_access(user, company_id)
     else:
         raise PermissionDenied(_("Ação operacional inválida para este resgate."))
 
@@ -846,9 +868,12 @@ def _prepare_operator_cancellation(
                 rechecked.transaction.status == BlockchainTransaction.Status.PREPARED
                 and rechecked.submission_started_at is None
             ):
-                if rechecked.sender_address == sender_address:
+                if (
+                    rechecked.sender_address == sender_address
+                    and rechecked.expected_arguments.get("cancel_reason") == cleaned_reason
+                ):
                     return _serialize_prepared_attempt(rechecked, send_allowed=True)
-                fail_transaction(rechecked.transaction, _("Substituída por nova carteira canceladora."))
+                fail_transaction(rechecked.transaction, _("Substituída por nova preparação de cancelamento."))
             else:
                 raise ValidationError(
                     _("Já existe um cancelamento em andamento para este resgate.")
@@ -941,6 +966,47 @@ def prepare_authorized_withdrawal_cancellation(
     )
 
 
+def _validate_completion_settlement_payload(
+    *,
+    redemption: Redemption,
+    delivered_weight_kg: int,
+    return_tax_invoice_key: str,
+) -> tuple[str, str, bytes, int, int]:
+    """Validate delivered kg, 44-digit NF-e uniqueness, and SJC burn/return rounding."""
+
+    if (
+        isinstance(delivered_weight_kg, bool)
+        or not isinstance(delivered_weight_kg, int)
+        or delivered_weight_kg < 1
+    ):
+        raise ValidationError(_("Informe o peso físico entregue em quilogramas inteiros positivos."))
+
+    clean_key = (return_tax_invoice_key or "").strip()
+    if not _NFE_KEY_RE.fullmatch(clean_key):
+        raise ValidationError(_("A chave de acesso da NF-e de retorno deve conter 44 dígitos numéricos."))
+    invoice_hash = Web3.to_hex(Web3.keccak(text=clean_key)).lower()
+    invoice_hash_bytes = bytes.fromhex(invoice_hash[2:])
+
+    if (
+        Redemption.objects.filter(
+            Q(return_tax_invoice_key=clean_key) | Q(return_tax_invoice_hash=invoice_hash)
+        )
+        .exclude(pk=redemption.pk)
+        .exists()
+    ):
+        raise ValidationError(
+            _("Esta chave de acesso da NF-e de retorno já foi utilizada em outro resgate.")
+        )
+
+    delivered_mass_mg = delivered_weight_kg * MG_PER_KG
+    if delivered_mass_mg > redemption.requested_mass_mg:
+        raise ValidationError(_("O peso entregue não pode ultrapassar a massa autorizada."))
+
+    expected_burned_sjc = (delivered_mass_mg + MG_PER_SJC_UNIT - 1) // MG_PER_SJC_UNIT
+    expected_returned_sjc = redemption.requested_amount_sjc - expected_burned_sjc
+    return clean_key, invoice_hash, invoice_hash_bytes, expected_burned_sjc, expected_returned_sjc
+
+
 def prepare_withdrawal_completion(
     *,
     user: AbstractBaseUser,
@@ -974,32 +1040,13 @@ def prepare_withdrawal_completion(
             _("A carteira que autorizou a retirada não pode concluir a entrega e a queima dos tokens.")
         )
 
-    if isinstance(delivered_weight_kg, bool) or not isinstance(delivered_weight_kg, int) or delivered_weight_kg < 1:
-        raise ValidationError(_("Informe o peso físico entregue em quilogramas inteiros positivos."))
-
-    clean_key = (return_tax_invoice_key or "").strip()
-    if not _NFE_KEY_RE.fullmatch(clean_key):
-        raise ValidationError(_("A chave de acesso da NF-e de retorno deve conter 44 dígitos numéricos."))
-    invoice_hash = Web3.to_hex(Web3.keccak(text=clean_key)).lower()
-    invoice_hash_bytes = bytes.fromhex(invoice_hash[2:])
-
-    if (
-        Redemption.objects.filter(
-            Q(return_tax_invoice_key=clean_key) | Q(return_tax_invoice_hash=invoice_hash)
+    clean_key, invoice_hash, invoice_hash_bytes, expected_burned_sjc, expected_returned_sjc = (
+        _validate_completion_settlement_payload(
+            redemption=redemption,
+            delivered_weight_kg=delivered_weight_kg,
+            return_tax_invoice_key=return_tax_invoice_key,
         )
-        .exclude(pk=redemption.pk)
-        .exists()
-    ):
-        raise ValidationError(
-            _("Esta chave de acesso da NF-e de retorno já foi utilizada em outro resgate.")
-        )
-
-    delivered_mass_mg = delivered_weight_kg * MG_PER_KG
-    if delivered_mass_mg > redemption.requested_mass_mg:
-        raise ValidationError(_("O peso entregue não pode ultrapassar a massa autorizada."))
-
-    expected_burned_sjc = (delivered_mass_mg + MG_PER_SJC_UNIT - 1) // MG_PER_SJC_UNIT
-    expected_returned_sjc = redemption.requested_amount_sjc - expected_burned_sjc
+    )
 
     existing_attempt = _get_open_attempt(redemption, RedemptionAttempt.Kind.COMPLETE)
     if existing_attempt is not None:
@@ -1081,6 +1128,176 @@ def prepare_withdrawal_completion(
             link=None,
             requested_by=user,
             kind=RedemptionAttempt.Kind.COMPLETE,
+            sender_address=sender_address,
+            prepared_data=calldata,
+            expected_arguments=expected_args,
+        )
+    return _serialize_prepared_attempt(attempt, send_allowed=True)
+
+
+def prepare_arbitration_resolution(
+    *,
+    user: AbstractBaseUser,
+    company_id: int,
+    redemption_id: int,
+    wallet_address: str,
+    wallet_chain_id: int,
+    soybeans_was_delivered: bool,
+    delivered_weight_kg: int = 0,
+    return_tax_invoice_key: str = "",
+    cancel_reason: str = "",
+    return_tax_invoice_pdf: UploadedFile | None = None,
+    outbound_weighing_ticket_pdf: UploadedFile | None = None,
+) -> PreparedRedemptionTransaction:
+    """Validate 7-day deadline, owner wallet, and decision rules to prepare resolveAsArbitrator."""
+
+    redemption = (
+        Redemption.objects.select_related("company", "unit", "network", "soja_coin", "unit_registry")
+        .filter(pk=redemption_id, company_id=company_id)
+        .first()
+    )
+    if redemption is None:
+        raise ValidationError(_("Resgate não encontrado nesta empresa."))
+
+    require_administrator_access(user, company_id)
+    if redemption.status != Redemption.Status.AUTHORIZED or redemption.chain_redemption_id is None:
+        raise ValidationError(_("Este resgate não está em status autorizado para arbitragem."))
+
+    ensure_wallet_chain(redemption.network, wallet_chain_id)
+    sender_address = require_verified_operator_wallet(user, wallet_address)
+
+    for blocking_kind in (
+        RedemptionAttempt.Kind.COMPLETE,
+        RedemptionAttempt.Kind.CANCEL_AUTHORIZED,
+    ):
+        blocker = _get_open_attempt(redemption, blocking_kind)
+        if blocker is not None and (
+            blocker.submission_started_at is not None
+            or blocker.transaction.status != BlockchainTransaction.Status.PREPARED
+        ):
+            raise ValidationError(
+                _(
+                    "Já existe uma operação operacional em andamento na carteira. "
+                    "Aguarde a confirmação antes de arbitrar."
+                )
+            )
+
+    existing_attempt = _get_open_attempt(redemption, RedemptionAttempt.Kind.ARBITRATE)
+    if existing_attempt is not None and (
+        existing_attempt.submission_started_at is not None
+        or existing_attempt.transaction.status != BlockchainTransaction.Status.PREPARED
+    ):
+        raise ValidationError(
+            _(
+                "Já existe uma arbitragem em andamento na carteira. "
+                "Informe a hash da transação ou aguarde a confirmação."
+            )
+        )
+
+    if soybeans_was_delivered:
+        clean_key, invoice_hash, invoice_hash_bytes, expected_burned_sjc, expected_returned_sjc = (
+            _validate_completion_settlement_payload(
+                redemption=redemption,
+                delivered_weight_kg=delivered_weight_kg,
+                return_tax_invoice_key=return_tax_invoice_key,
+            )
+        )
+        weight_arg = delivered_weight_kg
+        cleaned_reason = ""
+    else:
+        if delivered_weight_kg not in (0, None) or (return_tax_invoice_key or "").strip():
+            raise ValidationError(
+                _("Quando a soja não foi entregue, peso entregue e NF-e devem ficar vazios.")
+            )
+        cleaned_reason = (cancel_reason or "").strip()
+        if not cleaned_reason:
+            raise ValidationError(_("Informe o motivo da arbitragem de cancelamento."))
+        clean_key = ""
+        invoice_hash = "0x" + ("00" * 32)
+        invoice_hash_bytes = b"\x00" * 32
+        weight_arg = 0
+        expected_burned_sjc = 0
+        expected_returned_sjc = redemption.requested_amount_sjc
+
+    _web3, soja_coin_contract, _unit_registry = validate_live_arbitration_state(
+        redemption,
+        sender_address=sender_address,
+        soybeans_was_delivered=soybeans_was_delivered,
+        delivered_weight_kg=weight_arg,
+    )
+    calldata = (
+        soja_coin_contract.functions.resolveAsArbitrator(
+            redemption.chain_redemption_id,
+            soybeans_was_delivered,
+            weight_arg,
+            invoice_hash_bytes,
+        )
+        ._encode_transaction_data()
+        .lower()
+    )
+
+    with db_transaction.atomic():
+        locked_redemption = Redemption.objects.select_for_update().get(pk=redemption.pk)
+        if locked_redemption.status != Redemption.Status.AUTHORIZED:
+            raise ValidationError(_("Este resgate não está mais em status autorizado para arbitragem."))
+
+        rechecked = _get_open_attempt(locked_redemption, RedemptionAttempt.Kind.ARBITRATE)
+        if rechecked is not None and (
+            rechecked.submission_started_at is not None
+            or rechecked.transaction.status != BlockchainTransaction.Status.PREPARED
+        ):
+            raise ValidationError(_("Já existe uma arbitragem em andamento para este resgate."))
+
+        if soybeans_was_delivered:
+            attach_outbound_redemption_documents(
+                user=user,
+                redemption=locked_redemption,
+                return_tax_invoice_pdf=return_tax_invoice_pdf,
+                outbound_weighing_ticket_pdf=outbound_weighing_ticket_pdf,
+            )
+            expected_args = {
+                "chain_redemption_id": locked_redemption.chain_redemption_id,
+                "unit_chain_id": locked_redemption.unit_chain_id,
+                "soybeans_was_delivered": True,
+                "delivered_weight_kg": weight_arg,
+                "return_tax_invoice_key": clean_key,
+                "return_tax_invoice_hash": invoice_hash,
+                "expected_burned_sjc": expected_burned_sjc,
+                "expected_returned_sjc": expected_returned_sjc,
+                "arbitrator_address": sender_address,
+            }
+        else:
+            expected_args = {
+                "chain_redemption_id": locked_redemption.chain_redemption_id,
+                "unit_chain_id": locked_redemption.unit_chain_id,
+                "holder_address": locked_redemption.holder_address,
+                "soybeans_was_delivered": False,
+                "cancel_reason": cleaned_reason,
+                "arbitrator_address": sender_address,
+            }
+
+        if rechecked is not None:
+            if (
+                rechecked.sender_address == sender_address
+                and rechecked.prepared_data == calldata
+                and rechecked.expected_arguments == expected_args
+            ):
+                return _serialize_prepared_attempt(rechecked, send_allowed=True)
+            fail_transaction(rechecked.transaction, _("Parâmetros de arbitragem atualizados antes do envio."))
+
+        tx_record = BlockchainTransaction.objects.create(
+            company=locked_redemption.company,
+            network=locked_redemption.network,
+            contract=locked_redemption.soja_coin,
+            operation_type=REDEMPTION_OPERATION_TYPE,
+            sender_address=sender_address,
+        )
+        attempt = RedemptionAttempt.objects.create(
+            redemption=locked_redemption,
+            transaction=tx_record,
+            link=None,
+            requested_by=user,
+            kind=RedemptionAttempt.Kind.ARBITRATE,
             sender_address=sender_address,
             prepared_data=calldata,
             expected_arguments=expected_args,

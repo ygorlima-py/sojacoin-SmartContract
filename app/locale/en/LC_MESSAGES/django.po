@@ -6755,3 +6755,42 @@ msgstr "Enter the cancellation reason."
 
 msgid "Ex.: Peso da carga na balança excedeu o pedido ou solicitação do cliente."
 msgstr "E.g.: Scale weight exceeded the order or customer requested cancellation."
+
+msgid "A carteira conectada não é a proprietária (owner) do contrato SojaCoin para arbitrar."
+msgstr "The connected wallet is not the SojaCoin contract owner for arbitration."
+
+msgid "O prazo de 7 dias para arbitragem ainda não venceu na blockchain."
+msgstr "The 7-day arbitration deadline has not passed on the blockchain yet."
+
+msgid "Este resgate não está em status autorizado para arbitragem."
+msgstr "This redemption is not in authorized status for arbitration."
+
+msgid "Já existe uma operação operacional em andamento na carteira. Aguarde a confirmação antes de arbitrar."
+msgstr "An operational transaction is already in progress in the wallet. Wait for confirmation before arbitrating."
+
+msgid "Já existe uma arbitragem em andamento na carteira. Informe a hash da transação ou aguarde a confirmação."
+msgstr "An arbitration is already in progress in the wallet. Provide the transaction hash or wait for confirmation."
+
+msgid "Quando a soja não foi entregue, peso entregue e NF-e devem ficar vazios."
+msgstr "When soybeans were not delivered, delivered weight and NF-e key must be empty."
+
+msgid "Informe o motivo da arbitragem de cancelamento."
+msgstr "Enter the reason for arbitration cancellation."
+
+msgid "Este resgate não está mais em status autorizado para arbitragem."
+msgstr "This redemption is no longer in authorized status for arbitration."
+
+msgid "Já existe uma arbitragem em andamento para este resgate."
+msgstr "An arbitration is already in progress for this redemption."
+
+msgid "Parâmetros de arbitragem atualizados antes do envio."
+msgstr "Arbitration parameters updated before submission."
+
+msgid "Informe se a soja física foi entregue ou não."
+msgstr "Specify whether the physical soybeans were delivered or not."
+
+msgid "Arbitragem confirmada: entrega liquidada e tokens SJC queimados na blockchain."
+msgstr "Arbitration confirmed: delivery settled and SJC tokens burned on the blockchain."
+
+msgid "Arbitragem confirmada: autorização cancelada e SJC devolvidos ao detentor."
+msgstr "Arbitration confirmed: authorization canceled and SJC returned to the holder."

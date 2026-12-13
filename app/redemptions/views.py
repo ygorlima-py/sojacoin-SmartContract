@@ -58,6 +58,7 @@ from .services import (
     mark_participant_cancel_started,
     mark_participant_request_rejected,
     mark_participant_request_started,
+    prepare_arbitration_resolution,
     prepare_authorized_withdrawal_cancellation,
     prepare_participant_cancel_request,
     prepare_participant_redemption_request,
@@ -912,6 +913,7 @@ _OPERATOR_KIND_MAP = {
     "complete": RedemptionAttempt.Kind.COMPLETE,
     "cancel_request": RedemptionAttempt.Kind.CANCEL_REQUEST,
     "cancel_authorized": RedemptionAttempt.Kind.CANCEL_AUTHORIZED,
+    "arbitrate": RedemptionAttempt.Kind.ARBITRATE,
 }
 
 
@@ -1144,6 +1146,67 @@ class RedemptionCancelAuthorizedPrepareView(CompanyAccessMixin, View):
             return json_error_response(error)
 
 
+class RedemptionArbitratePrepareView(CompanyAccessMixin, View):
+    """Prepare resolveAsArbitrator calldata for the company administrator / contract owner."""
+
+    http_method_names = ["post"]
+
+    @staticmethod
+    def _parse_delivered_flag(raw_value: Any) -> bool:
+        if isinstance(raw_value, bool):
+            return raw_value
+        if isinstance(raw_value, str):
+            normalized = raw_value.strip().lower()
+            if normalized in {"true", "1", "sim", "yes"}:
+                return True
+            if normalized in {"false", "0", "nao", "não", "no"}:
+                return False
+        raise ValidationError(_("Informe se a soja física foi entregue ou não."))
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            if request.content_type and "application/json" in request.content_type:
+                data = parse_request_data(request)
+                raw_delivered = data.get("soybeans_was_delivered")
+                raw_weight = data.get("delivered_weight_kg")
+                raw_invoice_key = str(data.get("return_tax_invoice_key", ""))
+                raw_cancel_reason = str(data.get("cancel_reason", ""))
+                wallet_address = str(data.get("wallet_address", ""))
+                raw_chain_id = data.get("wallet_chain_id")
+            else:
+                raw_delivered = request.POST.get("soybeans_was_delivered")
+                raw_weight = request.POST.get("delivered_weight_kg")
+                raw_invoice_key = str(request.POST.get("return_tax_invoice_key", ""))
+                raw_cancel_reason = str(request.POST.get("cancel_reason", ""))
+                wallet_address = str(request.POST.get("wallet_address", ""))
+                raw_chain_id = request.POST.get("wallet_chain_id")
+
+            soybeans_was_delivered = self._parse_delivered_flag(raw_delivered)
+            if soybeans_was_delivered:
+                delivered_weight_kg = parse_positive_int(raw_weight, "peso entregue (kg)")
+            elif raw_weight in (None, "", 0, "0"):
+                delivered_weight_kg = 0
+            else:
+                delivered_weight_kg = parse_positive_int(raw_weight, "peso entregue (kg)")
+
+            prepared = prepare_arbitration_resolution(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=wallet_address,
+                wallet_chain_id=parse_positive_int(raw_chain_id, "chain ID"),
+                soybeans_was_delivered=soybeans_was_delivered,
+                delivered_weight_kg=delivered_weight_kg,
+                return_tax_invoice_key=raw_invoice_key,
+                cancel_reason=raw_cancel_reason,
+                return_tax_invoice_pdf=request.FILES.get("return_tax_invoice_pdf"),
+                outbound_weighing_ticket_pdf=request.FILES.get("outbound_weighing_ticket_pdf"),
+            )
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
 class RedemptionCompletePrepareView(CompanyAccessMixin, View):
     """Attach outbound PDFs and prepare completeWithdrawal calldata."""
 
@@ -1315,6 +1378,11 @@ class RedemptionOperatorAttemptConfirmView(CompanyAccessMixin, View):
                 ),
                 RedemptionAttempt.Kind.CANCEL_AUTHORIZED: _(
                     "Autorização de retirada cancelada na blockchain e SJC devolvidos ao detentor."
+                ),
+                RedemptionAttempt.Kind.ARBITRATE: (
+                    _("Arbitragem confirmada: entrega liquidada e tokens SJC queimados na blockchain.")
+                    if result.redemption.status == Redemption.Status.COMPLETED
+                    else _("Arbitragem confirmada: autorização cancelada e SJC devolvidos ao detentor.")
                 ),
             }
             confirmed_label = confirmed_labels[kind]
