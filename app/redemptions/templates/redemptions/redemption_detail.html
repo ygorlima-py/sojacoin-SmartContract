@@ -754,7 +754,7 @@
                                 {% endif %}
                             </div>
                         {% endif %}
-                    {% elif show_complete_panel or show_cancel_authorized_panel %}
+                    {% elif show_complete_panel or show_cancel_authorized_panel or show_arbitration_panel %}
                         <div class="space-y-4">
                             {% if show_complete_panel %}
                                 {% if has_complete_role %}
@@ -779,15 +779,15 @@
                                                 <dt class="text-[#657268]">{% translate "Segregação" %}</dt>
                                                 <dd class="font-medium text-[#17211A]">{% translate "Carteira distinta" %}</dd>
                                             </div>
-                                            {% if redemption.arbitration_deadline %}
+                                            {% if redemption.arbitration_eligible_at %}
                                                 <div class="flex items-center justify-between gap-2 py-2.5">
                                                     <dt class="text-[#657268]">{% translate "Prazo de arbitragem" %}</dt>
-                                                    <dd class="font-medium tabular-nums text-[#17211A]">{{ redemption.arbitration_deadline|date:"d/m/Y H:i" }}</dd>
+                                                    <dd class="font-medium tabular-nums text-[#17211A]">{{ redemption.arbitration_eligible_at|date:"d/m/Y H:i" }}</dd>
                                                 </div>
                                             {% endif %}
                                         </dl>
                                     </div>
-                                {% elif not has_authorize_role or not show_cancel_authorized_panel %}
+                                {% elif not has_authorize_role and not has_admin_role %}
                                     <p class="text-[12.5px] leading-5 text-[#657268]">
                                         {% translate "Aguardando um operador com permissão de conclusão de retirada na unidade (carteira distinta da autorizadora)." %}
                                     </p>
@@ -844,11 +844,100 @@
                                             </div>
                                         </div>
                                     </div>
-                                {% elif redemption.status == 'cancel_submitted' %}
+                                {% elif redemption.status == 'cancel_submitted' and not open_arbitrate_attempt %}
                                     <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 text-[12.5px] leading-5 text-[#657268]">
                                         {% translate "Cancelamento da autorização enviado à blockchain. Aguardando confirmação da rede." %}
                                     </div>
                                 {% endif %}
+                            {% endif %}
+
+                            {% if show_arbitration_panel and has_admin_role %}
+                                <div
+                                    id="redemption-arbitration-panel"
+                                    data-action-kind="arbitrate"
+                                    data-expected-chain-id="{{ redemption.network.chain_id }}"
+                                    data-prepare-url="{% url 'redemptions:arbitrate_prepare' company_id=company.pk redemption_id=redemption.pk %}"
+                                    data-started-template="{% url 'redemptions:operator_attempt_started' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='arbitrate' %}"
+                                    data-rejected-template="{% url 'redemptions:operator_attempt_rejected' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='arbitrate' %}"
+                                    data-hash-template="{% url 'redemptions:operator_attempt_hash' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='arbitrate' %}"
+                                    data-confirm-template="{% url 'redemptions:operator_attempt_confirm' company_id=company.pk redemption_id=redemption.pk attempt_id=0 action_kind='arbitrate' %}"
+                                    data-attempt-id="{{ open_arbitrate_attempt.pk|default:'' }}"
+                                    data-attempt-status="{{ open_arbitrate_attempt.transaction.status|default:'' }}"
+                                    data-attempt-hash="{{ open_arbitrate_attempt.transaction.transaction_hash|default:'' }}"
+                                    data-requested-sjc="{{ redemption.requested_amount_sjc }}"
+                                    data-token-decimals="{{ redemption.token_decimals }}"
+                                    data-max-weight-kg="{{ max_deliverable_kg }}"
+                                    data-csrf-token="{{ csrf_token }}"
+                                    class="rounded-[10px] border border-[#E2E5DE] bg-white p-4 space-y-3"
+                                >
+                                    <div class="flex items-start gap-2.5">
+                                        <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-white text-[12px] text-[#17211A]" aria-hidden="true">
+                                            <i class="fa-solid fa-scale-balanced"></i>
+                                        </span>
+                                        <div class="min-w-0">
+                                            <h3 class="text-[13px] font-semibold text-[#17211A]">{% translate "Resolução por árbitro" %}</h3>
+                                            <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">
+                                                {% translate "Decisão exclusiva da carteira proprietária (owner) após 7 dias da autorização." %}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <dl class="divide-y divide-[#ECEFEA] rounded-[8px] border border-[#E2E5DE] bg-white px-3 text-[12px]">
+                                        <div class="flex items-center justify-between gap-2 py-2">
+                                            <dt class="text-[#657268]">{% translate "Janela de 7 dias" %}</dt>
+                                            <dd>
+                                                {% if arbitration_unlocked %}
+                                                    <span class="font-semibold text-[#1E6B3C]">{% translate "Liberada" %}</span>
+                                                {% elif redemption.arbitration_eligible_at %}
+                                                    <span class="font-medium tabular-nums text-[#465349]">{{ redemption.arbitration_eligible_at|date:"d/m/Y H:i" }}</span>
+                                                {% else %}
+                                                    <span class="font-medium text-[#657268]">—</span>
+                                                {% endif %}
+                                            </dd>
+                                        </div>
+                                    </dl>
+
+                                    <div data-operator-feedback class="hidden rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2 text-[12px] text-[#465349]"></div>
+
+                                    {% if arbitration_unlocked or open_arbitrate_attempt %}
+                                        <button
+                                            type="button"
+                                            data-arbitrate-open-modal
+                                            data-operator-submit
+                                            class="inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#17211A] px-4 text-[12.5px] font-semibold text-white transition duration-200 hover:bg-[#243229] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17211A]/35 disabled:cursor-not-allowed disabled:opacity-60"
+                                        >
+                                            <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+                                            <span>{% translate "Resolver como árbitro" %}</span>
+                                        </button>
+                                    {% else %}
+                                        <button
+                                            type="button"
+                                            disabled
+                                            class="inline-flex min-h-[42px] w-full cursor-not-allowed items-center justify-center gap-2 rounded-[8px] border border-[#E2E5DE] bg-[#F7F8F6] px-4 text-[12.5px] font-medium text-[#8A968D]"
+                                        >
+                                            <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                            <span>
+                                                {% if redemption.arbitration_eligible_at %}
+                                                    {% blocktranslate with deadline=redemption.arbitration_eligible_at|date:"d/m/Y H:i" %}Disponível após {{ deadline }}{% endblocktranslate %}
+                                                {% else %}
+                                                    {% translate "Aguardando prazo de 7 dias" %}
+                                                {% endif %}
+                                            </span>
+                                        </button>
+                                    {% endif %}
+
+                                    <div data-operator-recovery class="hidden space-y-2 border-t border-[#ECEFEA] pt-3">
+                                        <label for="arbitrate-manual-tx-hash" class="block text-[11.5px] font-medium text-[#465349]">
+                                            {% translate "Já enviou a arbitragem pela MetaMask? Cole a hash" %}
+                                        </label>
+                                        <div class="flex gap-2">
+                                            <input id="arbitrate-manual-tx-hash" data-operator-hash-input type="text" placeholder="0x..." class="w-full rounded-[8px] border border-[#D4DDD4] px-3 py-2 font-mono text-[11.5px] text-[#17211A]">
+                                            <button type="button" data-operator-save-hash class="shrink-0 cursor-pointer rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#1E6B3C] hover:bg-[#F5F9F5]">
+                                                {% translate "Conferir" %}
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
                             {% endif %}
                         </div>
                     {% elif redemption.status == 'completed' %}
@@ -995,6 +1084,229 @@
                 >
                     <i class="fa-solid fa-ban" aria-hidden="true"></i>
                     <span>{% translate "Assinar cancelamento" %}</span>
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+{% endif %}
+
+{% if show_arbitration_panel and has_admin_role %}
+    {% if arbitration_unlocked or open_arbitrate_attempt %}
+    <div
+        id="arbitration-modal"
+        class="fixed inset-0 z-50 hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="arbitration-modal-title"
+    >
+        <div class="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#E2E5DE] bg-white text-[15px] text-[#17211A]" aria-hidden="true">
+                        <i class="fa-solid fa-scale-balanced"></i>
+                    </span>
+                    <div>
+                        <h3 id="arbitration-modal-title" class="text-[15px] font-semibold text-[#17211A]">
+                            {% translate "Resolução por árbitro (owner)" %}
+                        </h3>
+                        <p class="mt-0.5 text-[12px] text-[#657268]">
+                            #{{ redemption.pk }} · On-chain #{{ redemption.chain_redemption_id }} · {% translate "Ação irreversível na rede" %}
+                        </p>
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    data-arbitrate-close-modal
+                    aria-label="{% translate 'Fechar janela de arbitragem' %}"
+                    class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                >
+                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                </button>
+            </div>
+
+            <div
+                role="alert"
+                tabindex="-1"
+                data-arbitration-error
+                class="mt-4 hidden rounded-[8px] border border-[#E5C5C0] bg-white px-3.5 py-2.5 text-[12px] font-medium text-[#A33C2E]"
+            ></div>
+
+            <form
+                id="redemption-arbitration-form"
+                data-ocr-url="{% url 'redemptions:document_ocr' company_id=company.pk redemption_id=redemption.pk %}"
+                class="mt-4 space-y-4"
+                enctype="multipart/form-data"
+            >
+                <fieldset class="space-y-2">
+                    <legend class="text-[12px] font-semibold text-[#17211A]">
+                        {% translate "Decisão sobre a retirada" %}
+                    </legend>
+                    <div class="grid gap-2.5 sm:grid-cols-2">
+                        <label class="block cursor-pointer">
+                            <input
+                                type="radio"
+                                name="arbitration_soybeans_delivered"
+                                value="true"
+                                checked
+                                class="peer sr-only"
+                            >
+                            <span class="block rounded-[10px] border border-[#E2E5DE] bg-white p-3 transition peer-checked:border-[#1E6B3C] peer-checked:bg-[#F5F9F5] peer-focus-visible:ring-2 peer-focus-visible:ring-[#1E6B3C]/35">
+                                <span class="flex items-center gap-2 text-[12.5px] font-semibold text-[#17211A]">
+                                    <i class="fa-solid fa-truck-ramp-box text-[#1E6B3C]" aria-hidden="true"></i>
+                                    <span>{% translate "Soja foi entregue" %}</span>
+                                </span>
+                                <span class="mt-1 block text-[11.5px] leading-4 text-[#657268]">
+                                    {% translate "Anexar NF-e, informar kg entregue e queimar SJC." %}
+                                </span>
+                            </span>
+                        </label>
+                        <label class="block cursor-pointer">
+                            <input
+                                type="radio"
+                                name="arbitration_soybeans_delivered"
+                                value="false"
+                                class="peer sr-only"
+                            >
+                            <span class="block rounded-[10px] border border-[#E2E5DE] bg-white p-3 transition peer-checked:border-[#A33C2E] peer-checked:bg-[#FFF5F4] peer-focus-visible:ring-2 peer-focus-visible:ring-[#A33C2E]/35">
+                                <span class="flex items-center gap-2 text-[12.5px] font-semibold text-[#17211A]">
+                                    <i class="fa-solid fa-rotate-left text-[#A33C2E]" aria-hidden="true"></i>
+                                    <span>{% translate "Soja não foi entregue" %}</span>
+                                </span>
+                                <span class="mt-1 block text-[11.5px] leading-4 text-[#657268]">
+                                    {% translate "Cancelar autorização e devolver 100% dos SJC." %}
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <div data-arbitration-delivered-fields class="space-y-3.5">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div class="rounded-[8px] border border-[#E2E5DE] bg-white p-3">
+                            <label for="{{ arbitration_form.return_tax_invoice_pdf.id_for_label }}" class="mb-1.5 block text-[11.5px] font-semibold text-[#17211A]">
+                                {{ arbitration_form.return_tax_invoice_pdf.label }}
+                            </label>
+                            {% if has_return_invoice_pdf %}
+                                <div class="flex items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-2.5 py-1.5 text-[11.5px] font-medium text-[#1E6B3C]">
+                                    <i class="fa-solid fa-check shrink-0" aria-hidden="true"></i>
+                                    <span>{% translate "NF-e já anexada." %}</span>
+                                </div>
+                            {% else %}
+                                {{ arbitration_form.return_tax_invoice_pdf }}
+                                <p
+                                    class="mt-1 min-h-[1rem] text-[11px] text-[#657268]"
+                                    data-redemption-ocr="redemption_return_invoice"
+                                    data-reading="{% translate 'Lendo PDF da NF-e...' %}"
+                                    data-complete="{% translate 'Chave e peso preenchidos a partir da NF-e.' %}"
+                                    data-unchanged="{% translate 'NF-e lida sem novos valores para preencher.' %}"
+                                    data-error="{% translate 'Não foi possível ler a NF-e; preencha manualmente.' %}"
+                                ></p>
+                            {% endif %}
+                        </div>
+
+                        <div class="rounded-[8px] border border-[#E2E5DE] bg-white p-3">
+                            <label for="{{ arbitration_form.outbound_weighing_ticket_pdf.id_for_label }}" class="mb-1.5 block text-[11.5px] font-semibold text-[#17211A]">
+                                {{ arbitration_form.outbound_weighing_ticket_pdf.label }}
+                            </label>
+                            {% if has_weighing_ticket_pdf %}
+                                <div class="flex items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-2.5 py-1.5 text-[11.5px] font-medium text-[#1E6B3C]">
+                                    <i class="fa-solid fa-check shrink-0" aria-hidden="true"></i>
+                                    <span>{% translate "Romaneio já anexado." %}</span>
+                                </div>
+                            {% else %}
+                                {{ arbitration_form.outbound_weighing_ticket_pdf }}
+                                <p
+                                    class="mt-1 min-h-[1rem] text-[11px] text-[#657268]"
+                                    data-redemption-ocr="redemption_weighing_ticket"
+                                    data-reading="{% translate 'Lendo PDF do romaneio...' %}"
+                                    data-complete="{% translate 'Peso preenchido a partir do romaneio.' %}"
+                                    data-unchanged="{% translate 'Romaneio lido sem novo peso para preencher.' %}"
+                                    data-error="{% translate 'Não foi possível ler o romaneio; preencha manualmente.' %}"
+                                ></p>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div>
+                        <label for="{{ arbitration_form.return_tax_invoice_key.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#17211A]">
+                            {{ arbitration_form.return_tax_invoice_key.label }} <span class="text-[#A33C2E]" aria-hidden="true">*</span>
+                        </label>
+                        {{ arbitration_form.return_tax_invoice_key }}
+                    </div>
+
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <div class="rounded-[10px] border border-[#E2E5DE] bg-white p-3">
+                            <label for="{{ arbitration_form.delivered_weight_kg.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#17211A]">
+                                {{ arbitration_form.delivered_weight_kg.label }} <span class="text-[#A33C2E]" aria-hidden="true">*</span>
+                            </label>
+                            {{ arbitration_form.delivered_weight_kg }}
+                            <p class="mt-1.5 flex items-center justify-between text-[11px] text-[#657268]">
+                                <span>{% translate "Máximo autorizado" %}</span>
+                                <span class="font-semibold tabular-nums text-[#17211A]">{{ max_deliverable_kg }} kg</span>
+                            </p>
+                        </div>
+
+                        <div class="flex flex-col justify-between rounded-[10px] border border-[#E2E5DE] bg-white p-3">
+                            <div class="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#657268]">
+                                {% translate "Prévia da liquidação" %}
+                            </div>
+                            <dl class="mt-2 divide-y divide-[#ECEFEA] text-[12px]">
+                                <div class="flex items-center justify-between gap-2 py-1.5">
+                                    <dt class="text-[#465349]">{% translate "Queima estimada" %}</dt>
+                                    <dd data-preview-burn class="font-semibold tabular-nums text-[#1E6B3C]">—</dd>
+                                </div>
+                                <div class="flex items-center justify-between gap-2 pt-1.5">
+                                    <dt class="text-[#465349]">{% translate "Devolução ao detentor" %}</dt>
+                                    <dd data-preview-return class="font-semibold tabular-nums text-[#17211A]">—</dd>
+                                </div>
+                            </dl>
+                        </div>
+                    </div>
+                </div>
+
+                <div data-arbitration-canceled-fields class="hidden space-y-3.5">
+                    <dl class="divide-y divide-[#ECEFEA] rounded-[10px] border border-[#E2E5DE] bg-white px-4 text-[12px]">
+                        <div class="flex items-center justify-between gap-3 py-2.5">
+                            <dt class="text-[#657268]">{% translate "Estorno ao detentor" %}</dt>
+                            <dd class="font-semibold tabular-nums text-[#1E6B3C]">{{ amount_sjc|floatformat:2 }} SJC ({{ mass_kg|floatformat:0 }} kg)</dd>
+                        </div>
+                        <div class="space-y-1 py-2.5">
+                            <dt class="text-[#657268]">{% translate "Carteira recebedora" %}</dt>
+                            <dd class="break-all font-mono text-[11.5px] text-[#17211A]">{{ redemption.holder_address }}</dd>
+                        </div>
+                    </dl>
+
+                    <div>
+                        <label for="arbitration-cancel-reason" class="block text-[12px] font-medium text-[#344238]">
+                            {% translate "Motivo da arbitragem de cancelamento" %} <span class="text-[#A33C2E]" aria-hidden="true">*</span>
+                        </label>
+                        <textarea
+                            id="arbitration-cancel-reason"
+                            data-arbitration-cancel-reason
+                            rows="3"
+                            placeholder="{% translate 'Ex.: Carga não retirada dentro do prazo de 7 dias após autorização.' %}"
+                            class="mt-1.5 w-full rounded-[8px] border border-[#D4DDD4] bg-white px-3 py-2 text-[12.5px] leading-5 text-[#17211A] placeholder:text-[#8A968D] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20"
+                        ></textarea>
+                    </div>
+                </div>
+            </form>
+
+            <div class="mt-5 flex flex-col-reverse gap-2.5 border-t border-[#ECEFEA] pt-4 sm:flex-row sm:justify-end">
+                <button
+                    type="button"
+                    data-arbitrate-close-modal
+                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                >
+                    {% translate "Voltar" %}
+                </button>
+                <button
+                    type="button"
+                    data-arbitrate-confirm-sign
+                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#175530] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/40"
+                >
+                    <i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>
+                    <span data-arbitrate-submit-label>{% translate "Assinar entrega por arbitragem" %}</span>
                 </button>
             </div>
         </div>

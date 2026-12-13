@@ -257,6 +257,9 @@ def _apply_withdrawal_completed_event(
         redemption.return_tax_invoice_hash = event_invoice_hash
     if redemption.completed_at is None:
         redemption.completed_at = transaction_record.confirmed_at or now
+    if attempt.kind == RedemptionAttempt.Kind.ARBITRATE and not redemption.resolved_by_arbitrator:
+        redemption.resolved_by_arbitrator = True
+        redemption.arbitration_soybeans_delivered = True
     if redemption.status in {
         Redemption.Status.AUTHORIZED,
         Redemption.Status.COMPLETION_SUBMITTED,
@@ -313,6 +316,9 @@ def _apply_redemption_canceled_event(
         redemption.canceled_by_address = attempt.sender_address
     if redemption.canceled_at is None:
         redemption.canceled_at = transaction_record.confirmed_at or now
+    if attempt.kind == RedemptionAttempt.Kind.ARBITRATE and not redemption.resolved_by_arbitrator:
+        redemption.resolved_by_arbitrator = True
+        redemption.arbitration_soybeans_delivered = False
     if redemption.status in {
         Redemption.Status.REQUESTED,
         Redemption.Status.AUTHORIZED,

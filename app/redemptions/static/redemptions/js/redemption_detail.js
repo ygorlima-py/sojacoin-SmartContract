@@ -212,7 +212,10 @@
 
         showFeedback("Validando regras no contrato e preparando transação...", "info");
         let prepared;
-        if (actionKind === "complete" && completeForm) {
+        if (typeof options.buildFormData === "function") {
+          const formData = options.buildFormData(walletAddress, walletChainId);
+          prepared = await postFormData(prepareUrl, formData);
+        } else if (actionKind === "complete" && completeForm) {
           const formData = new FormData(completeForm);
           formData.set("wallet_address", walletAddress);
           formData.set("wallet_chain_id", String(walletChainId));
@@ -409,31 +412,20 @@
     document.getElementById("cancel-authorized-modal")
   );
 
-  if (!panel) {
-    return;
-  }
-
-  const actionKind = panel.dataset.actionKind || "";
-  const csrfToken = panel.dataset.csrfToken || "";
-  const completeForm = document.getElementById("redemption-complete-form");
-
   function formatSjc(minimalUnits, decimals) {
     const scale = 10 ** decimals;
     return (minimalUnits / scale).toFixed(2);
   }
 
-  function bindCompletePreview() {
-    if (actionKind !== "complete" || !completeForm) {
+  function bindSettlementPreview(formRoot, { requestedSjc, decimals, maxWeightKg }) {
+    if (!formRoot || !requestedSjc) {
       return;
     }
-    const weightInput = completeForm.querySelector("[name='delivered_weight_kg']");
-    const burnNode = completeForm.querySelector("[data-preview-burn]");
-    const returnNode = completeForm.querySelector("[data-preview-return]");
-    const requestedSjc = Number(panel.dataset.requestedSjc || "0");
-    const decimals = Number(panel.dataset.tokenDecimals || "6");
-    const maxWeightKg = Number(panel.dataset.maxWeightKg || "0");
+    const weightInput = formRoot.querySelector("[name='delivered_weight_kg']");
+    const burnNode = formRoot.querySelector("[data-preview-burn]");
+    const returnNode = formRoot.querySelector("[data-preview-return]");
 
-    if (!weightInput || !burnNode || !returnNode || !requestedSjc) {
+    if (!weightInput || !burnNode || !returnNode) {
       return;
     }
 
@@ -456,23 +448,23 @@
     updatePreview();
   }
 
-  function bindCompleteOcr() {
-    if (actionKind !== "complete" || !completeForm) {
+  function bindOcrInputs(formRoot, csrfToken) {
+    if (!formRoot) {
       return;
     }
-    const ocrUrl = completeForm.dataset.ocrUrl || "";
+    const ocrUrl = formRoot.dataset.ocrUrl || "";
     if (!ocrUrl || !csrfToken) {
       return;
     }
 
     function setupDocumentOcr(documentType, fileField, fieldNames) {
-      const fileInput = completeForm.elements.namedItem(fileField);
-      const feedback = completeForm.querySelector(`[data-redemption-ocr="${documentType}"]`);
+      const fileInput = formRoot.elements.namedItem(fileField);
+      const feedback = formRoot.querySelector(`[data-redemption-ocr="${documentType}"]`);
       if (!fileInput || !feedback) {
         return;
       }
 
-      const fields = fieldNames.map((name) => completeForm.elements.namedItem(name)).filter(Boolean);
+      const fields = fieldNames.map((name) => formRoot.elements.namedItem(name)).filter(Boolean);
       let activeRequest;
 
       fileInput.addEventListener("change", async () => {
@@ -551,6 +543,187 @@
     ]);
   }
 
-  bindCompletePreview();
-  bindCompleteOcr();
+  function initArbitrationModalPanel(arbPanel, arbModal) {
+    if (!arbPanel) {
+      return;
+    }
+    const arbForm = arbModal ? arbModal.querySelector("#redemption-arbitration-form") : null;
+    const csrfToken = arbPanel.dataset.csrfToken || "";
+    const maxWeightKg = Number(arbPanel.dataset.maxWeightKg || "0");
+
+    if (arbForm) {
+      bindSettlementPreview(arbForm, {
+        requestedSjc: Number(arbPanel.dataset.requestedSjc || "0"),
+        decimals: Number(arbPanel.dataset.tokenDecimals || "6"),
+        maxWeightKg,
+      });
+      bindOcrInputs(arbForm, csrfToken);
+    }
+
+    const deliveredFields = arbModal ? arbModal.querySelector("[data-arbitration-delivered-fields]") : null;
+    const canceledFields = arbModal ? arbModal.querySelector("[data-arbitration-canceled-fields]") : null;
+    const errorBox = arbModal ? arbModal.querySelector("[data-arbitration-error]") : null;
+    const cancelReasonInput = arbModal ? arbModal.querySelector("[data-arbitration-cancel-reason]") : null;
+    const confirmSignBtn = arbModal ? arbModal.querySelector("[data-arbitrate-confirm-sign]") : null;
+    const confirmLabel = arbModal ? arbModal.querySelector("[data-arbitrate-submit-label]") : null;
+    const openModalBtn = arbPanel.querySelector("[data-arbitrate-open-modal]");
+    const closeButtons = arbModal ? arbModal.querySelectorAll("[data-arbitrate-close-modal]") : [];
+    const radios = arbModal ? arbModal.querySelectorAll("input[name='arbitration_soybeans_delivered']") : [];
+
+    function isDeliveredSelected() {
+      const checked = arbModal
+        ? arbModal.querySelector("input[name='arbitration_soybeans_delivered']:checked")
+        : null;
+      return !checked || checked.value === "true";
+    }
+
+    function showError(message) {
+      if (!errorBox) return;
+      errorBox.textContent = message;
+      errorBox.classList.remove("hidden");
+      errorBox.focus();
+    }
+
+    function clearError() {
+      if (!errorBox) return;
+      errorBox.textContent = "";
+      errorBox.classList.add("hidden");
+    }
+
+    function syncDecisionState() {
+      const delivered = isDeliveredSelected();
+      if (deliveredFields) deliveredFields.classList.toggle("hidden", !delivered);
+      if (canceledFields) canceledFields.classList.toggle("hidden", delivered);
+      if (confirmSignBtn) {
+        confirmSignBtn.classList.remove(
+          "bg-[#1E6B3C]",
+          "hover:bg-[#175530]",
+          "focus-visible:ring-[#1E6B3C]/40",
+          "bg-[#A33C2E]",
+          "hover:bg-[#8B3125]",
+          "focus-visible:ring-[#A33C2E]/40"
+        );
+        if (delivered) {
+          confirmSignBtn.classList.add("bg-[#1E6B3C]", "hover:bg-[#175530]", "focus-visible:ring-[#1E6B3C]/40");
+        } else {
+          confirmSignBtn.classList.add("bg-[#A33C2E]", "hover:bg-[#8B3125]", "focus-visible:ring-[#A33C2E]/40");
+        }
+      }
+      if (confirmLabel) {
+        confirmLabel.textContent = delivered
+          ? "Assinar entrega por arbitragem"
+          : "Assinar cancelamento por arbitragem";
+      }
+      clearError();
+    }
+
+    const arbController = initOperatorPanel(arbPanel, {
+      deferSubmitClick: true,
+      buildFormData: (walletAddress, walletChainId) => {
+        const delivered = isDeliveredSelected();
+        if (delivered && arbForm) {
+          const formData = new FormData(arbForm);
+          formData.delete("arbitration_soybeans_delivered");
+          formData.set("soybeans_was_delivered", "true");
+          formData.set("wallet_address", walletAddress);
+          formData.set("wallet_chain_id", String(walletChainId));
+          return formData;
+        }
+        const formData = new FormData();
+        formData.set("soybeans_was_delivered", "false");
+        formData.set("cancel_reason", cancelReasonInput ? cancelReasonInput.value.trim() : "");
+        formData.set("wallet_address", walletAddress);
+        formData.set("wallet_chain_id", String(walletChainId));
+        return formData;
+      },
+    });
+
+    function closeModal() {
+      if (!arbModal) return;
+      arbModal.classList.add("hidden");
+      arbModal.classList.remove("flex");
+      if (openModalBtn) openModalBtn.focus();
+    }
+
+    function openModal() {
+      if (!arbModal || (openModalBtn && openModalBtn.disabled)) {
+        return;
+      }
+      syncDecisionState();
+      arbModal.classList.remove("hidden");
+      arbModal.classList.add("flex");
+      const firstInput = isDeliveredSelected()
+        ? arbForm?.querySelector("[name='return_tax_invoice_key']")
+        : cancelReasonInput;
+      if (firstInput) firstInput.focus();
+    }
+
+    if (openModalBtn) {
+      openModalBtn.addEventListener("click", openModal);
+    }
+    radios.forEach((radio) => radio.addEventListener("change", syncDecisionState));
+    if (arbForm) {
+      arbForm.addEventListener("input", clearError);
+    }
+    closeButtons.forEach((btn) => btn.addEventListener("click", closeModal));
+    if (arbModal) {
+      arbModal.addEventListener("click", (event) => {
+        if (event.target === arbModal) closeModal();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && !arbModal.classList.contains("hidden")) {
+          closeModal();
+        }
+      });
+    }
+    if (confirmSignBtn) {
+      confirmSignBtn.addEventListener("click", () => {
+        if (isDeliveredSelected()) {
+          const keyField = arbForm?.elements.namedItem("return_tax_invoice_key");
+          const weightField = arbForm?.elements.namedItem("delivered_weight_kg");
+          const cleanKey = keyField ? keyField.value.trim() : "";
+          const weight = weightField ? Number(weightField.value) : 0;
+          if (!/^\d{44}$/.test(cleanKey)) {
+            showError("Informe a chave de acesso da NF-e de retorno com 44 dígitos numéricos.");
+            return;
+          }
+          if (!Number.isInteger(weight) || weight < 1 || weight > maxWeightKg) {
+            showError(`Informe o peso físico entregue entre 1 e ${maxWeightKg} kg.`);
+            return;
+          }
+        } else {
+          const reason = cancelReasonInput ? cancelReasonInput.value.trim() : "";
+          if (!reason) {
+            showError("Informe o motivo da arbitragem de cancelamento antes de assinar.");
+            return;
+          }
+        }
+        clearError();
+        closeModal();
+        arbController?.submitWithMetaMask();
+      });
+    }
+  }
+
+  initArbitrationModalPanel(
+    document.getElementById("redemption-arbitration-panel"),
+    document.getElementById("arbitration-modal")
+  );
+
+  if (!panel) {
+    return;
+  }
+
+  const actionKind = panel.dataset.actionKind || "";
+  const csrfToken = panel.dataset.csrfToken || "";
+  const completeForm = document.getElementById("redemption-complete-form");
+
+  if (actionKind === "complete" && completeForm) {
+    bindSettlementPreview(completeForm, {
+      requestedSjc: Number(panel.dataset.requestedSjc || "0"),
+      decimals: Number(panel.dataset.tokenDecimals || "6"),
+      maxWeightKg: Number(panel.dataset.maxWeightKg || "0"),
+    });
+    bindOcrInputs(completeForm, csrfToken);
+  }
 })();

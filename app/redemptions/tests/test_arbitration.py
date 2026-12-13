@@ -405,6 +405,8 @@ class RedemptionArbitrationResolutionTests(RedemptionStageThreeMixin, TestCase):
         self.assertEqual(self.redemption.returned_amount_sjc, expected_returned)
         self.assertEqual(self.redemption.return_tax_invoice_key, SAMPLE_NFE_KEY)
         self.assertEqual(self.redemption.return_documents.count(), 1)
+        self.assertTrue(self.redemption.resolved_by_arbitrator)
+        self.assertTrue(self.redemption.arbitration_soybeans_delivered)
 
     def test_arbitrate_delivered_false_cancels_and_rejected_tx_reverts_to_authorized(self) -> None:
         prepare_url = reverse(
@@ -579,3 +581,62 @@ class RedemptionArbitrationResolutionTests(RedemptionStageThreeMixin, TestCase):
         )
         attempt = RedemptionAttempt.objects.get(pk=second_attempt_id)
         self.assertEqual(attempt.kind, RedemptionAttempt.Kind.ARBITRATE)
+        self.assertTrue(self.redemption.resolved_by_arbitrator)
+        self.assertFalse(self.redemption.arbitration_soybeans_delivered)
+
+    def test_arbitration_panel_and_modal_rendering_and_admin_ocr(self) -> None:
+        from datetime import datetime, timezone as dt_timezone
+
+        detail_url = reverse(
+            "redemptions:detail",
+            kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
+        )
+
+        # Non-administrator operators do not see the arbitration panel
+        self.client.force_login(self.authorizer_user)
+        operator_page = self.client.get(detail_url)
+        self.assertEqual(operator_page.status_code, 200)
+        self.assertNotContains(operator_page, 'id="redemption-arbitration-panel"')
+        self.assertNotContains(operator_page, 'id="arbitration-modal"')
+
+        # Administrator before deadline sees panel (locked state) but no active modal
+        self.client.force_login(self.admin_user)
+        before_deadline = datetime.fromtimestamp(AUTHORIZED_IN_CHAIN + 3600, tz=dt_timezone.utc)
+        with patch("redemptions.views.timezone.now", return_value=before_deadline):
+            early_page = self.client.get(detail_url)
+        self.assertEqual(early_page.status_code, 200)
+        self.assertContains(early_page, 'id="redemption-arbitration-panel"')
+        self.assertNotContains(early_page, 'id="arbitration-modal"')
+        self.assertContains(early_page, "Disponível após")
+
+        # Administrator after deadline sees unlocked panel and arbitration modal
+        self.client.force_login(self.admin_user)
+        unlocked_page = self.client.get(detail_url)
+        self.assertEqual(unlocked_page.status_code, 200)
+        self.assertContains(unlocked_page, 'id="redemption-arbitration-panel"')
+        self.assertContains(unlocked_page, 'id="arbitration-modal"')
+        self.assertContains(unlocked_page, 'id="redemption-arbitration-form"')
+        self.assertContains(unlocked_page, "Resolver como árbitro")
+
+        # Administrator can call document OCR endpoint for arbitration PDFs
+        ocr_url = reverse(
+            "redemptions:document_ocr",
+            kwargs={"company_id": self.company.pk, "redemption_id": self.redemption.pk},
+        )
+        fake_ocr_result = MagicMock()
+        fake_ocr_result.model_dump.return_value = {
+            "return_tax_invoice_key": SAMPLE_NFE_KEY,
+            "delivered_weight_kg": 110,
+        }
+        with patch("redemptions.views.extract_document_fields", return_value=fake_ocr_result):
+            ocr_response = self.client.post(
+                ocr_url,
+                data={
+                    "document_type": "redemption_return_invoice",
+                    "pdf": SimpleUploadedFile(
+                        "arb.pdf", SAMPLE_PDF_BYTES, content_type="application/pdf"
+                    ),
+                },
+            )
+        self.assertEqual(ocr_response.status_code, 200)
+        self.assertEqual(ocr_response.json()["return_tax_invoice_key"], SAMPLE_NFE_KEY)

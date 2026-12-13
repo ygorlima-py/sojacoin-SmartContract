@@ -6794,3 +6794,64 @@ msgstr "Arbitration confirmed: delivery settled and SJC tokens burned on the blo
 
 msgid "Arbitragem confirmada: autorização cancelada e SJC devolvidos ao detentor."
 msgstr "Arbitration confirmed: authorization canceled and SJC returned to the holder."
+
+msgid "Decisão exclusiva da carteira proprietária (owner) após 7 dias da autorização."
+msgstr "Exclusive decision by the contract owner wallet 7 days after authorization."
+
+msgid "Janela de 7 dias"
+msgstr "7-day window"
+
+msgid "Liberada"
+msgstr "Unlocked"
+
+msgid "Resolver como árbitro"
+msgstr "Resolve as arbitrator"
+
+#, python-format
+msgid "Disponível após %(deadline)s"
+msgstr "Available after %(deadline)s"
+
+msgid "Aguardando prazo de 7 dias"
+msgstr "Waiting for 7-day deadline"
+
+msgid "Já enviou a arbitragem pela MetaMask? Cole a hash"
+msgstr "Already sent the arbitration via MetaMask? Paste the hash"
+
+msgid "Resolução por árbitro (owner)"
+msgstr "Arbitrator resolution (owner)"
+
+msgid "Ação irreversível na rede"
+msgstr "Irreversible action on-chain"
+
+msgid "Fechar janela de arbitragem"
+msgstr "Close arbitration modal"
+
+msgid "Decisão sobre a retirada"
+msgstr "Withdrawal decision"
+
+msgid "Soja foi entregue"
+msgstr "Soybeans were delivered"
+
+msgid "Anexar NF-e, informar kg entregue e queimar SJC."
+msgstr "Attach NF-e, enter delivered kg, and burn SJC."
+
+msgid "Soja não foi entregue"
+msgstr "Soybeans were not delivered"
+
+msgid "Cancelar autorização e devolver 100% dos SJC."
+msgstr "Cancel authorization and return 100% of SJC."
+
+msgid "NF-e já anexada."
+msgstr "NF-e already attached."
+
+msgid "Romaneio já anexado."
+msgstr "Weighing ticket already attached."
+
+msgid "Motivo da arbitragem de cancelamento"
+msgstr "Reason for arbitration cancellation"
+
+msgid "Ex.: Carga não retirada dentro do prazo de 7 dias após autorização."
+msgstr "E.g.: Load was not picked up within 7 days after authorization."
+
+msgid "Assinar entrega por arbitragem"
+msgstr "Sign arbitration delivery"

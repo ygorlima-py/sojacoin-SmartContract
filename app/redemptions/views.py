@@ -14,6 +14,7 @@ from django.db.models import Count, Q, QuerySet
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views import View
 from django.views.generic import DetailView, FormView, TemplateView
@@ -23,8 +24,9 @@ from pydantic import ValidationError as OCRValidationError
 from web3.exceptions import Web3Exception
 
 from companies.models import Unit
-from companies.rules.company_access import CompanyAccessMixin
+from companies.rules.company_access import CompanyAccessMixin, has_administrator_role
 from companies.rules.role_access import (
+    require_administrator_access,
     require_withdrawal_authorization_access,
     require_withdrawal_completion_access,
 )
@@ -412,6 +414,19 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             ),
             None,
         )
+        open_arbitrate_attempt = next(
+            (
+                a
+                for a in attempts
+                if a.is_open and a.kind == RedemptionAttempt.Kind.ARBITRATE
+            ),
+            None,
+        )
+        has_admin_role = has_administrator_role(self.membership)
+        arbitration_unlocked = bool(
+            redemption.arbitration_eligible_at
+            and timezone.now() >= redemption.arbitration_eligible_at
+        )
 
         context.update(link_context)
         context.update({
@@ -431,6 +446,17 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             },
             "has_authorize_role": has_authorize_role,
             "has_complete_role": has_complete_role,
+            "has_admin_role": has_admin_role,
+            "arbitration_unlocked": arbitration_unlocked,
+            "show_arbitration_panel": (
+                redemption.authorized_at is not None
+                and redemption.status
+                in {
+                    Redemption.Status.AUTHORIZED,
+                    Redemption.Status.COMPLETION_SUBMITTED,
+                    Redemption.Status.CANCEL_SUBMITTED,
+                }
+            ),
             "show_authorize_panel": redemption.status in {
                 Redemption.Status.REQUESTED,
                 Redemption.Status.AUTHORIZATION_SUBMITTED,
@@ -456,9 +482,14 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             "open_authorize_attempt": open_authorize_attempt,
             "open_cancel_attempt": open_cancel_attempt,
             "open_cancel_authorized_attempt": open_cancel_authorized_attempt,
+            "open_arbitrate_attempt": open_arbitrate_attempt,
             "open_complete_attempt": open_complete_attempt,
             "max_deliverable_kg": max_deliverable_kg,
             "complete_form": RedemptionCompleteForm(max_weight_kg=max_deliverable_kg),
+            "arbitration_form": RedemptionCompleteForm(
+                max_weight_kg=max_deliverable_kg,
+                auto_id="id_arb_%s",
+            ),
             "return_documents": return_documents,
             "has_return_invoice_pdf": (
                 RedemptionReturnDocument.Kind.RETURN_TAX_INVOICE in document_kinds
@@ -1471,11 +1502,14 @@ class RedemptionDocumentOCRView(CompanyAccessMixin, View):
             pk=redemption_id,
             company=self.company,
         )
-        require_withdrawal_completion_access(
-            request.user,
-            self.company.pk,
-            redemption.unit_id,
-        )
+        try:
+            require_withdrawal_completion_access(
+                request.user,
+                self.company.pk,
+                redemption.unit_id,
+            )
+        except PermissionDenied:
+            require_administrator_access(request.user, self.company.pk)
 
         if request.content_type != "multipart/form-data":
             return JsonResponse(
