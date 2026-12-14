@@ -217,13 +217,6 @@ class FieldPlot(models.Model):
         max_length=120,
         help_text=_("Identificação amigável do talhão (ex.: Talhão 04 - Pivô Norte)."),
     )
-    crop_season = models.CharField(
-        _("Safra"),
-        max_length=32,
-        blank=True,
-        default="",
-        help_text=_("Safra de referência opcional (ex.: 2026/2027)."),
-    )
     source_format = models.CharField(
         _("Origem da geometria"),
         max_length=16,

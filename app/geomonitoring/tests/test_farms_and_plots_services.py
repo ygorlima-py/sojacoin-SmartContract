@@ -328,7 +328,6 @@ class FieldPlotServiceTests(TestCase):
                     self.standalone_user,
                     upload,
                     farm_property=self.standalone_farm,
-                    crop_season="2026/2027",
                     custom_name="Bloco Sul",
                 )
 
@@ -338,7 +337,6 @@ class FieldPlotServiceTests(TestCase):
                 plot_1, plot_2 = result.plots
                 self.assertEqual(plot_1.name, "Pivo Leste")
                 self.assertEqual(plot_2.name, "Bloco Sul 2")
-                self.assertEqual(plot_1.crop_season, "2026/2027")
                 self.assertEqual(plot_1.source_file.name, plot_2.source_file.name)
                 self.assertTrue(Path(media_tmp, plot_1.source_file.name).exists())
                 self.assertEqual(result.total_area_ha, plot_1.area_ha + plot_2.area_ha)
@@ -386,7 +384,6 @@ class FieldPlotServiceTests(TestCase):
             {"type": "Polygon", "coordinates": [RING_A]},
             farm_property=self.erp_farm_a1,
             company_id=self.company_a.pk,
-            crop_season="2026/2027",
             custom_name="Talhao Desenhado",
         )
         plot = res.plots[0]
@@ -417,7 +414,6 @@ class FieldPlotServiceTests(TestCase):
             self.reg_a,
             plot,
             name="Talhao Ampliado",
-            crop_season="2027/2028",
             farm_property=self.erp_farm_a2,
             geojson_payload={"type": "Polygon", "coordinates": [RING_LARGE]},
         )

@@ -174,6 +174,7 @@ class ErpPlotDetailData:
     plot: "FieldPlot"
     plot_geojson: dict[str, Any]
     latest_compliance_check: "ComplianceCheck | None"
+    compliance_history: tuple["ComplianceCheck", ...]
     ndvi_observation_count: int
 
 
@@ -323,3 +324,37 @@ class GeoLayerBatchSyncResult:
     def has_failures(self) -> bool:
         """Return True if at least one layer reported an error during the batch."""
         return bool(self.failures)
+
+
+@dataclass(frozen=True, slots=True)
+class ComplianceLayerHit:
+    """Single active reference polygon intersecting the checked plot geometry."""
+
+    reference_id: int
+    layer: str
+    external_id: str
+    name: str
+    state_uf: str
+    reference_date: str | None
+    overlap_ha: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class ComplianceCheckResult:
+    """Structured outcome returned by `services/compliance.py`."""
+
+    compliance_check: "ComplianceCheck | None"
+    status: str
+    checked_area_ha: Decimal
+    ibama_overlap_ha: Decimal
+    prodes_overlap_ha: Decimal
+    indigenous_overlap_ha: Decimal
+    conservation_overlap_ha: Decimal
+    car_overlap_ha: Decimal
+    hits: tuple[ComplianceLayerHit, ...]
+    reasons: tuple[str, ...]
+
+    @property
+    def is_clean(self) -> bool:
+        """Return True when no blocker or warning overlap was detected."""
+        return self.status == "clean"

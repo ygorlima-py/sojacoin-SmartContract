@@ -77,7 +77,6 @@ def get_erp_monitoring_dashboard(
             | Q(farm_property__name__icontains=cleaned_query)
             | Q(farm_property__participant__name__icontains=cleaned_query)
             | Q(farm_property__car_code__icontains=cleaned_query)
-            | Q(crop_season__icontains=cleaned_query)
         )
 
     farm_rows = tuple(
@@ -155,7 +154,10 @@ def get_erp_plot_detail(
         farm_property__company=company,
     )
     context = require_plot_access(user, plot, manage=False)
-    latest_check = plot.compliance_checks.order_by("-created_at").first()
+    compliance_history = tuple(
+        plot.compliance_checks.select_related("checked_by").order_by("-created_at")[:5]
+    )
+    latest_check = compliance_history[0] if compliance_history else None
     ndvi_count = plot.ndvi_observations.count()
 
     return ErpPlotDetailData(
@@ -163,6 +165,7 @@ def get_erp_plot_detail(
         plot=plot,
         plot_geojson=serialize_plots_to_geojson([plot], company_id=company.pk),
         latest_compliance_check=latest_check,
+        compliance_history=compliance_history,
         ndvi_observation_count=ndvi_count,
     )
 
@@ -221,7 +224,6 @@ def serialize_plots_to_geojson(
                     "id": plot.pk,
                     "name": plot.name,
                     "farm_name": plot.farm_property.name if plot.farm_property_id else "",
-                    "crop_season": plot.crop_season,
                     "area_ha": f"{plot.area_ha:.2f}" if plot.area_ha is not None else "0.00",
                     "is_monitoring_active": plot.is_monitoring_active,
                     "detail_url": detail_url,

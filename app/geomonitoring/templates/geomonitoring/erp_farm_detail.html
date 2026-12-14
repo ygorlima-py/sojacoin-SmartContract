@@ -98,7 +98,6 @@
                                 <h3 class="truncate text-[13.5px] font-semibold text-[#17211A]">{{ plot.name }}</h3>
                                 <p class="mt-0.5 text-[11.5px] text-[#647166]">
                                     <span>{{ plot.get_source_format_display }}</span>
-                                    {% if plot.crop_season %} · {% translate "Safra" %} {{ plot.crop_season }}{% endif %}
                                 </p>
                             </div>
                             <div class="shrink-0 text-right">
@@ -135,9 +134,14 @@
             {% if can_manage_geomonitoring %}
                 <footer class="flex items-center justify-between border-t border-[#E8EBE5] bg-[#FAFBF9] px-4 py-3 text-[12px]">
                     <span class="text-[#78837A]">{% translate "Gestão da propriedade" %}</span>
-                    <a href="{% url 'geomonitoring:erp_farm_delete' company_id=company.pk farm_id=farm.pk %}" class="cursor-pointer font-semibold text-[#AE3026] hover:underline">
+                    <button
+                        type="button"
+                        data-geo-open-modal="farm-delete-modal"
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] px-2 py-1 font-semibold text-[#AE3026] transition hover:bg-[#FFF5F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#AE3026]/30"
+                    >
+                        <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
                         {% translate "Excluir fazenda" %}
-                    </a>
+                    </button>
                 </footer>
             {% endif %}
         </section>
@@ -165,6 +169,94 @@
         </section>
     </div>
 </div>
+
+{% if can_manage_geomonitoring %}
+<div
+    id="farm-delete-modal"
+    data-geo-modal
+    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="farm-delete-modal-title"
+>
+    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#E5C5C0] bg-white text-[15px] text-[#A33C2E]" aria-hidden="true">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </span>
+                <div>
+                    <h3 id="farm-delete-modal-title" class="text-[15px] font-semibold text-[#17211A]">
+                        {% translate "Confirmar exclusão da fazenda" %}
+                    </h3>
+                    <p class="mt-0.5 text-[12px] text-[#657268]">
+                        {% translate "Esta ação é permanente e não pode ser desfeita." %}
+                    </p>
+                </div>
+            </div>
+            <button
+                type="button"
+                data-geo-close-modal
+                aria-label="{% translate 'Fechar janela de confirmação' %}"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <dl class="mt-4 divide-y divide-[#ECEFEA] rounded-[10px] border border-[#E2E5DE] bg-white px-4 text-[12.5px]">
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">{% translate "Fazenda" %}</dt>
+                <dd class="truncate font-semibold text-[#17211A]">{{ farm.name }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">{% translate "Talhões vinculados" %}</dt>
+                <dd class="font-semibold tabular-nums text-[#17211A]">{{ detail.plots|length }}</dd>
+            </div>
+        </dl>
+
+        {% if detail.plots %}
+            <div class="mt-4 rounded-[9px] border border-[#E8C9C5] bg-[#FFF8F7] p-3.5 text-[12px] text-[#8E2B22]" role="alert">
+                <p class="font-semibold">{% translate "Não é possível excluir enquanto houver talhões vinculados." %}</p>
+                <p class="mt-1">{% translate "Remova ou transfira os talhões desta propriedade antes de excluí-la." %}</p>
+            </div>
+            <div class="mt-5 flex justify-end">
+                <button
+                    type="button"
+                    data-geo-close-modal
+                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                >
+                    {% translate "Voltar" %}
+                </button>
+            </div>
+        {% else %}
+            <form
+                method="post"
+                action="{% url 'geomonitoring:erp_farm_delete' company_id=company.pk farm_id=farm.pk %}"
+                class="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end"
+                data-geo-loading-form
+            >
+                {% csrf_token %}
+                <button
+                    type="button"
+                    data-geo-close-modal
+                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                >
+                    {% translate "Cancelar" %}
+                </button>
+                <button
+                    type="submit"
+                    data-loading-text="{% translate 'Excluindo...' %}"
+                    class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#A33C2E] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#8B3125] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A33C2E]/40"
+                >
+                    <i class="fa-solid fa-trash-can text-[12px]" aria-hidden="true"></i>
+                    <span data-submit-label>{% translate "Confirmar exclusão" %}</span>
+                </button>
+            </form>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_scripts %}

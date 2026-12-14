@@ -28,7 +28,11 @@ def _rebuild_2d(geom: GEOSGeometry) -> GEOSGeometry:
     raise ValidationError(_("A geometria deve ser um Polígono ou MultiPolígono."))
 
 
-def normalize_to_multipolygon(geom: GEOSGeometry | str) -> MultiPolygon:
+def normalize_to_multipolygon(
+    geom: GEOSGeometry | str,
+    *,
+    validate_topology: bool = True,
+) -> MultiPolygon:
     """Validate and normalize a Polygon/MultiPolygon into a 2D WGS84 (SRID 4326) MultiPolygon."""
     if isinstance(geom, str):
         try:
@@ -52,7 +56,7 @@ def normalize_to_multipolygon(geom: GEOSGeometry | str) -> MultiPolygon:
 
     if geom.empty:
         raise ValidationError(_("A geometria do talhão não pode estar vazia."))
-    if not geom.valid:
+    if validate_topology and not geom.valid:
         raise ValidationError(
             _("Geometria topologicamente inválida (ex.: auto-interseção): %(reason)s")
             % {"reason": geom.valid_reason}

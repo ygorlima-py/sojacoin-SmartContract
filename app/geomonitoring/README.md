@@ -28,7 +28,7 @@ Este módulo **não grava transações na blockchain** e foi desenhado para aten
 > **Desacoplamento:** `company` e `participant` permanecem opcionais (`null=True`) para que o mesmo modelo atenda usuários independentes e empresas do ERP.
 
 - **`FarmProperty`** — `owner_user`, `company` (nullable), `participant` (nullable), `name`, `car_code`, `car_status`, `area_ha`, `geom` (`MultiPolygonField`, SRID `4326`).
-- **`FieldPlot`** — `owner_user`, `company` (nullable), `farm_property` (nullable), `name`, `crop_season`, `source_format`, `source_file` (`private_media/`), `area_ha`, `geom` (`MultiPolygonField`, SRID `4326`), `is_monitoring_active`.
+- **`FieldPlot`** — `created_by`, `farm_property` (nullable), `name`, `source_format`, `source_file` (`private_media/`), `area_ha`, `geom` (`MultiPolygonField`, SRID `4326`), `is_monitoring_active`.
 - **`ReferenceGeoLayerPolygon`** (ou tabelas separadas por camada) — polígonos públicos de referência (`ibama_embargo`, `prodes`, `car`, `indigenous_land`, `conservation_unit`) com índice `GIST`.
 - **`ComplianceCheck`** — snapshot de cruzamento (`field_plot` nullable para checagens da landing, status `clean` / `warning` / `blocked`, hectares sobrepostos por camada, `details_json`, `created_at`).
 - **`NdviObservation`** — série temporal por talhão (`field_plot`, `acquired_date`, `satellite`, `cloud_cover_pct`, `ndvi_mean`, `ndvi_min`, `ndvi_max`, `source`).

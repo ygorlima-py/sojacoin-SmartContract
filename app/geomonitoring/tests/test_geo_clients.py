@@ -4,7 +4,7 @@ from datetime import date
 import json
 
 from django.contrib.gis.geos import MultiPolygon
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 import httpx
 
 from geomonitoring.clients import (
@@ -212,6 +212,55 @@ class GeoClientsInfrastructureTests(SimpleTestCase):
             self.assertEqual(ctx_bbox.exception.code, "invalid_bbox")
 
         self.assertFalse(called)
+
+    def test_connect_error_and_remote_protocol_error_map_to_transport_error_and_agency_defaults(self) -> None:
+        connect_attempts = 0
+
+        def connect_handler(request: httpx.Request) -> httpx.Response:
+            nonlocal connect_attempts
+            connect_attempts += 1
+            raise httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED]", request=request)
+
+        cfg = GeoClientConfig(base_url="https://example.test/ows", max_retries=1)
+        with FunaiIndigenousLandClient(
+            config=cfg,
+            transport=httpx.MockTransport(connect_handler),
+            sleep_fn=lambda _d: None,
+        ) as funai_client:
+            with self.assertRaises(GeoLayerUnavailableError) as ctx_ssl:
+                funai_client.fetch_polygons(GeoLayerQuery(state_uf="RO"))
+        self.assertEqual(connect_attempts, 2)
+        self.assertEqual(ctx_ssl.exception.code, "transport_error")
+
+        proto_attempts = 0
+
+        def proto_handler(request: httpx.Request) -> httpx.Response:
+            nonlocal proto_attempts
+            proto_attempts += 1
+            raise httpx.RemoteProtocolError("Server disconnected without sending a response.", request=request)
+
+        with SicarCarClient(
+            config=cfg,
+            transport=httpx.MockTransport(proto_handler),
+            sleep_fn=lambda _d: None,
+        ) as sicar_client:
+            with self.assertRaises(GeoLayerUnavailableError) as ctx_proto:
+                sicar_client.fetch_polygons(GeoLayerQuery(state_uf="RO"))
+        self.assertEqual(proto_attempts, 2)
+        self.assertEqual(ctx_proto.exception.code, "transport_error")
+
+        # Default settings prevent regressions on FUNAI SSL chain & PRODES 60s timeout
+        with FunaiIndigenousLandClient() as default_funai:
+            self.assertFalse(default_funai.config.verify_ssl)
+        with override_settings(GEOMONITORING_FUNAI_SSL_VERIFY=True):
+            with FunaiIndigenousLandClient() as strict_funai:
+                self.assertTrue(strict_funai.config.verify_ssl)
+
+        with ProdesDeforestationClient() as default_prodes:
+            self.assertEqual(default_prodes.config.timeout_seconds, 60.0)
+        with override_settings(GEOMONITORING_PRODES_TIMEOUT_SECONDS=90.0):
+            with ProdesDeforestationClient() as custom_prodes:
+                self.assertEqual(custom_prodes.config.timeout_seconds, 90.0)
 
 
 class ConcreteAgencyClientsTests(SimpleTestCase):

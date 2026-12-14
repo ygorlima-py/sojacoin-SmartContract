@@ -32,6 +32,7 @@ class ProdesDeforestationClient(BaseWfsGeoServerClient):
     def __init__(self, config: GeoClientConfig | None = None, **kwargs) -> None:
         resolved_config = config or GeoClientConfig(
             base_url=getattr(settings, "GEOMONITORING_PRODES_WFS_URL", DEFAULT_PRODES_WFS_URL),
+            timeout_seconds=float(getattr(settings, "GEOMONITORING_PRODES_TIMEOUT_SECONDS", 60.0)),
             verify_ssl=bool(getattr(settings, "GEOMONITORING_GOV_SSL_VERIFY", True)),
         )
         configured_layers = getattr(

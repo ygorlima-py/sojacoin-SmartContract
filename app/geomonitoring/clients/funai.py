@@ -29,7 +29,8 @@ class FunaiIndigenousLandClient(BaseWfsGeoServerClient):
     def __init__(self, config: GeoClientConfig | None = None, **kwargs) -> None:
         resolved_config = config or GeoClientConfig(
             base_url=getattr(settings, "GEOMONITORING_FUNAI_WFS_URL", DEFAULT_FUNAI_WFS_URL),
-            verify_ssl=bool(getattr(settings, "GEOMONITORING_GOV_SSL_VERIFY", True)),
+            # FUNAI's GeoServer omits an ICP-Brasil intermediate certificate on its TLS chain.
+            verify_ssl=bool(getattr(settings, "GEOMONITORING_FUNAI_SSL_VERIFY", False)),
         )
         self.type_name = getattr(settings, "GEOMONITORING_FUNAI_WFS_LAYER", DEFAULT_FUNAI_WFS_LAYER)
         super().__init__(resolved_config, **kwargs)

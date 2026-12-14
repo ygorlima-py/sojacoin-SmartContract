@@ -46,14 +46,13 @@ class FieldPlotAdmin(GISModelAdmin):
         "name",
         "farm_property",
         "created_by",
-        "crop_season",
         "source_format",
         "area_ha",
         "is_monitoring_active",
         "created_at",
     )
     list_filter = ("source_format", "is_monitoring_active")
-    search_fields = ("name", "crop_season", "farm_property__name", "created_by__username")
+    search_fields = ("name", "farm_property__name", "created_by__username")
     readonly_fields = ("created_at", "updated_at")
     raw_id_fields = ("created_by", "farm_property")
 

@@ -449,6 +449,53 @@
         }
     }
 
+    function initModals() {
+        const openModal = (modal, trigger) => {
+            if (!modal) return;
+            modal._returnFocusTo = trigger || null;
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+            document.body.classList.add("overflow-hidden");
+            const firstFocusable = modal.querySelector("[data-geo-close-modal], button:not(:disabled)");
+            if (firstFocusable) firstFocusable.focus();
+        };
+
+        const closeModal = (modal) => {
+            if (!modal) return;
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+            document.body.classList.remove("overflow-hidden");
+            if (modal._returnFocusTo && typeof modal._returnFocusTo.focus === "function") {
+                modal._returnFocusTo.focus();
+            }
+        };
+
+        document.querySelectorAll("[data-geo-open-modal]").forEach((trigger) => {
+            trigger.addEventListener("click", () => {
+                const targetId = trigger.dataset.geoOpenModal;
+                openModal(document.getElementById(targetId), trigger);
+            });
+        });
+
+        document.querySelectorAll("[data-geo-modal]").forEach((modal) => {
+            modal.querySelectorAll("[data-geo-close-modal]").forEach((btn) => {
+                btn.addEventListener("click", () => closeModal(modal));
+            });
+            modal.addEventListener("click", (event) => {
+                if (event.target === modal) {
+                    closeModal(modal);
+                }
+            });
+        });
+
+        document.addEventListener("keydown", (event) => {
+            if (event.key !== "Escape") return;
+            document.querySelectorAll("[data-geo-modal].flex").forEach((modal) => {
+                closeModal(modal);
+            });
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         initDisplayMaps();
         initFarmPointPicker();
@@ -457,5 +504,6 @@
         initDropzones();
         initSubmitFeedback();
         initFocusableErrorSummaries();
+        initModals();
     });
 })();

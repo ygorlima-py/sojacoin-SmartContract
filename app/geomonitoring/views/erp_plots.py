@@ -1,6 +1,7 @@
 """Thin Django views for ERP plot (`FieldPlot`) upload, drawing, editing, and download."""
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
@@ -8,16 +9,24 @@ from django.views import View
 
 from geomonitoring.exceptions import GeomonitoringError
 from geomonitoring.forms import FieldPlotDrawForm, FieldPlotEditForm, FieldPlotUploadForm
+from geomonitoring.models import ComplianceCheck
 from geomonitoring.services import (
     create_field_plots_from_geojson,
     delete_field_plot,
     get_erp_farm_detail,
     get_erp_plot_detail,
     import_field_plots_from_file,
+    run_plot_compliance_check,
     set_plot_monitoring_active,
     update_field_plot,
 )
 from geomonitoring.views.mixins import ErpGeomonitoringContextMixin
+
+
+def _add_validation_errors(form, exc: ValidationError) -> None:
+    """Attach Django ValidationError messages to form non-field errors without returning 500."""
+    for message in exc.messages:
+        form.add_error(None, message)
 
 
 class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
@@ -66,12 +75,13 @@ class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
                     upload_form.cleaned_data["geo_file"],
                     farm_property=farm,
                     company_id=self.company.pk,
-                    crop_season=upload_form.cleaned_data.get("crop_season", ""),
                     custom_name=upload_form.cleaned_data.get("custom_name", ""),
                     is_monitoring_active=bool(upload_form.cleaned_data.get("is_monitoring_active")),
                 )
             except GeomonitoringError as exc:
                 upload_form.add_error(None, exc.message)
+            except ValidationError as exc:
+                _add_validation_errors(upload_form, exc)
             else:
                 return self._redirect_after_create(request, farm.pk, result)
 
@@ -82,12 +92,13 @@ class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
                     draw_form.cleaned_data["geojson_payload"],
                     farm_property=farm,
                     company_id=self.company.pk,
-                    crop_season=draw_form.cleaned_data.get("crop_season", ""),
                     custom_name=draw_form.cleaned_data.get("custom_name", ""),
                     is_monitoring_active=bool(draw_form.cleaned_data.get("is_monitoring_active")),
                 )
             except GeomonitoringError as exc:
                 draw_form.add_error(None, exc.message)
+            except ValidationError as exc:
+                _add_validation_errors(draw_form, exc)
             else:
                 return self._redirect_after_create(request, farm.pk, result)
 
@@ -156,7 +167,6 @@ class ErpPlotUpdateView(ErpGeomonitoringContextMixin, View):
         initial = {
             "name": plot.name,
             "farm_property": plot.farm_property_id,
-            "crop_season": plot.crop_season,
             "is_monitoring_active": plot.is_monitoring_active,
         }
         form = FieldPlotEditForm(
@@ -183,13 +193,14 @@ class ErpPlotUpdateView(ErpGeomonitoringContextMixin, View):
                     request.user,
                     plot,
                     name=form.cleaned_data["name"],
-                    crop_season=form.cleaned_data.get("crop_season", ""),
                     farm_property=form.cleaned_data["farm_property"],
                     is_monitoring_active=bool(form.cleaned_data.get("is_monitoring_active")),
                     geojson_payload=geojson_payload,
                 )
             except GeomonitoringError as exc:
                 form.add_error(None, exc.message)
+            except ValidationError as exc:
+                _add_validation_errors(form, exc)
             else:
                 messages.success(request, _("Talhão atualizado com sucesso."))
                 return redirect(
@@ -225,6 +236,49 @@ class ErpPlotToggleMonitoringView(ErpGeomonitoringContextMixin, View):
             "geomonitoring:erp_plot_detail",
             company_id=self.company.pk,
             plot_id=updated.pk,
+        )
+
+
+class ErpPlotRunComplianceView(ErpGeomonitoringContextMixin, View):
+    """Run an on-demand PostGIS compliance check for one company `FieldPlot`."""
+
+    require_manage_access = False
+
+    def post(self, request: HttpRequest, company_id: int, plot_id: int) -> HttpResponse:
+        detail = get_erp_plot_detail(request.user, self.company, plot_id)
+        plot = detail.plot
+
+        try:
+            result = run_plot_compliance_check(
+                request.user,
+                plot,
+                origin=ComplianceCheck.Origin.MANUAL,
+            )
+        except GeomonitoringError as exc:
+            messages.error(request, exc.message)
+        else:
+            if result.status == ComplianceCheck.Status.BLOCKED:
+                messages.error(
+                    request,
+                    _("Verificação concluída: sobreposição impeditiva detectada para \"%(name)s\".")
+                    % {"name": plot.name},
+                )
+            elif result.status == ComplianceCheck.Status.WARNING:
+                messages.warning(
+                    request,
+                    _("Verificação concluída com alerta para \"%(name)s\".") % {"name": plot.name},
+                )
+            else:
+                messages.success(
+                    request,
+                    _("Verificação concluída: \"%(name)s\" está conforme nas camadas ativas.")
+                    % {"name": plot.name},
+                )
+
+        return redirect(
+            "geomonitoring:erp_plot_detail",
+            company_id=self.company.pk,
+            plot_id=plot.pk,
         )
 
 

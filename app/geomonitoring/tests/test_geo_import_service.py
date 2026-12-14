@@ -334,3 +334,46 @@ class GeoImportServiceTest(TestCase):
             with self.assertRaises(GeoImportError) as ctx_limit:
                 parse_geo_file(SimpleUploadedFile("dois.geojson", two_plots))
             self.assertEqual(ctx_limit.exception.code, "too_many_plots")
+
+    def test_repairs_minor_self_intersection_and_rejects_degenerate_ring_with_domain_error(self) -> None:
+        # Bow-tie / crossed corner near Rondônia coordinates: GEOS marks it invalid pre-buffer(0)
+        bowtie_ring = [
+            [-63.1700, -9.2500],
+            [-63.1600, -9.2500],
+            [-63.1700, -9.2600],
+            [-63.1600, -9.2600],
+            [-63.1700, -9.2500],
+        ]
+        repaired_geojson = _make_geojson_bytes(
+            [
+                {
+                    "type": "Feature",
+                    "properties": {"name": "Talhão RO Autointerseção"},
+                    "geometry": {"type": "Polygon", "coordinates": [bowtie_ring]},
+                }
+            ]
+        )
+        result = parse_geo_file(SimpleUploadedFile("ro_bowtie.geojson", repaired_geojson))
+        self.assertEqual(result.plot_count, 1)
+        self.assertTrue(result.plots[0].geom.valid)
+        self.assertGreater(result.plots[0].area_ha, Decimal("0.0000"))
+
+        # Collinear polygon collapses under buffer(0) and must raise GeoImportError, never raw ValidationError
+        collinear_ring = [
+            [-63.1700, -9.2500],
+            [-63.1650, -9.2500],
+            [-63.1600, -9.2500],
+            [-63.1700, -9.2500],
+        ]
+        degenerate_geojson = _make_geojson_bytes(
+            [
+                {
+                    "type": "Feature",
+                    "properties": {"name": "Linha Degenerada"},
+                    "geometry": {"type": "Polygon", "coordinates": [collinear_ring]},
+                }
+            ]
+        )
+        with self.assertRaises(GeoImportError) as ctx_deg:
+            parse_geo_file(SimpleUploadedFile("degenerate.geojson", degenerate_geojson))
+        self.assertEqual(ctx_deg.exception.code, "invalid_geometry")

@@ -17,6 +17,7 @@ import zipfile
 from django.conf import settings
 from django.contrib.gis.gdal import DataSource, GDALException
 from django.contrib.gis.geos import GEOSException, GEOSGeometry, MultiPolygon, Polygon
+from django.core.exceptions import ValidationError as DjangoValidationError
 from pydantic import ValidationError
 
 from geomonitoring.exceptions import GeoImportError
@@ -492,7 +493,15 @@ def _read_datasource_plots(datasource_path: Path) -> tuple[ParsedFieldPlot, ...]
                     code="too_many_plots",
                 )
 
-            area_ha = calculate_area_ha(multipolygon)
+            try:
+                area_ha = calculate_area_ha(multipolygon)
+            except DjangoValidationError as exc:
+                raise GeoImportError(
+                    exc.messages[0]
+                    if exc.messages
+                    else "Um dos polígonos do arquivo possui área nula ou inválida.",
+                    code="zero_area_polygon",
+                ) from exc
             if area_ha <= Decimal("0.0000"):
                 raise GeoImportError(
                     "Um dos polígonos do arquivo possui área nula ou muito pequena.",
@@ -552,7 +561,14 @@ def _extract_feature_multipolygon(feature: Any) -> MultiPolygon | None:
     if not has_source_srs:
         _validate_wgs84_bounds(multipolygon)
 
-    multipolygon = normalize_to_multipolygon(multipolygon)
+    # Strip Z coordinates / normalize SRID before buffer(0) runs on self-intersections
+    try:
+        multipolygon = normalize_to_multipolygon(multipolygon, validate_topology=False)
+    except DjangoValidationError as exc:
+        raise GeoImportError(
+            exc.messages[0] if exc.messages else "Uma geometria do arquivo é inválida.",
+            code="invalid_geometry",
+        ) from exc
     return _ensure_valid_multipolygon(multipolygon)
 
 
@@ -591,7 +607,14 @@ def _ensure_valid_multipolygon(multipolygon: MultiPolygon) -> MultiPolygon:
     if multipolygon.valid:
         return multipolygon
 
-    repaired = multipolygon.buffer(0)
+    try:
+        repaired = multipolygon.buffer(0)
+    except GEOSException as exc:
+        raise GeoImportError(
+            "Polígono inválido com autointerseção que não pôde ser reparado.",
+            code="invalid_geometry",
+        ) from exc
+
     polygons = _collect_polygons(repaired)
     if not polygons:
         raise GeoImportError(
@@ -599,7 +622,14 @@ def _ensure_valid_multipolygon(multipolygon: MultiPolygon) -> MultiPolygon:
             code="invalid_geometry",
         )
 
-    repaired_multi = normalize_to_multipolygon(MultiPolygon(polygons, srid=TARGET_SRID))
+    try:
+        repaired_multi = normalize_to_multipolygon(MultiPolygon(polygons, srid=TARGET_SRID))
+    except DjangoValidationError as exc:
+        raise GeoImportError(
+            exc.messages[0] if exc.messages else "Polígono inválido com autointerseção no arquivo enviado.",
+            code="invalid_geometry",
+        ) from exc
+
     if repaired_multi.empty or not repaired_multi.valid:
         raise GeoImportError(
             "Polígono inválido com autointerseção no arquivo enviado.",

@@ -30,7 +30,6 @@ def import_field_plots_from_file(
     *,
     farm_property: FarmProperty | None = None,
     company_id: int | None = None,
-    crop_season: str = "",
     custom_name: str = "",
     plot_names: Sequence[str] | None = None,
     is_monitoring_active: bool = True,
@@ -55,7 +54,6 @@ def import_field_plots_from_file(
         farm_property=farm_property,
         import_result=import_result,
         source_bytes=source_bytes,
-        crop_season=crop_season,
         custom_name=custom_name,
         plot_names=plot_names,
         is_monitoring_active=is_monitoring_active,
@@ -68,7 +66,6 @@ def create_field_plots_from_geojson(
     *,
     farm_property: FarmProperty | None = None,
     company_id: int | None = None,
-    crop_season: str = "",
     custom_name: str = "",
     plot_names: Sequence[str] | None = None,
     is_monitoring_active: bool = True,
@@ -90,7 +87,6 @@ def create_field_plots_from_geojson(
         farm_property=farm_property,
         import_result=import_result,
         source_bytes=None,
-        crop_season=crop_season,
         custom_name=custom_name,
         plot_names=plot_names,
         is_monitoring_active=is_monitoring_active,
@@ -102,7 +98,6 @@ def update_field_plot(
     field_plot: FieldPlot,
     *,
     name: str | None = None,
-    crop_season: str | None = None,
     farm_property: FarmProperty | None = _UNSET,
     is_monitoring_active: bool | None = None,
     geojson_payload: str | bytes | dict[str, Any] | None = None,
@@ -125,9 +120,6 @@ def update_field_plot(
         if not cleaned_name:
             raise FieldPlotError("O nome do talhão não pode ficar vazio.", code="missing_plot_name")
         field_plot.name = cleaned_name[:MAX_PLOT_NAME_LENGTH]
-
-    if crop_season is not None:
-        field_plot.crop_season = crop_season.strip()
 
     if is_monitoring_active is not None:
         field_plot.is_monitoring_active = bool(is_monitoring_active)
@@ -176,7 +168,6 @@ def _persist_parsed_plots(
     farm_property: FarmProperty | None,
     import_result: GeoImportResult,
     source_bytes: bytes | None,
-    crop_season: str,
     custom_name: str,
     plot_names: Sequence[str] | None,
     is_monitoring_active: bool,
@@ -187,7 +178,6 @@ def _persist_parsed_plots(
         custom_name=custom_name,
         plot_names=plot_names,
     )
-    cleaned_season = (crop_season or "").strip()
     created_plots: list[FieldPlot] = []
     stored_file_name: str | None = None
 
@@ -197,7 +187,6 @@ def _persist_parsed_plots(
                 created_by=creator,
                 farm_property=farm_property,
                 name=resolved_names[position],
-                crop_season=cleaned_season,
                 source_format=import_result.source_format,
                 geom=parsed_plot.geom,
                 area_ha=parsed_plot.area_ha,

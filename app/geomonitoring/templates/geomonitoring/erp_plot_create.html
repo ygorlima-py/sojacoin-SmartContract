@@ -71,9 +71,8 @@
                             {% endfor %}
                         </div>
 
-                        <div class="grid gap-4 sm:grid-cols-2">
+                        <div class="grid gap-4 sm:grid-cols-1">
                             {% include "geomonitoring/partials/_form_field.html" with field=upload_form.custom_name %}
-                            {% include "geomonitoring/partials/_form_field.html" with field=upload_form.crop_season %}
                         </div>
 
                         <label for="{{ upload_form.is_monitoring_active.id_for_label }}" class="inline-flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-[#344238]">
@@ -113,9 +112,8 @@
             {% include "geomonitoring/partials/_form_error_summary.html" with form=draw_form %}
 
             <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white p-5">
-                <div class="mb-4 grid gap-4 md:grid-cols-2">
+                <div class="mb-4 grid gap-4 md:grid-cols-1">
                     {% include "geomonitoring/partials/_form_field.html" with field=draw_form.custom_name %}
-                    {% include "geomonitoring/partials/_form_field.html" with field=draw_form.crop_season %}
                 </div>
 
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">

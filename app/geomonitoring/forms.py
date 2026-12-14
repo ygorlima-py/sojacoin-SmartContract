@@ -160,12 +160,6 @@ class FieldPlotUploadForm(forms.Form):
         ),
         widget=forms.TextInput(attrs={"placeholder": _("Ex.: Talhão Pivô Central")}),
     )
-    crop_season = forms.CharField(
-        max_length=32,
-        required=False,
-        label=_("Safra"),
-        widget=forms.TextInput(attrs={"placeholder": _("Ex.: 2026/2027")}),
-    )
     is_monitoring_active = forms.BooleanField(
         required=False,
         initial=True,
@@ -175,7 +169,6 @@ class FieldPlotUploadForm(forms.Form):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["custom_name"].widget.attrs["class"] = GEO_INPUT_CLASSES
-        self.fields["crop_season"].widget.attrs["class"] = GEO_INPUT_CLASSES
         self.fields["is_monitoring_active"].widget.attrs["class"] = GEO_CHECKBOX_CLASSES
 
 
@@ -192,12 +185,6 @@ class FieldPlotDrawForm(forms.Form):
         label=_("Nome do talhão"),
         widget=forms.TextInput(attrs={"placeholder": _("Ex.: Talhão Sede Norte")}),
     )
-    crop_season = forms.CharField(
-        max_length=32,
-        required=False,
-        label=_("Safra"),
-        widget=forms.TextInput(attrs={"placeholder": _("Ex.: 2026/2027")}),
-    )
     is_monitoring_active = forms.BooleanField(
         required=False,
         initial=True,
@@ -207,7 +194,6 @@ class FieldPlotDrawForm(forms.Form):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
         self.fields["custom_name"].widget.attrs["class"] = GEO_INPUT_CLASSES
-        self.fields["crop_season"].widget.attrs["class"] = GEO_INPUT_CLASSES
         self.fields["is_monitoring_active"].widget.attrs["class"] = GEO_CHECKBOX_CLASSES
 
 
@@ -223,12 +209,6 @@ class FieldPlotEditForm(forms.Form):
         queryset=FarmProperty.objects.none(),
         label=_("Fazenda vinculada"),
         help_text=_("Transfira o talhão apenas entre fazendas desta mesma empresa."),
-    )
-    crop_season = forms.CharField(
-        max_length=32,
-        required=False,
-        label=_("Safra"),
-        widget=forms.TextInput(attrs={"placeholder": _("Ex.: 2026/2027")}),
     )
     is_monitoring_active = forms.BooleanField(
         required=False,

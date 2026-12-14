@@ -1,5 +1,9 @@
 """Domain services for farms, plot ingestion/CRUD, compliance checks, and NDVI collection."""
 
+from geomonitoring.services.compliance import (
+    check_polygon_compliance,
+    run_plot_compliance_check,
+)
 from geomonitoring.services.farms import (
     create_farm_property,
     delete_farm_property,
@@ -30,6 +34,7 @@ from geomonitoring.services.presentation import (
 )
 
 __all__ = [
+    "check_polygon_compliance",
     "create_farm_property",
     "create_field_plots_from_geojson",
     "delete_farm_property",
@@ -43,6 +48,7 @@ __all__ = [
     "parse_geo_file",
     "parse_geojson_payload",
     "resolve_sync_target_ufs",
+    "run_plot_compliance_check",
     "serialize_farm_points_to_geojson",
     "serialize_plots_to_geojson",
     "set_plot_monitoring_active",
