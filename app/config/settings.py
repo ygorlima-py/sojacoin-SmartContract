@@ -50,18 +50,27 @@ OPENROUTER_OCR_MODEL = os.environ.get("OPENROUTER_OCR_MODEL", "").strip()
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'django-insecure-q*uz$t+fyvo4%e@fp)5*x96jxb1ubboz7cz@$o4r!)3pdnlhn9'
+SECRET_KEY = os.environ.get(
+    'DJANGO_SECRET_KEY',
+    'django-insecure-q*uz$t+fyvo4%e@fp)5*x96jxb1ubboz7cz@$o4r!)3pdnlhn9',
+)
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', 'True').strip().lower() in {'1', 'true', 'yes', 'on'}
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = [
+    host.strip()
+    for host in os.environ.get('DJANGO_ALLOWED_HOSTS', '').split(',')
+    if host.strip()
+]
 
 # Send the site origin to external map tile providers without exposing page paths.
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 
 
 # Application definition
+
+USE_POSTGIS = bool(os.environ.get('POSTGRES_HOST', '').strip())
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -70,6 +79,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    *(['django.contrib.gis'] if USE_POSTGIS else []),
     'accounts.apps.AccountsConfig',
     'companies.apps.CompaniesConfig',
     'blockchain.apps.BlockchainConfig',
@@ -122,12 +132,24 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
+if USE_POSTGIS:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.contrib.gis.db.backends.postgis',
+            'NAME': os.environ.get('POSTGRES_DB', 'sojacoin'),
+            'USER': os.environ.get('POSTGRES_USER', 'sojacoin'),
+            'PASSWORD': os.environ.get('POSTGRES_PASSWORD', 'sojacoin'),
+            'HOST': os.environ.get('POSTGRES_HOST', 'db'),
+            'PORT': os.environ.get('POSTGRES_PORT', '5432'),
+        }
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 
 # Password validation

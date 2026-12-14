@@ -11,4 +11,7 @@ from .models import UserProfile
 def ensure_user_profile(sender, instance, **kwargs):
     """Ensure every saved Django user has exactly one profile."""
 
+    if kwargs.get("raw"):
+        return
+
     UserProfile.objects.get_or_create(user=instance)

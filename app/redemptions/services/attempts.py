@@ -651,7 +651,7 @@ def _load_operator_attempt(
     """Lock and verify an operator attempt within company and unit scope."""
 
     attempt = (
-        RedemptionAttempt.objects.select_for_update()
+        RedemptionAttempt.objects.select_for_update(of=("self",))
         .select_related(
             "redemption",
             "redemption__network",

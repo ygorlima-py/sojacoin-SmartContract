@@ -394,7 +394,9 @@ class RedemptionStageThreeAuthorizationAndCompletionTestCase(RedemptionStageThre
             self.assertEqual(doc_resp.status_code, 200)
             self.assertEqual(doc_resp["Content-Type"], "application/pdf")
             self.assertEqual(doc_resp["Cache-Control"], "private, no-store")
-            doc_resp.close()
+            self.assertTrue(b"".join(doc_resp.streaming_content).startswith(b"%PDF"))
+            if getattr(doc_resp, "file_to_stream", None) is not None:
+                doc_resp.file_to_stream.close()
 
     def test_duplicate_return_tax_invoice_key_is_rejected(self) -> None:
         duplicate_key = "35260412345678000188550010000009991000009991"
