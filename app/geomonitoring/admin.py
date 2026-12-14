@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.gis.admin import GISModelAdmin
 
-from geomonitoring.models import FieldPlot, ReferenceGeoLayerPolygon
+from geomonitoring.models import ComplianceCheck, FieldPlot, ReferenceGeoLayerPolygon
 
 
 @admin.register(FieldPlot)
@@ -41,3 +41,23 @@ class ReferenceGeoLayerPolygonAdmin(GISModelAdmin):
     list_filter = ("layer", "is_active", "state_uf")
     search_fields = ("external_id", "name")
     readonly_fields = ("synced_at", "created_at")
+
+
+@admin.register(ComplianceCheck)
+class ComplianceCheckAdmin(GISModelAdmin):
+    """Admin interface for socio-environmental compliance check snapshots."""
+
+    list_display = (
+        "id",
+        "field_plot",
+        "origin",
+        "status",
+        "checked_area_ha",
+        "ibama_overlap_ha",
+        "prodes_overlap_ha",
+        "checked_at",
+    )
+    list_filter = ("status", "origin")
+    search_fields = ("field_plot__name", "checked_by__username")
+    readonly_fields = ("checked_at",)
+    raw_id_fields = ("field_plot", "checked_by")

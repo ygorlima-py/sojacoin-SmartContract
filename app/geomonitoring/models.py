@@ -282,3 +282,156 @@ class ReferenceGeoLayerPolygon(models.Model):
         if self.geom is not None:
             self.geom = normalize_to_multipolygon(self.geom)
         super().save(*args, **kwargs)
+
+
+class ComplianceCheck(models.Model):
+    """Point-in-time snapshot of a PostGIS socio-environmental compliance check.
+
+    Stores overlap results against local ReferenceGeoLayerPolygon datasets
+    (IBAMA, PRODES, FUNAI, ICMBio, and SICAR/CAR). Supports both authenticated
+    FieldPlot checks and anonymous public landing-page checks (`field_plot=None`).
+    """
+
+    class Status(models.TextChoices):
+        CLEAN = "clean", _("Conforme")
+        WARNING = "warning", _("Atenção / Alerta")
+        BLOCKED = "blocked", _("Irregular / Bloqueado")
+
+    class Origin(models.TextChoices):
+        LANDING_PUBLIC = "landing_public", _("Landing page pública")
+        PLOT_SAVE = "plot_save", _("Cadastro/edição de talhão")
+        ERP_RECEIPT = "erp_receipt", _("Recebimento de carga (ERP)")
+        MANUAL = "manual", _("Reavaliação manual")
+
+    field_plot = models.ForeignKey(
+        FieldPlot,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="compliance_checks",
+        verbose_name=_("Talhão"),
+        help_text=_(
+            "Talhão cadastrado associado à checagem. "
+            "Fica vazio em consultas avulsas feitas na landing page pública."
+        ),
+    )
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="compliance_checks",
+        verbose_name=_("Solicitado por"),
+        help_text=_("Usuário autenticado que disparou a checagem; nulo em consultas anônimas."),
+    )
+    origin = models.CharField(
+        _("Origem da checagem"),
+        max_length=24,
+        choices=Origin.choices,
+        default=Origin.LANDING_PUBLIC,
+        help_text=_("Contexto em que a verificação socioambiental foi executada."),
+    )
+    checked_geom = gis_models.MultiPolygonField(
+        _("Geometria analisada (WGS84)"),
+        srid=4326,
+        spatial_index=True,
+        help_text=_(
+            "Snapshot da geometria verificada em WGS84 (SRID 4326), preservado mesmo "
+            "se o talhão for alterado depois ou se a consulta vier da landing page."
+        ),
+    )
+    checked_area_ha = models.DecimalField(
+        _("Área analisada (ha)"),
+        max_digits=12,
+        decimal_places=4,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.0001"))],
+        help_text=_("Área total da geometria analisada em hectares, calculada via PostGIS."),
+    )
+    status = models.CharField(
+        _("Status de conformidade"),
+        max_length=16,
+        choices=Status.choices,
+        default=Status.CLEAN,
+        db_index=True,
+        help_text=_("Classificação consolidada da checagem: conforme, atenção ou bloqueado."),
+    )
+    ibama_overlap_ha = models.DecimalField(
+        _("Sobreposição IBAMA (ha)"),
+        max_digits=12,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("Área em hectares sobreposta a polígonos de embargo do IBAMA."),
+    )
+    prodes_overlap_ha = models.DecimalField(
+        _("Sobreposição PRODES (ha)"),
+        max_digits=12,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("Área em hectares sobreposta a alertas/polígonos PRODES/INPE."),
+    )
+    indigenous_overlap_ha = models.DecimalField(
+        _("Sobreposição Terra Indígena (ha)"),
+        max_digits=12,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("Área em hectares sobreposta a Terras Indígenas (FUNAI)."),
+    )
+    conservation_overlap_ha = models.DecimalField(
+        _("Sobreposição Unidade de Conservação (ha)"),
+        max_digits=12,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("Área em hectares sobreposta a Unidades de Conservação (ICMBio)."),
+    )
+    car_overlap_ha = models.DecimalField(
+        _("Sobreposição SICAR/CAR (ha)"),
+        max_digits=12,
+        decimal_places=4,
+        default=Decimal("0.0000"),
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("Área em hectares sobreposta a perímetros cadastrados no SICAR/CAR."),
+    )
+    details_json = models.JSONField(
+        _("Detalhes das interseções (JSON)"),
+        default=dict,
+        blank=True,
+        help_text=_(
+            "Lista estruturada dos polígonos atingidos (camada, external_id, nome, "
+            "hectares sobrepostos e data de referência) para exibição em relatório."
+        ),
+    )
+    checked_at = models.DateTimeField(
+        _("Verificado em"),
+        auto_now_add=True,
+        db_index=True,
+    )
+
+    class Meta:
+        verbose_name = _("Checagem de Conformidade")
+        verbose_name_plural = _("Checagens de Conformidade")
+        ordering = ["-checked_at"]
+        indexes = [
+            models.Index(fields=["field_plot", "-checked_at"], name="geo_check_plot_time_idx"),
+            models.Index(fields=["status", "-checked_at"], name="geo_check_status_time_idx"),
+        ]
+
+    def __str__(self) -> str:
+        target = self.field_plot.name if self.field_plot_id else str(_("Consulta pública"))
+        return f"{target} — {self.get_status_display()}"
+
+    def clean(self) -> None:
+        super().clean()
+        if self.checked_geom is not None:
+            self.checked_geom = normalize_to_multipolygon(self.checked_geom)
+
+    def save(self, *args, **kwargs) -> None:
+        if self.checked_geom is not None:
+            self.checked_geom = normalize_to_multipolygon(self.checked_geom)
+            if self.checked_area_ha is None:
+                self.checked_area_ha = calculate_area_ha(self.checked_geom)
+        super().save(*args, **kwargs)
