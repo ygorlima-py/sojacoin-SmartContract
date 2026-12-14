@@ -10,12 +10,178 @@ from django.utils.translation import gettext_lazy as _
 from geomonitoring.utils.geometry import calculate_area_ha, normalize_to_multipolygon
 
 
+class FarmProperty(models.Model):
+    """Rural farm/property registry used to group FieldPlots without requiring a farm polygon.
+
+    Serves as the optional link between geospatial monitoring and the ERP/blockchain
+    domain (`company` / `participant`). In standalone monitoring mode, `company` and
+    `participant` remain null and `producer_name` stores the farmer's name freely.
+    """
+
+    class CarStatus(models.TextChoices):
+        NOT_INFORMED = "not_informed", _("Não informado")
+        ACTIVE = "active", _("Ativo")
+        PENDING = "pending", _("Pendente")
+        SUSPENDED = "suspended", _("Suspenso")
+        CANCELLED = "cancelled", _("Cancelado")
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="farm_properties",
+        verbose_name=_("Cadastrado por"),
+        help_text=_(
+            "Usuário autenticado que cadastrou a fazenda na plataforma "
+            "(produtor avulso, consultor ou operador do armazém)."
+        ),
+    )
+    company = models.ForeignKey(
+        "companies.Company",
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name="farm_properties",
+        verbose_name=_("Empresa"),
+        help_text=_(
+            "Empresa/armazém opcional do ERP SojaCoin. "
+            "Fica vazio no modo avulso (sem blockchain)."
+        ),
+    )
+    participant = models.ForeignKey(
+        "participants.Participant",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="farm_properties",
+        verbose_name=_("Produtor (participante ERP)"),
+        help_text=_(
+            "Participante opcional vinculado à empresa no ERP/blockchain. "
+            "Fica vazio quando o usuário utiliza apenas o monitoramento avulso."
+        ),
+    )
+    producer_name = models.CharField(
+        _("Nome do produtor"),
+        max_length=150,
+        blank=True,
+        default="",
+        help_text=_(
+            "Nome livre do produtor rural responsável pela fazenda "
+            "(usado no modo avulso sem vínculo com participante da blockchain)."
+        ),
+    )
+    name = models.CharField(
+        _("Nome da fazenda"),
+        max_length=150,
+        help_text=_("Nome de identificação da propriedade rural (ex.: Fazenda Santa Maria)."),
+    )
+    state_registration = models.CharField(
+        _("Inscrição Estadual (IE)"),
+        max_length=32,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=_("Inscrição Estadual (IE) do produtor/imóvel rural para conferência fiscal, opcional."),
+    )
+    car_code = models.CharField(
+        _("Código CAR"),
+        max_length=64,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=_("Número de registro no Cadastro Ambiental Rural (SICAR/CAR), opcional."),
+    )
+    car_status = models.CharField(
+        _("Situação do CAR"),
+        max_length=20,
+        choices=CarStatus.choices,
+        default=CarStatus.NOT_INFORMED,
+        help_text=_("Situação cadastral informada ou consultada para o CAR da propriedade."),
+    )
+    municipality = models.CharField(
+        _("Município"),
+        max_length=120,
+        blank=True,
+        default="",
+        help_text=_("Município onde a fazenda está localizada (opcional)."),
+    )
+    state_uf = models.CharField(
+        _("UF"),
+        max_length=2,
+        blank=True,
+        default="",
+        help_text=_("Sigla do estado brasileiro (ex.: MT, GO, PR), opcional."),
+    )
+    location = gis_models.PointField(
+        _("Coordenada da fazenda (WGS84)"),
+        srid=4326,
+        null=True,
+        blank=True,
+        spatial_index=True,
+        help_text=_(
+            "Ponto geográfico de referência da fazenda/sede (longitude, latitude em WGS84 / SRID 4326), opcional."
+        ),
+    )
+    created_at = models.DateTimeField(
+        _("Criado em"),
+        auto_now_add=True,
+    )
+    updated_at = models.DateTimeField(
+        _("Atualizado em"),
+        auto_now=True,
+    )
+
+    class Meta:
+        verbose_name = _("Fazenda / Propriedade")
+        verbose_name_plural = _("Fazendas / Propriedades")
+        ordering = ["name"]
+        indexes = [
+            models.Index(fields=["created_by", "name"], name="geo_farm_creator_name_idx"),
+            models.Index(fields=["company", "name"], name="geo_farm_company_name_idx"),
+        ]
+
+    def __str__(self) -> str:
+        if self.state_uf:
+            return f"{self.name} ({self.state_uf})"
+        return self.name
+
+    def _normalize_fields(self) -> None:
+        if self.producer_name:
+            self.producer_name = self.producer_name.strip()
+        if self.state_uf:
+            self.state_uf = self.state_uf.strip().upper()
+        if self.state_registration:
+            self.state_registration = self.state_registration.strip()
+        if self.car_code:
+            self.car_code = self.car_code.strip().upper()
+        if self.location is not None:
+            if self.location.srid is None:
+                self.location.srid = 4326
+            elif self.location.srid != 4326:
+                self.location = self.location.transform(4326, clone=True)
+
+    def clean(self) -> None:
+        super().clean()
+        if self.participant_id and self.company_id != self.participant.company_id:
+            raise ValidationError(
+                {
+                    "participant": _(
+                        "O participante selecionado deve pertencer à mesma empresa vinculada à fazenda."
+                    )
+                }
+            )
+        self._normalize_fields()
+
+    def save(self, *args, **kwargs) -> None:
+        self._normalize_fields()
+        super().save(*args, **kwargs)
+
+
 class FieldPlot(models.Model):
     """Agricultural field plot (talhão) monitored off-chain via PostGIS and satellite NDVI.
 
-    Designed to serve both standalone monitoring users (`company=None`) and
-    ERP warehouse companies (`company` + optional `participant`) without
-    duplicating geospatial logic or recording data on-chain.
+    Links to the authenticated creator (`created_by`) and optionally to a `FarmProperty`
+    (which carries any optional ERP `company`/`participant` association). Loose polygons
+    can also be uploaded directly without a farm in standalone monitoring mode.
     """
 
     class SourceFormat(models.TextChoices):
@@ -25,38 +191,25 @@ class FieldPlot(models.Model):
         GEOJSON = "geojson", "GeoJSON"
         SHAPEFILE = "shapefile", "Shapefile (.zip)"
 
-    owner_user = models.ForeignKey(
+    created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name="field_plots",
-        verbose_name=_("Usuário responsável"),
+        verbose_name=_("Cadastrado por"),
         help_text=_(
-            "Usuário autenticado dono do cadastro do talhão. "
-            "Permite uso independente da plataforma sem vínculo obrigatório com empresa."
+            "Usuário autenticado que cadastrou o talhão na plataforma "
+            "(produtor avulso, consultor ou operador do armazém)."
         ),
     )
-    company = models.ForeignKey(
-        "companies.Company",
-        on_delete=models.CASCADE,
-        null=True,
-        blank=True,
-        related_name="field_plots",
-        verbose_name=_("Empresa"),
-        help_text=_(
-            "Empresa/armazém opcional do ERP SojaCoin. "
-            "Fica vazio quando o usuário utiliza apenas o serviço avulso de monitoramento."
-        ),
-    )
-    participant = models.ForeignKey(
-        "participants.Participant",
+    farm_property = models.ForeignKey(
+        FarmProperty,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
         related_name="field_plots",
-        verbose_name=_("Participante / Produtor"),
+        verbose_name=_("Fazenda / Propriedade"),
         help_text=_(
-            "Produtor/participante opcional vinculado à empresa, "
-            "usado para cruzar alertas socioambientais e NDVI no recebimento de cargas."
+            "Fazenda opcional à qual este talhão pertence (agrupamento por nome, produtor, IE e CAR)."
         ),
     )
     name = models.CharField(
@@ -130,8 +283,7 @@ class FieldPlot(models.Model):
         verbose_name_plural = _("Talhões")
         ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["owner_user", "-created_at"], name="geo_plot_owner_created_idx"),
-            models.Index(fields=["company", "-created_at"], name="geo_plot_company_created_idx"),
+            models.Index(fields=["created_by", "-created_at"], name="geo_plot_creator_created_idx"),
             models.Index(fields=["is_monitoring_active"], name="geo_plot_active_idx"),
         ]
 
@@ -142,16 +294,6 @@ class FieldPlot(models.Model):
 
     def clean(self) -> None:
         super().clean()
-
-        if self.participant_id and self.company_id != self.participant.company_id:
-            raise ValidationError(
-                {
-                    "participant": _(
-                        "O participante selecionado deve pertencer à mesma empresa vinculada ao talhão."
-                    )
-                }
-            )
-
         if self.geom is not None:
             self.geom = normalize_to_multipolygon(self.geom)
 
@@ -241,14 +383,14 @@ class ReferenceGeoLayerPolygon(models.Model):
             "Permite desativar registros revogados sem perder histórico."
         ),
     )
-    synced_at = models.DateTimeField(
-        _("Última sincronização"),
-        auto_now=True,
-        help_text=_("Data e hora em que este polígono foi atualizado pela rotina de sincronização."),
-    )
     created_at = models.DateTimeField(
         _("Criado em"),
         auto_now_add=True,
+    )
+    updated_at = models.DateTimeField(
+        _("Atualizado em"),
+        auto_now=True,
+        help_text=_("Data e hora da última atualização ou sincronização deste polígono no banco."),
     )
 
     class Meta:
@@ -405,19 +547,23 @@ class ComplianceCheck(models.Model):
             "hectares sobrepostos e data de referência) para exibição em relatório."
         ),
     )
-    checked_at = models.DateTimeField(
-        _("Verificado em"),
+    created_at = models.DateTimeField(
+        _("Criado em"),
         auto_now_add=True,
         db_index=True,
+    )
+    updated_at = models.DateTimeField(
+        _("Atualizado em"),
+        auto_now=True,
     )
 
     class Meta:
         verbose_name = _("Checagem de Conformidade")
         verbose_name_plural = _("Checagens de Conformidade")
-        ordering = ["-checked_at"]
+        ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["field_plot", "-checked_at"], name="geo_check_plot_time_idx"),
-            models.Index(fields=["status", "-checked_at"], name="geo_check_status_time_idx"),
+            models.Index(fields=["field_plot", "-created_at"], name="geo_check_plot_time_idx"),
+            models.Index(fields=["status", "-created_at"], name="geo_check_status_time_idx"),
         ]
 
     def __str__(self) -> str:
@@ -516,16 +662,19 @@ class NdviObservation(models.Model):
         default="",
         help_text=_("Identificador opcional da cena no provedor de satélite para rastreabilidade."),
     )
-    collected_at = models.DateTimeField(
-        _("Coletado em"),
+    created_at = models.DateTimeField(
+        _("Criado em"),
         auto_now_add=True,
-        help_text=_("Data e hora em que o worker registrou a leitura no banco local."),
+    )
+    updated_at = models.DateTimeField(
+        _("Atualizado em"),
+        auto_now=True,
     )
 
     class Meta:
         verbose_name = _("Observação NDVI")
         verbose_name_plural = _("Observações NDVI")
-        ordering = ["-acquired_date", "-collected_at"]
+        ordering = ["-acquired_date", "-created_at"]
         constraints = [
             models.UniqueConstraint(
                 fields=["field_plot", "acquired_date", "satellite"],

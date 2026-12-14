@@ -21,7 +21,7 @@ class NdviObservationModelTests(TestCase):
     def setUpTestData(cls):
         cls.user = User.objects.create_user(username="ndvi_user", password="secret")
         cls.plot = FieldPlot.objects.create(
-            owner_user=cls.user,
+            created_by=cls.user,
             name="Talhão Soja 01",
             geom=normalize_to_multipolygon(
                 Polygon(

@@ -101,7 +101,7 @@ class ReferenceGeoLayerPolygonModelTests(TestCase):
 
     def test_postgis_intersection_between_field_plot_and_active_reference_layers(self):
         plot = FieldPlot.objects.create(
-            owner_user=self.user,
+            created_by=self.user,
             name="Talhão Cruzamento",
             geom=self.plot_geom,
         )

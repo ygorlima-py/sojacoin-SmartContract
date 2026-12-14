@@ -5,10 +5,8 @@ from django.contrib.gis.geos import MultiPolygon, Point, Polygon
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-from companies.models import Company
-from geomonitoring.models import FieldPlot
+from geomonitoring.models import FarmProperty, FieldPlot
 from geomonitoring.utils.geometry import calculate_area_ha, normalize_to_multipolygon
-from participants.models import Participant
 
 
 User = get_user_model()
@@ -20,14 +18,11 @@ class FieldPlotModelTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.user = User.objects.create_user(username="produtor_geo", password="secret")
-        cls.company_a = Company.objects.create(legal_name="Armazém Sinop LTDA", cnpj="12345678000190")
-        cls.company_b = Company.objects.create(legal_name="Armazém Sorriso LTDA", cnpj="98765432000110")
-        cls.participant_a = Participant.objects.create(
-            company=cls.company_a,
-            name="Produtor Sinop",
-            wallet_address="0x1111111111111111111111111111111111111111",
-            wallet_address_normalized="0x1111111111111111111111111111111111111111",
+        cls.farm = FarmProperty.objects.create(
             created_by=cls.user,
+            producer_name=" Produtor Sinop ",
+            name="Fazenda Modelo",
+            state_uf="mt",
         )
         # ~1 km x ~1 km square in Sinop/MT (~100 ha)
         cls.sinop_polygon = Polygon(
@@ -42,17 +37,16 @@ class FieldPlotModelTests(TestCase):
         )
         cls.sinop_multipolygon = normalize_to_multipolygon(cls.sinop_polygon)
 
-    def test_standalone_plot_normalizes_polygon_and_calculates_area_ha(self):
+    def test_loose_plot_without_farm_normalizes_polygon_and_calculates_area_ha(self):
         plot = FieldPlot.objects.create(
-            owner_user=self.user,
+            created_by=self.user,
             name="Talhão 01 - Avulso",
             crop_season="2026/2027",
             geom=self.sinop_multipolygon,
         )
 
         plot.refresh_from_db()
-        self.assertIsNone(plot.company)
-        self.assertIsNone(plot.participant)
+        self.assertIsNone(plot.farm_property)
         self.assertIsInstance(plot.geom, MultiPolygon)
         self.assertEqual(plot.geom.srid, 4326)
         self.assertEqual(plot.source_format, FieldPlot.SourceFormat.DRAWN)
@@ -62,11 +56,10 @@ class FieldPlotModelTests(TestCase):
         self.assertLess(plot.area_ha, Decimal("105.0000"))
         self.assertEqual(str(plot), f"Talhão 01 - Avulso ({plot.area_ha} ha)")
 
-    def test_erp_plot_with_matching_company_and_participant_is_valid(self):
+    def test_plot_inside_farm_property_links_cleanly(self):
         plot = FieldPlot(
-            owner_user=self.user,
-            company=self.company_a,
-            participant=self.participant_a,
+            created_by=self.user,
+            farm_property=self.farm,
             name="Talhão 02 - Pivô Sul",
             source_format=FieldPlot.SourceFormat.GEOJSON,
             geom=self.sinop_multipolygon,
@@ -74,32 +67,8 @@ class FieldPlotModelTests(TestCase):
         plot.full_clean()
         plot.save()
 
-        self.assertEqual(plot.company, self.company_a)
-        self.assertEqual(plot.participant, self.participant_a)
-
-    def test_participant_from_different_company_fails_validation(self):
-        plot = FieldPlot(
-            owner_user=self.user,
-            company=self.company_b,
-            participant=self.participant_a,
-            name="Talhão Inválido",
-            geom=self.sinop_multipolygon,
-        )
-        with self.assertRaises(ValidationError) as ctx:
-            plot.full_clean()
-        self.assertIn("participant", ctx.exception.message_dict)
-
-    def test_participant_without_company_fails_validation(self):
-        plot = FieldPlot(
-            owner_user=self.user,
-            company=None,
-            participant=self.participant_a,
-            name="Talhão Sem Empresa",
-            geom=self.sinop_multipolygon,
-        )
-        with self.assertRaises(ValidationError) as ctx:
-            plot.full_clean()
-        self.assertIn("participant", ctx.exception.message_dict)
+        self.assertEqual(plot.farm_property, self.farm)
+        self.assertEqual(self.farm.field_plots.count(), 1)
 
     def test_3d_kml_polygon_strips_z_dimension_and_saves_to_postgis(self):
         poly_3d = Polygon(
@@ -116,7 +85,7 @@ class FieldPlotModelTests(TestCase):
         self.assertFalse(normalized.hasz)
 
         plot = FieldPlot.objects.create(
-            owner_user=self.user,
+            created_by=self.user,
             name="Talhão KML 3D",
             source_format=FieldPlot.SourceFormat.KML,
             geom=normalized,
@@ -147,7 +116,7 @@ class FieldPlotModelTests(TestCase):
 
     def test_postgis_spatial_intersects_query_finds_plot(self):
         plot = FieldPlot.objects.create(
-            owner_user=self.user,
+            created_by=self.user,
             name="Talhão Spatial Query",
             geom=self.sinop_multipolygon,
         )

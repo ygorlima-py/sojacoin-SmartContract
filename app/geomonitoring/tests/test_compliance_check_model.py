@@ -30,7 +30,7 @@ class ComplianceCheckModelTests(TestCase):
             )
         )
         cls.plot = FieldPlot.objects.create(
-            owner_user=cls.user,
+            created_by=cls.user,
             name="Talhão Conformidade",
             geom=cls.geom,
         )
