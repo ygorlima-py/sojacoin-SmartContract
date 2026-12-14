@@ -10,6 +10,7 @@ Convention:
 """
 
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -218,3 +219,56 @@ class ExternalGeoJSONFeatureCollection(GeomonitoringExternalSchema):
 
     type: Literal["FeatureCollection"]
     features: list[ExternalGeoJSONFeature] = Field(min_length=1)
+
+
+class ExternalWfsFeatureSchema(ExternalGeoJSONFeature):
+    """Pydantic schema for a WFS GeoJSON Feature returned by public Brazilian GeoServers."""
+
+    id: str | int | None = None
+
+
+class ExternalWfsFeatureCollectionSchema(GeomonitoringExternalSchema):
+    """Pydantic schema for a WFS GetFeature GeoJSON response (empty feature lists allowed)."""
+
+    type: Literal["FeatureCollection"]
+    features: list[ExternalWfsFeatureSchema] = Field(default_factory=list)
+    totalFeatures: int | str | None = None
+    numberMatched: int | str | None = None
+    numberReturned: int | str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GeoClientConfig:
+    """Transport, timeout, retry, and pagination configuration for external geo clients."""
+
+    base_url: str
+    timeout_seconds: float = 30.0
+    max_retries: int = 3
+    backoff_base_seconds: float = 0.5
+    backoff_max_seconds: float = 8.0
+    page_size: int = 500
+    max_pages: int = 100
+    verify_ssl: bool = True
+    default_headers: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerQuery:
+    """Filter parameters passed when fetching reference polygons from a public geo layer."""
+
+    state_uf: str | None = None
+    bbox: tuple[float, float, float, float] | None = None
+    limit: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NormalizedReferencePolygon:
+    """Clean internal record produced by geo layer clients for persistence in PostGIS."""
+
+    layer: str
+    external_id: str
+    name: str
+    state_uf: str
+    reference_date: date | None
+    geom: MultiPolygon
+    attributes_json: dict[str, Any] = field(default_factory=dict)
