@@ -11,10 +11,16 @@ Convention:
 
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from django.contrib.gis.geos import MultiPolygon
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+if TYPE_CHECKING:
+    from django.contrib.auth.models import AbstractBaseUser
+
+    from companies.models import Company, CompanyMembership
+    from participants.models import Participant
 
 
 # ---------------------------------------------------------------------------
@@ -61,6 +67,22 @@ class GeoImportResult:
     def total_area_ha(self) -> Decimal:
         """Return the summed area in hectares across all extracted plots."""
         return sum((plot.area_ha for plot in self.plots), start=Decimal("0.0000"))
+
+
+@dataclass(frozen=True, slots=True)
+class MonitoringActorContext:
+    """Authorized execution context resolved for standalone or ERP geomonitoring actions."""
+
+    user: "AbstractBaseUser"
+    company: "Company | None" = None
+    membership: "CompanyMembership | None" = None
+    participant: "Participant | None" = None
+    can_manage: bool = False
+
+    @property
+    def is_erp_mode(self) -> bool:
+        """Return True when acting inside a company/ERP workspace."""
+        return self.company is not None
 
 
 # ---------------------------------------------------------------------------
