@@ -161,3 +161,124 @@ class FieldPlot(models.Model):
             if self.area_ha is None:
                 self.area_ha = calculate_area_ha(self.geom)
         super().save(*args, **kwargs)
+
+
+class ReferenceGeoLayerPolygon(models.Model):
+    """Public geospatial reference polygon synced locally into PostGIS for compliance checks.
+
+    Stores official polygons from IBAMA, PRODES/INPE, SICAR/CAR, FUNAI, and ICMBio
+    so both the public landing page and authenticated ERP checks run in milliseconds
+    against local PostGIS GiST indexes without depending on external gov APIs at query time.
+    """
+
+    class LayerType(models.TextChoices):
+        IBAMA_EMBARGO = "ibama_embargo", _("IBAMA — Área Embargada")
+        PRODES = "prodes", _("PRODES/INPE — Desmatamento")
+        CAR = "car", _("SICAR/CAR — Imóvel Rural")
+        INDIGENOUS_LAND = "indigenous_land", _("FUNAI — Terra Indígena")
+        CONSERVATION_UNIT = "conservation_unit", _("ICMBio — Unidade de Conservação")
+
+    layer = models.CharField(
+        _("Camada de referência"),
+        max_length=32,
+        choices=LayerType.choices,
+        db_index=True,
+        help_text=_("Base pública oficial de origem do polígono (IBAMA, PRODES, CAR, FUNAI ou ICMBio)."),
+    )
+    external_id = models.CharField(
+        _("Identificador oficial"),
+        max_length=128,
+        help_text=_(
+            "Código único do registro na base oficial (ex.: número do TAD/embargo no IBAMA, "
+            "código do imóvel no SICAR/CAR ou código da Terra Indígena na FUNAI)."
+        ),
+    )
+    name = models.CharField(
+        _("Nome / Descrição"),
+        max_length=255,
+        blank=True,
+        default="",
+        help_text=_("Nome legível da área ou propriedade na base de origem, quando disponível."),
+    )
+    state_uf = models.CharField(
+        _("UF"),
+        max_length=2,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=_("Sigla opcional do estado brasileiro (ex.: MT, PA, GO) para filtros e sincronizações regionais."),
+    )
+    reference_date = models.DateField(
+        _("Data de referência"),
+        null=True,
+        blank=True,
+        help_text=_("Data oficial do embargo, detecção de desmatamento ou vigência informada pela base."),
+    )
+    attributes_json = models.JSONField(
+        _("Atributos originais (JSON)"),
+        default=dict,
+        blank=True,
+        help_text=_(
+            "Metadados extras preservados da fonte oficial (ex.: situação do CAR, "
+            "ano PRODES, bioma, município ou enquadramento legal)."
+        ),
+    )
+    geom = gis_models.MultiPolygonField(
+        _("Geometria (WGS84)"),
+        srid=4326,
+        spatial_index=True,
+        help_text=_(
+            "Geometria de referência em WGS84 (SRID 4326) com índice espacial GiST no PostGIS "
+            "para cruzamentos rápidos de interseção."
+        ),
+    )
+    is_active = models.BooleanField(
+        _("Ativo na base atual"),
+        default=True,
+        db_index=True,
+        help_text=_(
+            "Indica se o polígono continua vigente na última sincronização semanal. "
+            "Permite desativar registros revogados sem perder histórico."
+        ),
+    )
+    synced_at = models.DateTimeField(
+        _("Última sincronização"),
+        auto_now=True,
+        help_text=_("Data e hora em que este polígono foi atualizado pela rotina de sincronização."),
+    )
+    created_at = models.DateTimeField(
+        _("Criado em"),
+        auto_now_add=True,
+    )
+
+    class Meta:
+        verbose_name = _("Polígono de Camada de Referência")
+        verbose_name_plural = _("Polígonos de Camadas de Referência")
+        ordering = ["layer", "external_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["layer", "external_id"],
+                name="uniq_ref_geo_layer_external_id",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["layer", "is_active"], name="geo_ref_layer_active_idx"),
+        ]
+
+    def __str__(self) -> str:
+        label = self.name or self.external_id
+        return f"[{self.get_layer_display()}] {label}"
+
+    def clean(self) -> None:
+        super().clean()
+        if self.state_uf:
+            self.state_uf = self.state_uf.strip().upper()
+        if self.geom is not None:
+            self.geom = normalize_to_multipolygon(self.geom)
+
+    def save(self, *args, **kwargs) -> None:
+        if self.state_uf:
+            self.state_uf = self.state_uf.strip().upper()
+        if self.geom is not None:
+            self.geom = normalize_to_multipolygon(self.geom)
+        super().save(*args, **kwargs)
