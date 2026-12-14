@@ -7,7 +7,7 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from geomonitoring.services.geometry import calculate_area_ha, normalize_to_multipolygon
+from geomonitoring.utils.geometry import calculate_area_ha, normalize_to_multipolygon
 
 
 class FieldPlot(models.Model):

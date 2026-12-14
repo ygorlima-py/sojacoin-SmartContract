@@ -7,7 +7,7 @@ from django.test import TestCase
 
 from companies.models import Company
 from geomonitoring.models import FieldPlot
-from geomonitoring.services.geometry import calculate_area_ha, normalize_to_multipolygon
+from geomonitoring.utils.geometry import calculate_area_ha, normalize_to_multipolygon
 from participants.models import Participant
 
 
