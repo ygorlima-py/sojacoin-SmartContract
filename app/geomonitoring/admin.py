@@ -1,7 +1,12 @@
 from django.contrib import admin
 from django.contrib.gis.admin import GISModelAdmin
 
-from geomonitoring.models import ComplianceCheck, FieldPlot, ReferenceGeoLayerPolygon
+from geomonitoring.models import (
+    ComplianceCheck,
+    FieldPlot,
+    NdviObservation,
+    ReferenceGeoLayerPolygon,
+)
 
 
 @admin.register(FieldPlot)
@@ -61,3 +66,22 @@ class ComplianceCheckAdmin(GISModelAdmin):
     search_fields = ("field_plot__name", "checked_by__username")
     readonly_fields = ("checked_at",)
     raw_id_fields = ("field_plot", "checked_by")
+
+
+@admin.register(NdviObservation)
+class NdviObservationAdmin(admin.ModelAdmin):
+    """Admin interface for satellite NDVI time-series observations."""
+
+    list_display = (
+        "field_plot",
+        "acquired_date",
+        "satellite",
+        "source",
+        "ndvi_mean",
+        "cloud_cover_pct",
+        "collected_at",
+    )
+    list_filter = ("satellite", "source", "acquired_date")
+    search_fields = ("field_plot__name", "scene_id")
+    readonly_fields = ("collected_at",)
+    raw_id_fields = ("field_plot",)

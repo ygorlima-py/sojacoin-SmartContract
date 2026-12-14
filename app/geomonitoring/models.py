@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib.gis.db import models as gis_models
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -435,3 +435,125 @@ class ComplianceCheck(models.Model):
             if self.checked_area_ha is None:
                 self.checked_area_ha = calculate_area_ha(self.checked_geom)
         super().save(*args, **kwargs)
+
+
+class NdviObservation(models.Model):
+    """Satellite NDVI time-series observation for an authenticated FieldPlot.
+
+    Populated periodically (default every 7 days) by the Docker worker via
+    Google Earth Engine or an open STAC/Copernicus connector, never exposed
+    to unauthenticated landing-page queries.
+    """
+
+    class Source(models.TextChoices):
+        GEE = "gee", "Google Earth Engine"
+        STAC = "stac", "STAC / Copernicus"
+        MANUAL = "manual", _("Manual / Teste")
+
+    field_plot = models.ForeignKey(
+        FieldPlot,
+        on_delete=models.CASCADE,
+        related_name="ndvi_observations",
+        verbose_name=_("Talhão"),
+        help_text=_("Talhão monitorado ao qual pertence esta leitura de índice de vegetação (NDVI)."),
+    )
+    acquired_date = models.DateField(
+        _("Data da imagem"),
+        db_index=True,
+        help_text=_("Data de aquisição da cena de satélite sobre a área do talhão."),
+    )
+    satellite = models.CharField(
+        _("Satélite / Sensor"),
+        max_length=40,
+        default="Sentinel-2",
+        help_text=_("Constelação ou sensor de origem da imagem (ex.: Sentinel-2, Landsat-8)."),
+    )
+    source = models.CharField(
+        _("Provedor de coleta"),
+        max_length=24,
+        choices=Source.choices,
+        default=Source.GEE,
+        help_text=_("Conector utilizado para extrair os valores de NDVI."),
+    )
+    cloud_cover_pct = models.DecimalField(
+        _("Cobertura de nuvens (%)"),
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=_("Percentual estimado de nuvens sobre a cena/talhão (0,00% a 100,00%)."),
+    )
+    ndvi_mean = models.DecimalField(
+        _("NDVI médio"),
+        max_digits=5,
+        decimal_places=4,
+        validators=[MinValueValidator(Decimal("-1")), MaxValueValidator(Decimal("1"))],
+        help_text=_("Valor médio de NDVI no polígono do talhão (escala de -1,0000 a +1,0000)."),
+    )
+    ndvi_min = models.DecimalField(
+        _("NDVI mínimo"),
+        max_digits=5,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("-1")), MaxValueValidator(Decimal("1"))],
+        help_text=_("Menor valor de NDVI registrado dentro do polígono do talhão na data."),
+    )
+    ndvi_max = models.DecimalField(
+        _("NDVI máximo"),
+        max_digits=5,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("-1")), MaxValueValidator(Decimal("1"))],
+        help_text=_("Maior valor de NDVI registrado dentro do polígono do talhão na data."),
+    )
+    scene_id = models.CharField(
+        _("ID da cena"),
+        max_length=128,
+        blank=True,
+        default="",
+        help_text=_("Identificador opcional da cena no provedor de satélite para rastreabilidade."),
+    )
+    collected_at = models.DateTimeField(
+        _("Coletado em"),
+        auto_now_add=True,
+        help_text=_("Data e hora em que o worker registrou a leitura no banco local."),
+    )
+
+    class Meta:
+        verbose_name = _("Observação NDVI")
+        verbose_name_plural = _("Observações NDVI")
+        ordering = ["-acquired_date", "-collected_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["field_plot", "acquired_date", "satellite"],
+                name="uniq_ndvi_plot_date_satellite",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["field_plot", "-acquired_date"], name="geo_ndvi_plot_date_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.field_plot.name} — {self.acquired_date} (NDVI {self.ndvi_mean})"
+
+    def clean(self) -> None:
+        super().clean()
+        if (
+            self.ndvi_min is not None
+            and self.ndvi_mean is not None
+            and self.ndvi_min > self.ndvi_mean
+        ):
+            raise ValidationError(
+                {"ndvi_min": _("O NDVI mínimo não pode ser maior que o NDVI médio.")}
+            )
+        if (
+            self.ndvi_max is not None
+            and self.ndvi_mean is not None
+            and self.ndvi_max < self.ndvi_mean
+        ):
+            raise ValidationError(
+                {"ndvi_max": _("O NDVI máximo não pode ser menor que o NDVI médio.")}
+            )
