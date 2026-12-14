@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import AbstractBaseUser
 
     from companies.models import Company, CompanyMembership
+    from geomonitoring.models import FieldPlot
     from participants.models import Participant
 
 
@@ -83,6 +84,49 @@ class MonitoringActorContext:
     def is_erp_mode(self) -> bool:
         """Return True when acting inside a company/ERP workspace."""
         return self.company is not None
+
+
+@dataclass(frozen=True, slots=True)
+class FarmPropertyInput:
+    """Validated input contract for creating or updating a `FarmProperty`."""
+
+    name: str
+    producer_name: str = ""
+    state_registration: str = ""
+    car_code: str = ""
+    car_status: str = "not_informed"
+    municipality: str = ""
+    state_uf: str = ""
+    latitude: float | Decimal | None = None
+    longitude: float | Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class FarmDeletionResult:
+    """Structured summary returned after deleting a `FarmProperty`."""
+
+    farm_id: int
+    farm_name: str
+    unlinked_plot_count: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class PlotCreationResult:
+    """Structured output returned after persisting one or more `FieldPlot` records."""
+
+    plots: tuple["FieldPlot", ...]
+    source_format: str
+    total_area_ha: Decimal
+
+    @property
+    def created_count(self) -> int:
+        """Return the number of `FieldPlot` rows created."""
+        return len(self.plots)
+
+    @property
+    def is_batch(self) -> bool:
+        """Return True when multiple plots were created in a single operation."""
+        return len(self.plots) > 1
 
 
 # ---------------------------------------------------------------------------
