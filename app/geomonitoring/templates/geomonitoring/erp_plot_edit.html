@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Editar talhão" %} | {{ plot.name }}{% endblock %}
+{% block page_title %}{% translate "Editar talhão" %}{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{{ plot.name }} · {{ plot.farm_property.name }}</p>{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=plot.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] border border-[#D8DED6] bg-white px-4 text-[12px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
+        <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
+        {% translate "Voltar ao talhão" %}
+    </a>
+{% endblock %}
+
+{% block extra_head %}
+    {% include "geomonitoring/partials/_leaflet_head.html" with with_draw=True %}
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-[1280px] space-y-4">
+    <form method="post" class="space-y-4" data-geo-loading-form novalidate>
+        {% csrf_token %}
+        {{ form.geojson_payload }}
+        {% include "geomonitoring/partials/_form_error_summary.html" with form=form %}
+
+        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white p-5">
+            <div class="grid gap-4 md:grid-cols-3">
+                {% include "geomonitoring/partials/_form_field.html" with field=form.name %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.farm_property is_select=True %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.crop_season %}
+            </div>
+
+            <div class="mt-4">
+                <label for="{{ form.is_monitoring_active.id_for_label }}" class="inline-flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-[#344238]">
+                    {{ form.is_monitoring_active }}
+                    <span>{{ form.is_monitoring_active.label }}</span>
+                </label>
+            </div>
+        </section>
+
+        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white p-5">
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Ajustar polígono no mapa (opcional)" %}</h2>
+                    <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Se não editar o desenho abaixo, a geometria e origem originais permanecem intactas." %}</p>
+                </div>
+                <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E9F2EC] px-3 py-1 text-[12px] font-semibold text-[#1E6B3C]">
+                    {% translate "Área:" %}
+                    <span id="plot-edit-area-badge">{{ plot.area_ha|floatformat:2 }} ha</span>
+                </span>
+            </div>
+
+            <div
+                class="geo-map-frame geo-map-frame--tall"
+                data-plot-draw-map
+                data-geojson-input-id="plot-edit-geojson-input"
+                data-area-badge-id="plot-edit-area-badge"
+                data-initial-edit-id="erp-plot-edit-initial-geojson"
+                data-allow-multiple="false"
+                role="application"
+                aria-label="{% translate 'Editor de polígono do talhão' %}"
+            ></div>
+            {{ detail.plot_geojson|json_script:"erp-plot-edit-initial-geojson" }}
+        </section>
+
+        <footer class="flex flex-col-reverse justify-end gap-2 rounded-[10px] border border-[#E2E5DE] bg-white p-4 sm:flex-row">
+            <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=plot.pk %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D8DED6] bg-white px-5 text-[12.5px] font-semibold text-[#344238] hover:bg-[#F7F9F6]">
+                {% translate "Cancelar" %}
+            </a>
+            <button type="submit" data-loading-text="{% translate 'Salvando alterações...' %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#185A32]">
+                <i class="fa-solid fa-check text-[12px]" aria-hidden="true"></i>
+                <span data-submit-label>{% translate "Salvar alterações" %}</span>
+            </button>
+        </footer>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+    {% include "geomonitoring/partials/_leaflet_scripts.html" with with_draw=True %}
+{% endblock %}

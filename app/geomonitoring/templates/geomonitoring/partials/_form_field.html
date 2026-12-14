@@ -1,0 +1,19 @@
+<div class="min-w-0">
+    <label for="{{ field.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#4E5B51]">
+        {{ field.label }}{% if field.field.required %}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span>{% endif %}
+    </label>
+    {% if is_select %}
+        <div class="relative">
+            {{ field }}
+            <i class="fa-solid fa-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#778278]" aria-hidden="true"></i>
+        </div>
+    {% else %}
+        {{ field }}
+    {% endif %}
+    {% if field.help_text %}
+        <p class="mt-1 text-[11px] leading-4 text-[#78837A]">{{ field.help_text }}</p>
+    {% endif %}
+    {% for error in field.errors %}
+        <p class="mt-1.5 text-[11.5px] font-medium text-[#AE3026]">{{ error }}</p>
+    {% endfor %}
+</div>

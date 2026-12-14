@@ -29,6 +29,7 @@ from companies.rules.role_access import (
     require_administrator_access,
     require_registration_access,
 )
+from geomonitoring.services import get_participant_farms_summary
 
 from .documents import participant_terms_pdf_max_size_label
 from .forms import ParticipantForm, ParticipantTermsDocumentUploadForm
@@ -375,6 +376,11 @@ class ParticipantDetailView(CompanyAccessMixin, DetailView):
             active=True,
             role__in=(MembershipRole.Role.ADMINISTRATOR, MembershipRole.Role.REGISTRATION),
         ).exists()
+        participant_farms, participant_farms_area_ha = get_participant_farms_summary(
+            self.request.user,
+            self.company,
+            participant,
+        )
         context.update(
             {
                 "company": self.company,
@@ -383,6 +389,8 @@ class ParticipantDetailView(CompanyAccessMixin, DetailView):
                 "attempts": list_participant_attempts(participant),
                 "active_link": current_acceptance_link(terms) if terms else None,
                 "can_prepare_participant": self.company.active and role_allowed,
+                "participant_farms": participant_farms,
+                "participant_farms_area_ha": participant_farms_area_ha,
             }
         )
         return context

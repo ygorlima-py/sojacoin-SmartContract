@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import AbstractBaseUser
 
     from companies.models import Company, CompanyMembership
-    from geomonitoring.models import FieldPlot
+    from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
     from participants.models import Participant
 
 
@@ -127,6 +127,53 @@ class PlotCreationResult:
     def is_batch(self) -> bool:
         """Return True when multiple plots were created in a single operation."""
         return len(self.plots) > 1
+
+
+@dataclass(frozen=True, slots=True)
+class FarmSummaryRow:
+    """Aggregated farm row presented in company dashboards and participant cards."""
+
+    farm: "FarmProperty"
+    plot_count: int
+    total_area_ha: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class ErpMonitoringDashboardData:
+    """Aggregated read model for the company geomonitoring farms table screen."""
+
+    actor_context: MonitoringActorContext
+    farms: tuple[FarmSummaryRow, ...]
+    total_farms: int
+    total_plots: int
+    total_area_ha: Decimal
+    active_monitoring_plots: int
+    search_query: str = ""
+    selected_participant_id: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ErpFarmDetailData:
+    """Read model for one company `FarmProperty` and all of its `FieldPlot`s."""
+
+    actor_context: MonitoringActorContext
+    farm: "FarmProperty"
+    plots: tuple["FieldPlot", ...]
+    total_area_ha: Decimal
+    active_monitoring_plots: int
+    plots_geojson: dict[str, Any]
+    farm_point_geojson: dict[str, Any] | None
+
+
+@dataclass(frozen=True, slots=True)
+class ErpPlotDetailData:
+    """Read model for one company `FieldPlot` detail screen."""
+
+    actor_context: MonitoringActorContext
+    plot: "FieldPlot"
+    plot_geojson: dict[str, Any]
+    latest_compliance_check: "ComplianceCheck | None"
+    ndvi_observation_count: int
 
 
 # ---------------------------------------------------------------------------
