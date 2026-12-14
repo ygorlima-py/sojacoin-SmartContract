@@ -6,6 +6,13 @@ from geomonitoring.services.farms import (
     update_farm_property,
 )
 from geomonitoring.services.geo_import import parse_geo_file, parse_geojson_payload
+from geomonitoring.services.layer_sync import (
+    import_reference_layer_from_file,
+    resolve_sync_target_ufs,
+    sync_all_reference_layers,
+    sync_geo_layer,
+    upsert_reference_polygons,
+)
 from geomonitoring.services.plots import (
     create_field_plots_from_geojson,
     delete_field_plot,
@@ -32,11 +39,16 @@ __all__ = [
     "get_erp_plot_detail",
     "get_participant_farms_summary",
     "import_field_plots_from_file",
+    "import_reference_layer_from_file",
     "parse_geo_file",
     "parse_geojson_payload",
+    "resolve_sync_target_ufs",
     "serialize_farm_points_to_geojson",
     "serialize_plots_to_geojson",
     "set_plot_monitoring_active",
+    "sync_all_reference_layers",
+    "sync_geo_layer",
     "update_farm_property",
     "update_field_plot",
+    "upsert_reference_polygons",
 ]

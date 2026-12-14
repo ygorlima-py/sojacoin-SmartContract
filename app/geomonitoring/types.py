@@ -272,3 +272,54 @@ class NormalizedReferencePolygon:
     reference_date: date | None
     geom: MultiPolygon
     attributes_json: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerSyncResult:
+    """Summary of one synchronized reference layer (or one state slice) in PostGIS."""
+
+    layer: str
+    fetched_count: int
+    created_count: int
+    updated_count: int
+    deactivated_count: int = 0
+    state_uf: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerSyncFailure:
+    """Structured error entry captured when one layer fails during a batch sync."""
+
+    layer: str
+    error_code: str
+    message: str
+    state_uf: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerBatchSyncResult:
+    """Aggregated outcome returned by `sync_all_reference_layers` for Celery cron jobs."""
+
+    results: tuple[GeoLayerSyncResult, ...] = ()
+    failures: tuple[GeoLayerSyncFailure, ...] = ()
+    skipped_layers: tuple[str, ...] = ()
+
+    @property
+    def total_created(self) -> int:
+        """Return total newly created polygons across all succeeded layers."""
+        return sum(item.created_count for item in self.results)
+
+    @property
+    def total_updated(self) -> int:
+        """Return total updated polygons across all succeeded layers."""
+        return sum(item.updated_count for item in self.results)
+
+    @property
+    def total_deactivated(self) -> int:
+        """Return total deactivated polygons across all succeeded layers."""
+        return sum(item.deactivated_count for item in self.results)
+
+    @property
+    def has_failures(self) -> bool:
+        """Return True if at least one layer reported an error during the batch."""
+        return bool(self.failures)
