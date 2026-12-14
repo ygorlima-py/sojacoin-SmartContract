@@ -79,6 +79,7 @@ INSTALLED_APPS = [
     'audits.apps.AuditsConfig',
     'dashboard.apps.DashboardConfig',
     'redemptions.apps.RedemptionsConfig',
+    'geomonitoring.apps.GeomonitoringConfig',
 ]
 
 MIDDLEWARE = [
@@ -189,6 +190,16 @@ PARTICIPANT_TERMS_MAX_PDF_SIZE = int(
 RECEIPT_DOCUMENT_MAX_PDF_SIZE = int(
     os.environ.get("RECEIPT_DOCUMENT_MAX_PDF_SIZE", str(10 * 1024 * 1024))
 )
+
+# Off-chain geospatial monitoring (KML/GeoJSON/Shapefile uploads and NDVI schedules).
+GEOMONITORING_MAX_GEO_FILE_SIZE = int(
+    os.environ.get("GEOMONITORING_MAX_GEO_FILE_SIZE", str(10 * 1024 * 1024))
+)
+GEOMONITORING_NDVI_INTERVAL_DAYS = int(
+    os.environ.get("GEOMONITORING_NDVI_INTERVAL_DAYS", "7")
+)
+GEE_SERVICE_ACCOUNT_EMAIL = os.environ.get("GEE_SERVICE_ACCOUNT_EMAIL", "").strip()
+GEE_PRIVATE_KEY_PATH = os.environ.get("GEE_PRIVATE_KEY_PATH", "").strip()
 
 
 # Email
