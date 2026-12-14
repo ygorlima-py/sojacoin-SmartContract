@@ -6553,3 +6553,305 @@ msgstr "Authorization cancellation"
 
 msgid "Resolução por árbitro"
 msgstr "Arbitrator resolution"
+
+
+msgid "Concluir retirada e queimar SojaCoin"
+msgstr "Complete withdrawal and burn SojaCoin"
+
+msgid "Informe o peso entregue na balança, a chave da NF-e de retorno e os comprovantes em PDF."
+msgstr "Enter the scale-delivered weight, return NF-e access key, and PDF supporting documents."
+
+msgid "Máximo autorizado"
+msgstr "Maximum authorized"
+
+msgid "Prévia da liquidação"
+msgstr "Settlement preview"
+
+msgid "Exige carteira distinta da que autorizou a retirada."
+msgstr "Requires a wallet different from the one that authorized the withdrawal."
+
+msgid "Conclusão disponível"
+msgstr "Completion ready"
+
+msgid "Preencha o formulário de entrega e queima ao lado e assine com sua carteira."
+msgstr "Fill out the delivery and burn form on the left and sign with your wallet."
+
+msgid "Segregação"
+msgstr "Role separation"
+
+msgid "Carteira distinta"
+msgstr "Distinct wallet"
+
+msgid "Prazo de arbitragem"
+msgstr "Arbitration deadline"
+
+
+msgid "Identificação das partes, unidade, contrato e trilha de aprovação."
+msgstr "Identification of parties, unit, contract, and approval trail."
+
+msgid "Participante e retirada"
+msgstr "Participant and withdrawal"
+
+msgid "Responsáveis e etapas"
+msgstr "Operators and milestones"
+
+msgid "Operador autorizado"
+msgstr "Authorized operator"
+
+
+msgid "Lendo PDF da NF-e..."
+msgstr "Reading NF-e PDF..."
+
+msgid "Chave e peso preenchidos a partir da NF-e."
+msgstr "Access key and weight filled from the NF-e."
+
+msgid "NF-e lida sem novos valores para preencher."
+msgstr "NF-e read with no new values to fill."
+
+msgid "Não foi possível ler a NF-e; preencha manualmente."
+msgstr "Could not read the NF-e; please fill in manually."
+
+msgid "Lendo PDF do romaneio..."
+msgstr "Reading weighing ticket PDF..."
+
+msgid "Peso preenchido a partir do romaneio."
+msgstr "Weight filled from the weighing ticket."
+
+msgid "Romaneio lido sem novo peso para preencher."
+msgstr "Weighing ticket read with no new weight to fill."
+
+msgid "Não foi possível ler o romaneio; preencha manualmente."
+msgstr "Could not read the weighing ticket; please fill in manually."
+
+msgid "Tipo de documento inválido para OCR de resgate."
+msgstr "Invalid document type for redemption OCR."
+
+
+msgid "entregues"
+msgstr "delivered"
+
+msgid "Solicitado:"
+msgstr "Requested:"
+
+msgid "Cancelar solicitação na blockchain"
+msgstr "Cancel request on blockchain"
+
+msgid "Cancela este pedido antes da autorização e devolve 100% dos SJC para a carteira do detentor."
+msgstr "Cancels this request before authorization and returns 100% of the SJC to the holder's wallet."
+
+msgid "Cancelar solicitação on-chain"
+msgstr "Cancel request on-chain"
+
+msgid "Já enviou o cancelamento pela MetaMask? Cole a hash"
+msgstr "Already sent the cancellation in MetaMask? Paste the hash"
+
+msgid "Cancelamento da solicitação enviado à blockchain. Aguardando confirmação da rede."
+msgstr "Request cancellation submitted to the blockchain. Waiting for network confirmation."
+
+msgid "Confirmar cancelamento na blockchain"
+msgstr "Confirm blockchain cancellation"
+
+msgid "Esta ação é irreversível após confirmação na rede."
+msgstr "This action is irreversible once confirmed on the network."
+
+msgid "Fechar janela de confirmação"
+msgstr "Close confirmation modal"
+
+msgid "Estorno ao detentor"
+msgstr "Refund to holder"
+
+msgid "Carteira recebedora"
+msgstr "Receiving wallet"
+
+msgid "Assinar cancelamento"
+msgstr "Sign cancellation"
+
+msgid "Cancelar solicitação de resgate | SojaCoin"
+msgstr "Cancel redemption request | SojaCoin"
+
+msgid "Cancelamento de resgate"
+msgstr "Redemption cancellation"
+
+msgid "Cancelar solicitação de resgate"
+msgstr "Cancel redemption request"
+
+msgid "Confirme o cancelamento on-chain para liberar 100% dos seus tokens SJC de volta para sua carteira."
+msgstr "Confirm the on-chain cancellation to release 100% of your SJC tokens back to your wallet."
+
+msgid "Solicitação cancelada"
+msgstr "Request canceled"
+
+msgid "Aguardando cancelamento"
+msgstr "Awaiting cancellation"
+
+msgid "Resumo do estorno em custódia"
+msgstr "Escrow refund summary"
+
+msgid "Valores que retornarão imediatamente ao seu saldo livre."
+msgstr "Amounts that will immediately return to your available balance."
+
+msgid "SJC a devolver"
+msgstr "SJC to return"
+
+msgid "Lastro equivalente"
+msgstr "Equivalent backing"
+
+msgid "Solicitação on-chain"
+msgstr "On-chain request"
+
+msgid "Cancelamento confirmado na blockchain"
+msgstr "Cancellation confirmed on blockchain"
+
+msgid "Os tokens SJC foram devolvidos integralmente para a carteira do detentor."
+msgstr "The SJC tokens have been returned in full to the holder's wallet."
+
+msgid "Cancelamento enviado; aguardando confirmação"
+msgstr "Cancellation sent; awaiting confirmation"
+
+msgid "Assinar e cancelar solicitação"
+msgstr "Sign and cancel request"
+
+msgid "Este link não está mais disponível para cancelamento."
+msgstr "This link is no longer available for cancellation."
+
+msgid "Solicitação de resgate cancelada na blockchain e SJC devolvidos ao detentor."
+msgstr "Redemption request canceled on the blockchain and SJC returned to the holder."
+
+msgid "Solicitação de resgate cancelada na blockchain e SJC devolvidos."
+msgstr "Redemption request canceled on the blockchain and SJC returned."
+
+msgid "Cancelar autorização na blockchain"
+msgstr "Cancel authorization on the blockchain"
+
+msgid "Cancela esta retirada autorizada antes da entrega física, libera a reserva da unidade e devolve 100% dos SJC para o detentor."
+msgstr "Cancels this authorized withdrawal before physical delivery, releases the unit reservation, and returns 100% of the SJC to the holder."
+
+msgid "Cancelar autorização on-chain"
+msgstr "Cancel authorization on-chain"
+
+msgid "Cancelamento da autorização enviado à blockchain. Aguardando confirmação da rede."
+msgstr "Authorization cancellation sent to the blockchain. Waiting for network confirmation."
+
+msgid "Confirmar cancelamento da autorização"
+msgstr "Confirm authorization cancellation"
+
+msgid "Autorização de retirada cancelada na blockchain e SJC devolvidos ao detentor."
+msgstr "Withdrawal authorization canceled on the blockchain and SJC returned to the holder."
+
+msgid "Já existe uma conclusão de retirada em andamento na carteira. Aguarde a confirmação antes de cancelar."
+msgstr "A withdrawal completion is already in progress in the wallet. Wait for confirmation before canceling."
+
+msgid "Este resgate não está disponível para cancelamento da autorização."
+msgstr "This redemption is not available for authorization cancellation."
+
+msgid "O resgate não está com status autorizado na blockchain."
+msgstr "This redemption does not have authorized status on the blockchain."
+
+msgid "A carteira conectada não possui permissão on-chain para cancelar retiradas autorizadas nesta unidade."
+msgstr "The connected wallet does not have on-chain permission to cancel authorized withdrawals at this unit."
+
+msgid "Informe o motivo do cancelamento."
+msgstr "Enter the cancellation reason."
+
+msgid "Ex.: Peso da carga na balança excedeu o pedido ou solicitação do cliente."
+msgstr "E.g.: Scale weight exceeded the order or customer requested cancellation."
+
+msgid "A carteira conectada não é a proprietária (owner) do contrato SojaCoin para arbitrar."
+msgstr "The connected wallet is not the SojaCoin contract owner for arbitration."
+
+msgid "O prazo de 7 dias para arbitragem ainda não venceu na blockchain."
+msgstr "The 7-day arbitration deadline has not passed on the blockchain yet."
+
+msgid "Este resgate não está em status autorizado para arbitragem."
+msgstr "This redemption is not in authorized status for arbitration."
+
+msgid "Já existe uma operação operacional em andamento na carteira. Aguarde a confirmação antes de arbitrar."
+msgstr "An operational transaction is already in progress in the wallet. Wait for confirmation before arbitrating."
+
+msgid "Já existe uma arbitragem em andamento na carteira. Informe a hash da transação ou aguarde a confirmação."
+msgstr "An arbitration is already in progress in the wallet. Provide the transaction hash or wait for confirmation."
+
+msgid "Quando a soja não foi entregue, peso entregue e NF-e devem ficar vazios."
+msgstr "When soybeans were not delivered, delivered weight and NF-e key must be empty."
+
+msgid "Informe o motivo da arbitragem de cancelamento."
+msgstr "Enter the reason for arbitration cancellation."
+
+msgid "Este resgate não está mais em status autorizado para arbitragem."
+msgstr "This redemption is no longer in authorized status for arbitration."
+
+msgid "Já existe uma arbitragem em andamento para este resgate."
+msgstr "An arbitration is already in progress for this redemption."
+
+msgid "Parâmetros de arbitragem atualizados antes do envio."
+msgstr "Arbitration parameters updated before submission."
+
+msgid "Informe se a soja física foi entregue ou não."
+msgstr "Specify whether the physical soybeans were delivered or not."
+
+msgid "Arbitragem confirmada: entrega liquidada e tokens SJC queimados na blockchain."
+msgstr "Arbitration confirmed: delivery settled and SJC tokens burned on the blockchain."
+
+msgid "Arbitragem confirmada: autorização cancelada e SJC devolvidos ao detentor."
+msgstr "Arbitration confirmed: authorization canceled and SJC returned to the holder."
+
+msgid "Decisão exclusiva da carteira proprietária (owner) após 7 dias da autorização."
+msgstr "Exclusive decision by the contract owner wallet 7 days after authorization."
+
+msgid "Janela de 7 dias"
+msgstr "7-day window"
+
+msgid "Liberada"
+msgstr "Unlocked"
+
+msgid "Resolver como árbitro"
+msgstr "Resolve as arbitrator"
+
+#, python-format
+msgid "Disponível após %(deadline)s"
+msgstr "Available after %(deadline)s"
+
+msgid "Aguardando prazo de 7 dias"
+msgstr "Waiting for 7-day deadline"
+
+msgid "Já enviou a arbitragem pela MetaMask? Cole a hash"
+msgstr "Already sent the arbitration via MetaMask? Paste the hash"
+
+msgid "Resolução por árbitro (owner)"
+msgstr "Arbitrator resolution (owner)"
+
+msgid "Ação irreversível na rede"
+msgstr "Irreversible action on-chain"
+
+msgid "Fechar janela de arbitragem"
+msgstr "Close arbitration modal"
+
+msgid "Decisão sobre a retirada"
+msgstr "Withdrawal decision"
+
+msgid "Soja foi entregue"
+msgstr "Soybeans were delivered"
+
+msgid "Anexar NF-e, informar kg entregue e queimar SJC."
+msgstr "Attach NF-e, enter delivered kg, and burn SJC."
+
+msgid "Soja não foi entregue"
+msgstr "Soybeans were not delivered"
+
+msgid "Cancelar autorização e devolver 100% dos SJC."
+msgstr "Cancel authorization and return 100% of SJC."
+
+msgid "NF-e já anexada."
+msgstr "NF-e already attached."
+
+msgid "Romaneio já anexado."
+msgstr "Weighing ticket already attached."
+
+msgid "Motivo da arbitragem de cancelamento"
+msgstr "Reason for arbitration cancellation"
+
+msgid "Ex.: Carga não retirada dentro do prazo de 7 dias após autorização."
+msgstr "E.g.: Load was not picked up within 7 days after authorization."
+
+msgid "Assinar entrega por arbitragem"
+msgstr "Sign arbitration delivery"

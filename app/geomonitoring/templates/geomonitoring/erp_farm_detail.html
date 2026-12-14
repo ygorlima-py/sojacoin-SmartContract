@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{{ farm.name }} | SojaCoin{% endblock %}
+{% block page_title %}{{ farm.name }}{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Propriedade cadastrada em" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+
+{% block header_actions %}
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="{% url 'geomonitoring:erp_dashboard' company_id=company.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] border border-[#D8DED6] bg-white px-3.5 text-[12px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
+            <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
+            {% translate "Fazendas" %}
+        </a>
+        {% if can_manage_geomonitoring %}
+            <a href="{% url 'geomonitoring:erp_farm_edit' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] border border-[#D8DED6] bg-white px-3.5 text-[12px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
+                <i class="fa-solid fa-pen-to-square text-[11px]" aria-hidden="true"></i>
+                {% translate "Editar" %}
+            </a>
+            <a href="{% url 'geomonitoring:erp_plot_create' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[#185A32]">
+                <i class="fa-solid fa-draw-polygon text-[11px]" aria-hidden="true"></i>
+                {% translate "Adicionar talhão" %}
+            </a>
+        {% endif %}
+    </div>
+{% endblock %}
+
+{% block extra_head %}
+    {% include "geomonitoring/partials/_leaflet_head.html" with with_draw=False %}
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-[1360px] space-y-5">
+    <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
+            <p class="text-[11px] font-medium text-[#78837A]">{% translate "Produtor responsável" %}</p>
+            <p class="mt-1.5 text-[14px] font-semibold text-[#17211A]">
+                {% if farm.participant %}
+                    <a href="{% url 'participants:detail' company_id=company.pk participant_id=farm.participant.pk %}" class="text-[#1E6B3C] underline hover:text-[#185A32]">{{ farm.participant.name }}</a>
+                {% elif farm.producer_name %}
+                    {{ farm.producer_name }}
+                {% else %}
+                    <span class="text-[#8A948B]">{% translate "Não vinculado" %}</span>
+                {% endif %}
+            </p>
+        </article>
+
+        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
+            <p class="text-[11px] font-medium text-[#78837A]">{% translate "Inscrição Estadual / CAR" %}</p>
+            <p class="mt-1.5 text-[13px] font-semibold text-[#17211A]">
+                {% if farm.state_registration %}IE: {{ farm.state_registration }}{% else %}{% translate "IE não informada" %}{% endif %}
+            </p>
+            <p class="mt-0.5 truncate font-mono text-[11px] text-[#647166]">
+                {% if farm.car_code %}{{ farm.car_code }} ({{ farm.get_car_status_display }}){% else %}{% translate "CAR não informado" %}{% endif %}
+            </p>
+        </article>
+
+        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
+            <p class="text-[11px] font-medium text-[#78837A]">{% translate "Talhões na propriedade" %}</p>
+            <p class="mt-1.5 text-[20px] font-bold text-[#17211A]">{{ detail.plots|length }}</p>
+            <p class="mt-0.5 text-[11px] text-[#647166]">{{ detail.active_monitoring_plots }} {% translate "com NDVI ativo" %}</p>
+        </article>
+
+        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
+            <p class="text-[11px] font-medium text-[#78837A]">{% translate "Área mapeada total" %}</p>
+            <p class="mt-1.5 text-[20px] font-bold text-[#17211A]">{{ detail.total_area_ha|floatformat:2 }} <span class="text-[13px] font-semibold text-[#647166]">ha</span></p>
+            <p class="mt-0.5 text-[11px] text-[#647166]">
+                {% if farm.municipality or farm.state_uf %}{{ farm.municipality }}{% if farm.municipality and farm.state_uf %} / {% endif %}{{ farm.state_uf }}{% else %}{% translate "Município não informado" %}{% endif %}
+            </p>
+        </article>
+    </section>
+
+    <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
+        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
+            <header class="flex items-center justify-between border-b border-[#E2E5DE] px-4 py-3.5">
+                <div>
+                    <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Talhões cadastrados" %}</h2>
+                    <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Clique em um talhão para abrir o mapa satélite e controles." %}</p>
+                </div>
+                {% if can_manage_geomonitoring %}
+                    <div class="flex items-center gap-2">
+                        <a href="{% url 'geomonitoring:erp_plot_create' company_id=company.pk farm_id=farm.pk %}?mode=upload" class="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#D8DED6] bg-white px-3 text-[11.5px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
+                            <i class="fa-solid fa-file-arrow-up text-[11px]" aria-hidden="true"></i>
+                            {% translate "Importar" %}
+                        </a>
+                        <a href="{% url 'geomonitoring:erp_plot_create' company_id=company.pk farm_id=farm.pk %}?mode=draw" class="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] bg-[#E9F2EC] px-3 text-[11.5px] font-semibold text-[#1E6B3C] transition hover:bg-[#DCEBDF]">
+                            <i class="fa-solid fa-pen-ruler text-[11px]" aria-hidden="true"></i>
+                            {% translate "Desenhar" %}
+                        </a>
+                    </div>
+                {% endif %}
+            </header>
+
+            {% if detail.plots %}
+                <div class="divide-y divide-[#E8EBE5]">
+                    {% for plot in detail.plots %}
+                        <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=plot.pk %}" class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-[#F7FAF8]">
+                            <div class="min-w-0">
+                                <h3 class="truncate text-[13.5px] font-semibold text-[#17211A]">{{ plot.name }}</h3>
+                                <p class="mt-0.5 text-[11.5px] text-[#647166]">
+                                    <span>{{ plot.get_source_format_display }}</span>
+                                    {% if plot.crop_season %} · {% translate "Safra" %} {{ plot.crop_season }}{% endif %}
+                                </p>
+                            </div>
+                            <div class="shrink-0 text-right">
+                                <p class="text-[13px] font-semibold text-[#17211A]">{{ plot.area_ha|floatformat:2 }} ha</p>
+                                {% if plot.is_monitoring_active %}
+                                    <span class="mt-0.5 inline-flex items-center gap-1 rounded-full bg-[#E9F2EC] px-2 py-0.5 text-[10.5px] font-semibold text-[#1E6B3C]">
+                                        <i class="fa-solid fa-satellite text-[9px]" aria-hidden="true"></i> {% translate "NDVI ativo" %}
+                                    </span>
+                                {% else %}
+                                    <span class="mt-0.5 inline-flex items-center rounded-full bg-[#F1F3EF] px-2 py-0.5 text-[10.5px] font-semibold text-[#647166]">
+                                        {% translate "NDVI pausado" %}
+                                    </span>
+                                {% endif %}
+                            </div>
+                        </a>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <div class="px-6 py-12 text-center">
+                    <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E9F2EC] text-[#1E6B3C]">
+                        <i class="fa-solid fa-draw-polygon text-[17px]" aria-hidden="true"></i>
+                    </div>
+                    <h3 class="mt-3 text-[14px] font-semibold text-[#17211A]">{% translate "Nenhum talhão cadastrado nesta fazenda" %}</h3>
+                    <p class="mt-1 text-[12px] text-[#78837A]">{% translate "Envie arquivos .geojson, .kml, .kmz ou .zip (Shapefile) — inclusive com vários talhões de uma vez — ou desenhe no mapa." %}</p>
+                    {% if can_manage_geomonitoring %}
+                        <a href="{% url 'geomonitoring:erp_plot_create' company_id=company.pk farm_id=farm.pk %}" class="mt-5 inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white transition hover:bg-[#185A32]">
+                            <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
+                            {% translate "Adicionar talhão" %}
+                        </a>
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            {% if can_manage_geomonitoring %}
+                <footer class="flex items-center justify-between border-t border-[#E8EBE5] bg-[#FAFBF9] px-4 py-3 text-[12px]">
+                    <span class="text-[#78837A]">{% translate "Gestão da propriedade" %}</span>
+                    <a href="{% url 'geomonitoring:erp_farm_delete' company_id=company.pk farm_id=farm.pk %}" class="cursor-pointer font-semibold text-[#AE3026] hover:underline">
+                        {% translate "Excluir fazenda" %}
+                    </a>
+                </footer>
+            {% endif %}
+        </section>
+
+        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+            <div class="mb-3 flex items-center justify-between">
+                <div>
+                    <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Mapa satélite da fazenda" %}</h2>
+                    <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Polígonos de talhões e coordenada de referência da propriedade." %}</p>
+                </div>
+            </div>
+            <div
+                class="geo-map-frame geo-map-frame--tall"
+                data-geo-display-map
+                data-plots-id="erp-farm-plots-geojson"
+                data-points-id="erp-farm-point-geojson"
+                data-prefer-satellite="true"
+                role="region"
+                aria-label="{% translate 'Mapa satélite dos talhões desta fazenda' %}"
+            ></div>
+            {{ detail.plots_geojson|json_script:"erp-farm-plots-geojson" }}
+            {% if detail.farm_point_geojson %}
+                {{ detail.farm_point_geojson|json_script:"erp-farm-point-geojson" }}
+            {% endif %}
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+    {% include "geomonitoring/partials/_leaflet_scripts.html" with with_draw=False %}
+{% endblock %}

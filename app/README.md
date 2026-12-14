@@ -33,6 +33,13 @@ The collected output is `staticfiles/`. Configure the deployment's web server
 or static-file service to serve that directory at `STATIC_URL`. Uploaded user
 documents are separate from these static files.
 
+## Environment variables
+
+Optional settings read from `app/.env` during local development:
+
+- `OPENROUTER_API_KEY` and `OPENROUTER_OCR_MODEL`: enable structured PDF OCR extraction for weighing tickets and NF-e files via `integrations.ocr`.
+- `PARTICIPANT_PUBLIC_BASE_URL`: base public URL used when generating participant acceptance, approval, and redemption links for external devices.
+
 ## Interface languages
 
 The interface supports Brazilian Portuguese (`pt-br`, the default) and English
@@ -61,14 +68,18 @@ be installed for `makemessages` and `compilemessages`.
 
 ## Django apps
 
-- `accounts`: authentication, profiles and wallet verification.
-- `companies`: companies, units, staff access and immutable access history.
-- `participants`: company-scoped participant records, exact terms, public acceptance links
-  and blockchain registration. See [`participants/README.md`](participants/README.md).
-- `receipts`: company-scoped local load records, weighing data, NF-e details and private PDFs.
-  See [`receipts/README.md`](receipts/README.md).
+- `accounts`: authentication, profiles and wallet verification. See [`accounts/README.md`](accounts/README.md).
+- `audits`: unit auditor assignment and inventory audit report registration. See [`audits/README.md`](audits/README.md).
+- `blockchain`: networks, contract instances, transaction lifecycle and
+  idempotent processed-event markers. See [`blockchain/README.md`](blockchain/README.md).
+- `companies`: companies, units, invitations, staff access, unit wallet permissions and immutable access history. See [`companies/README.md`](companies/README.md).
+- `dashboard`: company-scoped operational metrics and navigation overview. See [`dashboard/README.md`](dashboard/README.md).
+- `integrations`: OpenRouter structured PDF OCR extraction for receipts and return NF-e documents.
 - `issuance_batches`: receipt-backed batch creation, atomic participant approval
   and token issuance, transaction recovery and cancellation. See
   [`issuance_batches/README.md`](issuance_batches/README.md).
-- `blockchain`: networks, contract instances, transaction lifecycle and
-  idempotent processed-event markers. See [`blockchain/README.md`](blockchain/README.md).
+- `participants`: company-scoped participant records, exact terms, public acceptance links
+  and blockchain registration. See [`participants/README.md`](participants/README.md).
+- `receipts`: company-scoped local load records, weighing data, NF-e details, private PDFs and atomic registration.
+  See [`receipts/README.md`](receipts/README.md).
+- `redemptions`: SJC redemption requests, email/link delivery, warehouse authorization, physical settlement/burn with unique return NF-e and OCR, request/authorized cancellations, and post-deadline arbitration backend.

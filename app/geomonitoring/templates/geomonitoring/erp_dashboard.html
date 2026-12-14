@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Fazendas e Talhões | SojaCoin" %}{% endblock %}
+{% block page_title %}{% translate "Fazendas e Talhões" %}{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Propriedades rurais e talhões cadastrados em" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+
+{% block header_actions %}
+    {% if can_manage_geomonitoring %}
+        <a href="{% url 'geomonitoring:erp_farm_create' company_id=company.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white shadow-sm transition hover:bg-[#185A32] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E6B3C]">
+            <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
+            {% translate "Nova fazenda" %}
+        </a>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-[1360px] space-y-5">
+    <section aria-label="{% translate 'Indicadores geoespaciais da empresa' %}" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
+            <div class="flex items-center justify-between text-[11.5px] font-medium text-[#647166]">
+                <span>{% translate "Fazendas cadastradas" %}</span>
+                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#E9F2EC] text-[#1E6B3C]">
+                    <i class="fa-solid fa-tractor text-[12px]" aria-hidden="true"></i>
+                </span>
+            </div>
+            <p class="mt-2 text-[22px] font-bold tracking-tight text-[#17211A] tabular-nums">{{ dashboard.total_farms }}</p>
+        </article>
+
+        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
+            <div class="flex items-center justify-between text-[11.5px] font-medium text-[#647166]">
+                <span>{% translate "Talhões mapeados" %}</span>
+                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#E9F2EC] text-[#1E6B3C]">
+                    <i class="fa-solid fa-draw-polygon text-[12px]" aria-hidden="true"></i>
+                </span>
+            </div>
+            <p class="mt-2 text-[22px] font-bold tracking-tight text-[#17211A] tabular-nums">{{ dashboard.total_plots }}</p>
+        </article>
+
+        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
+            <div class="flex items-center justify-between text-[11.5px] font-medium text-[#647166]">
+                <span>{% translate "Área total (PostGIS)" %}</span>
+                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#E9F2EC] text-[#1E6B3C]">
+                    <i class="fa-solid fa-ruler-combined text-[12px]" aria-hidden="true"></i>
+                </span>
+            </div>
+            <p class="mt-2 text-[22px] font-bold tracking-tight text-[#17211A] tabular-nums">{{ dashboard.total_area_ha|floatformat:2 }} <span class="text-[13px] font-semibold text-[#647166]">ha</span></p>
+        </article>
+
+        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
+            <div class="flex items-center justify-between text-[11.5px] font-medium text-[#647166]">
+                <span>{% translate "NDVI ativo (7 dias)" %}</span>
+                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#E9F2EC] text-[#1E6B3C]">
+                    <i class="fa-solid fa-satellite text-[12px]" aria-hidden="true"></i>
+                </span>
+            </div>
+            <p class="mt-2 text-[22px] font-bold tracking-tight text-[#17211A] tabular-nums">{{ dashboard.active_monitoring_plots }} <span class="text-[13px] font-semibold text-[#647166]">/ {{ dashboard.total_plots }}</span></p>
+        </article>
+    </section>
+
+    <section class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+        <form method="get" class="grid gap-3 md:grid-cols-[minmax(0,1fr)_280px_auto]">
+            <div>
+                <label for="geo-search-q" class="mb-1 block text-[11.5px] font-semibold text-[#4E5B51]">{% translate "Buscar fazenda, produtor, IE, CAR ou município" %}</label>
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[12px] text-[#8A948B]" aria-hidden="true"></i>
+                    <input id="geo-search-q" type="search" name="q" value="{{ dashboard.search_query }}" placeholder="{% translate 'Ex.: Fazenda Santa Maria, Sinop ou MT-510...' %}" class="h-[38px] w-full rounded-[7px] border border-[#E2E5DE] bg-white pl-8 pr-3 text-[13px] text-[#17211A] outline-none transition focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15">
+                </div>
+            </div>
+
+            <div>
+                <label for="geo-filter-participant" class="mb-1 block text-[11.5px] font-semibold text-[#4E5B51]">{% translate "Filtrar por produtor participante" %}</label>
+                <div class="relative">
+                    <select id="geo-filter-participant" name="participant" class="h-[38px] w-full appearance-none rounded-[7px] border border-[#E2E5DE] bg-white pl-3 pr-8 text-[13px] text-[#17211A] outline-none transition focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15">
+                        <option value="">{% translate "Todos os produtores" %}</option>
+                        {% for participant in company_participants %}
+                            <option value="{{ participant.pk }}" {% if dashboard.selected_participant_id == participant.pk %}selected{% endif %}>{{ participant.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <i class="fa-solid fa-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-[#778278]" aria-hidden="true"></i>
+                </div>
+            </div>
+
+            <div class="flex items-end gap-2">
+                <button type="submit" class="inline-flex h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[7px] border border-[#1E6B3C] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#185A32] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E6B3C]">
+                    {% translate "Filtrar" %}
+                </button>
+                {% if dashboard.search_query or dashboard.selected_participant_id %}
+                    <a href="{% url 'geomonitoring:erp_dashboard' company_id=company.pk %}" class="inline-flex h-[38px] cursor-pointer items-center justify-center rounded-[7px] border border-[#D8DED6] bg-white px-3 text-[12px] font-semibold text-[#4E5B51] transition hover:bg-[#F7F9F6]">
+                        {% translate "Limpar" %}
+                    </a>
+                {% endif %}
+            </div>
+        </form>
+    </section>
+
+    <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white" aria-labelledby="farms-table-heading">
+        <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-3.5">
+            <div>
+                <h2 id="farms-table-heading" class="text-[14px] font-semibold text-[#17211A]">{% translate "Propriedades rurais" %}</h2>
+                <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Clique em uma fazenda para abrir o mapa satélite e gerenciar os talhões." %}</p>
+            </div>
+            <span class="rounded-full bg-[#F1F3EF] px-2.5 py-1 text-[11px] font-semibold text-[#4E5B51] tabular-nums">
+                {{ dashboard.total_farms }} {% if dashboard.total_farms == 1 %}{% translate "propriedade" %}{% else %}{% translate "propriedades" %}{% endif %}
+            </span>
+        </header>
+
+        {% if dashboard.farms %}
+            <div class="overflow-x-auto">
+                <table class="w-full min-w-[980px] table-fixed border-collapse text-center">
+                    <colgroup>
+                        <col class="w-[18%]">
+                        <col class="w-[16%]">
+                        <col class="w-[12%]">
+                        <col class="w-[12%]">
+                        <col class="w-[14%]">
+                        <col class="w-[7%]">
+                        <col class="w-[9%]">
+                        <col class="w-[12%]">
+                    </colgroup>
+                    <thead class="bg-[#F8F9F6] text-[10px] font-bold uppercase tracking-[0.5px] text-[#657268]">
+                        <tr class="border-b border-[#E2E5DE]">
+                            <th scope="col" class="px-3 py-3 text-center">{% translate "Fazenda" %}</th>
+                            <th scope="col" class="px-3 py-3 text-center">{% translate "Produtor" %}</th>
+                            <th scope="col" class="px-3 py-3 text-center">{% translate "Município / UF" %}</th>
+                            <th scope="col" class="px-3 py-3 text-center">{% translate "Inscrição Estadual" %}</th>
+                            <th scope="col" class="px-3 py-3 text-center">{% translate "CAR / Situação" %}</th>
+                            <th scope="col" class="px-3 py-3 text-center">{% translate "Talhões" %}</th>
+                            <th scope="col" class="px-3 py-3 text-center">{% translate "Área (ha)" %}</th>
+                            <th scope="col" class="px-3 py-3 text-center">{% translate "Ações" %}</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#E8EBE5] text-[12.5px] text-[#17211A]">
+                        {% for row in dashboard.farms %}
+                            <tr class="align-middle transition hover:bg-[#FAFBF9]">
+                                <td class="px-3 py-3.5 text-center">
+                                    <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=row.farm.pk %}" class="font-semibold text-[#17211A] hover:text-[#1E6B3C] hover:underline">
+                                        {{ row.farm.name }}
+                                    </a>
+                                    {% if row.farm.location %}
+                                        <p class="mt-0.5 text-[10.5px] text-[#78837A]">
+                                            <i class="fa-solid fa-location-crosshairs mr-1 text-[9.5px] text-[#1E6B3C]" aria-hidden="true"></i>{{ row.farm.location.y|floatformat:4 }}, {{ row.farm.location.x|floatformat:4 }}
+                                        </p>
+                                    {% endif %}
+                                </td>
+
+                                <td class="px-3 py-3.5 text-center">
+                                    {% if row.farm.participant %}
+                                        <a href="{% url 'participants:detail' company_id=company.pk participant_id=row.farm.participant.pk %}" class="inline-flex items-center justify-center gap-1.5 font-medium text-[#1E6B3C] hover:underline">
+                                            <i class="fa-solid fa-user-check text-[11px]" aria-hidden="true"></i>
+                                            <span>{{ row.farm.participant.name }}</span>
+                                        </a>
+                                        {% if row.farm.producer_name %}
+                                            <p class="mt-0.5 text-[10.5px] text-[#78837A]">{{ row.farm.producer_name }}</p>
+                                        {% endif %}
+                                    {% elif row.farm.producer_name %}
+                                        <span class="font-medium text-[#344238]">{{ row.farm.producer_name }}</span>
+                                    {% else %}
+                                        <span class="text-[12px] text-[#8A948B]">—</span>
+                                    {% endif %}
+                                </td>
+
+                                <td class="px-3 py-3.5 text-center text-[12px] text-[#344238]">
+                                    {% if row.farm.municipality or row.farm.state_uf %}
+                                        {{ row.farm.municipality }}{% if row.farm.municipality and row.farm.state_uf %} / {% endif %}{{ row.farm.state_uf }}
+                                    {% else %}
+                                        <span class="text-[#8A948B]">—</span>
+                                    {% endif %}
+                                </td>
+
+                                <td class="px-3 py-3.5 text-center font-mono text-[12px] text-[#4E5B51]">
+                                    {{ row.farm.state_registration|default:"—" }}
+                                </td>
+
+                                <td class="px-3 py-3.5 text-center">
+                                    {% if row.farm.car_code %}
+                                        <div class="truncate font-mono text-[11px] text-[#344238]">{{ row.farm.car_code }}</div>
+                                    {% endif %}
+                                    <span class="mt-0.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold {% if row.farm.car_status == 'active' %}bg-[#E9F2EC] text-[#1E6B3C]{% elif row.farm.car_status == 'pending' %}bg-[#FFF9E9] text-[#75520A]{% elif row.farm.car_status == 'suspended' or row.farm.car_status == 'cancelled' %}bg-[#FFF0EE] text-[#AE3026]{% else %}bg-[#F1F3EF] text-[#5C685E]{% endif %}">
+                                        {{ row.farm.get_car_status_display }}
+                                    </span>
+                                </td>
+
+                                <td class="px-3 py-3.5 text-center font-semibold text-[#1E6B3C] tabular-nums">
+                                    {{ row.plot_count }}
+                                </td>
+
+                                <td class="px-3 py-3.5 text-center font-semibold text-[#17211A] tabular-nums">
+                                    {{ row.total_area_ha|floatformat:2 }} ha
+                                </td>
+
+                                <td class="px-3 py-3.5 text-center">
+                                    <div class="inline-flex flex-wrap items-center justify-center gap-1.5">
+                                        <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=row.farm.pk %}" class="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[7px] border border-[#D8DED6] bg-white px-2.5 text-[11px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
+                                            <i class="fa-solid fa-map text-[10px]" aria-hidden="true"></i>
+                                            {% translate "Talhões" %}
+                                        </a>
+                                        {% if can_manage_geomonitoring %}
+                                            <a href="{% url 'geomonitoring:erp_farm_edit' company_id=company.pk farm_id=row.farm.pk %}" class="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-[7px] border border-[#D8DED6] bg-white px-2.5 text-[11px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]" aria-label="{% translate 'Editar fazenda' %} {{ row.farm.name }}">
+                                                <i class="fa-solid fa-pen-to-square text-[10px]" aria-hidden="true"></i>
+                                                {% translate "Editar" %}
+                                            </a>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <div class="px-6 py-14 text-center">
+                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E9F2EC] text-[#1E6B3C]">
+                    <i class="fa-solid fa-tractor text-[18px]" aria-hidden="true"></i>
+                </div>
+                <h3 class="mt-3 text-[14px] font-semibold text-[#17211A]">{% translate "Nenhuma fazenda encontrada" %}</h3>
+                <p class="mt-1 text-[12px] text-[#78837A]">
+                    {% if dashboard.search_query or dashboard.selected_participant_id %}
+                        {% translate "Tente limpar os filtros aplicados ou cadastre uma nova propriedade." %}
+                    {% else %}
+                        {% translate "Cadastre a primeira fazenda de um produtor para subir ou desenhar talhões no mapa." %}
+                    {% endif %}
+                </p>
+                {% if can_manage_geomonitoring %}
+                    <a href="{% url 'geomonitoring:erp_farm_create' company_id=company.pk %}" class="mt-5 inline-flex min-h-[42px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white transition hover:bg-[#185A32]">
+                        <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
+                        {% translate "Cadastrar primeira fazenda" %}
+                    </a>
+                {% endif %}
+            </div>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

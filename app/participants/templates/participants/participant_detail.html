@@ -481,6 +481,49 @@
         </section>
     </div>
 
+    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+            <div class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-tractor"></i></span>
+                <div>
+                    <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Fazendas e talhões vinculados" %}</h2>
+                    <p class="mt-0.5 text-[12px] text-[#657268]">{% translate "Propriedades rurais deste produtor monitoradas pela empresa" %} ({{ participant_farms_area_ha|floatformat:2 }} ha).</p>
+                </div>
+            </div>
+            {% if can_prepare_participant %}
+                <a href="{% url 'geomonitoring:erp_farm_create' company_id=company.pk %}?participant={{ participant.pk }}" class="inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[#185832]">
+                    <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
+                    {% translate "Adicionar fazenda" %}
+                </a>
+            {% endif %}
+        </div>
+
+        <div class="p-5 sm:p-6">
+            {% if participant_farms %}
+                <div class="grid gap-3 md:grid-cols-2">
+                    {% for row in participant_farms %}
+                        <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=row.farm.pk %}" class="block rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3.5 transition hover:border-[#1E6B3C]/40 hover:bg-white">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <h3 class="truncate text-[13.5px] font-semibold text-[#17211A]">{{ row.farm.name }}</h3>
+                                    <p class="mt-0.5 text-[11.5px] text-[#657268]">
+                                        {% if row.farm.municipality or row.farm.state_uf %}{{ row.farm.municipality }}{% if row.farm.municipality and row.farm.state_uf %} / {% endif %}{{ row.farm.state_uf }}{% else %}{% translate "Localização não informada" %}{% endif %}
+                                    </p>
+                                </div>
+                                <div class="shrink-0 text-right">
+                                    <span class="rounded-full bg-[#E9F2EC] px-2.5 py-0.5 text-[11px] font-semibold text-[#1E6B3C]">{{ row.plot_count }} {% if row.plot_count == 1 %}{% translate "talhão" %}{% else %}{% translate "talhões" %}{% endif %}</span>
+                                    <p class="mt-1 text-[11.5px] font-semibold text-[#344238]">{{ row.total_area_ha|floatformat:2 }} ha</p>
+                                </div>
+                            </div>
+                        </a>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-[12.5px] text-[#657268]">{% translate "Nenhuma fazenda vinculada a este participante ainda." %}</p>
+            {% endif %}
+        </div>
+    </section>
+
     {% if terms %}
         <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">

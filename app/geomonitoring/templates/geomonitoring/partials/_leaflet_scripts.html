@@ -1,0 +1,6 @@
+{% load static %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+{% if with_draw %}
+<script src="https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.js" crossorigin="anonymous"></script>
+{% endif %}
+<script src="{% static 'geomonitoring/geomonitoring_maps.js' %}" defer></script>

@@ -450,6 +450,16 @@ class Redemption(NonDeletableModel):
                 condition=Q(chain_redemption_id__isnull=False),
                 name="uniq_redemption_chain_id",
             ),
+            models.UniqueConstraint(
+                fields=("return_tax_invoice_key",),
+                condition=~Q(return_tax_invoice_key=""),
+                name="uniq_redemption_return_tax_invoice_key",
+            ),
+            models.UniqueConstraint(
+                fields=("return_tax_invoice_hash",),
+                condition=~Q(return_tax_invoice_hash=""),
+                name="uniq_redemption_return_tax_invoice_hash",
+            ),
             models.CheckConstraint(
                 condition=Q(requested_amount_sjc__gt=0),
                 name="redemp_requested_amount_positive",

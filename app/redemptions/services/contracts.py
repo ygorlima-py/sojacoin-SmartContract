@@ -248,6 +248,27 @@ def validate_live_withdrawal_authorization_state(
     return web3, soja_coin, unit_registry
 
 
+def _validate_delivered_weight_against_unit_inventory(
+    redemption: Redemption,
+    unit_registry: Contract,
+    delivered_weight_kg: int,
+) -> None:
+    """Ensure delivered mass fits within the authorized request and unit physical inventory."""
+
+    delivered_mass_mg = delivered_weight_kg * MG_PER_KG
+    if delivered_mass_mg < 1 or delivered_mass_mg > redemption.requested_mass_mg:
+        raise ValidationError(
+            _("O peso entregue não pode ultrapassar a massa autorizada para este resgate.")
+        )
+
+    unit_state = unit_registry.functions.units(redemption.unit_chain_id).call()
+    registered_inventory_mg = int(unit_state[3])
+    if registered_inventory_mg < delivered_mass_mg:
+        raise ValidationError(
+            _("O estoque físico registrado na unidade é insuficiente para baixar o peso informado.")
+        )
+
+
 def validate_live_withdrawal_completion_state(
     redemption: Redemption,
     *,
@@ -280,17 +301,109 @@ def validate_live_withdrawal_completion_state(
             _("A carteira conectada não possui permissão on-chain para concluir retiradas nesta unidade.")
         )
 
-    delivered_mass_mg = delivered_weight_kg * MG_PER_KG
-    if delivered_mass_mg < 1 or delivered_mass_mg > redemption.requested_mass_mg:
-        raise ValidationError(
-            _("O peso entregue não pode ultrapassar a massa autorizada para este resgate.")
+    _validate_delivered_weight_against_unit_inventory(redemption, unit_registry, delivered_weight_kg)
+
+    return web3, soja_coin, unit_registry
+
+
+def validate_live_redemption_request_cancellation_state(
+    redemption: Redemption,
+    *,
+    sender_address: str,
+) -> tuple[Web3, Contract, Contract]:
+    """Check pre-flight on-chain conditions for cancelRequest(redemptionId)."""
+
+    web3, soja_coin, unit_registry, _on_chain = _bind_and_verify_chain_redemption(
+        redemption,
+        expected_chain_status=1,
+        status_error_message=_("O resgate não está com status solicitado na blockchain."),
+    )
+    sender_normalized = normalize_wallet_address(sender_address)
+    if sender_normalized != redemption.holder_address:
+        sender_checksum = Web3.to_checksum_address(sender_normalized)
+        auth_bit = int(unit_registry.functions.PERMISSION_AUTHORIZE_WITHDRAWAL().call())
+        if not bool(
+            unit_registry.functions.hasPermissionForUnit(
+                redemption.unit_chain_id,
+                sender_checksum,
+                auth_bit,
+            ).call()
+        ):
+            raise PermissionDenied(
+                _(
+                    "A carteira conectada não possui permissão on-chain para cancelar "
+                    "solicitações nesta unidade."
+                )
+            )
+
+    return web3, soja_coin, unit_registry
+
+
+def validate_live_authorized_withdrawal_cancellation_state(
+    redemption: Redemption,
+    *,
+    sender_address: str,
+) -> tuple[Web3, Contract, Contract]:
+    """Check pre-flight on-chain conditions for cancelAuthorizedWithdrawal(redemptionId)."""
+
+    web3, soja_coin, unit_registry, _on_chain = _bind_and_verify_chain_redemption(
+        redemption,
+        expected_chain_status=2,
+        status_error_message=_("O resgate não está com status autorizado na blockchain."),
+    )
+    sender_checksum = Web3.to_checksum_address(normalize_wallet_address(sender_address))
+    auth_bit = int(unit_registry.functions.PERMISSION_AUTHORIZE_WITHDRAWAL().call())
+    if not bool(
+        unit_registry.functions.hasPermissionForUnit(
+            redemption.unit_chain_id,
+            sender_checksum,
+            auth_bit,
+        ).call()
+    ):
+        raise PermissionDenied(
+            _(
+                "A carteira conectada não possui permissão on-chain para cancelar "
+                "retiradas autorizadas nesta unidade."
+            )
         )
 
-    unit_state = unit_registry.functions.units(redemption.unit_chain_id).call()
-    registered_inventory_mg = int(unit_state[3])
-    if registered_inventory_mg < delivered_mass_mg:
+    return web3, soja_coin, unit_registry
+
+
+def validate_live_arbitration_state(
+    redemption: Redemption,
+    *,
+    sender_address: str,
+    soybeans_was_delivered: bool,
+    delivered_weight_kg: int = 0,
+) -> tuple[Web3, Contract, Contract]:
+    """Check pre-flight on-chain conditions for resolveAsArbitrator(...)."""
+
+    web3, soja_coin, unit_registry, on_chain = _bind_and_verify_chain_redemption(
+        redemption,
+        expected_chain_status=2,
+        status_error_message=_("O resgate não está com status autorizado na blockchain."),
+    )
+    owner_address = normalize_wallet_address(str(soja_coin.functions.owner().call()))
+    if normalize_wallet_address(sender_address) != owner_address:
+        raise PermissionDenied(
+            _("A carteira conectada não é a proprietária (owner) do contrato SojaCoin para arbitrar.")
+        )
+
+    withdrawal_period = int(soja_coin.functions.WITHDRAWAL_PERIOD().call())
+    authorized_in = int(on_chain[5])
+    latest_block = web3.eth.get_block("latest")
+    block_timestamp = int(latest_block["timestamp"])
+    if block_timestamp < authorized_in + withdrawal_period:
         raise ValidationError(
-            _("O estoque físico registrado na unidade é insuficiente para baixar o peso informado.")
+            _("O prazo de 7 dias para arbitragem ainda não venceu na blockchain.")
+        )
+
+    if soybeans_was_delivered:
+        _validate_delivered_weight_against_unit_inventory(
+            redemption,
+            unit_registry,
+            delivered_weight_kg,
         )
 
     return web3, soja_coin, unit_registry

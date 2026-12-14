@@ -1,0 +1,45 @@
+/* Custom Leaflet container and interactive dropzone styles for geomonitoring. */
+
+.geo-map-frame {
+    position: relative;
+    width: 100%;
+    min-height: 360px;
+    border-radius: 10px;
+    border: 1px solid #d8ded6;
+    background-color: #eef2ec;
+    overflow: hidden;
+    z-index: 1;
+}
+
+.geo-map-frame--tall {
+    min-height: 460px;
+}
+
+.geo-map-frame--compact {
+    min-height: 300px;
+}
+
+.geo-map-frame .leaflet-control-attribution {
+    font-size: 10px;
+    background: rgba(255, 255, 255, 0.85);
+}
+
+.geo-dropzone {
+    border: 1.5px dashed #b9c5b6;
+    border-radius: 10px;
+    background-color: #f9faf7;
+    transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.geo-dropzone:hover,
+.geo-dropzone.is-dragover {
+    border-color: #1e6b3c;
+    background-color: #eff6f1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .geo-dropzone,
+    .geo-transition {
+        transition: none !important;
+    }
+}

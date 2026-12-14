@@ -32,9 +32,24 @@ urlpatterns = [
         name="authorize_prepare",
     ),
     path(
+        "<int:company_id>/<int:redemption_id>/cancel/prepare/",
+        views.RedemptionCancelPrepareView.as_view(),
+        name="cancel_prepare",
+    ),
+    path(
+        "<int:company_id>/<int:redemption_id>/cancel-authorized/prepare/",
+        views.RedemptionCancelAuthorizedPrepareView.as_view(),
+        name="cancel_authorized_prepare",
+    ),
+    path(
         "<int:company_id>/<int:redemption_id>/complete/prepare/",
         views.RedemptionCompletePrepareView.as_view(),
         name="complete_prepare",
+    ),
+    path(
+        "<int:company_id>/<int:redemption_id>/arbitrate/prepare/",
+        views.RedemptionArbitratePrepareView.as_view(),
+        name="arbitrate_prepare",
     ),
     path(
         "<int:company_id>/<int:redemption_id>/attempts/<int:attempt_id>/<str:action_kind>/started/",
@@ -55,6 +70,11 @@ urlpatterns = [
         "<int:company_id>/<int:redemption_id>/attempts/<int:attempt_id>/<str:action_kind>/confirm/",
         views.RedemptionOperatorAttemptConfirmView.as_view(),
         name="operator_attempt_confirm",
+    ),
+    path(
+        "<int:company_id>/<int:redemption_id>/documents/ocr/",
+        views.RedemptionDocumentOCRView.as_view(),
+        name="document_ocr",
     ),
     path(
         "<int:company_id>/<int:redemption_id>/documents/<int:document_id>/",
@@ -90,5 +110,35 @@ urlpatterns = [
         "request/<str:token>/attempts/<int:attempt_id>/confirm/",
         views.RedemptionParticipantRequestConfirmView.as_view(),
         name="participant_request_confirm",
+    ),
+    path(
+        "cancel-request/<str:token>/",
+        views.RedemptionParticipantCancelView.as_view(),
+        name="participant_cancel",
+    ),
+    path(
+        "cancel-request/<str:token>/prepare/",
+        views.RedemptionParticipantCancelPrepareView.as_view(),
+        name="participant_cancel_prepare",
+    ),
+    path(
+        "cancel-request/<str:token>/attempts/<int:attempt_id>/started/",
+        views.RedemptionParticipantCancelStartedView.as_view(),
+        name="participant_cancel_started",
+    ),
+    path(
+        "cancel-request/<str:token>/attempts/<int:attempt_id>/rejected/",
+        views.RedemptionParticipantCancelRejectedView.as_view(),
+        name="participant_cancel_rejected",
+    ),
+    path(
+        "cancel-request/<str:token>/attempts/<int:attempt_id>/hash/",
+        views.RedemptionParticipantCancelHashView.as_view(),
+        name="participant_cancel_hash",
+    ),
+    path(
+        "cancel-request/<str:token>/attempts/<int:attempt_id>/confirm/",
+        views.RedemptionParticipantCancelConfirmView.as_view(),
+        name="participant_cancel_confirm",
     ),
 ]

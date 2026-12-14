@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from base64 import b64encode
 from decimal import Decimal
 from typing import Any
 
@@ -13,17 +14,24 @@ from django.db.models import Count, Q, QuerySet
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views import View
 from django.views.generic import DetailView, FormView, TemplateView
+from httpx import RequestError
+from openrouter.errors import OpenRouterError
+from pydantic import ValidationError as OCRValidationError
 from web3.exceptions import Web3Exception
 
 from companies.models import Unit
-from companies.rules.company_access import CompanyAccessMixin
+from companies.rules.company_access import CompanyAccessMixin, has_administrator_role
 from companies.rules.role_access import (
+    require_administrator_access,
     require_withdrawal_authorization_access,
     require_withdrawal_completion_access,
 )
+from integrations.ocr import OCRDocumentType, extract_document_fields
+from receipts.services.documents import read_valid_receipt_pdf
 
 from .forms import (
     RedemptionCompleteForm,
@@ -37,20 +45,30 @@ from .services import (
     RedemptionEmailDeliveryError,
     cancel_redemption_before_blockchain,
     confirm_operator_attempt,
+    confirm_participant_cancel_attempt,
     confirm_participant_request_attempt,
     create_redemption_request,
     get_active_participant_link,
+    get_cancel_attempt_for_link,
     get_latest_participant_link,
+    get_participant_cancel_link,
     get_participant_request_link,
     get_request_attempt_for_link,
     mark_operator_attempt_rejected,
     mark_operator_attempt_started,
+    mark_participant_cancel_rejected,
+    mark_participant_cancel_started,
     mark_participant_request_rejected,
     mark_participant_request_started,
+    prepare_arbitration_resolution,
+    prepare_authorized_withdrawal_cancellation,
+    prepare_participant_cancel_request,
     prepare_participant_redemption_request,
+    prepare_redemption_request_cancellation,
     prepare_withdrawal_authorization,
     prepare_withdrawal_completion,
     record_operator_attempt_hash,
+    record_participant_cancel_hash,
     record_participant_request_hash,
     regenerate_participant_request_link,
     send_redemption_request_email,
@@ -147,24 +165,42 @@ class RedemptionListView(CompanyAccessMixin, TemplateView):
                 
             filtered_queryset = filtered_queryset.filter(search_filter)
 
-        redemption_rows = [
-            {
-                "obj": redemption,
-                "id": redemption.pk,
-                "chain_redemption_id": redemption.chain_redemption_id,
-                "participant_name": redemption.participant.name,
-                "holder_address_short": short_wallet(redemption.holder_address),
-                "unit_name": redemption.unit.name,
-                "unit_code": redemption.unit.code,
-                "kind_label": redemption.get_kind_display(),
-                "amount_sjc": redemption.requested_amount_decimal,
-                "mass_kg": redemption.requested_amount_decimal * 60,
-                "status": redemption.status,
-                "status_label": redemption.get_status_display(),
-                "created_at": redemption.created_at,
-            }
-            for redemption in filtered_queryset
-        ]
+        redemption_rows = []
+        for redemption in filtered_queryset:
+            is_completed_burn = (
+                redemption.status == Redemption.Status.COMPLETED
+                and redemption.burned_amount_sjc is not None
+            )
+            if is_completed_burn:
+                scale = Decimal(10) ** redemption.token_decimals
+                display_sjc = Decimal(redemption.burned_amount_sjc) / scale
+                display_mass_kg = Decimal(redemption.delivered_weight_kg or 0)
+            else:
+                display_sjc = redemption.requested_amount_decimal
+                display_mass_kg = redemption.requested_amount_decimal * 60
+
+            redemption_rows.append(
+                {
+                    "obj": redemption,
+                    "id": redemption.pk,
+                    "chain_redemption_id": redemption.chain_redemption_id,
+                    "participant_name": redemption.participant.name,
+                    "holder_address_short": short_wallet(redemption.holder_address),
+                    "unit_name": redemption.unit.name,
+                    "unit_code": redemption.unit.code,
+                    "kind_label": redemption.get_kind_display(),
+                    "amount_sjc": display_sjc,
+                    "mass_kg": display_mass_kg,
+                    "requested_sjc": redemption.requested_amount_decimal,
+                    "is_partial_settlement": (
+                        is_completed_burn
+                        and bool(redemption.returned_amount_sjc and redemption.returned_amount_sjc > 0)
+                    ),
+                    "status": redemption.status,
+                    "status_label": redemption.get_status_display(),
+                    "created_at": redemption.created_at,
+                }
+            )
 
         units = Unit.objects.filter(company=self.company, active=True).order_by("name")
         has_active_filters = bool(
@@ -277,7 +313,11 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             "unit",
             "participant",
             "created_by",
+            "created_by__profile",
+            "authorized_by",
+            "authorized_by__profile",
             "canceled_by",
+            "canceled_by__profile",
             "network",
             "soja_coin",
             "unit_registry",
@@ -358,6 +398,35 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             ),
             None,
         )
+        open_cancel_attempt = next(
+            (
+                a
+                for a in attempts
+                if a.is_open and a.kind == RedemptionAttempt.Kind.CANCEL_REQUEST
+            ),
+            None,
+        )
+        open_cancel_authorized_attempt = next(
+            (
+                a
+                for a in attempts
+                if a.is_open and a.kind == RedemptionAttempt.Kind.CANCEL_AUTHORIZED
+            ),
+            None,
+        )
+        open_arbitrate_attempt = next(
+            (
+                a
+                for a in attempts
+                if a.is_open and a.kind == RedemptionAttempt.Kind.ARBITRATE
+            ),
+            None,
+        )
+        has_admin_role = has_administrator_role(self.membership)
+        arbitration_unlocked = bool(
+            redemption.arbitration_eligible_at
+            and timezone.now() >= redemption.arbitration_eligible_at
+        )
 
         context.update(link_context)
         context.update({
@@ -377,18 +446,50 @@ class RedemptionDetailView(CompanyAccessMixin, DetailView):
             },
             "has_authorize_role": has_authorize_role,
             "has_complete_role": has_complete_role,
+            "has_admin_role": has_admin_role,
+            "arbitration_unlocked": arbitration_unlocked,
+            "show_arbitration_panel": (
+                redemption.authorized_at is not None
+                and redemption.status
+                in {
+                    Redemption.Status.AUTHORIZED,
+                    Redemption.Status.COMPLETION_SUBMITTED,
+                    Redemption.Status.CANCEL_SUBMITTED,
+                }
+            ),
             "show_authorize_panel": redemption.status in {
                 Redemption.Status.REQUESTED,
                 Redemption.Status.AUTHORIZATION_SUBMITTED,
             },
+            "show_cancel_request_panel": (
+                redemption.status == Redemption.Status.REQUESTED
+                or (
+                    redemption.status == Redemption.Status.CANCEL_SUBMITTED
+                    and redemption.authorized_at is None
+                )
+            ),
+            "show_cancel_authorized_panel": (
+                redemption.status == Redemption.Status.AUTHORIZED
+                or (
+                    redemption.status == Redemption.Status.CANCEL_SUBMITTED
+                    and redemption.authorized_at is not None
+                )
+            ),
             "show_complete_panel": redemption.status in {
                 Redemption.Status.AUTHORIZED,
                 Redemption.Status.COMPLETION_SUBMITTED,
             },
             "open_authorize_attempt": open_authorize_attempt,
+            "open_cancel_attempt": open_cancel_attempt,
+            "open_cancel_authorized_attempt": open_cancel_authorized_attempt,
+            "open_arbitrate_attempt": open_arbitrate_attempt,
             "open_complete_attempt": open_complete_attempt,
             "max_deliverable_kg": max_deliverable_kg,
             "complete_form": RedemptionCompleteForm(max_weight_kg=max_deliverable_kg),
+            "arbitration_form": RedemptionCompleteForm(
+                max_weight_kg=max_deliverable_kg,
+                auto_id="id_arb_%s",
+            ),
             "return_documents": return_documents,
             "has_return_invoice_pdf": (
                 RedemptionReturnDocument.Kind.RETURN_TAX_INVOICE in document_kinds
@@ -733,18 +834,28 @@ class RedemptionParticipantRequestPrepareView(View):
                 wallet_address=str(data.get("wallet_address", "")),
                 wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
             )
-            return JsonResponse(
-                {
-                    "attempt_id": prepared.attempt.pk,
-                    "transaction_id": prepared.attempt.transaction_id,
-                    "chain_id": prepared.chain_id,
-                    "from": prepared.sender_address,
-                    "to": prepared.contract_address,
-                    "data": prepared.transaction_data,
-                    "send_allowed": prepared.send_allowed,
-                    "status": prepared.attempt.transaction.status,
-                }
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionCancelPrepareView(CompanyAccessMixin, View):
+    """Prepare cancelRequest calldata for an authorized warehouse operator."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_redemption_request_cancellation(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+                cancel_reason=str(data.get("cancel_reason", "")),
             )
+            return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
             return json_error_response(error)
 
@@ -831,7 +942,168 @@ class RedemptionParticipantRequestConfirmView(View):
 _OPERATOR_KIND_MAP = {
     "authorize": RedemptionAttempt.Kind.AUTHORIZE,
     "complete": RedemptionAttempt.Kind.COMPLETE,
+    "cancel_request": RedemptionAttempt.Kind.CANCEL_REQUEST,
+    "cancel_authorized": RedemptionAttempt.Kind.CANCEL_AUTHORIZED,
+    "arbitrate": RedemptionAttempt.Kind.ARBITRATE,
 }
+
+
+def _prepared_attempt_response(prepared: Any) -> JsonResponse:
+    """Serialize a prepared MetaMask transaction payload as JSON."""
+
+    return JsonResponse(
+        {
+            "attempt_id": prepared.attempt.pk,
+            "transaction_id": prepared.attempt.transaction_id,
+            "chain_id": prepared.chain_id,
+            "from": prepared.sender_address,
+            "to": prepared.contract_address,
+            "data": prepared.transaction_data,
+            "send_allowed": prepared.send_allowed,
+            "status": prepared.attempt.transaction.status,
+        }
+    )
+
+
+class RedemptionParticipantCancelView(View):
+    """Render the public holder page to sign cancelRequest via MetaMask."""
+
+    http_method_names = ["get"]
+
+    def get(self, request: HttpRequest, token: str) -> HttpResponse:
+        try:
+            link = get_participant_cancel_link(token, allow_submitted=True, allow_completed=True)
+        except ValidationError as error:
+            response = render(
+                request,
+                "redemptions/redemption_request_unavailable.html",
+                {"error_message": "; ".join(error.messages)},
+                status=410,
+            )
+            response["Cache-Control"] = "private, no-store"
+            return response
+
+        redemption = link.redemption
+        attempt = get_cancel_attempt_for_link(link)
+        amount_sjc = redemption.requested_amount_decimal
+        response = render(
+            request,
+            "redemptions/redemption_cancel.html",
+            {
+                "link": link,
+                "token": token,
+                "redemption": redemption,
+                "attempt": attempt,
+                "company": redemption.company,
+                "unit": redemption.unit,
+                "participant": redemption.participant,
+                "network": redemption.network,
+                "contract_address": redemption.soja_coin.address_normalized,
+                "amount_sjc": amount_sjc,
+                "mass_kg": amount_sjc * 60,
+                "minimal_units": redemption.requested_amount_sjc,
+                "holder_address_short": short_wallet(redemption.holder_address),
+            },
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["Referrer-Policy"] = "same-origin"
+        return response
+
+
+class RedemptionParticipantCancelPrepareView(View):
+    """Verify holder wallet and prepare cancelRequest calldata for a participant link."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_participant_cancel_request(
+                token=token,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+            )
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionParticipantCancelStartedView(View):
+    """Record participant cancelRequest MetaMask prompt start."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str, attempt_id: int) -> JsonResponse:
+        try:
+            attempt, send_allowed = mark_participant_cancel_started(
+                token=token,
+                attempt_id=attempt_id,
+            )
+            return JsonResponse({**attempt_payload(attempt), "send_allowed": send_allowed})
+        except (PermissionDenied, ValidationError) as error:
+            return json_error_response(error)
+
+
+class RedemptionParticipantCancelRejectedView(View):
+    """Close a rejected participant cancelRequest MetaMask prompt."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str, attempt_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            attempt = mark_participant_cancel_rejected(
+                token=token,
+                attempt_id=attempt_id,
+                reason=str(data.get("reason", "")),
+            )
+            return JsonResponse(attempt_payload(attempt))
+        except (PermissionDenied, ValidationError) as error:
+            return json_error_response(error)
+
+
+class RedemptionParticipantCancelHashView(View):
+    """Verify broadcasted participant cancelRequest tx on RPC and store its hash."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str, attempt_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            attempt = record_participant_cancel_hash(
+                token=token,
+                attempt_id=attempt_id,
+                transaction_hash=str(data.get("transaction_hash", "")),
+            )
+            return JsonResponse(attempt_payload(attempt))
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionParticipantCancelConfirmView(View):
+    """Check transaction receipt, validate RedemptionCanceled event and confirm cancellation."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, token: str, attempt_id: int) -> JsonResponse:
+        try:
+            result = confirm_participant_cancel_attempt(token=token, attempt_id=attempt_id)
+            labels = {
+                "pending": _("A rede ainda não confirmou esta transação."),
+                "failed": _("A transação falhou na rede. Você pode iniciar uma nova tentativa."),
+                "confirmed": _("Solicitação de resgate cancelada na blockchain e SJC devolvidos."),
+                "review": _("A transação precisa de conferência administrativa."),
+            }
+            return JsonResponse(
+                {
+                    "status": result.status,
+                    "message": labels[result.status],
+                    "transaction_status": result.transaction.status,
+                    "redemption_status": result.redemption.status,
+                }
+            )
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
 
 
 def _resolve_operator_kind(action_kind: str) -> str:
@@ -858,18 +1130,110 @@ class RedemptionAuthorizePrepareView(CompanyAccessMixin, View):
                 wallet_address=str(data.get("wallet_address", "")),
                 wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
             )
-            return JsonResponse(
-                {
-                    "attempt_id": prepared.attempt.pk,
-                    "transaction_id": prepared.attempt.transaction_id,
-                    "chain_id": prepared.chain_id,
-                    "from": prepared.sender_address,
-                    "to": prepared.contract_address,
-                    "data": prepared.transaction_data,
-                    "send_allowed": prepared.send_allowed,
-                    "status": prepared.attempt.transaction.status,
-                }
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionCancelPrepareView(CompanyAccessMixin, View):
+    """Prepare cancelRequest calldata for an authorized warehouse operator."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_redemption_request_cancellation(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+                cancel_reason=str(data.get("cancel_reason", "")),
             )
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionCancelAuthorizedPrepareView(CompanyAccessMixin, View):
+    """Prepare cancelAuthorizedWithdrawal calldata for an authorized warehouse operator."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_authorized_withdrawal_cancellation(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+                cancel_reason=str(data.get("cancel_reason", "")),
+            )
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionArbitratePrepareView(CompanyAccessMixin, View):
+    """Prepare resolveAsArbitrator calldata for the company administrator / contract owner."""
+
+    http_method_names = ["post"]
+
+    @staticmethod
+    def _parse_delivered_flag(raw_value: Any) -> bool:
+        if isinstance(raw_value, bool):
+            return raw_value
+        if isinstance(raw_value, str):
+            normalized = raw_value.strip().lower()
+            if normalized in {"true", "1", "sim", "yes"}:
+                return True
+            if normalized in {"false", "0", "nao", "não", "no"}:
+                return False
+        raise ValidationError(_("Informe se a soja física foi entregue ou não."))
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            if request.content_type and "application/json" in request.content_type:
+                data = parse_request_data(request)
+                raw_delivered = data.get("soybeans_was_delivered")
+                raw_weight = data.get("delivered_weight_kg")
+                raw_invoice_key = str(data.get("return_tax_invoice_key", ""))
+                raw_cancel_reason = str(data.get("cancel_reason", ""))
+                wallet_address = str(data.get("wallet_address", ""))
+                raw_chain_id = data.get("wallet_chain_id")
+            else:
+                raw_delivered = request.POST.get("soybeans_was_delivered")
+                raw_weight = request.POST.get("delivered_weight_kg")
+                raw_invoice_key = str(request.POST.get("return_tax_invoice_key", ""))
+                raw_cancel_reason = str(request.POST.get("cancel_reason", ""))
+                wallet_address = str(request.POST.get("wallet_address", ""))
+                raw_chain_id = request.POST.get("wallet_chain_id")
+
+            soybeans_was_delivered = self._parse_delivered_flag(raw_delivered)
+            if soybeans_was_delivered:
+                delivered_weight_kg = parse_positive_int(raw_weight, "peso entregue (kg)")
+            elif raw_weight in (None, "", 0, "0"):
+                delivered_weight_kg = 0
+            else:
+                delivered_weight_kg = parse_positive_int(raw_weight, "peso entregue (kg)")
+
+            prepared = prepare_arbitration_resolution(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=wallet_address,
+                wallet_chain_id=parse_positive_int(raw_chain_id, "chain ID"),
+                soybeans_was_delivered=soybeans_was_delivered,
+                delivered_weight_kg=delivered_weight_kg,
+                return_tax_invoice_key=raw_invoice_key,
+                cancel_reason=raw_cancel_reason,
+                return_tax_invoice_pdf=request.FILES.get("return_tax_invoice_pdf"),
+                outbound_weighing_ticket_pdf=request.FILES.get("outbound_weighing_ticket_pdf"),
+            )
+            return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
             return json_error_response(error)
 
@@ -904,18 +1268,28 @@ class RedemptionCompletePrepareView(CompanyAccessMixin, View):
                 return_tax_invoice_pdf=request.FILES.get("return_tax_invoice_pdf"),
                 outbound_weighing_ticket_pdf=request.FILES.get("outbound_weighing_ticket_pdf"),
             )
-            return JsonResponse(
-                {
-                    "attempt_id": prepared.attempt.pk,
-                    "transaction_id": prepared.attempt.transaction_id,
-                    "chain_id": prepared.chain_id,
-                    "from": prepared.sender_address,
-                    "to": prepared.contract_address,
-                    "data": prepared.transaction_data,
-                    "send_allowed": prepared.send_allowed,
-                    "status": prepared.attempt.transaction.status,
-                }
+            return _prepared_attempt_response(prepared)
+        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
+            return json_error_response(error)
+
+
+class RedemptionCancelPrepareView(CompanyAccessMixin, View):
+    """Prepare cancelRequest calldata for an authorized warehouse operator."""
+
+    http_method_names = ["post"]
+
+    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
+        try:
+            data = parse_request_data(request)
+            prepared = prepare_redemption_request_cancellation(
+                user=request.user,
+                company_id=self.company.pk,
+                redemption_id=redemption_id,
+                wallet_address=str(data.get("wallet_address", "")),
+                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
+                cancel_reason=str(data.get("cancel_reason", "")),
             )
+            return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
             return json_error_response(error)
 
@@ -1027,11 +1401,22 @@ class RedemptionOperatorAttemptConfirmView(CompanyAccessMixin, View):
                 attempt_id=attempt_id,
                 expected_kind=kind,
             )
-            confirmed_label = (
-                _("Retirada autorizada na blockchain.")
-                if kind == RedemptionAttempt.Kind.AUTHORIZE
-                else _("Retirada concluída e tokens SJC queimados na blockchain.")
-            )
+            confirmed_labels = {
+                RedemptionAttempt.Kind.AUTHORIZE: _("Retirada autorizada na blockchain."),
+                RedemptionAttempt.Kind.COMPLETE: _("Retirada concluída e tokens SJC queimados na blockchain."),
+                RedemptionAttempt.Kind.CANCEL_REQUEST: _(
+                    "Solicitação de resgate cancelada na blockchain e SJC devolvidos ao detentor."
+                ),
+                RedemptionAttempt.Kind.CANCEL_AUTHORIZED: _(
+                    "Autorização de retirada cancelada na blockchain e SJC devolvidos ao detentor."
+                ),
+                RedemptionAttempt.Kind.ARBITRATE: (
+                    _("Arbitragem confirmada: entrega liquidada e tokens SJC queimados na blockchain.")
+                    if result.redemption.status == Redemption.Status.COMPLETED
+                    else _("Arbitragem confirmada: autorização cancelada e SJC devolvidos ao detentor.")
+                ),
+            }
+            confirmed_label = confirmed_labels[kind]
             labels = {
                 "pending": _("A rede ainda não confirmou esta transação."),
                 "failed": _("A transação falhou na rede. Você pode iniciar uma nova tentativa."),
@@ -1091,3 +1476,89 @@ class RedemptionDocumentFileView(CompanyAccessMixin, View):
         response["Content-Security-Policy"] = "frame-ancestors 'self'"
         response["Referrer-Policy"] = "no-referrer"
         return response
+
+
+_ALLOWED_REDEMPTION_OCR_TYPES = frozenset(
+    {
+        OCRDocumentType.REDEMPTION_RETURN_INVOICE,
+        OCRDocumentType.REDEMPTION_WEIGHING_TICKET,
+    }
+)
+
+
+class RedemptionDocumentOCRView(CompanyAccessMixin, View):
+    """Extract NF-e key and delivered weight from outbound redemption PDFs."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        redemption_id: int,
+    ) -> JsonResponse:
+        redemption = get_object_or_404(
+            Redemption,
+            pk=redemption_id,
+            company=self.company,
+        )
+        try:
+            require_withdrawal_completion_access(
+                request.user,
+                self.company.pk,
+                redemption.unit_id,
+            )
+        except PermissionDenied:
+            require_administrator_access(request.user, self.company.pk)
+
+        if request.content_type != "multipart/form-data":
+            return JsonResponse(
+                {"error": _("Envie o PDF usando multipart/form-data.")},
+                status=415,
+            )
+
+        pdf = request.FILES.get("pdf")
+        if pdf is None:
+            return JsonResponse(
+                {"error": _("Envie um arquivo no campo pdf.")},
+                status=400,
+            )
+
+        try:
+            document_type = OCRDocumentType(request.POST.get("document_type", ""))
+        except ValueError:
+            document_type = None
+
+        if document_type not in _ALLOWED_REDEMPTION_OCR_TYPES:
+            return JsonResponse(
+                {"error": _("Tipo de documento inválido para OCR de resgate.")},
+                status=400,
+            )
+
+        try:
+            pdf_base64 = b64encode(read_valid_receipt_pdf(pdf)).decode("ascii")
+        except ValidationError as error:
+            return JsonResponse({"error": " ".join(error.messages)}, status=400)
+
+        try:
+            result = extract_document_fields(pdf_base64, document_type)
+        except ImproperlyConfigured:
+            logger.error("Redemption OCR is not configured.")
+            return JsonResponse(
+                {"error": _("O serviço de OCR está indisponível.")},
+                status=503,
+            )
+        except (
+            OpenRouterError,
+            RequestError,
+            OSError,
+            RuntimeError,
+            OCRValidationError,
+        ) as error:
+            logger.warning("Redemption OCR failed (%s).", type(error).__name__)
+            return JsonResponse(
+                {"error": _("Não foi possível extrair os dados do PDF.")},
+                status=502,
+            )
+
+        return JsonResponse(result.model_dump(mode="json"))

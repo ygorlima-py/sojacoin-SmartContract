@@ -81,18 +81,59 @@ class TaxInvoiceOCRResult(OCRResult):
     )
 
 
+class RedemptionReturnInvoiceOCRResult(OCRResult):
+    """Return NF-e fields extracted for redemption completion."""
+
+    return_tax_invoice_key: str | None = Field(
+        pattern=r"^[0-9]{44}$",
+        description=(
+            "The NF-e access key, exactly 44 digits with no spaces or punctuation. "
+            "Preserve leading zeros; use null if missing or illegible."
+        ),
+    )
+    delivered_weight_kg: int | None = Field(
+        ge=1,
+        description=(
+            "Net soybean weight delivered in whole kilograms (e.g. from Peso Liquido "
+            "or total quantity in kg; if stated in tons or 60 kg bags, convert to kg). "
+            "Use null if missing or illegible."
+        ),
+    )
+
+
+class RedemptionWeighingTicketOCRResult(OCRResult):
+    """Outbound weighing ticket field extracted for redemption completion."""
+
+    delivered_weight_kg: int | None = Field(
+        ge=1,
+        description=(
+            "Net delivered soybean weight in whole kilograms (Peso Liquido after tare "
+            "and classification deductions). Use null if missing or illegible."
+        ),
+    )
+
+
 class OCRDocumentType(StrEnum):
-    """Supported receipt document types."""
+    """Supported receipt and redemption document types."""
 
     WEIGHING_TICKET = "weighing_ticket"
     TAX_INVOICE = "tax_invoice"
+    REDEMPTION_RETURN_INVOICE = "redemption_return_invoice"
+    REDEMPTION_WEIGHING_TICKET = "redemption_weighing_ticket"
 
 
-type OCRResultValue = WeighingTicketOCRResult | TaxInvoiceOCRResult
+type OCRResultValue = (
+    WeighingTicketOCRResult
+    | TaxInvoiceOCRResult
+    | RedemptionReturnInvoiceOCRResult
+    | RedemptionWeighingTicketOCRResult
+)
 
 _OCR_RESULT_MODELS: dict[str, type[OCRResultValue]] = {
     OCRDocumentType.WEIGHING_TICKET: WeighingTicketOCRResult,
     OCRDocumentType.TAX_INVOICE: TaxInvoiceOCRResult,
+    OCRDocumentType.REDEMPTION_RETURN_INVOICE: RedemptionReturnInvoiceOCRResult,
+    OCRDocumentType.REDEMPTION_WEIGHING_TICKET: RedemptionWeighingTicketOCRResult,
 }
 
 _OCR_INSTRUCTIONS = (

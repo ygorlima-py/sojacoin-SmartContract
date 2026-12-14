@@ -1,25 +1,32 @@
 # SojaCoin
 
-SojaCoin connects soybean warehouse operations to an EVM blockchain. The MVP records a participant, a soybean delivery, its weighing data and documents, then lets the participant approve an issuance batch and receive SJC tokens in a wallet. The application is designed for the Brazilian agricultural market and has been demonstrated on BNB Smart Chain Testnet.
+[**English**](README.md) | [Português](README.pt-BR.md)
 
-**One SJC represents 60 kg of recorded net soybean weight.** The token has six decimal places. Blockchain records make submitted information traceable; they do not independently verify the physical inventory or establish legal rights over it.
+SojaCoin connects soybean warehouse operations to an EVM blockchain. The application manages company units and role-segregated operators, audits, participant onboarding and terms, physical soybean receipts with optional OCR extraction, SJC token issuance batches, and physical withdrawal redemptions (including authorization, settlement/burn, cancellations, and post-deadline arbitration). It is designed for the Brazilian agricultural market and demonstrated on BNB Smart Chain Testnet (and local Anvil).
 
-## What the MVP does
+**One SJC represents 60 kg of recorded net soybean weight.** The token has six decimal places (`1000000` minimal units = `1.000000 SJC`, and `1` minimal unit = `60 mg`). Blockchain records make submitted information traceable; they do not independently verify the physical inventory or establish legal rights over it.
 
-1. A company registers a warehouse unit and authorizes separate wallets for receiving loads and creating issuance batches.
-2. The company publishes a terms PDF and proposes a participant's registration. The participant reviews the terms and accepts them with their wallet.
-3. A receiving employee records a load, weighing information, deductions, a weighing ticket PDF and an electronic invoice (NF-e). The application calculates the net weight and registers the receipt on-chain in three steps.
-4. An issuance employee creates a batch for one confirmed receipt. The participant reviews it and confirms one transaction that approves the batch and issues SJC.
-5. The application shows the confirmed issuance and the participant's current balance. The token can also be imported into a compatible wallet.
+## What the application does
 
-The PDF files are stored privately by the application. The contract receives the weighing ticket PDF's hash and the hash of the NF-e access key; the invoice PDF is not sent to the blockchain. Audit preparation is currently manual. CPR and audit management screens are not part of the demonstrated SaaS flow.
+1. **Company, units, and role-based on-chain permissions:** A company administrator creates warehouse units, registers them on-chain, invites or assigns staff across segregated roles (**Administrator**, **Registration**, **Receiving**, **Issuance**, **Auditor**, **Withdrawal authorizer**, and **Withdrawal completer**), and grants verified employee wallets unit-level permissions on `UnitRegistry` via guided onboarding.
+2. **Unit stock audits:** The administrator assigns an auditor wallet on-chain (`setUnitAuditor`). The auditor drafts inventory reports, compares against the live blockchain stock, attaches a report PDF, and records `recordUnitAudit` on-chain.
+3. **Participant onboarding & terms:** The company publishes a terms PDF, proposes a participant's registration on-chain, and sends a public acceptance link so the participant connects their wallet and confirms acceptance.
+4. **Soybean receiving (`receipts`):** A receiving employee records load weighing data, deductions, a weighing ticket PDF, and an outbound/inbound NF-e PDF (with optional OpenRouter OCR field extraction), and registers the receipt atomically on-chain.
+5. **SJC issuance (`issuance_batches`):** An issuance employee groups confirmed receipts into an issuance batch with an approval deadline. The participant reviews the link and signs one transaction that approves the batch and issues SJC tokens.
+6. **Physical withdrawal & token burn (`redemptions`):**
+   - **Request:** A redemption request is prepared for the holder (or public link), who signs `requestRedemption` via MetaMask to lock SJC in escrow.
+   - **Warehouse authorization & completion:** An authorizer wallet calls `authorizeWithdrawal`, reserving physical unit inventory. A **distinct** completer wallet uploads the return NF-e PDF (with optional OCR extraction for the 44-digit access key and net kg, and uniqueness enforcement on NF-e key/hash) and optional weighing ticket PDF, calling `completeWithdrawal` to burn delivered SJC, reduce unit inventory, and return any remainder SJC as change to the holder.
+   - **Cancellations & arbitration:** Pending requests can be canceled locally before chain submission or on-chain via `cancelRequest` (by the holder or an authorized operator with a mandatory reason). Authorized withdrawals can be canceled before delivery via `cancelAuthorizedWithdrawal` (requiring a mandatory audit reason and returning 100% of SJC). Backend logic and routes are also implemented for `resolveAsArbitrator` after the 7-day `WITHDRAWAL_PERIOD` window (arbitration UI pending).
+
+PDF files are stored privately by the application in `app/private_media/`. The smart contracts store Keccak-256 hashes of PDFs and NF-e access keys rather than raw PDF bytes.
 
 ## Requirements
 
 - Python **3.14** and [uv](https://docs.astral.sh/uv/getting-started/installation/).
-- Node.js and npm for the frontend build.
+- Node.js and npm for the Tailwind CSS v4 frontend build.
 - [Foundry](https://getfoundry.sh/introduction/installation/) for Anvil and contract tests.
-- A browser with MetaMask or another compatible browser wallet. Use separate test accounts for the contract owner, receiver, issuer, auditor and participant.
+- A browser with MetaMask or another compatible browser wallet. Use separate test accounts for the contract owner/company administrator, receiver, issuer, auditor, withdrawal authorizer, withdrawal completer, and participant.
+- Optional: `OPENROUTER_API_KEY` and `OPENROUTER_OCR_MODEL` in `app/.env` to enable PDF OCR extraction on weighing tickets and NF-e documents.
 - Git to clone the repository.
 
 ## Run the application
@@ -57,13 +64,13 @@ Alternatively, configure BNB Smart Chain Testnet (chain ID `97`) in MetaMask and
 
 ## First-time company and contract setup
 
-1. In Django Admin, create an active **Company** and an ordinary active user for the company administrator under **Users**. Use a valid test CNPJ for the company.
-2. Under **Company memberships**, create an active membership linking that user to the company. Under **Membership roles**, grant that membership the active **Administrator** role. Select the Django superuser as **Granted by**: the recipient cannot grant a role to themselves. A Django superuser alone does not automatically have a company membership or company role.
+1. In Django Admin, create an active **Company** and an active user for the company administrator under **Users** (or invite/onboard via the SaaS setup). Use a valid test CNPJ for the company.
+2. Under **Company memberships**, create an active membership linking that user to the company and grant the **Administrator** role (`granted_by` cannot be the same user). A Django superuser alone does not automatically have a company membership or company role.
 3. Under **Blockchain → Networks**, create an active network with the same chain ID and RPC as the wallet: `31337` and `http://127.0.0.1:8545` for local Anvil, or `97` and the selected RPC for BNB Testnet.
-4. Under **Blockchain → Deployment processes**, start a deployment for the company and network, entering the public address that will own SojaCoin and UnitRegistry. Follow the [deployment steps below](#deploy-and-link-the-contracts).
-5. Sign in to the SaaS as the company administrator, select the company under **Companies**, and create a unit under **Units**. Register it on the blockchain from its detail page with the UnitRegistry owner wallet, then confirm the transaction.
-6. Create separate staff users in Django Admin. In the SaaS, add them under **Team and permissions**, assign **Receiving** or **Issuance**, and grant the appropriate access to the unit. Each employee signs in to their own account and verifies their wallet under **My profile → My wallet**. Back on the unit page, the administrator grants each verified wallet its corresponding on-chain permission using the UnitRegistry owner wallet.
-7. Prepare an audit using the [manual steps below](#prepare-the-audit-in-remix). Every active unit must have a current audit for the issuance workflow.
+4. Under **Blockchain → Deployment processes**, start a deployment for the company and network, entering the public address that will own `SojaCoin` and `UnitRegistry`. Follow the [deployment steps below](#deploy-and-link-the-contracts).
+5. Sign in to the SaaS as the company administrator, select the company under **Companies**, and create a unit under **Units**. Register it on the blockchain from its detail page with the `UnitRegistry` owner wallet, then confirm the transaction.
+6. Create or invite staff users, assign their company roles (**Receiving**, **Issuance**, **Auditor**, **Withdrawal authorizer**, **Withdrawal completer**, **Registration**) and grant access to the unit. Each employee verifies their wallet under **My profile → My wallet**. From the unit page (or via the guided prompt after saving unit access), the administrator grants each verified wallet its on-chain permissions using the `UnitRegistry` owner wallet.
+7. Under **Companies → Units → open unit → Audit**, assign an auditor wallet (`setUnitAuditor`) and submit a physical inventory audit report (`recordUnitAudit`). Every active unit must have a current audit (within 60 days) for issuance and withdrawal authorization.
 
 The full deployment procedure is documented in the [blockchain app README](app/blockchain/README.md#how-to-run-the-local-deployment-flow).
 
@@ -73,73 +80,42 @@ The full deployment procedure is documented in the [blockchain app README](app/b
 2. Open **Blockchain → Deployment processes → Start deployment** in Django Admin. Select the company and network, enter the owner's public address and start the process.
 3. On the process page, click **Connect wallet and deploy** for the available contract. Confirm the request in MetaMask, then click **Check confirmation**. Wait until the contract is confirmed before proceeding to the next available step.
 4. Repeat until all **nine contracts** are confirmed. Their addresses appear in the process and in the contract records in Django Admin. The application prepares each contract and its constructor arguments; no manual constructor input is needed in MetaMask.
-5. In **Contract links setup**, click **Configure link** for UnitRegistry and confirm the transaction. Check its confirmation, then repeat for TokenIssuanceBatches. Both links must be confirmed before the deployment is ready.
+5. In **Contract links setup**, click **Configure link** for `UnitRegistry` and confirm the transaction. Check its confirmation, then repeat for `TokenIssuanceBatches`. Both links must be confirmed before the deployment is ready.
 
-This requires **11 transactions** in total: nine deployments and two configuration calls. Copy the SojaCoin and UnitRegistry addresses from this deployment; the SojaCoin address is also the SJC token address. If the wallet returns a transaction hash but the application cannot confirm it yet, use the existing confirmation or hash-recovery control rather than submitting a second transaction.
+This requires **11 transactions** in total: nine deployments and two configuration calls. If the wallet returns a transaction hash but the application cannot confirm it yet, use the existing confirmation or hash-recovery control rather than submitting a second transaction.
 
-### Prepare the audit in Remix
+## Walk through the flows
 
-The audit is currently a manual contract operation. Complete the unit registration and note its **ID na rede** and the deployed **UnitRegistry address** first. The auditor must use a separate wallet that does not have conflicting receiving or issuance permissions. The wallet submitting each transaction needs native test currency.
+1. **Participants:** As the company administrator, publish a test terms PDF under **Company → Manage terms**, register a participant with name, email and public wallet, propose their registration on-chain, and send the public acceptance link so they sign and confirm acceptance.
+2. **Receipts:** Sign in as the receiving employee. Under **Receipts**, create a receipt with the confirmed participant, authorized unit, crop season, weights, deductions, NF-e key, and PDFs (with optional OCR auto-fill), then register it on-chain.
+3. **Issuance:** Sign in as the issuance employee. Under **Issuances**, select confirmed receipts and create a batch with an approval deadline, then generate/send the participant approval link. The participant opens the link and confirms **Approve and receive tokens** (`SJC`, 6 decimals).
+4. **Redemptions (Physical withdrawal):**
+   - Create a redemption request under **Redemptions** and share/open the participant request link so the holder signs `requestRedemption` via MetaMask.
+   - A **Withdrawal authorizer** signs `authorizeWithdrawal` on the unit (or cancels the request via `cancelRequest` with a mandatory reason).
+   - After loading, a **distinct Withdrawal completer** attaches the return NF-e PDF (with optional OCR extraction and duplicate NF-e protection) and optional weighing ticket PDF, and signs `completeWithdrawal` to burn the delivered SJC and return any unused SJC to the holder.
+   - Before delivery, a unit authorizer can still cancel an authorized withdrawal via `cancelAuthorizedWithdrawal` (with a mandatory reason) to release the reservation and return 100% of the SJC.
 
-1. Open [Remix IDE](https://remix.ethereum.org/) in the browser with MetaMask installed. Create a Solidity file, for example `AuditInterface.sol`, and paste this interface:
-
-   ```solidity
-   // SPDX-License-Identifier: MIT
-   pragma solidity ^0.8.20;
-
-   interface IUnitRegistryAudit {
-       function setUnitAuditor(uint256 unitId, address newAuditor) external;
-       function recordUnitAudit(
-           uint256 unitId,
-           uint256 physicalInventoryKg,
-           bytes32 reportHash
-       ) external;
-       function auditorByUnit(uint256 unitId) external view returns (address);
-       function allUnitAuditsCurrent() external view returns (bool);
-   }
-   ```
-
-2. Compile the file. In **Deploy & Run Transactions**, choose **Browser Extension** with MetaMask as provider; some Remix versions call it **Injected Provider**. Connect MetaMask to the same network as the deployment.
-3. Select `IUnitRegistryAudit` and use **At Address** or **Add Contract** to attach it to the **existing UnitRegistry address**. Do not deploy the interface.
-4. Select the UnitRegistry **owner** wallet in MetaMask. In `setUnitAuditor`, enter the unit's on-chain ID and the auditor's public address, then confirm the transaction. Read `auditorByUnit` with the same ID to check the assignment.
-5. Switch MetaMask to the assigned **auditor** wallet. In `recordUnitAudit`, enter the unit ID, the physical inventory in whole kilograms, and a 32-byte report hash. For a new, empty test unit, the inventory can be `0`; this sample hash is only for demonstration:
-
-   ```text
-   0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-   ```
-
-   Confirm the transaction and wait for success. In a real operation, the hash must correspond to the actual audit report.
-6. Call `allUnitAuditsCurrent()`. It must return `true`; repeat the audit setup for each active unit if necessary. The contract's audit period is 60 days.
-
-For a new load added after an empty-unit audit, use a weighing timestamp after that audit and no later than the current blockchain time. The subsequent receipt updates the recorded inventory.
-
-## Walk through the MVP
-
-1. As the company administrator, open **Company → Manage terms** and publish a test terms PDF. Under **Participants**, register a participant's name and public wallet, then propose the registration using the SojaCoin owner wallet.
-2. Once the proposal is confirmed, review the participant's email and send the acceptance link. The current Django console email backend prints the message and link in the server terminal; forward it to the participant. They open it, review the PDF, connect their own wallet, sign the terms and confirm a separate transaction. Check the registration confirmation.
-3. Sign in as the receiving employee. Under **Receipts**, create a receipt with the confirmed participant, authorized unit, crop season, weights, deductions, NF-e key and PDFs. Open its detail page and confirm the three blockchain calls: open the receipt, confirm weighing, and link the invoice.
-4. Sign in as the issuance employee. Open **Issuances**, select the confirmed receipt and create an issuance batch with an approval deadline. Once confirmed, create and copy its participant approval link.
-5. The participant opens the link, reviews the load and confirms **Approve and receive tokens** with the registered wallet. That transaction approves the single-receipt batch and issues the tokens. Check the confirmation and the amount shown on the receipt page.
-6. In MetaMask, select the participant account and the same network. If SJC is not listed, import the **SojaCoin contract address** from the deployment; the token uses six decimals. The participant also needs native test currency for transactions they send.
-
-Use a distinct weighing ticket PDF for each load: the contract rejects a weighing ticket hash that has already been used. A transaction can remain pending until its receipt is available; use the page's confirmation controls or recover the existing transaction hash before attempting another send.
-
-The local URLs above work on the computer running Django. On another device, `127.0.0.1` points to that device itself. Remote testing requires an appropriately configured reachable Django URL and RPC; see the [participant link documentation](app/participants/README.md#public-link-and-phone-testing).
+The local URLs above work on the computer running Django. On another device, `127.0.0.1` points to that device itself. Remote testing requires setting `PARTICIPANT_PUBLIC_BASE_URL` and an accessible RPC; see the [participant link documentation](app/participants/README.md#public-link-and-phone-testing).
 
 Contract changes require compiling and updating the application's packaged ABI and bytecode before a new SaaS deployment. Previously deployed contracts and their on-chain state do not update automatically.
 
 ## Project structure and documentation
 
-- [`app/`](app/) — Django application, templates and frontend assets.
-- [`app/blockchain/`](app/blockchain/README.md) — network, deployments and transactions.
-- [`app/companies/`](app/companies/README.md) — companies, units, staff and access.
-- [`app/participants/`](app/participants/README.md) — participant registration and terms.
-- [`app/receipts/`](app/receipts/README.md) — load receipts and documents.
-- [`app/issuance_batches/`](app/issuance_batches/README.md) — batches and token issuance.
-- [`contracts/`](contracts/README.md) — Solidity contracts and Foundry walkthrough.
-- [Application plan](app/planejamento.md) and [contract architecture](contracts/docs/arquitetura.md) — Portuguese documentation.
+- [`app/`](app/) — Django application, Tailwind frontend build, templates, and EN/PT-BR translations (`app/README.md`).
+- [`app/accounts/`](app/accounts/README.md) — user authentication, profiles, and wallet verification.
+- [`app/audits/`](app/audits/README.md) — unit auditor assignments and inventory audit reports.
+- [`app/blockchain/`](app/blockchain/README.md) — networks, contract deployments, and transaction lifecycle.
+- [`app/companies/`](app/companies/README.md) — companies, units, invitations, staff roles, and unit wallet permissions.
+- [`app/dashboard/`](app/dashboard/README.md) — company overview metrics and operational shortcuts.
+- [`app/integrations/`](app/integrations/) — OpenRouter structured PDF OCR extraction for tickets and NF-e files.
+- [`app/issuance_batches/`](app/issuance_batches/README.md) — receipt-backed batches and token issuance.
+- [`app/participants/`](app/participants/README.md) — participant registration, terms, and public acceptance links.
+- [`app/receipts/`](app/receipts/README.md) — soybean load receipts, documents, and on-chain registration.
+- [`app/redemptions/`](app/redemptions/) — SJC redemption requests, authorizations, return NF-e settlement/burn, cancellations, and arbitration backend.
+- [`contracts/`](contracts/README.md) — Solidity contracts and Foundry walkthrough ([Português](contracts/README.pt-BR.md)).
+- [Contract architecture](contracts/docs/arquitetura.md) — Portuguese design documentation.
 
-The interface supports Portuguese and English. See the [application README](app/README.md) for frontend builds and translations.
+The interface supports Portuguese (`pt-br`) and English (`en`). See the [application README](app/README.md) for frontend builds and translations.
 
 ## License
 

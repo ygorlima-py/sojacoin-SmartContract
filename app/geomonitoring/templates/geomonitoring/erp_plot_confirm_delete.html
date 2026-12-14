@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Excluir talhão" %} | {{ plot.name }}{% endblock %}
+{% block page_title %}{% translate "Excluir talhão" %}{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{{ plot.name }} · {{ plot.farm_property.name }}</p>{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl">
+    <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
+        <header class="border-b border-[#E8EBE5] px-5 py-4">
+            <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Confirmar exclusão do talhão" %}</h2>
+        </header>
+        <div class="space-y-4 p-5 text-[13px] text-[#344238]">
+            <p>{% translate "Você está prestes a excluir permanentemente o talhão" %} <strong>{{ plot.name }}</strong> ({{ plot.area_ha|floatformat:2 }} ha). {% translate "Checagens e leituras associadas a ele serão removidas." %}</p>
+            <form method="post" class="flex flex-col-reverse justify-end gap-2 pt-2 sm:flex-row" data-geo-loading-form>
+                {% csrf_token %}
+                <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=plot.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D8DED6] bg-white px-4 text-[12.5px] font-semibold text-[#344238] hover:bg-[#F7F9F6]">
+                    {% translate "Cancelar" %}
+                </a>
+                <button type="submit" data-loading-text="{% translate 'Excluindo...' %}" class="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#AE3026] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#8E251D]">
+                    <i class="fa-solid fa-trash-can text-[12px]" aria-hidden="true"></i>
+                    <span data-submit-label>{% translate "Confirmar exclusão" %}</span>
+                </button>
+            </form>
+        </div>
+    </section>
+</div>
+{% endblock %}

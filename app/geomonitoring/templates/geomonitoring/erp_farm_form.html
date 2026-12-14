@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% if is_edit %}{% translate "Editar fazenda" %}{% else %}{% translate "Nova fazenda" %}{% endif %} | SojaCoin{% endblock %}
+{% block page_title %}{% if is_edit %}{% translate "Editar fazenda" %}{% else %}{% translate "Nova fazenda" %}{% endif %}{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Cadastro georreferenciado de propriedade rural em" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+
+{% block header_actions %}
+    <a href="{% if farm %}{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}{% else %}{% url 'geomonitoring:erp_dashboard' company_id=company.pk %}{% endif %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] border border-[#D8DED6] bg-white px-4 text-[12px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
+        <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
+        {% translate "Voltar" %}
+    </a>
+{% endblock %}
+
+{% block extra_head %}
+    {% include "geomonitoring/partials/_leaflet_head.html" with with_draw=False %}
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-[1280px] space-y-4">
+    <form method="post" class="space-y-4" data-geo-loading-form novalidate>
+        {% csrf_token %}
+        {% include "geomonitoring/partials/_form_error_summary.html" with form=form %}
+
+        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white" aria-labelledby="farm-id-heading">
+            <header class="flex items-center gap-3 border-b border-[#E8EBE5] px-5 py-4">
+                <span class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#E9F2EC] text-[#1E6B3C]">
+                    <i class="fa-solid fa-tractor text-[14px]" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <h2 id="farm-id-heading" class="text-[14px] font-semibold text-[#17211A]">{% translate "Dados da propriedade e vínculo" %}</h2>
+                    <p class="mt-0.5 text-[11.5px] text-[#7A857C]">{% translate "Vincule ao participante da empresa (opcional) e informe os registros fiscais/ambientais." %}</p>
+                </div>
+            </header>
+
+            <div class="grid gap-x-5 gap-y-4 p-5 md:grid-cols-2 xl:grid-cols-3">
+                {% include "geomonitoring/partials/_form_field.html" with field=form.name %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.participant is_select=True %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.producer_name %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.state_registration %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.car_code %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.car_status is_select=True %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.state_uf is_select=True %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.municipality %}
+            </div>
+        </section>
+
+        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white" aria-labelledby="farm-point-heading">
+            <header class="flex items-center gap-3 border-b border-[#E8EBE5] px-5 py-4">
+                <span class="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#E9F2EC] text-[#1E6B3C]">
+                    <i class="fa-solid fa-location-crosshairs text-[14px]" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <h2 id="farm-point-heading" class="text-[14px] font-semibold text-[#17211A]">{% translate "Coordenada de referência da fazenda (opcional)" %}</h2>
+                    <p class="mt-0.5 text-[11.5px] text-[#7A857C]">{% translate "Os perímetros agrícolas são cadastrados nos talhões; aqui você pode marcar apenas o ponto da sede." %}</p>
+                </div>
+            </header>
+
+            <div class="grid gap-5 p-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+                <div class="space-y-4">
+                    {% include "geomonitoring/partials/_form_field.html" with field=form.latitude %}
+                    {% include "geomonitoring/partials/_form_field.html" with field=form.longitude %}
+                    <div class="flex items-center justify-between pt-1">
+                        <p id="farm-point-status" class="text-[11.5px] leading-5 text-[#647166]" aria-live="polite">
+                            {% translate "Clique no mapa para marcar a coordenada da sede (opcional)." %}
+                        </p>
+                    </div>
+                    <button id="farm-map-clear" type="button" class="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[8px] border border-[#D8DED6] bg-white px-3.5 text-[12px] font-semibold text-[#445248] transition hover:bg-[#F7F9F6]">
+                        <i class="fa-solid fa-rotate-left text-[11px]" aria-hidden="true"></i>
+                        {% translate "Limpar coordenada" %}
+                    </button>
+                </div>
+
+                <div>
+                    <div
+                        class="geo-map-frame"
+                        data-farm-point-picker
+                        role="application"
+                        aria-label="{% translate 'Mapa interativo para selecionar a coordenada da fazenda' %}"
+                    ></div>
+                </div>
+            </div>
+        </section>
+
+        <footer class="flex flex-col-reverse justify-end gap-2 rounded-[10px] border border-[#E2E5DE] bg-white p-4 sm:flex-row">
+            <a href="{% if farm %}{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}{% else %}{% url 'geomonitoring:erp_dashboard' company_id=company.pk %}{% endif %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D8DED6] bg-white px-5 text-[12.5px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
+                {% translate "Cancelar" %}
+            </a>
+            <button type="submit" data-loading-text="{% translate 'Salvando...' %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#185A32] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E6B3C]">
+                <i class="fa-solid fa-check text-[12px]" aria-hidden="true"></i>
+                <span data-submit-label>{% if is_edit %}{% translate "Salvar alterações" %}{% else %}{% translate "Salvar fazenda" %}{% endif %}</span>
+            </button>
+        </footer>
+    </form>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+    {% include "geomonitoring/partials/_leaflet_scripts.html" with with_draw=False %}
+{% endblock %}

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Excluir fazenda" %} | {{ farm.name }}{% endblock %}
+{% block page_title %}{% translate "Excluir fazenda" %}{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{{ farm.name }}</p>{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-xl">
+    <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
+        <header class="border-b border-[#E8EBE5] px-5 py-4">
+            <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Confirmar exclusão da propriedade" %}</h2>
+        </header>
+        <div class="space-y-4 p-5 text-[13px] text-[#344238]">
+            {% if detail.plots %}
+                <div class="rounded-[9px] border border-[#E8C9C5] bg-[#FFF8F7] p-4 text-[12.5px] text-[#8E2B22]" role="alert">
+                    <p class="font-semibold">{% translate "Não é possível excluir enquanto houver talhões vinculados." %}</p>
+                    <p class="mt-1">{% translate "Esta fazenda possui" %} <strong>{{ detail.plots|length }}</strong> {% translate "talhão(ões) vinculado(s). Transfira ou remova os talhões antes de excluir a fazenda." %}</p>
+                </div>
+                <div class="flex justify-end">
+                    <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center rounded-[8px] border border-[#D8DED6] bg-white px-4 text-[12.5px] font-semibold text-[#344238] hover:bg-[#F7F9F6]">
+                        {% translate "Voltar à fazenda" %}
+                    </a>
+                </div>
+            {% else %}
+                <p>{% translate "Você está prestes a excluir permanentemente a fazenda" %} <strong>{{ farm.name }}</strong>. {% translate "Essa ação não pode ser desfeita." %}</p>
+                <form method="post" class="flex flex-col-reverse justify-end gap-2 pt-2 sm:flex-row" data-geo-loading-form>
+                    {% csrf_token %}
+                    <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D8DED6] bg-white px-4 text-[12.5px] font-semibold text-[#344238] hover:bg-[#F7F9F6]">
+                        {% translate "Cancelar" %}
+                    </a>
+                    <button type="submit" data-loading-text="{% translate 'Excluindo...' %}" class="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#AE3026] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#8E251D]">
+                        <i class="fa-solid fa-trash-can text-[12px]" aria-hidden="true"></i>
+                        <span data-submit-label>{% translate "Confirmar exclusão" %}</span>
+                    </button>
+                </form>
+            {% endif %}
+        </div>
+    </section>
+</div>
+{% endblock %}

@@ -63,6 +63,9 @@
                             <td class="px-5 py-4 text-right align-top tabular-nums">
                                 <p class="text-[#17211A]">{{ item.amount_sjc|floatformat:2 }} SJC</p>
                                 <p class="mt-0.5 text-[11px] text-[#7A867D]">{{ item.mass_kg|floatformat:2 }} kg</p>
+                                {% if item.is_partial_settlement %}
+                                    <p class="mt-0.5 text-[10.5px] text-[#7A867D]">{% translate "Solicitado:" %} {{ item.requested_sjc|floatformat:2 }} SJC</p>
+                                {% endif %}
                             </td>
                             <td class="px-5 py-4 text-center align-top">
                                 <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-2.5 py-1 text-[10.5px] font-medium text-[#465349]">
