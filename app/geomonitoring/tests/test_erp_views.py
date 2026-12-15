@@ -439,3 +439,28 @@ class ErpGeomonitoringViewsTests(TestCase):
         self.assertEqual(farm_resp.status_code, 200)
         self.assertContains(farm_resp, "Bloqueado")
         self.assertContains(farm_resp, '"compliance_status": "blocked"')
+
+    def test_erp_views_render_english_translations(self) -> None:
+        from django.utils import translation
+
+        self.client.force_login(self.auditor_user)
+        with translation.override("en"):
+            dash_resp = self.client.get(
+                reverse("geomonitoring:erp_dashboard", kwargs={"company_id": self.company_a.pk}),
+                HTTP_ACCEPT_LANGUAGE="en",
+            )
+            self.assertEqual(dash_resp.status_code, 200)
+            self.assertContains(dash_resp, "Farms and Plots")
+            self.assertContains(dash_resp, "Registered farms")
+
+            plot_resp = self.client.get(
+                reverse(
+                    "geomonitoring:erp_plot_detail",
+                    kwargs={"company_id": self.company_a.pk, "plot_id": self.plot_a.pk},
+                ),
+                HTTP_ACCEPT_LANGUAGE="en",
+            )
+            self.assertEqual(plot_resp.status_code, 200)
+            self.assertContains(plot_resp, "Socio-environmental compliance")
+            self.assertContains(plot_resp, "Re-evaluate")
+            self.assertContains(plot_resp, "Compliant")
