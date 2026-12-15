@@ -225,7 +225,7 @@ def get_erp_plot_detail(
         plot.compliance_checks.select_related("checked_by").order_by("-created_at", "-pk")[:5]
     )
     latest_check = compliance_history[0] if compliance_history else None
-    ndvi_count = plot.ndvi_observations.count()
+    ndvi_count = plot.optical_observations.count()
     status_map = {plot.pk: latest_check.status} if latest_check is not None else None
 
     return ErpPlotDetailData(

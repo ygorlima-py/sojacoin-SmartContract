@@ -1,0 +1,378 @@
+"""Decoupled domain services for syncing satellite and climate observations.
+
+Works identically for standalone authenticated users (`company=None`) and ERP
+workspaces (`company!=None`). Persists normalized payloads from any
+`SatelliteProvider` implementation into `PlotOpticalObservation`,
+`PlotSarObservation`, `PlotLandUseHistory`, and `FarmClimateObservation`
+using idempotent upserts.
+"""
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+import json
+
+from django.contrib.gis.geos import GeometryCollection, Point
+from django.db import transaction
+
+from geomonitoring.models import (
+    FarmClimateObservation,
+    FarmProperty,
+    FieldPlot,
+    PlotLandUseHistory,
+    PlotOpticalObservation,
+    PlotSarObservation,
+)
+from integrations.satellite import GoogleEarthEngineConnector
+from integrations.satellite_types import (
+    FarmClimatePayload,
+    OpticalObservationPayload,
+    PlotLandUseHistoryPayload,
+    SarObservationPayload,
+    SatelliteDateRange,
+    SatelliteFarmPointTarget,
+    SatellitePayloadError,
+    SatellitePlotTarget,
+    SatelliteProvider,
+)
+
+OPTICAL_INDEX_PREFIXES: tuple[str, ...] = ("ndvi", "ndre", "evi", "ndmi", "bsi", "nbr")
+OPTICAL_STAT_SUFFIXES: tuple[str, ...] = ("mean", "std_dev", "p10", "p50", "p90")
+
+
+@dataclass(frozen=True, slots=True)
+class SatelliteSyncSummary:
+    """Counters returned by batch or single-plot satellite sync operations."""
+
+    optical_saved: int = 0
+    sar_saved: int = 0
+    land_use_saved: int = 0
+    climate_saved: int = 0
+    skipped_farms_without_coords: int = 0
+
+
+def get_default_satellite_provider() -> SatelliteProvider:
+    """Return the default configured `SatelliteProvider` connector."""
+    return GoogleEarthEngineConnector()
+
+
+def build_plot_target(plot: FieldPlot) -> SatellitePlotTarget:
+    """Build a `SatellitePlotTarget` from a `FieldPlot` GeoDjango geometry."""
+    if plot.geom is None:
+        raise SatellitePayloadError(
+            f"FieldPlot #{plot.pk} has no geometry to query.",
+            provider="geomonitoring",
+        )
+    return SatellitePlotTarget(
+        plot_id=str(plot.pk),
+        geojson_geometry=json.loads(plot.geom.geojson),
+    )
+
+
+def resolve_farm_climate_target(farm: FarmProperty) -> SatelliteFarmPointTarget | None:
+    """Resolve a WGS84 point target for `farm` using `location` or plot centroid fallback."""
+    point: Point | None = farm.location
+    if point is None:
+        geoms = [
+            geom
+            for geom in farm.field_plots.exclude(geom__isnull=True).values_list("geom", flat=True)
+            if geom is not None
+        ]
+        if not geoms:
+            return None
+        if len(geoms) == 1:
+            point = geoms[0].centroid
+        else:
+            point = GeometryCollection(geoms, srid=4326).unary_union.centroid
+
+    return SatelliteFarmPointTarget(
+        farm_id=str(farm.pk),
+        latitude=float(point.y),
+        longitude=float(point.x),
+    )
+
+
+def upsert_optical_observation(
+    plot: FieldPlot,
+    payload: OpticalObservationPayload,
+) -> tuple[PlotOpticalObservation, bool]:
+    """Idempotently persist one `OpticalObservationPayload` into `PlotOpticalObservation`."""
+    observed_at = payload.acquired_date or payload.window_end
+    defaults: dict[str, object] = {
+        "window_start": payload.window_start,
+        "window_end": payload.window_end,
+        "source": payload.source,
+        "scene_id": payload.scene_id,
+        "total_pixels": payload.total_pixels,
+        "valid_pixels": payload.valid_pixels,
+        "valid_pixel_pct": payload.valid_pixel_pct,
+        "cloud_score_threshold": payload.cloud_score_threshold,
+        "scale_m": payload.scale_m,
+        "buffer_applied_m": payload.buffer_applied_m,
+    }
+    for prefix in OPTICAL_INDEX_PREFIXES:
+        stats = getattr(payload, prefix)
+        for suffix in OPTICAL_STAT_SUFFIXES:
+            defaults[f"{prefix}_{suffix}"] = getattr(stats, suffix)
+
+    return PlotOpticalObservation.objects.update_or_create(
+        field_plot=plot,
+        observed_at=observed_at,
+        satellite=payload.satellite,
+        defaults=defaults,
+    )
+
+
+def upsert_sar_observation(
+    plot: FieldPlot,
+    payload: SarObservationPayload,
+) -> tuple[PlotSarObservation, bool]:
+    """Idempotently persist one `SarObservationPayload` into `PlotSarObservation`."""
+    return PlotSarObservation.objects.update_or_create(
+        field_plot=plot,
+        observed_at=payload.acquired_date,
+        orbit_pass=payload.orbit_pass,
+        relative_orbit_number=payload.relative_orbit_number,
+        defaults={
+            "satellite": payload.satellite,
+            "source": payload.source,
+            "scene_id": payload.scene_id,
+            "valid_pixels": payload.valid_pixels,
+            "vv_db": payload.vv_db,
+            "vh_db": payload.vh_db,
+            "vh_vv_diff_db": payload.vh_vv_diff_db,
+            "dp_rvi": payload.dp_rvi,
+        },
+    )
+
+
+def upsert_land_use_history(
+    plot: FieldPlot,
+    payload: PlotLandUseHistoryPayload,
+) -> list[tuple[PlotLandUseHistory, bool]]:
+    """Idempotently persist all annual rows of a `PlotLandUseHistoryPayload`."""
+    results: list[tuple[PlotLandUseHistory, bool]] = []
+    with transaction.atomic():
+        for year_item in payload.years:
+            is_latest = payload.latest_year is not None and year_item.year == payload.latest_year
+            obj, created = PlotLandUseHistory.objects.update_or_create(
+                field_plot=plot,
+                mapbiomas_collection=payload.collection,
+                year=year_item.year,
+                defaults={
+                    "total_area_ha": year_item.total_area_ha,
+                    "native_veg_ha": year_item.native_veg_ha,
+                    "native_veg_pct": year_item.native_veg_pct,
+                    "agriculture_pct": year_item.agriculture_pct,
+                    "pasture_pct": year_item.pasture_pct,
+                    "other_pct": year_item.other_pct,
+                    "class_breakdown_json": {
+                        "ha": year_item.class_breakdown_ha,
+                        "pct": year_item.class_breakdown_pct,
+                    },
+                    "native_veg_pct_2020": payload.native_veg_pct_2020,
+                    "post_2020_native_veg_loss_pct": (
+                        payload.post_2020_native_veg_loss_pct if is_latest else None
+                    ),
+                    "eudr_conversion_alert": payload.eudr_conversion_alert if is_latest else False,
+                },
+            )
+            results.append((obj, created))
+    return results
+
+
+def upsert_farm_climate_observation(
+    farm: FarmProperty,
+    payload: FarmClimatePayload,
+) -> tuple[FarmClimateObservation, bool]:
+    """Idempotently persist one `FarmClimatePayload` into `FarmClimateObservation`."""
+    return FarmClimateObservation.objects.update_or_create(
+        farm_property=farm,
+        period_start=payload.period_start,
+        period_end=payload.period_end,
+        source=payload.source,
+        defaults={
+            "rain_chirps_mm": payload.rain_chirps_mm,
+            "rain_era5_mm": payload.rain_era5_mm,
+            "temp_mean_c": payload.temp_mean_c,
+            "temp_min_c": payload.temp_min_c,
+            "temp_max_c": payload.temp_max_c,
+            "evaporation_era5_mm": payload.evaporation_era5_mm,
+        },
+    )
+
+
+def _index_plots_by_id(plots: Sequence[FieldPlot]) -> tuple[dict[str, FieldPlot], list[SatellitePlotTarget]]:
+    """Build a `{plot_id: FieldPlot}` map and corresponding `SatellitePlotTarget` list."""
+    by_id: dict[str, FieldPlot] = {}
+    targets: list[SatellitePlotTarget] = []
+    for plot in plots:
+        if plot.pk is None or plot.geom is None:
+            continue
+        plot_key = str(plot.pk)
+        if plot_key in by_id:
+            continue
+        by_id[plot_key] = plot
+        targets.append(build_plot_target(plot))
+    return by_id, targets
+
+
+def sync_plots_optical(
+    plots: Sequence[FieldPlot],
+    window: SatelliteDateRange,
+    *,
+    provider: SatelliteProvider | None = None,
+    cloud_score_threshold: float | None = None,
+) -> int:
+    """Fetch and upsert optical Sentinel-2 observations for `plots` over `window`."""
+    by_id, targets = _index_plots_by_id(plots)
+    if not targets:
+        return 0
+
+    active_provider = provider or get_default_satellite_provider()
+    payloads = active_provider.fetch_optical_observations(
+        targets,
+        window,
+        cloud_score_threshold=cloud_score_threshold,
+    )
+    saved = 0
+    with transaction.atomic():
+        for payload in payloads:
+            plot = by_id.get(payload.plot_id)
+            if plot is None:
+                continue
+            upsert_optical_observation(plot, payload)
+            saved += 1
+    return saved
+
+
+def sync_plots_sar(
+    plots: Sequence[FieldPlot],
+    window: SatelliteDateRange,
+    *,
+    provider: SatelliteProvider | None = None,
+) -> int:
+    """Fetch and upsert Sentinel-1 SAR observations for `plots` over `window`."""
+    by_id, targets = _index_plots_by_id(plots)
+    if not targets:
+        return 0
+
+    active_provider = provider or get_default_satellite_provider()
+    payloads = active_provider.fetch_sar_observations(targets, window)
+    saved = 0
+    with transaction.atomic():
+        for payload in payloads:
+            plot = by_id.get(payload.plot_id)
+            if plot is None:
+                continue
+            upsert_sar_observation(plot, payload)
+            saved += 1
+    return saved
+
+
+def sync_plots_land_use(
+    plots: Sequence[FieldPlot],
+    *,
+    years: Sequence[int] | None = None,
+    provider: SatelliteProvider | None = None,
+) -> int:
+    """Fetch and upsert MapBiomas annual land-use history for `plots`."""
+    by_id, targets = _index_plots_by_id(plots)
+    if not targets:
+        return 0
+
+    active_provider = provider or get_default_satellite_provider()
+    payloads = active_provider.fetch_land_use_history(targets, years=years)
+    saved = 0
+    with transaction.atomic():
+        for payload in payloads:
+            plot = by_id.get(payload.plot_id)
+            if plot is None:
+                continue
+            saved += len(upsert_land_use_history(plot, payload))
+    return saved
+
+
+def sync_farms_climate(
+    farms: Sequence[FarmProperty],
+    window: SatelliteDateRange,
+    *,
+    provider: SatelliteProvider | None = None,
+) -> tuple[int, int]:
+    """Fetch and upsert weekly climate observations for `farms` over `window`.
+
+    Returns `(saved_count, skipped_farms_without_coords)`.
+    """
+    by_id: dict[str, FarmProperty] = {}
+    targets: list[SatelliteFarmPointTarget] = []
+    skipped = 0
+
+    for farm in farms:
+        if farm.pk is None:
+            continue
+        farm_key = str(farm.pk)
+        if farm_key in by_id:
+            continue
+        target = resolve_farm_climate_target(farm)
+        if target is None:
+            skipped += 1
+            continue
+        by_id[farm_key] = farm
+        targets.append(target)
+
+    if not targets:
+        return 0, skipped
+
+    active_provider = provider or get_default_satellite_provider()
+    payloads = active_provider.fetch_farm_climate(targets, window)
+    saved = 0
+    with transaction.atomic():
+        for payload in payloads:
+            farm = by_id.get(payload.farm_id)
+            if farm is None:
+                continue
+            upsert_farm_climate_observation(farm, payload)
+            saved += 1
+    return saved, skipped
+
+
+def sync_plot_bundle(
+    plot: FieldPlot,
+    window: SatelliteDateRange,
+    *,
+    include_land_use: bool = True,
+    include_climate: bool = True,
+    land_use_years: Sequence[int] | None = None,
+    cloud_score_threshold: float | None = None,
+    provider: SatelliteProvider | None = None,
+) -> SatelliteSyncSummary:
+    """Sync optical, SAR, optional MapBiomas land-use, and optional farm climate for one plot."""
+    active_provider = provider or get_default_satellite_provider()
+    optical_saved = sync_plots_optical(
+        [plot],
+        window,
+        provider=active_provider,
+        cloud_score_threshold=cloud_score_threshold,
+    )
+    sar_saved = sync_plots_sar([plot], window, provider=active_provider)
+    land_use_saved = (
+        sync_plots_land_use([plot], years=land_use_years, provider=active_provider)
+        if include_land_use
+        else 0
+    )
+
+    climate_saved = 0
+    skipped = 0
+    if include_climate and plot.farm_property is not None:
+        climate_saved, skipped = sync_farms_climate(
+            [plot.farm_property],
+            window,
+            provider=active_provider,
+        )
+
+    return SatelliteSyncSummary(
+        optical_saved=optical_saved,
+        sar_saved=sar_saved,
+        land_use_saved=land_use_saved,
+        climate_saved=climate_saved,
+        skipped_farms_without_coords=skipped,
+    )
