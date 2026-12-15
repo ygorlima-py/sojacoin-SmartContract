@@ -14,7 +14,11 @@ from django.test import TestCase, override_settings
 
 from geomonitoring.exceptions import GeoImportError
 from geomonitoring.models import FieldPlot
-from geomonitoring.services.geo_import import parse_geo_file, parse_geojson_payload
+from geomonitoring.services.geo_import import (
+    iter_geo_file_batches,
+    parse_geo_file,
+    parse_geojson_payload,
+)
 
 # Sample agricultural coordinates in Sorriso/Sinop (MT), ~100 ha squares
 PLOT_A_RING = [
@@ -334,3 +338,122 @@ class GeoImportServiceTest(TestCase):
             with self.assertRaises(GeoImportError) as ctx_limit:
                 parse_geo_file(SimpleUploadedFile("dois.geojson", two_plots))
             self.assertEqual(ctx_limit.exception.code, "too_many_plots")
+
+    def test_repairs_minor_self_intersection_and_rejects_degenerate_ring_with_domain_error(self) -> None:
+        # Bow-tie / crossed corner near Rondônia coordinates: GEOS marks it invalid pre-buffer(0)
+        bowtie_ring = [
+            [-63.1700, -9.2500],
+            [-63.1600, -9.2500],
+            [-63.1700, -9.2600],
+            [-63.1600, -9.2600],
+            [-63.1700, -9.2500],
+        ]
+        repaired_geojson = _make_geojson_bytes(
+            [
+                {
+                    "type": "Feature",
+                    "properties": {"name": "Talhão RO Autointerseção"},
+                    "geometry": {"type": "Polygon", "coordinates": [bowtie_ring]},
+                }
+            ]
+        )
+        result = parse_geo_file(SimpleUploadedFile("ro_bowtie.geojson", repaired_geojson))
+        self.assertEqual(result.plot_count, 1)
+        self.assertTrue(result.plots[0].geom.valid)
+        self.assertGreater(result.plots[0].area_ha, Decimal("0.0000"))
+
+        # Collinear polygon collapses under buffer(0) and must raise GeoImportError, never raw ValidationError
+        collinear_ring = [
+            [-63.1700, -9.2500],
+            [-63.1650, -9.2500],
+            [-63.1600, -9.2500],
+            [-63.1700, -9.2500],
+        ]
+        degenerate_geojson = _make_geojson_bytes(
+            [
+                {
+                    "type": "Feature",
+                    "properties": {"name": "Linha Degenerada"},
+                    "geometry": {"type": "Polygon", "coordinates": [collinear_ring]},
+                }
+            ]
+        )
+        with self.assertRaises(GeoImportError) as ctx_deg:
+            parse_geo_file(SimpleUploadedFile("degenerate.geojson", degenerate_geojson))
+        self.assertEqual(ctx_deg.exception.code, "invalid_geometry")
+
+    def test_iter_geo_file_batches_streams_chunks_and_skips_bad_reference_geometries(self) -> None:
+        collinear_ring = [
+            [-63.1700, -9.2500],
+            [-63.1650, -9.2500],
+            [-63.1600, -9.2500],
+            [-63.1700, -9.2500],
+        ]
+        stream_geojson = _make_geojson_bytes(
+            [
+                {"type": "Feature", "properties": {"cod_imovel": "CAR-1"}, "geometry": {"type": "Polygon", "coordinates": [PLOT_A_RING]}},
+                {"type": "Feature", "properties": {"cod_imovel": "CAR-BAD"}, "geometry": {"type": "Polygon", "coordinates": [collinear_ring]}},
+                {"type": "Feature", "properties": {"cod_imovel": "CAR-2"}, "geometry": {"type": "Polygon", "coordinates": [PLOT_B_RING_3D]}},
+                {"type": "Feature", "properties": {"cod_imovel": "CAR-3"}, "geometry": {"type": "Polygon", "coordinates": [PLOT_A_RING]}},
+            ]
+        )
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            geojson_path = Path(tmp_dir) / "bulk_ro.geojson"
+            geojson_path.write_bytes(stream_geojson)
+
+            with override_settings(GEOMONITORING_MAX_PLOTS_PER_UPLOAD=1):
+                batches = list(
+                    iter_geo_file_batches(
+                        geojson_path,
+                        batch_size=2,
+                        skip_invalid_geometries=True,
+                    )
+                )
+
+        self.assertEqual([len(chunk) for _name, chunk in batches], [2, 1])
+        self.assertEqual(batches[0][0], "bulk_ro.geojson")
+        self.assertEqual([p.attributes["cod_imovel"] for _n, c in batches for p in c], ["CAR-1", "CAR-2", "CAR-3"])
+
+    def test_iter_geo_file_batches_reads_geopackage_direct_and_zipped(self) -> None:
+        payload = _make_geojson_bytes(
+            [
+                {
+                    "type": "Feature",
+                    "properties": {"cod_imovel": "RO-1100155-GPKG1", "nom_imovel": "Fazenda GPKG"},
+                    "geometry": {"type": "Polygon", "coordinates": [PLOT_A_RING]},
+                },
+                {
+                    "type": "Feature",
+                    "properties": {"cod_imovel": "RO-1100155-GPKG2", "nom_imovel": "Fazenda GPKG 2"},
+                    "geometry": {"type": "Polygon", "coordinates": [PLOT_B_RING_3D]},
+                },
+            ]
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_path = Path(tmp_dir)
+            src_geojson = tmp_path / "car_ro.geojson"
+            gpkg_path = tmp_path / "AREA_IMOVEL_RO.gpkg"
+            zip_path = tmp_path / "AREA_IMOVEL_RO_gpkg.zip"
+            src_geojson.write_bytes(payload)
+
+            subprocess.run(
+                ["ogr2ogr", "-f", "GPKG", str(gpkg_path), str(src_geojson)],
+                check=True,
+                capture_output=True,
+            )
+            with zipfile.ZipFile(zip_path, "w") as zf:
+                zf.write(gpkg_path, arcname="AREA_IMOVEL_RO.gpkg")
+
+            # Direct .gpkg streaming
+            direct_batches = list(iter_geo_file_batches(gpkg_path, batch_size=1))
+            self.assertEqual(len(direct_batches), 2)
+            self.assertEqual(
+                [p.attributes["cod_imovel"] for _n, chunk in direct_batches for p in chunk],
+                ["RO-1100155-GPKG1", "RO-1100155-GPKG2"],
+            )
+
+            # Zipped .gpkg streaming
+            zipped_batches = list(iter_geo_file_batches(zip_path, batch_size=10))
+            self.assertEqual(len(zipped_batches), 1)
+            self.assertEqual(len(zipped_batches[0][1]), 2)

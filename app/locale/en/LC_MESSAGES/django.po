@@ -6855,3 +6855,914 @@ msgstr "E.g.: Load was not picked up within 7 days after authorization."
 
 msgid "Assinar entrega por arbitragem"
 msgstr "Sign arbitration delivery"
+
+msgid "Fazendas e Talhões | SojaCoin"
+msgstr "Farms and Plots | SojaCoin"
+
+msgid "Fazendas e Talhões"
+msgstr "Farms and Plots"
+
+msgid "Propriedades rurais e talhões cadastrados em"
+msgstr "Rural properties and field plots registered in"
+
+msgid "Nova fazenda"
+msgstr "New farm"
+
+msgid "Indicadores geoespaciais da empresa"
+msgstr "Company geospatial metrics"
+
+msgid "Fazendas cadastradas"
+msgstr "Registered farms"
+
+msgid "Talhões mapeados"
+msgstr "Mapped plots"
+
+msgid "Área total (PostGIS)"
+msgstr "Total area (PostGIS)"
+
+msgid "NDVI ativo (7 dias)"
+msgstr "Active NDVI (7 days)"
+
+msgid "Buscar fazenda, produtor, IE, CAR ou município"
+msgstr "Search farm, producer, IE, CAR, or municipality"
+
+msgid "Ex.: Fazenda Santa Maria, Sinop ou MT-510..."
+msgstr "E.g.: Fazenda Santa Maria, Sinop, or MT-510..."
+
+msgid "Filtrar por produtor participante"
+msgstr "Filter by participant producer"
+
+msgid "Todos os produtores"
+msgstr "All producers"
+
+msgid "Propriedades rurais"
+msgstr "Rural properties"
+
+msgid "Clique em uma fazenda para abrir o mapa satélite e gerenciar os talhões."
+msgstr "Click a farm to open the satellite map and manage field plots."
+
+msgid "talhão bloqueado"
+msgstr "blocked plot"
+
+msgid "talhões bloqueados"
+msgstr "blocked plots"
+
+msgid "em alerta"
+msgstr "with warning"
+
+msgid "propriedade"
+msgstr "property"
+
+msgid "propriedades"
+msgstr "properties"
+
+msgid "Fazenda"
+msgstr "Farm"
+
+msgid "Produtor"
+msgstr "Producer"
+
+msgid "Município / UF"
+msgstr "Municipality / State"
+
+msgid "Inscrição Estadual"
+msgstr "State Registration"
+
+msgid "CAR / Situação"
+msgstr "CAR / Status"
+
+msgid "Talhões"
+msgstr "Plots"
+
+msgid "Área (ha)"
+msgstr "Area (ha)"
+
+msgid "Compliance"
+msgstr "Compliance"
+
+msgid "Editar fazenda"
+msgstr "Edit farm"
+
+msgid "Nenhuma fazenda encontrada"
+msgstr "No farms found"
+
+msgid "Tente limpar os filtros aplicados ou cadastre uma nova propriedade."
+msgstr "Try clearing the applied filters or register a new property."
+
+msgid "Cadastre a primeira fazenda de um produtor para subir ou desenhar talhões no mapa."
+msgstr "Register a producer's first farm to upload or draw plots on the map."
+
+msgid "Cadastrar primeira fazenda"
+msgstr "Register first farm"
+
+msgid "Excluir fazenda"
+msgstr "Delete farm"
+
+msgid "Confirmar exclusão da propriedade"
+msgstr "Confirm property deletion"
+
+msgid "Não é possível excluir enquanto houver talhões vinculados."
+msgstr "Cannot delete while linked plots still exist."
+
+msgid "Esta fazenda possui"
+msgstr "This farm has"
+
+msgid "talhão(ões) vinculado(s). Transfira ou remova os talhões antes de excluir a fazenda."
+msgstr "linked plot(s). Transfer or remove the plots before deleting the farm."
+
+msgid "Voltar à fazenda"
+msgstr "Back to farm"
+
+msgid "Você está prestes a excluir permanentemente a fazenda"
+msgstr "You are about to permanently delete the farm"
+
+msgid "Essa ação não pode ser desfeita."
+msgstr "This action cannot be undone."
+
+msgid "Excluindo..."
+msgstr "Deleting..."
+
+msgid "Confirmar exclusão"
+msgstr "Confirm deletion"
+
+msgid "Propriedade cadastrada em"
+msgstr "Property registered in"
+
+msgid "Fazendas"
+msgstr "Farms"
+
+msgid "Adicionar talhão"
+msgstr "Add plot"
+
+msgid "Produtor responsável"
+msgstr "Responsible producer"
+
+msgid "Não vinculado"
+msgstr "Not linked"
+
+msgid "Inscrição Estadual / CAR"
+msgstr "State Registration / CAR"
+
+msgid "IE não informada"
+msgstr "IE not provided"
+
+msgid "CAR não informado"
+msgstr "CAR not provided"
+
+msgid "Talhões na propriedade"
+msgstr "Plots on the property"
+
+msgid "com NDVI ativo"
+msgstr "with active NDVI"
+
+msgid "Área mapeada total"
+msgstr "Total mapped area"
+
+msgid "Município não informado"
+msgstr "Municipality not provided"
+
+msgid "Talhões cadastrados"
+msgstr "Registered plots"
+
+msgid "Clique em um talhão para abrir o mapa satélite e controles."
+msgstr "Click a plot to open the satellite map and controls."
+
+msgid "Importar"
+msgstr "Import"
+
+msgid "Desenhar"
+msgstr "Draw"
+
+msgid "NDVI ativo"
+msgstr "NDVI active"
+
+msgid "NDVI pausado"
+msgstr "NDVI paused"
+
+msgid "Nenhum talhão cadastrado nesta fazenda"
+msgstr "No plots registered on this farm"
+
+msgid "Envie arquivos .geojson, .kml, .kmz ou .zip (Shapefile) — inclusive com vários talhões de uma vez — ou desenhe no mapa."
+msgstr "Upload .geojson, .kml, .kmz, or .zip (Shapefile) files — including multiple plots at once — or draw on the map."
+
+msgid "Gestão da propriedade"
+msgstr "Property management"
+
+msgid "Mapa satélite da fazenda"
+msgstr "Farm satellite map"
+
+msgid "Polígonos de talhões e coordenada de referência da propriedade."
+msgstr "Plot polygons and property reference coordinate."
+
+msgid "Mapa satélite dos talhões desta fazenda"
+msgstr "Satellite map of this farm's plots"
+
+msgid "Confirmar exclusão da fazenda"
+msgstr "Confirm farm deletion"
+
+msgid "Esta ação é permanente e não pode ser desfeita."
+msgstr "This action is permanent and cannot be undone."
+
+msgid "Talhões vinculados"
+msgstr "Linked plots"
+
+msgid "Remova ou transfira os talhões desta propriedade antes de excluí-la."
+msgstr "Remove or transfer this property's plots before deleting it."
+
+msgid "Cadastro georreferenciado de propriedade rural em"
+msgstr "Georeferenced rural property registration in"
+
+msgid "Dados da propriedade e vínculo"
+msgstr "Property details and link"
+
+msgid "Vincule ao participante da empresa (opcional) e informe os registros fiscais/ambientais."
+msgstr "Link to a company participant (optional) and provide tax/environmental records."
+
+msgid "Coordenada de referência da fazenda (opcional)"
+msgstr "Farm reference coordinate (optional)"
+
+msgid "Os perímetros agrícolas são cadastrados nos talhões; aqui você pode marcar apenas o ponto da sede."
+msgstr "Agricultural perimeters are registered in plots; here you only mark the headquarters point."
+
+msgid "Clique no mapa para marcar a coordenada da sede (opcional)."
+msgstr "Click the map to mark the headquarters coordinate (optional)."
+
+msgid "Limpar coordenada"
+msgstr "Clear coordinate"
+
+msgid "Mapa interativo para selecionar a coordenada da fazenda"
+msgstr "Interactive map to select the farm coordinate"
+
+msgid "Salvando..."
+msgstr "Saving..."
+
+msgid "Salvar fazenda"
+msgstr "Save farm"
+
+msgid "Excluir talhão"
+msgstr "Delete plot"
+
+msgid "Confirmar exclusão do talhão"
+msgstr "Confirm plot deletion"
+
+msgid "Você está prestes a excluir permanentemente o talhão"
+msgstr "You are about to permanently delete the plot"
+
+msgid "Checagens e leituras associadas a ele serão removidas."
+msgstr "Associated compliance checks and readings will be removed."
+
+msgid "Fazenda:"
+msgstr "Farm:"
+
+msgid "Modo de cadastro do talhão"
+msgstr "Plot registration mode"
+
+msgid "Importar arquivo geoespacial"
+msgstr "Import geospatial file"
+
+msgid "Desenhar no mapa satélite"
+msgstr "Draw on satellite map"
+
+msgid "Clique para selecionar ou arraste o arquivo aqui"
+msgstr "Click to select or drag and drop the file here"
+
+msgid "Importação unitária ou em lote"
+msgstr "Single or batch import"
+
+msgid "1 polígono no arquivo cria 1 talhão automaticamente."
+msgstr "1 polygon in the file creates 1 plot automatically."
+
+msgid "Vários polígonos no mesmo .kml/.kmz/.geojson/.zip criam todos os talhões de uma vez nesta fazenda."
+msgstr "Multiple polygons in the same .kml/.kmz/.geojson/.zip create all plots at once on this farm."
+
+msgid "Shapefiles em SIRGAS 2000 ou UTM (.prj) são convertidos para WGS84 e têm área oficial calculada no PostGIS."
+msgstr "Shapefiles in SIRGAS 2000 or UTM (.prj) are converted to WGS84 with official area calculated in PostGIS."
+
+msgid "Processando geometria..."
+msgstr "Processing geometry..."
+
+msgid "Importar talhão(ões)"
+msgstr "Import plot(s)"
+
+msgid "Use a ferramenta de polígono no canto superior esquerdo do mapa para desenhar os vértices do talhão."
+msgstr "Use the polygon tool in the top-left corner of the map to draw plot vertices."
+
+msgid "Área estimada:"
+msgstr "Estimated area:"
+
+msgid "Mapa para desenhar talhão"
+msgstr "Map for drawing plot"
+
+msgid "Salvando talhão..."
+msgstr "Saving plot..."
+
+msgid "Salvar talhão desenhado"
+msgstr "Save drawn plot"
+
+msgid "Editar talhão"
+msgstr "Edit plot"
+
+msgid "Área oficial (PostGIS)"
+msgstr "Official area (PostGIS)"
+
+msgid "Origem da geometria"
+msgstr "Geometry source"
+
+msgid "Monitoramento satélite (7 dias)"
+msgstr "Satellite monitoring (7 days)"
+
+msgid "Pausado"
+msgstr "Paused"
+
+msgid "Pausar"
+msgstr "Pause"
+
+msgid "Ativar"
+msgstr "Enable"
+
+msgid "Leituras NDVI coletadas"
+msgstr "NDVI readings collected"
+
+msgid "Visualização em satélite"
+msgstr "Satellite view"
+
+msgid "Polígono georreferenciado em WGS84 (SRID 4326)."
+msgstr "Georeferenced polygon in WGS84 (SRID 4326)."
+
+msgid "Baixar arquivo original"
+msgstr "Download original file"
+
+msgid "Mapa satélite do talhão"
+msgstr "Plot satellite map"
+
+msgid "Perímetro do talhão"
+msgstr "Plot perimeter"
+
+msgid "Bloqueio (IBAMA / FUNAI / ICMBio)"
+msgstr "Block (IBAMA / FUNAI / ICMBio)"
+
+msgid "Alerta (PRODES)"
+msgstr "Warning (PRODES)"
+
+msgid "CAR (informativo)"
+msgstr "CAR (informational)"
+
+msgid "Compliance socioambiental"
+msgstr "Socio-environmental compliance"
+
+msgid "Cruzamento PostGIS contra IBAMA, PRODES, CAR, FUNAI e ICMBio."
+msgstr "PostGIS cross-check against IBAMA, PRODES, CAR, FUNAI, and ICMBio."
+
+msgid "Verificando..."
+msgstr "Checking..."
+
+msgid "Reavaliar"
+msgstr "Re-evaluate"
+
+msgid "Verificar agora"
+msgstr "Check now"
+
+msgid "Polígonos atingidos"
+msgstr "Intersecting polygons"
+
+msgid "Nenhuma verificação executada ainda. Clique em Verificar agora para cruzar este polígono contra as camadas sincronizadas no PostGIS."
+msgstr "No check executed yet. Click Check now to cross-check this polygon against synced PostGIS layers."
+
+msgid "Detalhes e ações"
+msgstr "Details and actions"
+
+msgid "Cadastrado por"
+msgstr "Registered by"
+
+msgid "Atualizado em"
+msgstr "Updated at"
+
+msgid "Talhão"
+msgstr "Plot"
+
+msgid "Área geodésica"
+msgstr "Geodesic area"
+
+msgid "As verificações de compliance e o histórico NDVI vinculados a este talhão também serão removidos."
+msgstr "Compliance checks and NDVI history linked to this plot will also be removed."
+
+msgid "Voltar ao talhão"
+msgstr "Back to plot"
+
+msgid "Ajustar polígono no mapa (opcional)"
+msgstr "Adjust polygon on map (optional)"
+
+msgid "Se não editar o desenho abaixo, a geometria e origem originais permanecem intactas."
+msgstr "If you do not edit the drawing below, the original geometry and source remain intact."
+
+msgid "Área:"
+msgstr "Area:"
+
+msgid "Editor de polígono do talhão"
+msgstr "Plot polygon editor"
+
+msgid "Salvando alterações..."
+msgstr "Saving changes..."
+
+msgid "Conforme"
+msgstr "Compliant"
+
+msgid "Atenção"
+msgstr "Warning"
+
+msgid "Bloqueado"
+msgstr "Blocked"
+
+msgid "Não verificado"
+msgstr "Not checked"
+
+msgid "Verifique os campos destacados antes de continuar."
+msgstr "Review the highlighted fields before continuing."
+
+msgid "Monitoramento Geoespacial"
+msgstr "Geospatial Monitoring"
+
+msgid "Nome da fazenda"
+msgstr "Farm name"
+
+msgid "Sem vínculo com participante no momento"
+msgstr "Not linked to a participant"
+
+msgid "Produtor participante (ERP)"
+msgstr "Participant producer (ERP)"
+
+msgid "Opcional. Lista apenas produtores cadastrados nesta empresa."
+msgstr "Optional. Lists only producers registered in this company."
+
+msgid "Nome do responsável / observação"
+msgstr "Responsible person / note"
+
+msgid "Opcional. Preenchido livremente quando não houver participante vinculado."
+msgstr "Optional. Entered freely when no participant is linked."
+
+msgid "Inscrição Estadual (IE)"
+msgstr "State Registration (IE)"
+
+msgid "Código CAR"
+msgstr "CAR code"
+
+msgid "Situação do CAR"
+msgstr "CAR status"
+
+msgid "UF"
+msgstr "State (UF)"
+
+msgid "Arquivo geoespacial do(s) talhão(ões)"
+msgstr "Plot(s) geospatial file"
+
+msgid "Formatos aceitos: .geojson, .json, .kml, .kmz ou .zip (Shapefile com .shp, .shx e .dbf). Arquivos com múltiplos polígonos criam um talhão por polígono automaticamente."
+msgstr "Accepted formats: .geojson, .json, .kml, .kmz, or .zip (Shapefile with .shp, .shx, and .dbf). Multi-polygon files automatically create one plot per polygon."
+
+msgid "Nome do talhão (opcional)"
+msgstr "Plot name (optional)"
+
+msgid "Se o arquivo tiver vários talhões, o sistema usa os nomes internos do arquivo ou este prefixo numerado."
+msgstr "If the file contains multiple plots, the system uses internal file names or this numbered prefix."
+
+msgid "Ativar monitoramento NDVI periódico (a cada 7 dias)"
+msgstr "Enable periodic NDVI monitoring (every 7 days)"
+
+msgid "Nome do talhão"
+msgstr "Plot name"
+
+msgid "Fazenda vinculada"
+msgstr "Linked farm"
+
+msgid "Transfira o talhão apenas entre fazendas desta mesma empresa."
+msgstr "Transfer the plot only between farms of this same company."
+
+msgid "Monitoramento NDVI ativo (a cada 7 dias)"
+msgstr "NDVI monitoring active (every 7 days)"
+
+msgid "Informe tanto a latitude quanto a longitude ou deixe ambas em branco."
+msgstr "Provide both latitude and longitude or leave both blank."
+
+msgid "Desenhe ao menos um polígono no mapa antes de salvar."
+msgstr "Draw at least one polygon on the map before saving."
+
+msgid "Selecione a UF"
+msgstr "Select state (UF)"
+
+msgid "Ex.: Fazenda Santa Maria"
+msgstr "E.g.: Fazenda Santa Maria"
+
+msgid "Nome completo do produtor ou responsável"
+msgstr "Full name of producer or responsible person"
+
+msgid "Ex.: 13.456.789-0"
+msgstr "E.g.: 13.456.789-0"
+
+msgid "Ex.: MT-5107909-..."
+msgstr "E.g.: MT-5107909-..."
+
+msgid "Ex.: Sorriso"
+msgstr "E.g.: Sorriso"
+
+msgid "Ex.: Talhão Pivô Central"
+msgstr "E.g.: Central Pivot Plot"
+
+msgid "Ex.: Talhão Sede Norte"
+msgstr "E.g.: North HQ Plot"
+
+msgid "Ex.: Talhão 01"
+msgstr "E.g.: Plot 01"
+
+msgid "Nome do produtor"
+msgstr "Producer name"
+
+msgid "Coordenada da fazenda (WGS84)"
+msgstr "Farm coordinate (WGS84)"
+
+msgid "Fazenda / Propriedade"
+msgstr "Farm / Property"
+
+msgid "Fazendas / Propriedades"
+msgstr "Farms / Properties"
+
+msgid "Arquivo geoespacial original"
+msgstr "Original geospatial file"
+
+msgid "Geometria (WGS84)"
+msgstr "Geometry (WGS84)"
+
+msgid "Monitoramento NDVI ativo"
+msgstr "NDVI monitoring active"
+
+msgid "Camada de referência"
+msgstr "Reference layer"
+
+msgid "Identificador oficial"
+msgstr "Official identifier"
+
+msgid "Nome / Descrição"
+msgstr "Name / Description"
+
+msgid "Data de referência"
+msgstr "Reference date"
+
+msgid "Atributos originais (JSON)"
+msgstr "Original attributes (JSON)"
+
+msgid "Ativo na base atual"
+msgstr "Active in current dataset"
+
+msgid "Polígono de Camada de Referência"
+msgstr "Reference Layer Polygon"
+
+msgid "Polígonos de Camadas de Referência"
+msgstr "Reference Layer Polygons"
+
+msgid "Origem da checagem"
+msgstr "Check origin"
+
+msgid "Geometria analisada (WGS84)"
+msgstr "Analyzed geometry (WGS84)"
+
+msgid "Área analisada (ha)"
+msgstr "Analyzed area (ha)"
+
+msgid "Status de conformidade"
+msgstr "Compliance status"
+
+msgid "Sobreposição IBAMA (ha)"
+msgstr "IBAMA overlap (ha)"
+
+msgid "Sobreposição PRODES (ha)"
+msgstr "PRODES overlap (ha)"
+
+msgid "Sobreposição Terra Indígena (ha)"
+msgstr "Indigenous Land overlap (ha)"
+
+msgid "Sobreposição Unidade de Conservação (ha)"
+msgstr "Conservation Unit overlap (ha)"
+
+msgid "Sobreposição SICAR/CAR (ha)"
+msgstr "SICAR/CAR overlap (ha)"
+
+msgid "Detalhes das interseções (JSON)"
+msgstr "Intersection details (JSON)"
+
+msgid "Checagem de Conformidade"
+msgstr "Compliance Check"
+
+msgid "Checagens de Conformidade"
+msgstr "Compliance Checks"
+
+msgid "Data da imagem"
+msgstr "Image date"
+
+msgid "Satélite / Sensor"
+msgstr "Satellite / Sensor"
+
+msgid "Provedor de coleta"
+msgstr "Collection provider"
+
+msgid "Cobertura de nuvens (%)"
+msgstr "Cloud cover (%)"
+
+msgid "NDVI médio"
+msgstr "Mean NDVI"
+
+msgid "NDVI mínimo"
+msgstr "Min NDVI"
+
+msgid "NDVI máximo"
+msgstr "Max NDVI"
+
+msgid "ID da cena"
+msgstr "Scene ID"
+
+msgid "Observação NDVI"
+msgstr "NDVI Observation"
+
+msgid "Observações NDVI"
+msgstr "NDVI Observations"
+
+msgid "Não informado"
+msgstr "Not informed"
+
+msgid "Pendente"
+msgstr "Pending"
+
+msgid "Suspenso"
+msgstr "Suspended"
+
+msgid "Usuário autenticado que cadastrou a fazenda na plataforma (produtor avulso, consultor ou operador do armazém)."
+msgstr "Authenticated user who registered the farm on the platform (standalone producer, consultant, or warehouse operator)."
+
+msgid "Empresa/armazém opcional do ERP SojaCoin. Fica vazio no modo avulso (sem blockchain)."
+msgstr "Optional SojaCoin ERP company/warehouse. Left empty in standalone mode (no blockchain)."
+
+msgid "Produtor (participante ERP)"
+msgstr "Producer (ERP participant)"
+
+msgid "Participante opcional vinculado à empresa no ERP/blockchain. Fica vazio quando o usuário utiliza apenas o monitoramento avulso."
+msgstr "Optional participant linked to the company in ERP/blockchain. Empty when the user uses standalone monitoring only."
+
+msgid "Nome livre do produtor rural responsável pela fazenda (usado no modo avulso sem vínculo com participante da blockchain)."
+msgstr "Free-text name of the rural producer responsible for the farm (used in standalone mode without a blockchain participant link)."
+
+msgid "Nome de identificação da propriedade rural (ex.: Fazenda Santa Maria)."
+msgstr "Identification name of the rural property (e.g., Fazenda Santa Maria)."
+
+msgid "Inscrição Estadual (IE) do produtor/imóvel rural para conferência fiscal, opcional."
+msgstr "Producer/property State Registration (IE) for tax verification, optional."
+
+msgid "Número de registro no Cadastro Ambiental Rural (SICAR/CAR), opcional."
+msgstr "Rural Environmental Registry (SICAR/CAR) code, optional."
+
+msgid "Situação cadastral informada ou consultada para o CAR da propriedade."
+msgstr "Reported or queried CAR registration status for the property."
+
+msgid "Município onde a fazenda está localizada (opcional)."
+msgstr "Municipality where the farm is located (optional)."
+
+msgid "Sigla do estado brasileiro (ex.: MT, GO, PR), opcional."
+msgstr "Brazilian state abbreviation (e.g., MT, GO, PR), optional."
+
+msgid "Ponto geográfico de referência da fazenda/sede (longitude, latitude em WGS84 / SRID 4326), opcional."
+msgstr "Geographic reference point for the farm/headquarters (longitude, latitude in WGS84 / SRID 4326), optional."
+
+msgid "Desenhado no mapa"
+msgstr "Drawn on map"
+
+msgid "Usuário autenticado que cadastrou o talhão na plataforma (produtor avulso, consultor ou operador do armazém)."
+msgstr "Authenticated user who registered the plot on the platform (standalone producer, consultant, or warehouse operator)."
+
+msgid "Fazenda opcional à qual este talhão pertence (agrupamento por nome, produtor, IE e CAR)."
+msgstr "Optional farm this plot belongs to (grouped by name, producer, IE, and CAR)."
+
+msgid "Identificação amigável do talhão (ex.: Talhão 04 - Pivô Norte)."
+msgstr "Friendly plot name (e.g., Plot 04 - North Pivot)."
+
+msgid "Formato original pelo qual o polígono do talhão foi informado."
+msgstr "Original format in which the plot polygon was provided."
+
+msgid "Arquivo original (.kml, .kmz, .geojson ou .zip Shapefile) salvo em armazenamento privado. Fica vazio quando desenhado diretamente no mapa."
+msgstr "Original file (.kml, .kmz, .geojson, or .zip Shapefile) stored in private media. Empty when drawn directly on the map."
+
+msgid "Polígono(s) do talhão em coordenadas geográficas WGS84 (SRID 4326), indexado com GiST no PostGIS para cruzamentos espaciais rápidos."
+msgstr "Plot polygon(s) in WGS84 geographic coordinates (SRID 4326), GiST-indexed in PostGIS for fast spatial joins."
+
+msgid "Área do talhão em hectares. Calculada automaticamente no PostGIS sobre o elipsoide WGS84 (geography) caso não seja informada."
+msgstr "Plot area in hectares. Automatically calculated in PostGIS over the WGS84 ellipsoid (geography) if omitted."
+
+msgid "Indica se o worker periódico de satélite (a cada 7 dias) deve coletar novas leituras de NDVI para este talhão."
+msgstr "Indicates whether the periodic satellite worker (every 7 days) should collect new NDVI readings for this plot."
+
+msgid "IBAMA — Área Embargada"
+msgstr "IBAMA — Embargoed Area"
+
+msgid "PRODES/INPE — Desmatamento"
+msgstr "PRODES/INPE — Deforestation"
+
+msgid "SICAR/CAR — Imóvel Rural"
+msgstr "SICAR/CAR — Rural Property"
+
+msgid "FUNAI — Terra Indígena"
+msgstr "FUNAI — Indigenous Land"
+
+msgid "ICMBio — Unidade de Conservação"
+msgstr "ICMBio — Conservation Unit"
+
+msgid "Base pública oficial de origem do polígono (IBAMA, PRODES, CAR, FUNAI ou ICMBio)."
+msgstr "Official public source dataset of the polygon (IBAMA, PRODES, CAR, FUNAI, or ICMBio)."
+
+msgid "Código único do registro na base oficial (ex.: número do TAD/embargo no IBAMA, código do imóvel no SICAR/CAR ou código da Terra Indígena na FUNAI)."
+msgstr "Unique record code in the official dataset (e.g., IBAMA TAD/embargo number, SICAR/CAR property code, or FUNAI Indigenous Land code)."
+
+msgid "Nome legível da área ou propriedade na base de origem, quando disponível."
+msgstr "Human-readable name of the area or property in the source dataset, when available."
+
+msgid "Sigla opcional do estado brasileiro (ex.: MT, PA, GO) para filtros e sincronizações regionais."
+msgstr "Optional Brazilian state abbreviation (e.g., MT, PA, GO) for regional filters and syncs."
+
+msgid "Data oficial do embargo, detecção de desmatamento ou vigência informada pela base."
+msgstr "Official embargo, deforestation detection, or validity date reported by the source."
+
+msgid "Metadados extras preservados da fonte oficial (ex.: situação do CAR, ano PRODES, bioma, município ou enquadramento legal)."
+msgstr "Extra metadata preserved from the official source (e.g., CAR status, PRODES year, biome, municipality, or legal classification)."
+
+msgid "Geometria de referência em WGS84 (SRID 4326) com índice espacial GiST no PostGIS para cruzamentos rápidos de interseção."
+msgstr "Reference geometry in WGS84 (SRID 4326) with a PostGIS GiST spatial index for fast intersection checks."
+
+msgid "Indica se o polígono continua vigente na última sincronização semanal. Permite desativar registros revogados sem perder histórico."
+msgstr "Indicates whether the polygon remained active in the latest weekly sync. Allows deactivating revoked records without losing history."
+
+msgid "Data e hora da última atualização ou sincronização deste polígono no banco."
+msgstr "Date and time when this polygon was last updated or synchronized in the database."
+
+msgid "Atenção / Alerta"
+msgstr "Warning / Alert"
+
+msgid "Irregular / Bloqueado"
+msgstr "Irregular / Blocked"
+
+msgid "Landing page pública"
+msgstr "Public landing page"
+
+msgid "Cadastro/edição de talhão"
+msgstr "Plot creation/edit"
+
+msgid "Recebimento de carga (ERP)"
+msgstr "Load receipt (ERP)"
+
+msgid "Reavaliação manual"
+msgstr "Manual re-evaluation"
+
+msgid "Talhão cadastrado associado à checagem. Fica vazio em consultas avulsas feitas na landing page pública."
+msgstr "Registered plot associated with the check. Empty for ad-hoc queries from the public landing page."
+
+msgid "Usuário autenticado que disparou a checagem; nulo em consultas anônimas."
+msgstr "Authenticated user who triggered the check; null for anonymous queries."
+
+msgid "Contexto em que a verificação socioambiental foi executada."
+msgstr "Context in which the socio-environmental check was executed."
+
+msgid "Snapshot da geometria verificada em WGS84 (SRID 4326), preservado mesmo se o talhão for alterado depois ou se a consulta vier da landing page."
+msgstr "Snapshot of the checked geometry in WGS84 (SRID 4326), preserved even if the plot is later edited or queried from the landing page."
+
+msgid "Área total da geometria analisada em hectares, calculada via PostGIS."
+msgstr "Total area of the analyzed geometry in hectares, calculated via PostGIS."
+
+msgid "Classificação consolidada da checagem: conforme, atenção ou bloqueado."
+msgstr "Consolidated check classification: compliant, warning, or blocked."
+
+msgid "Área em hectares sobreposta a polígonos de embargo do IBAMA."
+msgstr "Area in hectares overlapping IBAMA embargo polygons."
+
+msgid "Área em hectares sobreposta a alertas/polígonos PRODES/INPE."
+msgstr "Area in hectares overlapping PRODES/INPE deforestation alerts/polygons."
+
+msgid "Área em hectares sobreposta a Terras Indígenas (FUNAI)."
+msgstr "Area in hectares overlapping Indigenous Lands (FUNAI)."
+
+msgid "Área em hectares sobreposta a Unidades de Conservação (ICMBio)."
+msgstr "Area in hectares overlapping Conservation Units (ICMBio)."
+
+msgid "Área em hectares sobreposta a perímetros cadastrados no SICAR/CAR."
+msgstr "Area in hectares overlapping perimeters registered in SICAR/CAR."
+
+msgid "Lista estruturada dos polígonos atingidos (camada, external_id, nome, hectares sobrepostos e data de referência) para exibição em relatório."
+msgstr "Structured list of intersecting polygons (layer, external_id, name, overlapping hectares, and reference date) for report display."
+
+msgid "Manual / Teste"
+msgstr "Manual / Test"
+
+msgid "Talhão monitorado ao qual pertence esta leitura de índice de vegetação (NDVI)."
+msgstr "Monitored plot to which this vegetation index (NDVI) reading belongs."
+
+msgid "Data de aquisição da cena de satélite sobre a área do talhão."
+msgstr "Acquisition date of the satellite scene over the plot area."
+
+msgid "Constelação ou sensor de origem da imagem (ex.: Sentinel-2, Landsat-8)."
+msgstr "Satellite constellation or sensor source of the image (e.g., Sentinel-2, Landsat-8)."
+
+msgid "Conector utilizado para extrair os valores de NDVI."
+msgstr "Connector used to extract NDVI values."
+
+msgid "Percentual estimado de nuvens sobre a cena/talhão (0,00% a 100,00%)."
+msgstr "Estimated cloud cover percentage over the scene/plot (0.00% to 100.00%)."
+
+msgid "Valor médio de NDVI no polígono do talhão (escala de -1,0000 a +1,0000)."
+msgstr "Mean NDVI value in the plot polygon (-1.0000 to +1.0000 scale)."
+
+msgid "Menor valor de NDVI registrado dentro do polígono do talhão na data."
+msgstr "Minimum NDVI value recorded within the plot polygon on that date."
+
+msgid "Maior valor de NDVI registrado dentro do polígono do talhão na data."
+msgstr "Maximum NDVI value recorded within the plot polygon on that date."
+
+msgid "Identificador opcional da cena no provedor de satélite para rastreabilidade."
+msgstr "Optional scene identifier in the satellite provider for traceability."
+
+msgid "Consulta pública"
+msgstr "Public query"
+
+msgid "O participante selecionado deve pertencer à mesma empresa vinculada à fazenda."
+msgstr "The selected participant must belong to the same company linked to the farm."
+
+msgid "O NDVI mínimo não pode ser maior que o NDVI médio."
+msgstr "Minimum NDVI cannot be greater than mean NDVI."
+
+msgid "O NDVI máximo não pode ser menor que o NDVI médio."
+msgstr "Maximum NDVI cannot be less than mean NDVI."
+
+msgid "A geometria deve ser um Polígono ou MultiPolígono."
+msgstr "Geometry must be a Polygon or MultiPolygon."
+
+msgid "A geometria do talhão deve ser do tipo Polígono ou MultiPolígono."
+msgstr "Plot geometry must be of type Polygon or MultiPolygon."
+
+msgid "A geometria do talhão não pode estar vazia."
+msgstr "Plot geometry cannot be empty."
+
+msgid "Não foi possível calcular uma área positiva para o polígono."
+msgstr "Could not calculate a positive area for the polygon."
+
+#, python-format
+msgid "Geometria topologicamente inválida (ex.: auto-interseção): %(reason)s"
+msgstr "Topologically invalid geometry (e.g., self-intersection): %(reason)s"
+
+msgid "Geometria inválida: não foi possível interpretar os dados."
+msgstr "Invalid geometry: could not parse geometry data."
+
+#, python-format
+msgid "Fazenda \"%(name)s\" excluída com sucesso."
+msgstr "Farm \"%(name)s\" deleted successfully."
+
+msgid "Fazenda cadastrada com sucesso."
+msgstr "Farm registered successfully."
+
+msgid "Dados da fazenda atualizados."
+msgstr "Farm details updated."
+
+#, python-format
+msgid "%(count)s talhões importados com sucesso (%(area)s ha no total)."
+msgstr "%(count)s plots imported successfully (%(area)s ha total)."
+
+#, python-format
+msgid "Monitoramento NDVI ativado para \"%(name)s\"."
+msgstr "NDVI monitoring enabled for \"%(name)s\"."
+
+#, python-format
+msgid "Monitoramento NDVI pausado para \"%(name)s\"."
+msgstr "NDVI monitoring paused for \"%(name)s\"."
+
+#, python-format
+msgid "Talhão \"%(name)s\" salvo com %(area)s ha."
+msgstr "Plot \"%(name)s\" saved with %(area)s ha."
+
+#, python-format
+msgid "Talhão \"%(name)s\" excluído com sucesso."
+msgstr "Plot \"%(name)s\" deleted successfully."
+
+msgid "Talhão atualizado com sucesso."
+msgstr "Plot updated successfully."
+
+msgid "Atenção: checagem automática detectou sobreposição impeditiva."
+msgstr "Warning: automatic check detected a blocking overlap."
+
+#, python-format
+msgid "Conformidade automática: %(blocked)s com bloqueio, %(warning)s com alerta."
+msgstr "Automatic compliance: %(blocked)s blocked, %(warning)s with warnings."
+
+#, python-format
+msgid "Verificação concluída: sobreposição impeditiva detectada para \"%(name)s\"."
+msgstr "Check completed: blocking overlap detected for \"%(name)s\"."
+
+msgid "Checagem automática registrou alerta socioambiental."
+msgstr "Automatic check recorded a socio-environmental warning."
+
+#, python-format
+msgid "Verificação concluída com alerta para \"%(name)s\"."
+msgstr "Check completed with warning for \"%(name)s\"."
+
+#, python-format
+msgid "Verificação concluída: \"%(name)s\" está conforme nas camadas ativas."
+msgstr "Check completed: \"%(name)s\" is compliant across active layers."

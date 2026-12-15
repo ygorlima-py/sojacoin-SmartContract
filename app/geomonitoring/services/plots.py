@@ -9,16 +9,20 @@ from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from django.db import transaction
 
 from geomonitoring.exceptions import FieldPlotError
-from geomonitoring.models import FarmProperty, FieldPlot
+from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
 from geomonitoring.rules import require_plot_access, require_plot_target_farm
+from geomonitoring.services.compliance import check_polygon_compliance
 from geomonitoring.services.geo_import import parse_geo_file, parse_geojson_payload
+from geomonitoring.services.satellite_sync import trigger_initial_plot_collection
 from geomonitoring.types import GeoImportResult, ParsedFieldPlot, PlotCreationResult
+from integrations.satellite_types import SatelliteProvider
 
 _UNSET: Any = object()
 MAX_PLOT_NAME_LENGTH = 120
@@ -30,10 +34,11 @@ def import_field_plots_from_file(
     *,
     farm_property: FarmProperty | None = None,
     company_id: int | None = None,
-    crop_season: str = "",
     custom_name: str = "",
     plot_names: Sequence[str] | None = None,
     is_monitoring_active: bool = True,
+    collect_initial_satellite: bool | None = None,
+    satellite_provider: SatelliteProvider | None = None,
 ) -> PlotCreationResult:
     """Parse an uploaded geospatial file and persist 1 or N `FieldPlot` records atomically.
 
@@ -55,10 +60,11 @@ def import_field_plots_from_file(
         farm_property=farm_property,
         import_result=import_result,
         source_bytes=source_bytes,
-        crop_season=crop_season,
         custom_name=custom_name,
         plot_names=plot_names,
         is_monitoring_active=is_monitoring_active,
+        collect_initial_satellite=collect_initial_satellite,
+        satellite_provider=satellite_provider,
     )
 
 
@@ -68,10 +74,11 @@ def create_field_plots_from_geojson(
     *,
     farm_property: FarmProperty | None = None,
     company_id: int | None = None,
-    crop_season: str = "",
     custom_name: str = "",
     plot_names: Sequence[str] | None = None,
     is_monitoring_active: bool = True,
+    collect_initial_satellite: bool | None = None,
+    satellite_provider: SatelliteProvider | None = None,
 ) -> PlotCreationResult:
     """Validate an external/Leaflet GeoJSON payload and persist 1 or N `FieldPlot` records."""
     context = require_plot_target_farm(
@@ -90,10 +97,11 @@ def create_field_plots_from_geojson(
         farm_property=farm_property,
         import_result=import_result,
         source_bytes=None,
-        crop_season=crop_season,
         custom_name=custom_name,
         plot_names=plot_names,
         is_monitoring_active=is_monitoring_active,
+        collect_initial_satellite=collect_initial_satellite,
+        satellite_provider=satellite_provider,
     )
 
 
@@ -102,10 +110,11 @@ def update_field_plot(
     field_plot: FieldPlot,
     *,
     name: str | None = None,
-    crop_season: str | None = None,
     farm_property: FarmProperty | None = _UNSET,
     is_monitoring_active: bool | None = None,
     geojson_payload: str | bytes | dict[str, Any] | None = None,
+    collect_initial_satellite: bool | None = None,
+    satellite_provider: SatelliteProvider | None = None,
 ) -> FieldPlot:
     """Update metadata, farm association, NDVI monitoring toggle, or geometry of one plot."""
     context = require_plot_access(actor, field_plot, manage=True)
@@ -126,13 +135,11 @@ def update_field_plot(
             raise FieldPlotError("O nome do talhão não pode ficar vazio.", code="missing_plot_name")
         field_plot.name = cleaned_name[:MAX_PLOT_NAME_LENGTH]
 
-    if crop_season is not None:
-        field_plot.crop_season = crop_season.strip()
-
     if is_monitoring_active is not None:
         field_plot.is_monitoring_active = bool(is_monitoring_active)
 
-    if geojson_payload is not None:
+    geometry_changed = geojson_payload is not None
+    if geometry_changed:
         parsed_result = parse_geojson_payload(
             geojson_payload,
             source_format=FieldPlot.SourceFormat.DRAWN,
@@ -147,7 +154,26 @@ def update_field_plot(
         field_plot.area_ha = parsed_plot.area_ha
         field_plot.source_format = FieldPlot.SourceFormat.DRAWN
 
-    _clean_and_save_plot(field_plot)
+    with transaction.atomic():
+        _clean_and_save_plot(field_plot)
+        if geometry_changed or not field_plot.compliance_checks.exists():
+            check_polygon_compliance(
+                field_plot.geom,
+                actor=context.user,
+                field_plot=field_plot,
+                origin=ComplianceCheck.Origin.PLOT_SAVE,
+                save=True,
+            )
+
+    should_collect = _should_trigger_initial_collection(
+        collect_initial_satellite=collect_initial_satellite,
+        satellite_provider=satellite_provider,
+    )
+    if should_collect and (
+        geometry_changed
+        or (field_plot.is_monitoring_active and not field_plot.optical_observations.exists())
+    ):
+        trigger_initial_plot_collection([field_plot], provider=satellite_provider)
     return field_plot
 
 
@@ -176,10 +202,11 @@ def _persist_parsed_plots(
     farm_property: FarmProperty | None,
     import_result: GeoImportResult,
     source_bytes: bytes | None,
-    crop_season: str,
     custom_name: str,
     plot_names: Sequence[str] | None,
     is_monitoring_active: bool,
+    collect_initial_satellite: bool | None = None,
+    satellite_provider: SatelliteProvider | None = None,
 ) -> PlotCreationResult:
     """Persist all `ParsedFieldPlot` entries atomically and return `PlotCreationResult`."""
     resolved_names = _resolve_plot_names(
@@ -187,8 +214,8 @@ def _persist_parsed_plots(
         custom_name=custom_name,
         plot_names=plot_names,
     )
-    cleaned_season = (crop_season or "").strip()
     created_plots: list[FieldPlot] = []
+    created_checks: list[ComplianceCheck] = []
     stored_file_name: str | None = None
 
     with transaction.atomic():
@@ -197,7 +224,6 @@ def _persist_parsed_plots(
                 created_by=creator,
                 farm_property=farm_property,
                 name=resolved_names[position],
-                crop_season=cleaned_season,
                 source_format=import_result.source_format,
                 geom=parsed_plot.geom,
                 area_ha=parsed_plot.area_ha,
@@ -218,14 +244,43 @@ def _persist_parsed_plots(
             _clean_and_save_plot(plot)
             if stored_file_name is None and plot.source_file:
                 stored_file_name = plot.source_file.name
+            check_result = check_polygon_compliance(
+                plot.geom,
+                actor=creator,
+                field_plot=plot,
+                origin=ComplianceCheck.Origin.PLOT_SAVE,
+                save=True,
+            )
+            if check_result.compliance_check is not None:
+                created_checks.append(check_result.compliance_check)
             created_plots.append(plot)
 
     total_area_ha = sum((plot.area_ha for plot in created_plots), start=Decimal("0.0000"))
+    if _should_trigger_initial_collection(
+        collect_initial_satellite=collect_initial_satellite,
+        satellite_provider=satellite_provider,
+    ):
+        trigger_initial_plot_collection(created_plots, provider=satellite_provider)
+
     return PlotCreationResult(
         plots=tuple(created_plots),
         source_format=import_result.source_format,
         total_area_ha=total_area_ha,
+        compliance_checks=tuple(created_checks),
     )
+
+
+def _should_trigger_initial_collection(
+    *,
+    collect_initial_satellite: bool | None,
+    satellite_provider: SatelliteProvider | None,
+) -> bool:
+    """Determine whether initial satellite sync should run after saving/updating plots."""
+    if collect_initial_satellite is not None:
+        return collect_initial_satellite
+    if satellite_provider is not None:
+        return True
+    return bool(getattr(settings, "GEOMONITORING_AUTO_COLLECT_ON_SAVE", False))
 
 
 def _resolve_plot_names(

@@ -4,19 +4,31 @@ Keeps ORM annotations, permission-scoped filtering, KPI calculations, and Leafle
 GeoJSON FeatureCollection serialization inside services rather than Django views.
 """
 
+from collections import defaultdict
 from collections.abc import Iterable
+from datetime import timedelta
 from decimal import Decimal
 import json
 from typing import Any
 
 from django.contrib.auth.models import AbstractBaseUser
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from companies.models import Company
-from geomonitoring.models import FarmProperty, FieldPlot
+from geomonitoring.models import (
+    ComplianceCheck,
+    FarmClimateObservation,
+    FarmProperty,
+    FieldPlot,
+    PlotLandUseHistory,
+    PlotOpticalObservation,
+    PlotSarObservation,
+)
 from geomonitoring.rules import (
     require_company_monitoring_access,
     require_farm_access,
@@ -24,10 +36,12 @@ from geomonitoring.rules import (
     visible_farms_for_user,
     visible_plots_for_user,
 )
+from geomonitoring.services.compliance import build_compliance_overlaps_geojson
 from geomonitoring.types import (
     ErpFarmDetailData,
     ErpMonitoringDashboardData,
     ErpPlotDetailData,
+    FarmPlotSummaryRow,
     FarmSummaryRow,
 )
 from participants.models import Participant
@@ -53,9 +67,15 @@ def get_erp_monitoring_dashboard(
         )
         .order_by("name")
     )
+    latest_status_subquery = (
+        ComplianceCheck.objects.filter(field_plot_id=OuterRef("pk"))
+        .order_by("-created_at", "-pk")
+        .values("status")[:1]
+    )
     plots_qs = (
         visible_plots_for_user(user, company=company)
         .select_related("farm_property", "farm_property__participant")
+        .annotate(latest_compliance_status=Subquery(latest_status_subquery))
         .order_by("-created_at")
     )
 
@@ -77,18 +97,41 @@ def get_erp_monitoring_dashboard(
             | Q(farm_property__name__icontains=cleaned_query)
             | Q(farm_property__participant__name__icontains=cleaned_query)
             | Q(farm_property__car_code__icontains=cleaned_query)
-            | Q(crop_season__icontains=cleaned_query)
         )
 
+    plots = list(plots_qs)
+    farm_status_counts: dict[int, dict[str, int]] = defaultdict(
+        lambda: {"clean": 0, "warning": 0, "blocked": 0, "checked": 0}
+    )
+    blocked_plots = 0
+    warning_plots = 0
+    clean_plots = 0
+    unchecked_plots = 0
+    for plot in plots:
+        status = getattr(plot, "latest_compliance_status", None) or ""
+        if status == ComplianceCheck.Status.BLOCKED:
+            blocked_plots += 1
+        elif status == ComplianceCheck.Status.WARNING:
+            warning_plots += 1
+        elif status == ComplianceCheck.Status.CLEAN:
+            clean_plots += 1
+        else:
+            unchecked_plots += 1
+
+        if plot.farm_property_id and status in ("clean", "warning", "blocked"):
+            bucket = farm_status_counts[plot.farm_property_id]
+            bucket[status] += 1
+            bucket["checked"] += 1
+
     farm_rows = tuple(
-        FarmSummaryRow(
+        _build_farm_summary_row(
             farm=farm,
             plot_count=int(farm.plot_count_agg or 0),
             total_area_ha=farm.total_area_agg or Decimal("0.0000"),
+            counts=farm_status_counts.get(farm.pk),
         )
         for farm in farms_qs
     )
-    plots = list(plots_qs)
     total_area_ha = sum((plot.area_ha for plot in plots), start=Decimal("0.0000"))
     active_monitoring_plots = sum(1 for plot in plots if plot.is_monitoring_active)
 
@@ -101,6 +144,10 @@ def get_erp_monitoring_dashboard(
         active_monitoring_plots=active_monitoring_plots,
         search_query=cleaned_query,
         selected_participant_id=participant_id,
+        blocked_plots=blocked_plots,
+        warning_plots=warning_plots,
+        clean_plots=clean_plots,
+        unchecked_plots=unchecked_plots,
     )
 
 
@@ -117,11 +164,93 @@ def get_erp_farm_detail(
     )
     context = require_farm_access(user, farm, manage=False)
 
-    plots = tuple(
-        farm.field_plots.select_related("created_by").order_by("name", "-created_at")
+    latest_check_id_subquery = (
+        ComplianceCheck.objects.filter(field_plot_id=OuterRef("pk"))
+        .order_by("-created_at", "-pk")
+        .values("pk")[:1]
     )
+    latest_optical_id_subquery = (
+        PlotOpticalObservation.objects.filter(field_plot_id=OuterRef("pk"))
+        .order_by("-observed_at", "-pk")
+        .values("pk")[:1]
+    )
+    latest_eudr_alert_subquery = (
+        PlotLandUseHistory.objects.filter(field_plot_id=OuterRef("pk"))
+        .order_by("-year", "-pk")
+        .values("eudr_conversion_alert")[:1]
+    )
+    plots = tuple(
+        farm.field_plots.select_related("created_by")
+        .annotate(
+            latest_compliance_id=Subquery(latest_check_id_subquery),
+            latest_optical_id=Subquery(latest_optical_id_subquery),
+            latest_eudr_alert=Subquery(latest_eudr_alert_subquery),
+        )
+        .order_by("name", "-created_at")
+    )
+    latest_ids = [
+        plot.latest_compliance_id
+        for plot in plots
+        if getattr(plot, "latest_compliance_id", None)
+    ]
+    latest_optical_ids = [
+        plot.latest_optical_id
+        for plot in plots
+        if getattr(plot, "latest_optical_id", None)
+    ]
+    checks_by_id = ComplianceCheck.objects.in_bulk(latest_ids) if latest_ids else {}
+    optical_by_id = (
+        PlotOpticalObservation.objects.in_bulk(latest_optical_ids)
+        if latest_optical_ids
+        else {}
+    )
+    plot_rows = tuple(
+        FarmPlotSummaryRow(
+            plot=plot,
+            latest_check=checks_by_id.get(getattr(plot, "latest_compliance_id", None)),
+            latest_ndvi=(
+                optical_by_id[plot.latest_optical_id].ndvi_mean
+                if getattr(plot, "latest_optical_id", None) in optical_by_id
+                else None
+            ),
+            latest_ndvi_date=(
+                optical_by_id[plot.latest_optical_id].observed_at
+                if getattr(plot, "latest_optical_id", None) in optical_by_id
+                else None
+            ),
+            eudr_alert=bool(getattr(plot, "latest_eudr_alert", False)),
+        )
+        for plot in plots
+    )
+    compliance_status_by_plot = {
+        row.plot.pk: row.latest_check.status
+        for row in plot_rows
+        if row.latest_check is not None
+    }
     total_area_ha = sum((plot.area_ha for plot in plots), start=Decimal("0.0000"))
     active_monitoring_plots = sum(1 for plot in plots if plot.is_monitoring_active)
+
+    climate_observations = tuple(
+        reversed(
+            list(
+                farm.climate_observations.order_by("-period_end", "-period_start", "-pk")[:12]
+            )
+        )
+    )
+    recent_window = climate_observations[-4:]
+    recent_rain_values = [
+        obs.rain_chirps_mm if obs.rain_chirps_mm is not None else obs.rain_era5_mm
+        for obs in recent_window
+        if obs.rain_chirps_mm is not None or obs.rain_era5_mm is not None
+    ]
+    recent_temp_values = [
+        obs.temp_max_c for obs in recent_window if obs.temp_max_c is not None
+    ]
+    recent_et_values = [
+        obs.evaporation_era5_mm
+        for obs in recent_window
+        if obs.evaporation_era5_mm is not None
+    ]
 
     return ErpFarmDetailData(
         actor_context=context,
@@ -129,12 +258,26 @@ def get_erp_farm_detail(
         plots=plots,
         total_area_ha=total_area_ha,
         active_monitoring_plots=active_monitoring_plots,
-        plots_geojson=serialize_plots_to_geojson(plots, company_id=company.pk),
+        plots_geojson=serialize_plots_to_geojson(
+            plots,
+            company_id=company.pk,
+            compliance_status_by_plot=compliance_status_by_plot,
+        ),
         farm_point_geojson=(
             serialize_farm_points_to_geojson([farm], company_id=company.pk)
             if farm.location is not None
             else None
         ),
+        plot_rows=plot_rows,
+        climate_observations=climate_observations,
+        climate_chart_payload=_build_climate_chart_payload(climate_observations),
+        recent_rain_mm=sum(recent_rain_values, start=Decimal("0.00")) if recent_rain_values else None,
+        recent_temp_max_c=(
+            (sum(recent_temp_values, start=Decimal("0.00")) / Decimal(len(recent_temp_values))).quantize(Decimal("0.1"))
+            if recent_temp_values
+            else None
+        ),
+        recent_et_mm=sum(recent_et_values, start=Decimal("0.00")) if recent_et_values else None,
     )
 
 
@@ -143,7 +286,7 @@ def get_erp_plot_detail(
     company: Company,
     plot_id: int,
 ) -> ErpPlotDetailData:
-    """Load one company `FieldPlot`, GeoJSON geometry, compliance snapshot, and NDVI count."""
+    """Load one company `FieldPlot`, GeoJSON geometry, compliance snapshot, and satellite series."""
     plot = get_object_or_404(
         FieldPlot.objects.select_related(
             "farm_property",
@@ -155,15 +298,76 @@ def get_erp_plot_detail(
         farm_property__company=company,
     )
     context = require_plot_access(user, plot, manage=False)
-    latest_check = plot.compliance_checks.order_by("-created_at").first()
-    ndvi_count = plot.ndvi_observations.count()
+    compliance_history = tuple(
+        plot.compliance_checks.select_related("checked_by").order_by("-created_at", "-pk")[:5]
+    )
+    latest_check = compliance_history[0] if compliance_history else None
+    recent_cutoff = timezone.localdate() - timedelta(days=180)
+    optical_observations = tuple(
+        reversed(
+            list(
+                plot.optical_observations.filter(
+                    observed_at__gte=recent_cutoff,
+                    ndvi_mean__isnull=False,
+                ).order_by("-observed_at", "-pk")[:48]
+            )
+        )
+    )
+    sar_observations = tuple(
+        reversed(
+            list(
+                plot.sar_observations.filter(
+                    observed_at__gte=recent_cutoff,
+                ).order_by("-observed_at", "-pk")[:48]
+            )
+        )
+    )
+    land_use_history = tuple(plot.land_use_histories.order_by("-year", "-pk")[:10])
+
+    ndvi_count = plot.optical_observations.filter(ndvi_mean__isnull=False).count()
+    latest_optical = optical_observations[-1] if optical_observations else None
+    latest_sar = sar_observations[-1] if sar_observations else None
+    heterogeneity_alert = bool(
+        latest_optical is not None
+        and latest_optical.ndvi_std_dev is not None
+        and latest_optical.ndvi_std_dev >= Decimal("0.12")
+    )
+    eudr_has_alert = any(item.eudr_conversion_alert for item in land_use_history)
+    eudr_loss_pct = next(
+        (
+            item.post_2020_native_veg_loss_pct
+            for item in land_use_history
+            if item.post_2020_native_veg_loss_pct is not None
+        ),
+        None,
+    )
+
+    status_map = {plot.pk: latest_check.status} if latest_check is not None else None
 
     return ErpPlotDetailData(
         actor_context=context,
         plot=plot,
-        plot_geojson=serialize_plots_to_geojson([plot], company_id=company.pk),
+        plot_geojson=serialize_plots_to_geojson(
+            [plot],
+            company_id=company.pk,
+            compliance_status_by_plot=status_map,
+        ),
         latest_compliance_check=latest_check,
+        compliance_history=compliance_history,
         ndvi_observation_count=ndvi_count,
+        overlaps_geojson=build_compliance_overlaps_geojson(plot, latest_check),
+        latest_optical=latest_optical,
+        latest_sar=latest_sar,
+        optical_observations=optical_observations,
+        sar_observations=sar_observations,
+        land_use_history=land_use_history,
+        eudr_native_veg_pct_post_2020=eudr_loss_pct,
+        eudr_has_alert=eudr_has_alert,
+        vigor_stage_label=_classify_vigor_stage(latest_optical),
+        heterogeneity_alert=heterogeneity_alert,
+        optical_chart_payload=_build_optical_chart_payload(optical_observations),
+        sar_chart_payload=_build_sar_chart_payload(sar_observations),
+        land_use_rows=_build_land_use_rows(land_use_history),
     )
 
 
@@ -198,9 +402,11 @@ def serialize_plots_to_geojson(
     plots: Iterable[FieldPlot],
     *,
     company_id: int | None = None,
+    compliance_status_by_plot: dict[int, str] | None = None,
 ) -> dict[str, Any]:
     """Serialize `FieldPlot` geometries into an RFC 7946 GeoJSON FeatureCollection."""
     features: list[dict[str, Any]] = []
+    status_lookup = compliance_status_by_plot or {}
     for plot in plots:
         if plot.geom is None:
             continue
@@ -221,14 +427,49 @@ def serialize_plots_to_geojson(
                     "id": plot.pk,
                     "name": plot.name,
                     "farm_name": plot.farm_property.name if plot.farm_property_id else "",
-                    "crop_season": plot.crop_season,
                     "area_ha": f"{plot.area_ha:.2f}" if plot.area_ha is not None else "0.00",
                     "is_monitoring_active": plot.is_monitoring_active,
+                    "compliance_status": status_lookup.get(plot.pk, ""),
                     "detail_url": detail_url,
                 },
             }
         )
     return {"type": "FeatureCollection", "features": features}
+
+
+def _build_farm_summary_row(
+    *,
+    farm: FarmProperty,
+    plot_count: int,
+    total_area_ha: Decimal,
+    counts: dict[str, int] | None,
+) -> FarmSummaryRow:
+    """Assemble `FarmSummaryRow` with rolled-up compliance severity across its plots."""
+    resolved_counts = counts or {"clean": 0, "warning": 0, "blocked": 0, "checked": 0}
+    clean = resolved_counts["clean"]
+    warning = resolved_counts["warning"]
+    blocked = resolved_counts["blocked"]
+    checked = resolved_counts["checked"]
+
+    if blocked > 0:
+        status = ComplianceCheck.Status.BLOCKED
+    elif warning > 0:
+        status = ComplianceCheck.Status.WARNING
+    elif clean > 0:
+        status = ComplianceCheck.Status.CLEAN
+    else:
+        status = ""
+
+    return FarmSummaryRow(
+        farm=farm,
+        plot_count=plot_count,
+        total_area_ha=total_area_ha,
+        compliance_status=status,
+        checked_plot_count=checked,
+        clean_plot_count=clean,
+        warning_plot_count=warning,
+        blocked_plot_count=blocked,
+    )
 
 
 def serialize_farm_points_to_geojson(
@@ -264,3 +505,139 @@ def serialize_farm_points_to_geojson(
             }
         )
     return {"type": "FeatureCollection", "features": features}
+
+
+def _float_or_none(value: Decimal | None) -> float | None:
+    """Convert an optional `Decimal` to `float` for JSON chart payloads."""
+    return float(value) if value is not None else None
+
+
+def _classify_vigor_stage(obs: PlotOpticalObservation | None) -> str:
+    """Return a plain-language vigor stage label from the latest optical reading."""
+    if obs is None or obs.ndvi_mean is None:
+        return ""
+    ndvi = obs.ndvi_mean
+    if ndvi < Decimal("0.25"):
+        return _("Solo exposto / Pré-plantio")
+    if ndvi < Decimal("0.45"):
+        return _("Emergência / Desenvolvimento inicial")
+    if ndvi < Decimal("0.70"):
+        return _("Crescimento vegetativo")
+    return _("Dossel fechado / Pico vegetativo")
+
+
+def _build_optical_chart_payload(
+    observations: Iterable[PlotOpticalObservation],
+) -> dict[str, Any]:
+    """Serialize chronological optical indices and valid-pixel coverage for Chart.js."""
+    labels: list[str] = []
+    dates: list[str] = []
+    valid_pixel_pct: list[float | None] = []
+    ndvi: list[float | None] = []
+    ndre: list[float | None] = []
+    evi: list[float | None] = []
+    ndmi: list[float | None] = []
+    bsi: list[float | None] = []
+    ndvi_p10: list[float | None] = []
+    ndvi_p90: list[float | None] = []
+
+    for obs in observations:
+        labels.append(obs.observed_at.strftime("%d/%m/%y"))
+        dates.append(obs.observed_at.isoformat())
+        valid_pixel_pct.append(_float_or_none(obs.valid_pixel_pct))
+        ndvi.append(_float_or_none(obs.ndvi_mean))
+        ndre.append(_float_or_none(obs.ndre_mean))
+        evi.append(_float_or_none(obs.evi_mean))
+        ndmi.append(_float_or_none(obs.ndmi_mean))
+        bsi.append(_float_or_none(obs.bsi_mean))
+        ndvi_p10.append(_float_or_none(obs.ndvi_p10))
+        ndvi_p90.append(_float_or_none(obs.ndvi_p90))
+
+    return {
+        "labels": labels,
+        "dates": dates,
+        "valid_pixel_pct": valid_pixel_pct,
+        "ndvi": ndvi,
+        "ndre": ndre,
+        "evi": evi,
+        "ndmi": ndmi,
+        "bsi": bsi,
+        "ndvi_p10": ndvi_p10,
+        "ndvi_p90": ndvi_p90,
+    }
+
+
+def _build_sar_chart_payload(
+    observations: Iterable[PlotSarObservation],
+) -> dict[str, Any]:
+    """Serialize Sentinel-1 SAR backscatter separated by orbital pass direction."""
+    ascending: list[dict[str, Any]] = []
+    descending: list[dict[str, Any]] = []
+
+    for obs in observations:
+        point = {
+            "date": obs.observed_at.isoformat(),
+            "label": obs.observed_at.strftime("%d/%m/%y"),
+            "vh_db": _float_or_none(obs.vh_db),
+            "vv_db": _float_or_none(obs.vv_db),
+            "vh_vv_diff_db": _float_or_none(obs.vh_vv_diff_db),
+            "orbit": obs.relative_orbit_number,
+        }
+        if obs.orbit_pass == PlotSarObservation.OrbitPass.ASCENDING:
+            ascending.append(point)
+        else:
+            descending.append(point)
+
+    return {
+        "ascending": ascending,
+        "descending": descending,
+    }
+
+
+def _build_land_use_rows(
+    history: Iterable[PlotLandUseHistory],
+) -> tuple[dict[str, Any], ...]:
+    """Format annual MapBiomas land-use rows for stacked progress bars."""
+    rows: list[dict[str, Any]] = []
+    for item in history:
+        rows.append(
+            {
+                "year": item.year,
+                "collection": item.mapbiomas_collection,
+                "agriculture_pct": float(item.agriculture_pct),
+                "pasture_pct": float(item.pasture_pct),
+                "native_veg_pct": float(item.native_veg_pct),
+                "other_pct": float(item.other_pct),
+                "eudr_conversion_alert": item.eudr_conversion_alert,
+                "post_2020_loss_pct": (
+                    float(item.post_2020_native_veg_loss_pct)
+                    if item.post_2020_native_veg_loss_pct is not None
+                    else None
+                ),
+            }
+        )
+    return tuple(rows)
+
+
+def _build_climate_chart_payload(
+    observations: Iterable[FarmClimateObservation],
+) -> dict[str, Any]:
+    """Serialize weekly farm rainfall and temperature series for Chart.js."""
+    labels: list[str] = []
+    rain_mm: list[float | None] = []
+    temp_max_c: list[float | None] = []
+    et_mm: list[float | None] = []
+
+    for obs in observations:
+        labels.append(obs.period_end.strftime("%d/%m"))
+        rain = obs.rain_chirps_mm if obs.rain_chirps_mm is not None else obs.rain_era5_mm
+        rain_mm.append(_float_or_none(rain))
+        temp_max_c.append(_float_or_none(obs.temp_max_c))
+        et_mm.append(_float_or_none(obs.evaporation_era5_mm))
+
+    return {
+        "labels": labels,
+        "rain_mm": rain_mm,
+        "temp_max_c": temp_max_c,
+        "et_mm": et_mm,
+    }

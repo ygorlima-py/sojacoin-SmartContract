@@ -5,8 +5,10 @@ to the database so callers can reuse it across single/batch farm plot imports,
 map-drawn GeoJSON, and ad-hoc public compliance checks.
 """
 
+from collections.abc import Iterator
 from decimal import Decimal
 import json
+import logging
 from pathlib import Path
 import stat
 import tempfile
@@ -17,6 +19,7 @@ import zipfile
 from django.conf import settings
 from django.contrib.gis.gdal import DataSource, GDALException
 from django.contrib.gis.geos import GEOSException, GEOSGeometry, MultiPolygon, Polygon
+from django.core.exceptions import ValidationError as DjangoValidationError
 from pydantic import ValidationError
 
 from geomonitoring.exceptions import GeoImportError
@@ -30,11 +33,15 @@ from geomonitoring.types import (
 )
 from geomonitoring.utils.geometry import calculate_area_ha, normalize_to_multipolygon
 
+logger = logging.getLogger(__name__)
+
 TARGET_SRID = 4326
 DEFAULT_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
 DEFAULT_MAX_PLOTS_PER_UPLOAD = 200
 MAX_ARCHIVE_ENTRIES = 100
 MAX_ARCHIVE_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+DEFAULT_REFERENCE_MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024 * 1024
+DEFAULT_REFERENCE_MAX_UNCOMPRESSED_BYTES = 4 * 1024 * 1024 * 1024
 MAX_PLOT_NAME_LENGTH = 120
 
 SUPPORTED_EXTENSIONS: dict[str, str] = {
@@ -43,6 +50,10 @@ SUPPORTED_EXTENSIONS: dict[str, str] = {
     ".kml": FieldPlot.SourceFormat.KML,
     ".kmz": FieldPlot.SourceFormat.KMZ,
     ".zip": FieldPlot.SourceFormat.SHAPEFILE,
+}
+REFERENCE_FILE_EXTENSIONS: dict[str, str] = {
+    **SUPPORTED_EXTENSIONS,
+    ".gpkg": "gpkg",
 }
 
 NAME_ATTRIBUTE_CANDIDATES: tuple[str, ...] = (
@@ -94,6 +105,117 @@ def parse_geo_file(uploaded_file: Any) -> GeoImportResult:
     )
 
 
+def iter_geo_file_batches(
+    file_source: Path | str | Any,
+    *,
+    batch_size: int = 500,
+    max_file_bytes: int | None = None,
+    max_uncompressed_bytes: int | None = None,
+    max_plots: int | None = None,
+    skip_invalid_geometries: bool = False,
+) -> Iterator[tuple[str, tuple[ParsedFieldPlot, ...]]]:
+    """Stream normalized polygons from a geo file in bounded batches without loading all rows in RAM.
+
+    Accepts either a local filesystem `Path`/`str` (reading `.geojson`/`.kml` directly and
+    unpacking `.zip`/`.kmz` once into a temp dir) or an uploaded file-like stream. Yields
+    `(source_filename, batch_tuple)` pairs of up to `batch_size` `ParsedFieldPlot` records.
+    """
+    resolved_batch_size = max(1, int(batch_size))
+    resolved_max_bytes = (
+        max_file_bytes
+        if max_file_bytes is not None
+        else int(
+            getattr(
+                settings,
+                "GEOMONITORING_MAX_REFERENCE_FILE_SIZE",
+                DEFAULT_REFERENCE_MAX_FILE_SIZE_BYTES,
+            )
+        )
+    )
+    resolved_uncompressed = (
+        max_uncompressed_bytes
+        if max_uncompressed_bytes is not None
+        else int(
+            getattr(
+                settings,
+                "GEOMONITORING_MAX_REFERENCE_UNCOMPRESSED_BYTES",
+                DEFAULT_REFERENCE_MAX_UNCOMPRESSED_BYTES,
+            )
+        )
+    )
+
+    with tempfile.TemporaryDirectory(prefix="geomonitoring_stream_") as tmp_dir_name:
+        tmp_dir = Path(tmp_dir_name)
+
+        if isinstance(file_source, (str, Path)):
+            path = Path(file_source)
+            if not path.exists() or not path.is_file():
+                raise GeoImportError(
+                    f"Arquivo geoespacial não encontrado: {path}",
+                    code="file_not_found",
+                )
+            filename = path.name.strip() or path.name
+            extension = path.suffix.lower()
+            source_format = REFERENCE_FILE_EXTENSIONS.get(extension)
+            if source_format is None:
+                raise GeoImportError(
+                    "Formato não suportado. Envie arquivos .gpkg, .geojson, .kml, .kmz ou .zip (Shapefile/GPKG).",
+                    code="unsupported_extension",
+                )
+            file_size = path.stat().st_size
+            if file_size <= 0:
+                raise GeoImportError("O arquivo geoespacial enviado está vazio.", code="empty_file")
+            if file_size > resolved_max_bytes:
+                max_mb = resolved_max_bytes / (1024 * 1024)
+                raise GeoImportError(
+                    f"O arquivo excede o limite máximo de {max_mb:.0f} MB.",
+                    code="file_too_large",
+                )
+            stored_path = path
+        else:
+            filename, source_format, max_bytes = _validate_upload(
+                file_source,
+                max_file_bytes=resolved_max_bytes,
+                allowed_extensions=REFERENCE_FILE_EXTENSIONS,
+            )
+            stored_path = _write_upload_to_tempfile(
+                uploaded_file=file_source,
+                suffix=Path(filename).suffix.lower(),
+                tmp_dir=tmp_dir,
+                max_bytes=max_bytes,
+            )
+
+        datasource_path = _resolve_datasource_path(
+            source_path=stored_path,
+            source_format=source_format,
+            tmp_dir=tmp_dir,
+            max_uncompressed_bytes=resolved_uncompressed,
+            allow_zip_gpkg=True,
+        )
+
+        chunk: list[ParsedFieldPlot] = []
+        total_yielded = 0
+        for plot in _iter_datasource_plots(
+            datasource_path,
+            max_plots=max_plots,
+            skip_invalid_geometries=skip_invalid_geometries,
+        ):
+            chunk.append(plot)
+            total_yielded += 1
+            if len(chunk) >= resolved_batch_size:
+                yield filename, tuple(chunk)
+                chunk = []
+
+        if chunk:
+            yield filename, tuple(chunk)
+
+        if total_yielded == 0:
+            raise GeoImportError(
+                "Nenhum polígono de talhão foi encontrado no arquivo enviado.",
+                code="no_polygons_found",
+            )
+
+
 def parse_geojson_payload(
     payload: str | bytes | dict[str, Any],
     *,
@@ -127,6 +249,117 @@ def parse_geojson_payload(
     )
 
 
+def iter_geo_file_batches(
+    file_source: Path | str | Any,
+    *,
+    batch_size: int = 500,
+    max_file_bytes: int | None = None,
+    max_uncompressed_bytes: int | None = None,
+    max_plots: int | None = None,
+    skip_invalid_geometries: bool = False,
+) -> Iterator[tuple[str, tuple[ParsedFieldPlot, ...]]]:
+    """Stream normalized polygons from a geo file in bounded batches without loading all rows in RAM.
+
+    Accepts either a local filesystem `Path`/`str` (reading `.geojson`/`.kml` directly and
+    unpacking `.zip`/`.kmz` once into a temp dir) or an uploaded file-like stream. Yields
+    `(source_filename, batch_tuple)` pairs of up to `batch_size` `ParsedFieldPlot` records.
+    """
+    resolved_batch_size = max(1, int(batch_size))
+    resolved_max_bytes = (
+        max_file_bytes
+        if max_file_bytes is not None
+        else int(
+            getattr(
+                settings,
+                "GEOMONITORING_MAX_REFERENCE_FILE_SIZE",
+                DEFAULT_REFERENCE_MAX_FILE_SIZE_BYTES,
+            )
+        )
+    )
+    resolved_uncompressed = (
+        max_uncompressed_bytes
+        if max_uncompressed_bytes is not None
+        else int(
+            getattr(
+                settings,
+                "GEOMONITORING_MAX_REFERENCE_UNCOMPRESSED_BYTES",
+                DEFAULT_REFERENCE_MAX_UNCOMPRESSED_BYTES,
+            )
+        )
+    )
+
+    with tempfile.TemporaryDirectory(prefix="geomonitoring_stream_") as tmp_dir_name:
+        tmp_dir = Path(tmp_dir_name)
+
+        if isinstance(file_source, (str, Path)):
+            path = Path(file_source)
+            if not path.exists() or not path.is_file():
+                raise GeoImportError(
+                    f"Arquivo geoespacial não encontrado: {path}",
+                    code="file_not_found",
+                )
+            filename = path.name.strip() or path.name
+            extension = path.suffix.lower()
+            source_format = REFERENCE_FILE_EXTENSIONS.get(extension)
+            if source_format is None:
+                raise GeoImportError(
+                    "Formato não suportado. Envie arquivos .gpkg, .geojson, .kml, .kmz ou .zip (Shapefile/GPKG).",
+                    code="unsupported_extension",
+                )
+            file_size = path.stat().st_size
+            if file_size <= 0:
+                raise GeoImportError("O arquivo geoespacial enviado está vazio.", code="empty_file")
+            if file_size > resolved_max_bytes:
+                max_mb = resolved_max_bytes / (1024 * 1024)
+                raise GeoImportError(
+                    f"O arquivo excede o limite máximo de {max_mb:.0f} MB.",
+                    code="file_too_large",
+                )
+            stored_path = path
+        else:
+            filename, source_format, max_bytes = _validate_upload(
+                file_source,
+                max_file_bytes=resolved_max_bytes,
+                allowed_extensions=REFERENCE_FILE_EXTENSIONS,
+            )
+            stored_path = _write_upload_to_tempfile(
+                uploaded_file=file_source,
+                suffix=Path(filename).suffix.lower(),
+                tmp_dir=tmp_dir,
+                max_bytes=max_bytes,
+            )
+
+        datasource_path = _resolve_datasource_path(
+            source_path=stored_path,
+            source_format=source_format,
+            tmp_dir=tmp_dir,
+            max_uncompressed_bytes=resolved_uncompressed,
+            allow_zip_gpkg=True,
+        )
+
+        chunk: list[ParsedFieldPlot] = []
+        total_yielded = 0
+        for plot in _iter_datasource_plots(
+            datasource_path,
+            max_plots=max_plots,
+            skip_invalid_geometries=skip_invalid_geometries,
+        ):
+            chunk.append(plot)
+            total_yielded += 1
+            if len(chunk) >= resolved_batch_size:
+                yield filename, tuple(chunk)
+                chunk = []
+
+        if chunk:
+            yield filename, tuple(chunk)
+
+        if total_yielded == 0:
+            raise GeoImportError(
+                "Nenhum polígono de talhão foi encontrado no arquivo enviado.",
+                code="no_polygons_found",
+            )
+
+
 def _get_max_file_size_bytes() -> int:
     """Return the configured maximum upload size in bytes for geospatial files."""
     return int(getattr(settings, "GEOMONITORING_MAX_GEO_FILE_SIZE", DEFAULT_MAX_FILE_SIZE_BYTES))
@@ -137,7 +370,12 @@ def _get_max_plots_per_upload() -> int:
     return int(getattr(settings, "GEOMONITORING_MAX_PLOTS_PER_UPLOAD", DEFAULT_MAX_PLOTS_PER_UPLOAD))
 
 
-def _validate_upload(uploaded_file: Any) -> tuple[str, str, int]:
+def _validate_upload(
+    uploaded_file: Any,
+    *,
+    max_file_bytes: int | None = None,
+    allowed_extensions: dict[str, str] | None = None,
+) -> tuple[str, str, int]:
     """Validate upload presence, file extension, and declared size bounds."""
     if uploaded_file is None:
         raise GeoImportError("Nenhum arquivo geoespacial foi enviado.", code="missing_file")
@@ -147,15 +385,21 @@ def _validate_upload(uploaded_file: Any) -> tuple[str, str, int]:
     if not filename:
         raise GeoImportError("O arquivo enviado precisa ter um nome válido.", code="missing_filename")
 
+    extensions_map = allowed_extensions or SUPPORTED_EXTENSIONS
     extension = Path(filename).suffix.lower()
-    source_format = SUPPORTED_EXTENSIONS.get(extension)
+    source_format = extensions_map.get(extension)
     if source_format is None:
+        supported_msg = (
+            ".gpkg, .geojson, .kml, .kmz ou .zip (Shapefile/GPKG)"
+            if ".gpkg" in extensions_map
+            else ".geojson, .kml, .kmz ou .zip (Shapefile)"
+        )
         raise GeoImportError(
-            "Formato não suportado. Envie arquivos .geojson, .kml, .kmz ou .zip (Shapefile).",
+            f"Formato não suportado. Envie arquivos {supported_msg}.",
             code="unsupported_extension",
         )
 
-    max_bytes = _get_max_file_size_bytes()
+    max_bytes = max_file_bytes if max_file_bytes is not None else _get_max_file_size_bytes()
     declared_size = getattr(uploaded_file, "size", None)
     if declared_size is not None:
         if declared_size <= 0:
@@ -198,16 +442,19 @@ def _write_upload_to_tempfile(
                     )
                 destination.write(chunk)
         else:
-            content = uploaded_file.read(max_bytes + 1)
-            if isinstance(content, str):
-                content = content.encode("utf-8")
-            written_bytes = len(content)
-            if written_bytes > max_bytes:
-                raise GeoImportError(
-                    "O arquivo excede o tamanho máximo permitido.",
-                    code="file_too_large",
-                )
-            destination.write(content)
+            while True:
+                chunk = uploaded_file.read(64 * 1024)
+                if not chunk:
+                    break
+                if isinstance(chunk, str):
+                    chunk = chunk.encode("utf-8")
+                written_bytes += len(chunk)
+                if written_bytes > max_bytes:
+                    raise GeoImportError(
+                        "O arquivo excede o tamanho máximo permitido.",
+                        code="file_too_large",
+                    )
+                destination.write(chunk)
 
     if written_bytes == 0:
         raise GeoImportError("O arquivo geoespacial enviado está vazio.", code="empty_file")
@@ -215,24 +462,45 @@ def _write_upload_to_tempfile(
     return target_path
 
 
-def _resolve_datasource_path(*, source_path: Path, source_format: str, tmp_dir: Path) -> Path:
+def _resolve_datasource_path(
+    *,
+    source_path: Path,
+    source_format: str,
+    tmp_dir: Path,
+    max_uncompressed_bytes: int = MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+    allow_zip_gpkg: bool = False,
+) -> Path:
     """Resolve the readable vector file path for GDAL, unpacking archives when needed."""
-    if source_format in (FieldPlot.SourceFormat.GEOJSON, FieldPlot.SourceFormat.KML):
+    if source_format in (FieldPlot.SourceFormat.GEOJSON, FieldPlot.SourceFormat.KML, "gpkg"):
         return source_path
 
     extract_dir = tmp_dir / "extracted"
     extract_dir.mkdir(parents=True, exist_ok=True)
 
     if source_format == FieldPlot.SourceFormat.KMZ:
-        return _extract_kmz(source_path, extract_dir)
+        return _extract_kmz(
+            source_path,
+            extract_dir,
+            max_uncompressed_bytes=max_uncompressed_bytes,
+        )
 
     if source_format == FieldPlot.SourceFormat.SHAPEFILE:
-        return _extract_shapefile_zip(source_path, extract_dir)
+        return _extract_shapefile_zip(
+            source_path,
+            extract_dir,
+            max_uncompressed_bytes=max_uncompressed_bytes,
+            allow_gpkg=allow_zip_gpkg,
+        )
 
     raise GeoImportError("Formato geoespacial não suportado.", code="unsupported_extension")
 
 
-def _extract_safe_zip_entries(archive_path: Path, extract_dir: Path) -> list[Path]:
+def _extract_safe_zip_entries(
+    archive_path: Path,
+    extract_dir: Path,
+    *,
+    max_uncompressed_bytes: int = MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+) -> list[Path]:
     """Safely extract regular files from a ZIP/KMZ archive guarding against bombs and traversal."""
     try:
         zip_ctx = zipfile.ZipFile(archive_path, "r")
@@ -276,6 +544,7 @@ def _extract_safe_zip_entries(archive_path: Path, extract_dir: Path) -> list[Pat
                 info=info,
                 destination=destination,
                 running_total=total_uncompressed,
+                max_uncompressed_bytes=max_uncompressed_bytes,
             )
             extracted_files.append(destination)
 
@@ -321,6 +590,7 @@ def _copy_zip_member_with_limit(
     info: zipfile.ZipInfo,
     destination: Path,
     running_total: int,
+    max_uncompressed_bytes: int = MAX_ARCHIVE_UNCOMPRESSED_BYTES,
 ) -> int:
     """Stream one archive entry to disk while enforcing the cumulative uncompressed byte limit."""
     with archive.open(info, "r") as src, destination.open("wb") as dst:
@@ -329,7 +599,7 @@ def _copy_zip_member_with_limit(
             if not chunk:
                 break
             running_total += len(chunk)
-            if running_total > MAX_ARCHIVE_UNCOMPRESSED_BYTES:
+            if running_total > max_uncompressed_bytes:
                 raise GeoImportError(
                     "O conteúdo descompactado excede o limite de segurança permitido.",
                     code="archive_too_large",
@@ -338,9 +608,18 @@ def _copy_zip_member_with_limit(
     return running_total
 
 
-def _extract_kmz(archive_path: Path, extract_dir: Path) -> Path:
+def _extract_kmz(
+    archive_path: Path,
+    extract_dir: Path,
+    *,
+    max_uncompressed_bytes: int = MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+) -> Path:
     """Extract a `.kmz` archive and return the primary `.kml` path for GDAL."""
-    extracted = _extract_safe_zip_entries(archive_path, extract_dir)
+    extracted = _extract_safe_zip_entries(
+        archive_path,
+        extract_dir,
+        max_uncompressed_bytes=max_uncompressed_bytes,
+    )
     kml_files = [path for path in extracted if path.suffix.lower() == ".kml"]
 
     if not kml_files:
@@ -362,10 +641,29 @@ def _extract_kmz(archive_path: Path, extract_dir: Path) -> Path:
     return kml_files[0]
 
 
-def _extract_shapefile_zip(archive_path: Path, extract_dir: Path) -> Path:
-    """Extract a zipped ESRI Shapefile, verify required sidecars, and normalize casing."""
-    extracted = _extract_safe_zip_entries(archive_path, extract_dir)
+def _extract_shapefile_zip(
+    archive_path: Path,
+    extract_dir: Path,
+    *,
+    max_uncompressed_bytes: int = MAX_ARCHIVE_UNCOMPRESSED_BYTES,
+    allow_gpkg: bool = False,
+) -> Path:
+    """Extract a zipped ESRI Shapefile (or GeoPackage when `allow_gpkg=True`)."""
+    extracted = _extract_safe_zip_entries(
+        archive_path,
+        extract_dir,
+        max_uncompressed_bytes=max_uncompressed_bytes,
+    )
     shp_files = [path for path in extracted if path.suffix.lower() == ".shp"]
+    if not shp_files and allow_gpkg:
+        gpkg_files = [path for path in extracted if path.suffix.lower() == ".gpkg"]
+        if len(gpkg_files) == 1:
+            return gpkg_files[0]
+        if len(gpkg_files) > 1:
+            raise GeoImportError(
+                "Envie um arquivo .zip contendo apenas um arquivo GeoPackage (.gpkg).",
+                code="ambiguous_gpkg",
+            )
 
     if not shp_files:
         raise GeoImportError(
@@ -469,6 +767,28 @@ def _decode_and_validate_geojson_schema(payload: str | bytes | dict[str, Any]) -
 
 def _read_datasource_plots(datasource_path: Path) -> tuple[ParsedFieldPlot, ...]:
     """Open a vector file via GDAL DataSource and extract all polygonal plot features."""
+    plots = tuple(
+        _iter_datasource_plots(
+            datasource_path,
+            max_plots=_get_max_plots_per_upload(),
+            skip_invalid_geometries=False,
+        )
+    )
+    if not plots:
+        raise GeoImportError(
+            "Nenhum polígono de talhão foi encontrado no arquivo enviado.",
+            code="no_polygons_found",
+        )
+    return plots
+
+
+def _iter_datasource_plots(
+    datasource_path: Path,
+    *,
+    max_plots: int | None,
+    skip_invalid_geometries: bool = False,
+) -> Iterator[ParsedFieldPlot]:
+    """Stream polygonal `ParsedFieldPlot` records directly from a GDAL DataSource."""
     try:
         data_source = DataSource(str(datasource_path))
     except GDALException as exc:
@@ -477,46 +797,56 @@ def _read_datasource_plots(datasource_path: Path) -> tuple[ParsedFieldPlot, ...]
             code="gdal_open_error",
         ) from exc
 
-    max_plots = _get_max_plots_per_upload()
-    plots: list[ParsedFieldPlot] = []
+    count = 0
 
     for layer in data_source:
         for feature in layer:
-            multipolygon = _extract_feature_multipolygon(feature)
+            try:
+                multipolygon = _extract_feature_multipolygon(feature)
+            except GeoImportError as exc:
+                if skip_invalid_geometries and exc.code in ("invalid_geometry", "crs_transform_error"):
+                    logger.warning("Skipping invalid geometry during stream import: %s", exc.message)
+                    continue
+                raise
+
             if multipolygon is None:
                 continue
 
-            if len(plots) >= max_plots:
+            if max_plots is not None and count >= max_plots:
                 raise GeoImportError(
                     f"O arquivo ultrapassa o limite de {max_plots} talhões por envio.",
                     code="too_many_plots",
                 )
 
-            area_ha = calculate_area_ha(multipolygon)
+            try:
+                area_ha = calculate_area_ha(multipolygon)
+            except DjangoValidationError as exc:
+                if skip_invalid_geometries:
+                    logger.warning("Skipping invalid area polygon during stream import.")
+                    continue
+                raise GeoImportError(
+                    exc.messages[0]
+                    if exc.messages
+                    else "Um dos polígonos do arquivo possui área nula ou inválida.",
+                    code="zero_area_polygon",
+                ) from exc
             if area_ha <= Decimal("0.0000"):
+                if skip_invalid_geometries:
+                    continue
                 raise GeoImportError(
                     "Um dos polígonos do arquivo possui área nula ou muito pequena.",
                     code="zero_area_polygon",
                 )
 
+            count += 1
             suggested_name, attributes = _extract_feature_attributes(feature)
-            plots.append(
-                ParsedFieldPlot(
-                    index=len(plots) + 1,
-                    suggested_name=suggested_name,
-                    attributes=attributes,
-                    geom=multipolygon,
-                    area_ha=area_ha,
-                )
+            yield ParsedFieldPlot(
+                index=count,
+                suggested_name=suggested_name,
+                attributes=attributes,
+                geom=multipolygon,
+                area_ha=area_ha,
             )
-
-    if not plots:
-        raise GeoImportError(
-            "Nenhum polígono de talhão foi encontrado no arquivo enviado.",
-            code="no_polygons_found",
-        )
-
-    return tuple(plots)
 
 
 def _extract_feature_multipolygon(feature: Any) -> MultiPolygon | None:
@@ -552,7 +882,14 @@ def _extract_feature_multipolygon(feature: Any) -> MultiPolygon | None:
     if not has_source_srs:
         _validate_wgs84_bounds(multipolygon)
 
-    multipolygon = normalize_to_multipolygon(multipolygon)
+    # Strip Z coordinates / normalize SRID before buffer(0) runs on self-intersections
+    try:
+        multipolygon = normalize_to_multipolygon(multipolygon, validate_topology=False)
+    except DjangoValidationError as exc:
+        raise GeoImportError(
+            exc.messages[0] if exc.messages else "Uma geometria do arquivo é inválida.",
+            code="invalid_geometry",
+        ) from exc
     return _ensure_valid_multipolygon(multipolygon)
 
 
@@ -591,7 +928,14 @@ def _ensure_valid_multipolygon(multipolygon: MultiPolygon) -> MultiPolygon:
     if multipolygon.valid:
         return multipolygon
 
-    repaired = multipolygon.buffer(0)
+    try:
+        repaired = multipolygon.buffer(0)
+    except GEOSException as exc:
+        raise GeoImportError(
+            "Polígono inválido com autointerseção que não pôde ser reparado.",
+            code="invalid_geometry",
+        ) from exc
+
     polygons = _collect_polygons(repaired)
     if not polygons:
         raise GeoImportError(
@@ -599,7 +943,14 @@ def _ensure_valid_multipolygon(multipolygon: MultiPolygon) -> MultiPolygon:
             code="invalid_geometry",
         )
 
-    repaired_multi = normalize_to_multipolygon(MultiPolygon(polygons, srid=TARGET_SRID))
+    try:
+        repaired_multi = normalize_to_multipolygon(MultiPolygon(polygons, srid=TARGET_SRID))
+    except DjangoValidationError as exc:
+        raise GeoImportError(
+            exc.messages[0] if exc.messages else "Polígono inválido com autointerseção no arquivo enviado.",
+            code="invalid_geometry",
+        ) from exc
+
     if repaired_multi.empty or not repaired_multi.valid:
         raise GeoImportError(
             "Polígono inválido com autointerseção no arquivo enviado.",

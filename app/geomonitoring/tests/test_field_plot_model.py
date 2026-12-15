@@ -41,7 +41,6 @@ class FieldPlotModelTests(TestCase):
         plot = FieldPlot.objects.create(
             created_by=self.user,
             name="Talhão 01 - Avulso",
-            crop_season="2026/2027",
             geom=self.sinop_multipolygon,
         )
 

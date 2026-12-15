@@ -9,9 +9,15 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from companies.models import Company, CompanyMembership, MembershipRole
-from geomonitoring.models import FarmProperty, FieldPlot
+from geomonitoring.models import (
+    ComplianceCheck,
+    FarmProperty,
+    FieldPlot,
+    ReferenceGeoLayerPolygon,
+)
 from geomonitoring.services import create_farm_property, create_field_plots_from_geojson
 from geomonitoring.types import FarmPropertyInput
+from geomonitoring.utils.geometry import normalize_to_multipolygon
 from participants.models import Participant
 
 User = get_user_model()
@@ -91,7 +97,6 @@ class ErpGeomonitoringViewsTests(TestCase):
             {"type": "Polygon", "coordinates": [RING_A]},
             farm_property=cls.farm_a,
             company_id=cls.company_a.pk,
-            crop_season="2026/2027",
             custom_name="Talhão Pivô 01",
         ).plots[0]
 
@@ -232,6 +237,31 @@ class ErpGeomonitoringViewsTests(TestCase):
         self.assertEqual(bad_resp.status_code, 400)
         self.assertContains(bad_resp, "data-error-summary", status_code=400)
 
+        # Unrepairable degenerate geometry returns 400 error summary (never HTTP 500)
+        degenerate_geojson = _geojson_bytes(
+            [
+                {
+                    "type": "Feature",
+                    "properties": {"name": "Degenerado"},
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[
+                            [-63.17, -9.25],
+                            [-63.16, -9.25],
+                            [-63.15, -9.25],
+                            [-63.17, -9.25],
+                        ]],
+                    },
+                }
+            ]
+        )
+        degenerate_resp = self.client.post(
+            create_plot_url,
+            {"mode": "upload", "geo_file": SimpleUploadedFile("degenerate.geojson", degenerate_geojson)},
+        )
+        self.assertEqual(degenerate_resp.status_code, 400)
+        self.assertContains(degenerate_resp, "data-error-summary", status_code=400)
+
         # Batch upload creates multiple plots and serves stored file cleanly
         batch_geojson = _geojson_bytes(
             [
@@ -246,7 +276,6 @@ class ErpGeomonitoringViewsTests(TestCase):
                     {
                         "mode": "upload",
                         "geo_file": SimpleUploadedFile("lote.geojson", batch_geojson),
-                        "crop_season": "2026/2027",
                         "is_monitoring_active": "on",
                     },
                 )
@@ -279,7 +308,6 @@ class ErpGeomonitoringViewsTests(TestCase):
             {
                 "mode": "draw",
                 "custom_name": "Talhão Desenhado UI",
-                "crop_season": "2027/2028",
                 "geojson_payload": json.dumps({"type": "Polygon", "coordinates": [RING_B]}),
                 "is_monitoring_active": "on",
             },
@@ -312,7 +340,6 @@ class ErpGeomonitoringViewsTests(TestCase):
             {
                 "name": "Talhão Renomeado UI",
                 "farm_property": str(self.farm_a.pk),
-                "crop_season": "2027/2028",
                 "is_monitoring_active": "on",
                 "geojson_payload": "",
             },
@@ -320,6 +347,15 @@ class ErpGeomonitoringViewsTests(TestCase):
         drawn_plot.refresh_from_db()
         self.assertEqual(drawn_plot.name, "Talhão Renomeado UI")
         self.assertTrue(drawn_plot.is_monitoring_active)
+
+        # Plot detail renders the confirmation modal instead of navigating away first
+        detail_plot_url = reverse(
+            "geomonitoring:erp_plot_detail",
+            kwargs={"company_id": self.company_a.pk, "plot_id": drawn_plot.pk},
+        )
+        detail_plot_resp = self.client.get(detail_plot_url)
+        self.assertContains(detail_plot_resp, 'data-geo-open-modal="plot-delete-modal"')
+        self.assertContains(detail_plot_resp, 'id="plot-delete-modal"')
 
         # Delete plot
         del_plot_url = reverse(
@@ -335,3 +371,96 @@ class ErpGeomonitoringViewsTests(TestCase):
             ),
         )
         self.assertFalse(FieldPlot.objects.filter(pk=drawn_plot.pk).exists())
+
+    def test_run_compliance_button_on_erp_plot_detail(self) -> None:
+        from django.contrib.gis.geos import Polygon as GeosPolygon
+
+        ReferenceGeoLayerPolygon.objects.create(
+            layer=ReferenceGeoLayerPolygon.LayerType.IBAMA_EMBARGO,
+            external_id="UI-TAD-55",
+            name="Embargo Sobreposto UI",
+            state_uf="MT",
+            geom=normalize_to_multipolygon(
+                GeosPolygon(
+                    (
+                        (-55.5000, -11.8000),
+                        (-55.4950, -11.8000),
+                        (-55.4950, -11.8100),
+                        (-55.5000, -11.8100),
+                        (-55.5000, -11.8000),
+                    ),
+                    srid=4326,
+                )
+            ),
+        )
+        check_url = reverse(
+            "geomonitoring:erp_plot_run_compliance",
+            kwargs={"company_id": self.company_a.pk, "plot_id": self.plot_a.pk},
+        )
+        detail_url = reverse(
+            "geomonitoring:erp_plot_detail",
+            kwargs={"company_id": self.company_a.pk, "plot_id": self.plot_a.pk},
+        )
+
+        # Outsider blocked
+        self.client.force_login(self.outsider_user)
+        self.assertEqual(self.client.post(check_url).status_code, 404)
+
+        # Auditor can run check and see detailed hits
+        self.client.force_login(self.auditor_user)
+        resp = self.client.post(check_url, follow=True)
+        self.assertRedirects(resp, detail_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Irregular / Bloqueado")
+        self.assertContains(resp, "Embargo Sobreposto UI")
+        self.assertContains(resp, "UI-TAD-55")
+        # Overlap GeoJSON payload & map legend appear in plot detail response
+        self.assertContains(resp, 'id="erp-plot-overlaps-geojson"')
+        self.assertContains(resp, 'data-overlaps-id="erp-plot-overlaps-geojson"')
+        self.assertContains(resp, "Perímetro do talhão")
+        self.assertContains(resp, "UI-TAD-55")
+        self.assertEqual(
+            ComplianceCheck.objects.filter(field_plot=self.plot_a, status=ComplianceCheck.Status.BLOCKED).count(),
+            1,
+        )
+
+        # Dashboard and Farm detail show compliance status badges and map feature status
+        dash_url = reverse("geomonitoring:erp_dashboard", kwargs={"company_id": self.company_a.pk})
+        dash_resp = self.client.get(dash_url)
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, "talhão bloqueado")
+        self.assertContains(dash_resp, "Bloqueado")
+
+        farm_url = reverse(
+            "geomonitoring:erp_farm_detail",
+            kwargs={"company_id": self.company_a.pk, "farm_id": self.farm_a.pk},
+        )
+        farm_resp = self.client.get(farm_url)
+        self.assertEqual(farm_resp.status_code, 200)
+        self.assertContains(farm_resp, "Bloqueado")
+        self.assertContains(farm_resp, '"compliance_status": "blocked"')
+
+    def test_erp_views_render_english_translations(self) -> None:
+        from django.utils import translation
+
+        self.client.force_login(self.auditor_user)
+        with translation.override("en"):
+            dash_resp = self.client.get(
+                reverse("geomonitoring:erp_dashboard", kwargs={"company_id": self.company_a.pk}),
+                HTTP_ACCEPT_LANGUAGE="en",
+            )
+            self.assertEqual(dash_resp.status_code, 200)
+            self.assertContains(dash_resp, "Farms and Plots")
+            self.assertContains(dash_resp, "Registered farms")
+
+            plot_resp = self.client.get(
+                reverse(
+                    "geomonitoring:erp_plot_detail",
+                    kwargs={"company_id": self.company_a.pk, "plot_id": self.plot_a.pk},
+                ),
+                HTTP_ACCEPT_LANGUAGE="en",
+            )
+            self.assertEqual(plot_resp.status_code, 200)
+            self.assertContains(plot_resp, "Socio-environmental compliance")
+            self.assertContains(plot_resp, "Re-evaluate")
+            self.assertContains(plot_resp, "Compliant")

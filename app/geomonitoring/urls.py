@@ -3,6 +3,7 @@
 from django.urls import path
 
 from geomonitoring.views import (
+    ErpFarmClimateRefreshView,
     ErpFarmCreateView,
     ErpFarmDeleteView,
     ErpFarmDetailView,
@@ -11,6 +12,8 @@ from geomonitoring.views import (
     ErpPlotCreateView,
     ErpPlotDeleteView,
     ErpPlotDetailView,
+    ErpPlotRunComplianceView,
+    ErpPlotSeasonComparisonView,
     ErpPlotSourceFileDownloadView,
     ErpPlotToggleMonitoringView,
     ErpPlotUpdateView,
@@ -40,6 +43,11 @@ urlpatterns = [
         name="erp_farm_edit",
     ),
     path(
+        "<int:company_id>/farms/<int:farm_id>/climate/refresh/",
+        ErpFarmClimateRefreshView.as_view(),
+        name="erp_farm_climate_refresh",
+    ),
+    path(
         "<int:company_id>/farms/<int:farm_id>/delete/",
         ErpFarmDeleteView.as_view(),
         name="erp_farm_delete",
@@ -63,6 +71,16 @@ urlpatterns = [
         "<int:company_id>/plots/<int:plot_id>/toggle-monitoring/",
         ErpPlotToggleMonitoringView.as_view(),
         name="erp_plot_toggle_monitoring",
+    ),
+    path(
+        "<int:company_id>/plots/<int:plot_id>/compliance/check/",
+        ErpPlotRunComplianceView.as_view(),
+        name="erp_plot_run_compliance",
+    ),
+    path(
+        "<int:company_id>/plots/<int:plot_id>/season-comparison/",
+        ErpPlotSeasonComparisonView.as_view(),
+        name="erp_plot_season_comparison",
     ),
     path(
         "<int:company_id>/plots/<int:plot_id>/source-file/",

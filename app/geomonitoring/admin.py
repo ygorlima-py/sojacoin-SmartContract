@@ -3,9 +3,12 @@ from django.contrib.gis.admin import GISModelAdmin
 
 from geomonitoring.models import (
     ComplianceCheck,
+    FarmClimateObservation,
     FarmProperty,
     FieldPlot,
-    NdviObservation,
+    PlotLandUseHistory,
+    PlotOpticalObservation,
+    PlotSarObservation,
     ReferenceGeoLayerPolygon,
 )
 
@@ -46,14 +49,13 @@ class FieldPlotAdmin(GISModelAdmin):
         "name",
         "farm_property",
         "created_by",
-        "crop_season",
         "source_format",
         "area_ha",
         "is_monitoring_active",
         "created_at",
     )
     list_filter = ("source_format", "is_monitoring_active")
-    search_fields = ("name", "crop_season", "farm_property__name", "created_by__username")
+    search_fields = ("name", "farm_property__name", "created_by__username")
     readonly_fields = ("created_at", "updated_at")
     raw_id_fields = ("created_by", "farm_property")
 
@@ -97,20 +99,84 @@ class ComplianceCheckAdmin(GISModelAdmin):
     raw_id_fields = ("field_plot", "checked_by")
 
 
-@admin.register(NdviObservation)
-class NdviObservationAdmin(admin.ModelAdmin):
-    """Admin interface for satellite NDVI time-series observations."""
+@admin.register(PlotOpticalObservation)
+class PlotOpticalObservationAdmin(admin.ModelAdmin):
+    """Admin interface for weekly Sentinel-2 optical observations."""
 
     list_display = (
         "field_plot",
-        "acquired_date",
+        "observed_at",
         "satellite",
         "source",
+        "valid_pixel_pct",
         "ndvi_mean",
-        "cloud_cover_pct",
+        "ndre_mean",
+        "evi_mean",
+        "ndmi_mean",
         "created_at",
     )
-    list_filter = ("satellite", "source", "acquired_date")
+    list_filter = ("satellite", "source", "observed_at")
     search_fields = ("field_plot__name", "scene_id")
     readonly_fields = ("created_at", "updated_at")
     raw_id_fields = ("field_plot",)
+
+
+@admin.register(PlotSarObservation)
+class PlotSarObservationAdmin(admin.ModelAdmin):
+    """Admin interface for Sentinel-1 SAR backscatter observations."""
+
+    list_display = (
+        "field_plot",
+        "observed_at",
+        "orbit_pass",
+        "relative_orbit_number",
+        "vv_db",
+        "vh_db",
+        "vh_vv_diff_db",
+        "dp_rvi",
+        "created_at",
+    )
+    list_filter = ("orbit_pass", "source", "observed_at")
+    search_fields = ("field_plot__name", "scene_id")
+    readonly_fields = ("created_at", "updated_at")
+    raw_id_fields = ("field_plot",)
+
+
+@admin.register(PlotLandUseHistory)
+class PlotLandUseHistoryAdmin(admin.ModelAdmin):
+    """Admin interface for annual MapBiomas land-use history and EUDR alerts."""
+
+    list_display = (
+        "field_plot",
+        "mapbiomas_collection",
+        "year",
+        "total_area_ha",
+        "native_veg_pct",
+        "agriculture_pct",
+        "pasture_pct",
+        "eudr_conversion_alert",
+    )
+    list_filter = ("mapbiomas_collection", "year", "eudr_conversion_alert")
+    search_fields = ("field_plot__name",)
+    readonly_fields = ("created_at", "updated_at")
+    raw_id_fields = ("field_plot",)
+
+
+@admin.register(FarmClimateObservation)
+class FarmClimateObservationAdmin(admin.ModelAdmin):
+    """Admin interface for farm-level weekly climate observations."""
+
+    list_display = (
+        "farm_property",
+        "period_start",
+        "period_end",
+        "source",
+        "rain_chirps_mm",
+        "rain_era5_mm",
+        "temp_mean_c",
+        "evaporation_era5_mm",
+    )
+    list_filter = ("source", "period_end")
+    search_fields = ("farm_property__name",)
+    readonly_fields = ("created_at", "updated_at")
+    raw_id_fields = ("farm_property",)

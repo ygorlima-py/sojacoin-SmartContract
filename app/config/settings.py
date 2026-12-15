@@ -12,6 +12,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 
 import os
 from pathlib import Path
+import sys
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -220,6 +221,19 @@ GEOMONITORING_MAX_GEO_FILE_SIZE = int(
 GEOMONITORING_NDVI_INTERVAL_DAYS = int(
     os.environ.get("GEOMONITORING_NDVI_INTERVAL_DAYS", "7")
 )
+GEOMONITORING_AUTO_COLLECT_ON_SAVE = (
+    os.environ.get(
+        "GEOMONITORING_AUTO_COLLECT_ON_SAVE",
+        "0" if "test" in sys.argv else "1",
+    )
+    .strip()
+    .lower()
+    in {"1", "true", "yes"}
+)
+# Default season boundaries (MM-DD) for the on-demand multi-season comparison.
+# Overridable per call because planting calendars vary by region.
+GEOMONITORING_SEASON_START = os.environ.get("GEOMONITORING_SEASON_START", "09-01").strip()
+GEOMONITORING_SEASON_END = os.environ.get("GEOMONITORING_SEASON_END", "04-30").strip()
 GEE_SERVICE_ACCOUNT_EMAIL = os.environ.get("GEE_SERVICE_ACCOUNT_EMAIL", "").strip()
 GEE_PRIVATE_KEY_PATH = os.environ.get("GEE_PRIVATE_KEY_PATH", "").strip()
 

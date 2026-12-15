@@ -10,6 +10,7 @@ Convention:
 """
 
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -20,7 +21,15 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import AbstractBaseUser
 
     from companies.models import Company, CompanyMembership
-    from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
+    from geomonitoring.models import (
+        ComplianceCheck,
+        FarmClimateObservation,
+        FarmProperty,
+        FieldPlot,
+        PlotLandUseHistory,
+        PlotOpticalObservation,
+        PlotSarObservation,
+    )
     from participants.models import Participant
 
 
@@ -117,6 +126,7 @@ class PlotCreationResult:
     plots: tuple["FieldPlot", ...]
     source_format: str
     total_area_ha: Decimal
+    compliance_checks: tuple["ComplianceCheck", ...] = ()
 
     @property
     def created_count(self) -> int:
@@ -128,6 +138,32 @@ class PlotCreationResult:
         """Return True when multiple plots were created in a single operation."""
         return len(self.plots) > 1
 
+    @property
+    def clean_count(self) -> int:
+        """Return how many created plots passed socio-environmental checks cleanly."""
+        return sum(1 for check in self.compliance_checks if check.status == "clean")
+
+    @property
+    def warning_count(self) -> int:
+        """Return how many created plots triggered socio-environmental warnings."""
+        return sum(1 for check in self.compliance_checks if check.status == "warning")
+
+    @property
+    def blocked_count(self) -> int:
+        """Return how many created plots triggered socio-environmental blocks."""
+        return sum(1 for check in self.compliance_checks if check.status == "blocked")
+
+
+@dataclass(frozen=True, slots=True)
+class FarmPlotSummaryRow:
+    """Pair a `FieldPlot` with its latest compliance, optical NDVI, and EUDR snapshots."""
+
+    plot: "FieldPlot"
+    latest_check: "ComplianceCheck | None" = None
+    latest_ndvi: Decimal | None = None
+    latest_ndvi_date: date | None = None
+    eudr_alert: bool = False
+
 
 @dataclass(frozen=True, slots=True)
 class FarmSummaryRow:
@@ -136,6 +172,11 @@ class FarmSummaryRow:
     farm: "FarmProperty"
     plot_count: int
     total_area_ha: Decimal
+    compliance_status: str = ""
+    checked_plot_count: int = 0
+    clean_plot_count: int = 0
+    warning_plot_count: int = 0
+    blocked_plot_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,11 +191,15 @@ class ErpMonitoringDashboardData:
     active_monitoring_plots: int
     search_query: str = ""
     selected_participant_id: int | None = None
+    blocked_plots: int = 0
+    warning_plots: int = 0
+    clean_plots: int = 0
+    unchecked_plots: int = 0
 
 
 @dataclass(frozen=True, slots=True)
 class ErpFarmDetailData:
-    """Read model for one company `FarmProperty` and all of its `FieldPlot`s."""
+    """Read model for one company `FarmProperty`, its `FieldPlot`s, and climate summary."""
 
     actor_context: MonitoringActorContext
     farm: "FarmProperty"
@@ -163,6 +208,12 @@ class ErpFarmDetailData:
     active_monitoring_plots: int
     plots_geojson: dict[str, Any]
     farm_point_geojson: dict[str, Any] | None
+    plot_rows: tuple[FarmPlotSummaryRow, ...] = ()
+    climate_observations: tuple["FarmClimateObservation", ...] = ()
+    climate_chart_payload: dict[str, Any] = field(default_factory=dict)
+    recent_rain_mm: Decimal | None = None
+    recent_temp_max_c: Decimal | None = None
+    recent_et_mm: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,7 +224,23 @@ class ErpPlotDetailData:
     plot: "FieldPlot"
     plot_geojson: dict[str, Any]
     latest_compliance_check: "ComplianceCheck | None"
+    compliance_history: tuple["ComplianceCheck", ...]
     ndvi_observation_count: int
+    overlaps_geojson: dict[str, Any] = field(
+        default_factory=lambda: {"type": "FeatureCollection", "features": []}
+    )
+    latest_optical: "PlotOpticalObservation | None" = None
+    latest_sar: "PlotSarObservation | None" = None
+    optical_observations: tuple["PlotOpticalObservation", ...] = ()
+    sar_observations: tuple["PlotSarObservation", ...] = ()
+    land_use_history: tuple["PlotLandUseHistory", ...] = ()
+    eudr_native_veg_pct_post_2020: Decimal | None = None
+    eudr_has_alert: bool = False
+    vigor_stage_label: str = ""
+    heterogeneity_alert: bool = False
+    optical_chart_payload: dict[str, Any] = field(default_factory=dict)
+    sar_chart_payload: dict[str, Any] = field(default_factory=dict)
+    land_use_rows: tuple[dict[str, Any], ...] = ()
 
 
 # ---------------------------------------------------------------------------
@@ -218,3 +285,296 @@ class ExternalGeoJSONFeatureCollection(GeomonitoringExternalSchema):
 
     type: Literal["FeatureCollection"]
     features: list[ExternalGeoJSONFeature] = Field(min_length=1)
+
+
+class ExternalWfsFeatureSchema(ExternalGeoJSONFeature):
+    """Pydantic schema for a WFS GeoJSON Feature returned by public Brazilian GeoServers."""
+
+    id: str | int | None = None
+
+
+class ExternalWfsFeatureCollectionSchema(GeomonitoringExternalSchema):
+    """Pydantic schema for a WFS GetFeature GeoJSON response (empty feature lists allowed)."""
+
+    type: Literal["FeatureCollection"]
+    features: list[ExternalWfsFeatureSchema] = Field(default_factory=list)
+    totalFeatures: int | str | None = None
+    numberMatched: int | str | None = None
+    numberReturned: int | str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GeoClientConfig:
+    """Transport, timeout, retry, and pagination configuration for external geo clients."""
+
+    base_url: str
+    timeout_seconds: float = 30.0
+    max_retries: int = 3
+    backoff_base_seconds: float = 0.5
+    backoff_max_seconds: float = 8.0
+    page_size: int = 500
+    max_pages: int = 100
+    verify_ssl: bool = True
+    allow_legacy_tls: bool = False
+    default_headers: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerQuery:
+    """Filter parameters passed when fetching reference polygons from a public geo layer."""
+
+    state_uf: str | None = None
+    bbox: tuple[float, float, float, float] | None = None
+    limit: int | None = None
+    start_index: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class NormalizedReferencePolygon:
+    """Clean internal record produced by geo layer clients for persistence in PostGIS."""
+
+    layer: str
+    external_id: str
+    name: str
+    state_uf: str
+    reference_date: date | None
+    geom: MultiPolygon
+    attributes_json: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerSyncResult:
+    """Summary of one synchronized reference layer (or one state slice) in PostGIS."""
+
+    layer: str
+    fetched_count: int
+    created_count: int
+    updated_count: int
+    deactivated_count: int = 0
+    state_uf: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerBatchProgress:
+    """Live progress snapshot emitted after each persisted 500-record sync batch."""
+
+    layer: str
+    state_uf: str
+    batch_number: int
+    batch_fetched: int
+    batch_created: int
+    batch_updated: int
+    total_fetched: int
+    total_created: int
+    total_updated: int
+    next_start_index: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerSyncFailure:
+    """Structured error entry captured when one layer fails during a batch sync."""
+
+    layer: str
+    error_code: str
+    message: str
+    state_uf: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerBatchSyncResult:
+    """Aggregated outcome returned by `sync_all_reference_layers` for Celery cron jobs."""
+
+    results: tuple[GeoLayerSyncResult, ...] = ()
+    failures: tuple[GeoLayerSyncFailure, ...] = ()
+    skipped_layers: tuple[str, ...] = ()
+
+    @property
+    def total_created(self) -> int:
+        """Return total newly created polygons across all succeeded layers."""
+        return sum(item.created_count for item in self.results)
+
+    @property
+    def total_updated(self) -> int:
+        """Return total updated polygons across all succeeded layers."""
+        return sum(item.updated_count for item in self.results)
+
+    @property
+    def total_deactivated(self) -> int:
+        """Return total deactivated polygons across all succeeded layers."""
+        return sum(item.deactivated_count for item in self.results)
+
+    @property
+    def has_failures(self) -> bool:
+        """Return True if at least one layer reported an error during the batch."""
+        return bool(self.failures)
+
+
+@dataclass(frozen=True, slots=True)
+class ComplianceLayerHit:
+    """Single active reference polygon intersecting the checked plot geometry."""
+
+    reference_id: int
+    layer: str
+    external_id: str
+    name: str
+    state_uf: str
+    reference_date: str | None
+    overlap_ha: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class ComplianceCheckResult:
+    """Structured outcome returned by `services/compliance.py`."""
+
+    compliance_check: "ComplianceCheck | None"
+    status: str
+    checked_area_ha: Decimal
+    ibama_overlap_ha: Decimal
+    prodes_overlap_ha: Decimal
+    indigenous_overlap_ha: Decimal
+    conservation_overlap_ha: Decimal
+    car_overlap_ha: Decimal
+    hits: tuple[ComplianceLayerHit, ...]
+    reasons: tuple[str, ...]
+
+    @property
+    def is_clean(self) -> bool:
+        """Return True when no blocker or warning overlap was detected."""
+        return self.status == "clean"
+
+
+@dataclass(frozen=True, slots=True)
+class SatelliteSyncSummary:
+    """Counters returned by batch or single-plot satellite sync operations."""
+
+    optical_saved: int = 0
+    sar_saved: int = 0
+    land_use_saved: int = 0
+    climate_saved: int = 0
+    skipped_farms_without_coords: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledCollectionResult:
+    """Aggregated counters returned by `run_scheduled_satellite_collection`."""
+
+    plots_processed: int = 0
+    farms_processed: int = 0
+    optical_saved: int = 0
+    sar_saved: int = 0
+    land_use_saved: int = 0
+    climate_saved: int = 0
+    skipped_farms_without_coords: int = 0
+    failed_batches: int = 0
+
+
+_SEASON_LEAP_YEAR = 2024
+
+
+def _parse_season_month_day(raw: str) -> tuple[int, int]:
+    """Parse an `MM-DD` string into a validated `(month, day)` tuple."""
+    try:
+        month_raw, day_raw = raw.strip().split("-")
+        month, day = int(month_raw), int(day_raw)
+        date(_SEASON_LEAP_YEAR, month, day)
+    except ValueError as exc:
+        raise ValueError(f"Invalid season boundary '{raw}'. Expected MM-DD.") from exc
+    return month, day
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonWindowConfig:
+    """Configurable seasonal boundaries expressed as month/day pairs.
+
+    When the end boundary is earlier in the calendar than the start boundary
+    (e.g. Sep 1 -> Apr 30), the season crosses into the following year.
+    """
+
+    start_month: int = 9
+    start_day: int = 1
+    end_month: int = 4
+    end_day: int = 30
+
+    def __post_init__(self) -> None:
+        for month, day in (
+            (self.start_month, self.start_day),
+            (self.end_month, self.end_day),
+        ):
+            try:
+                date(_SEASON_LEAP_YEAR, month, day)
+            except ValueError as exc:
+                raise ValueError(f"Invalid season boundary {month:02d}-{day:02d}.") from exc
+
+    @property
+    def crosses_year(self) -> bool:
+        """Return True when the season ends in the calendar year after it starts."""
+        return (self.end_month, self.end_day) < (self.start_month, self.start_day)
+
+    @classmethod
+    def from_strings(cls, start: str, end: str) -> "SeasonWindowConfig":
+        """Create a config from `MM-DD` boundary strings."""
+        start_month, start_day = _parse_season_month_day(start)
+        end_month, end_day = _parse_season_month_day(end)
+        return cls(start_month, start_day, end_month, end_day)
+
+    @classmethod
+    def from_settings(cls) -> "SeasonWindowConfig":
+        """Create a config from `GEOMONITORING_SEASON_START` / `GEOMONITORING_SEASON_END`."""
+        from django.conf import settings
+
+        return cls.from_strings(
+            getattr(settings, "GEOMONITORING_SEASON_START", "09-01"),
+            getattr(settings, "GEOMONITORING_SEASON_END", "04-30"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonRange:
+    """One concrete season interval (already clipped to the reference date)."""
+
+    label: str
+    start_date: date
+    end_date: date
+
+
+@dataclass(slots=True)
+class SeasonCurve:
+    """Stored optical observations and summary KPIs for one season."""
+
+    season: SeasonRange
+    observations: list["PlotOpticalObservation"] = field(default_factory=list)
+    peak_ndvi: Decimal | None = None
+    peak_ndvi_date: date | None = None
+    mean_ndvi: Decimal | None = None
+    usable_observations: int = 0
+
+
+@dataclass(slots=True)
+class SeasonComparisonResult:
+    """Outcome of `compare_previous_seasons` for one plot."""
+
+    plot_id: int
+    seasons: list[SeasonCurve] = field(default_factory=list)
+    windows_total: int = 0
+    windows_fetched: int = 0
+    windows_cached: int = 0
+    windows_failed: int = 0
+
+
+# ---------------------------------------------------------------------------
+# Re-exported earth-observation provider contracts (decoupled from ORM)
+# ---------------------------------------------------------------------------
+
+from integrations.satellite_types import (  # noqa: E402, F401
+    FarmClimatePayload,
+    IndexSummaryStats,
+    LandUseYearPayload,
+    OpticalObservationPayload,
+    PlotLandUseHistoryPayload,
+    SarObservationPayload,
+    SatelliteDateRange,
+    SatelliteFarmPointTarget,
+    SatellitePlotTarget,
+    SatelliteProvider,
+    SatelliteProviderConfig,
+)

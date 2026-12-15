@@ -281,6 +281,7 @@ class ReceiptCreateForm(forms.Form):
 
         has_invoice_key = bool(cleaned_data.get("invoice_access_key"))
         has_invoice_pdf = cleaned_data.get("invoice_pdf") is not None
+        
         if self.draft_mode and has_invoice_key != has_invoice_pdf:
             missing_field = "invoice_pdf" if has_invoice_key else "invoice_access_key"
             self.add_error(missing_field, "Informe a chave e envie o PDF da nota fiscal juntos.")
