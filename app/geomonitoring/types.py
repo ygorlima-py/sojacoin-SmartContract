@@ -23,9 +23,12 @@ if TYPE_CHECKING:
     from companies.models import Company, CompanyMembership
     from geomonitoring.models import (
         ComplianceCheck,
+        FarmClimateObservation,
         FarmProperty,
         FieldPlot,
+        PlotLandUseHistory,
         PlotOpticalObservation,
+        PlotSarObservation,
     )
     from participants.models import Participant
 
@@ -153,10 +156,13 @@ class PlotCreationResult:
 
 @dataclass(frozen=True, slots=True)
 class FarmPlotSummaryRow:
-    """Pair a `FieldPlot` with its latest PostGIS `ComplianceCheck` snapshot."""
+    """Pair a `FieldPlot` with its latest compliance, optical NDVI, and EUDR snapshots."""
 
     plot: "FieldPlot"
     latest_check: "ComplianceCheck | None" = None
+    latest_ndvi: Decimal | None = None
+    latest_ndvi_date: date | None = None
+    eudr_alert: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,7 +199,7 @@ class ErpMonitoringDashboardData:
 
 @dataclass(frozen=True, slots=True)
 class ErpFarmDetailData:
-    """Read model for one company `FarmProperty` and all of its `FieldPlot`s."""
+    """Read model for one company `FarmProperty`, its `FieldPlot`s, and climate summary."""
 
     actor_context: MonitoringActorContext
     farm: "FarmProperty"
@@ -203,6 +209,11 @@ class ErpFarmDetailData:
     plots_geojson: dict[str, Any]
     farm_point_geojson: dict[str, Any] | None
     plot_rows: tuple[FarmPlotSummaryRow, ...] = ()
+    climate_observations: tuple["FarmClimateObservation", ...] = ()
+    climate_chart_payload: dict[str, Any] = field(default_factory=dict)
+    recent_rain_mm: Decimal | None = None
+    recent_temp_max_c: Decimal | None = None
+    recent_et_mm: Decimal | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,6 +229,18 @@ class ErpPlotDetailData:
     overlaps_geojson: dict[str, Any] = field(
         default_factory=lambda: {"type": "FeatureCollection", "features": []}
     )
+    latest_optical: "PlotOpticalObservation | None" = None
+    latest_sar: "PlotSarObservation | None" = None
+    optical_observations: tuple["PlotOpticalObservation", ...] = ()
+    sar_observations: tuple["PlotSarObservation", ...] = ()
+    land_use_history: tuple["PlotLandUseHistory", ...] = ()
+    eudr_native_veg_pct_post_2020: Decimal | None = None
+    eudr_has_alert: bool = False
+    vigor_stage_label: str = ""
+    heterogeneity_alert: bool = False
+    optical_chart_payload: dict[str, Any] = field(default_factory=dict)
+    sar_chart_payload: dict[str, Any] = field(default_factory=dict)
+    land_use_rows: tuple[dict[str, Any], ...] = ()
 
 
 # ---------------------------------------------------------------------------

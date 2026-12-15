@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n l10n static %}
 
 {% block title %}{{ plot.name }} | SojaCoin{% endblock %}
 {% block page_title %}{{ plot.name }}{% endblock %}
@@ -11,7 +11,55 @@
             <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
             {% translate "Voltar à fazenda" %}
         </a>
-        {% if can_manage_geomonitoring %}
+        <div
+    id="index-help-modal"
+    data-geo-modal
+    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="index-help-modal-title"
+>
+    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#F3D8B6] bg-[#FFFDF8] text-[16px] text-[#D97706]" aria-hidden="true">
+                    <i class="fa-solid fa-circle-question"></i>
+                </span>
+                <div>
+                    <h3 id="index-help-modal-title" class="text-[15px] font-semibold text-[#17211A]">NDRE</h3>
+                    <p id="index-help-modal-subtitle" class="mt-0.5 text-[12px] text-[#657268]"></p>
+                </div>
+            </div>
+            <button
+                type="button"
+                data-geo-close-modal
+                aria-label="{% translate 'Fechar explicação' %}"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <p id="index-help-modal-body" class="mt-4 text-[13px] leading-relaxed text-[#344238]"></p>
+
+        <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px]">
+            <p class="font-semibold text-[#17211A]">{% translate "Faixa de referência" %}</p>
+            <p id="index-help-modal-range" class="mt-0.5 text-[#5C685E]"></p>
+        </div>
+
+        <div class="mt-5 flex justify-end">
+            <button
+                type="button"
+                data-geo-close-modal
+                class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                {% translate "Fechar" %}
+            </button>
+        </div>
+    </div>
+</div>
+
+{% if can_manage_geomonitoring %}
             <a href="{% url 'geomonitoring:erp_plot_edit' company_id=company.pk plot_id=plot.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#185A32]">
                 <i class="fa-solid fa-pen-to-square text-[11px]" aria-hidden="true"></i>
                 {% translate "Editar talhão" %}
@@ -26,52 +74,147 @@
 
 {% block content %}
 <div class="mx-auto max-w-[1360px] space-y-5">
-    <section class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
-            <p class="text-[11px] font-medium text-[#78837A]">{% translate "Área oficial (PostGIS)" %}</p>
-            <p class="mt-1.5 text-[22px] font-bold text-[#17211A]">{{ plot.area_ha|floatformat:2 }} <span class="text-[13px] font-semibold text-[#647166]">ha</span></p>
+    <section class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+        <article class="flex flex-col justify-between rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4">
+            <p class="text-[11.5px] font-medium text-[#78837A]">{% translate "Área oficial (PostGIS)" %}</p>
+            <p class="mt-2 text-[22px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">
+                {{ plot.area_ha|floatformat:2 }} <span class="text-[13px] font-medium text-[#78837A]">ha</span>
+            </p>
+            <p class="mt-1 text-[11.5px] text-[#78837A]">{{ plot.get_source_format_display }} · WGS84</p>
         </article>
 
-        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
-            <p class="text-[11px] font-medium text-[#78837A]">{% translate "Origem da geometria" %}</p>
-            <p class="mt-1.5 text-[14px] font-semibold text-[#17211A]">{{ plot.get_source_format_display }}</p>
-            <p class="mt-0.5 text-[11.5px] text-[#647166]">WGS84 · SRID 4326</p>
+        <article class="flex flex-col justify-between rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4">
+            <p class="text-[11.5px] font-medium text-[#78837A]">{% translate "Vigor atual (Sentinel-2)" %}</p>
+            {% if detail.latest_optical and detail.latest_optical.ndvi_mean is not None %}
+                <div class="mt-2 flex items-baseline gap-2">
+                    <p class="text-[22px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">{{ detail.latest_optical.ndvi_mean|floatformat:2 }}</p>
+                    <span class="text-[11.5px] text-[#78837A]">NDVI · {{ detail.latest_optical.observed_at|date:"d/m/Y" }}</span>
+                </div>
+                <p class="mt-1 truncate text-[11.5px] font-medium text-[#4E5B51]">{{ detail.vigor_stage_label }}</p>
+            {% else %}
+                <p class="mt-2 text-[22px] font-semibold text-[#A0AAA2]">—</p>
+                <p class="mt-1 text-[11.5px] text-[#78837A]">{% translate "Aguardando primeira coleta óptica" %}</p>
+            {% endif %}
         </article>
 
-        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
-            <p class="text-[11px] font-medium text-[#78837A]">{% translate "Monitoramento satélite (7 dias)" %}</p>
-            <div class="mt-1.5 flex items-center justify-between gap-2">
-                {% if plot.is_monitoring_active %}
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E9F2EC] px-2.5 py-0.5 text-[12px] font-semibold text-[#1E6B3C]">
-                        <i class="fa-solid fa-satellite text-[10px]" aria-hidden="true"></i> {% translate "Ativo" %}
-                    </span>
-                {% else %}
-                    <span class="inline-flex items-center rounded-full bg-[#F1F3EF] px-2.5 py-0.5 text-[12px] font-semibold text-[#647166]">
-                        {% translate "Pausado" %}
-                    </span>
-                {% endif %}
-                {% if can_manage_geomonitoring %}
+        <article class="flex flex-col justify-between rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4">
+            <div class="flex items-center justify-between gap-2">
+                <p class="text-[11.5px] font-medium text-[#78837A]">{% translate "Monitoramento (7 dias)" %}</p>
+                <div
+    id="index-help-modal"
+    data-geo-modal
+    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="index-help-modal-title"
+>
+    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#F3D8B6] bg-[#FFFDF8] text-[16px] text-[#D97706]" aria-hidden="true">
+                    <i class="fa-solid fa-circle-question"></i>
+                </span>
+                <div>
+                    <h3 id="index-help-modal-title" class="text-[15px] font-semibold text-[#17211A]">NDRE</h3>
+                    <p id="index-help-modal-subtitle" class="mt-0.5 text-[12px] text-[#657268]"></p>
+                </div>
+            </div>
+            <button
+                type="button"
+                data-geo-close-modal
+                aria-label="{% translate 'Fechar explicação' %}"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <p id="index-help-modal-body" class="mt-4 text-[13px] leading-relaxed text-[#344238]"></p>
+
+        <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px]">
+            <p class="font-semibold text-[#17211A]">{% translate "Faixa de referência" %}</p>
+            <p id="index-help-modal-range" class="mt-0.5 text-[#5C685E]"></p>
+        </div>
+
+        <div class="mt-5 flex justify-end">
+            <button
+                type="button"
+                data-geo-close-modal
+                class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                {% translate "Fechar" %}
+            </button>
+        </div>
+    </div>
+</div>
+
+{% if can_manage_geomonitoring %}
                     <form method="post" action="{% url 'geomonitoring:erp_plot_toggle_monitoring' company_id=company.pk plot_id=plot.pk %}">
                         {% csrf_token %}
-                        <button type="submit" class="cursor-pointer text-[11.5px] font-semibold text-[#1E6B3C] hover:underline">
+                        <button type="submit" class="cursor-pointer text-[11.5px] font-medium text-[#1E6B3C] transition hover:text-[#185A32] hover:underline">
                             {% if plot.is_monitoring_active %}{% translate "Pausar" %}{% else %}{% translate "Ativar" %}{% endif %}
                         </button>
                     </form>
                 {% endif %}
             </div>
+            <div class="mt-2 flex items-center gap-2">
+                {% if plot.is_monitoring_active %}
+                    <span class="h-2 w-2 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+                    <span class="text-[16px] font-semibold text-[#17211A]">{% translate "Ativo" %}</span>
+                {% else %}
+                    <span class="h-2 w-2 rounded-full bg-[#9AA39B]" aria-hidden="true"></span>
+                    <span class="text-[16px] font-semibold text-[#647166]">{% translate "Pausado" %}</span>
+                {% endif %}
+            </div>
+            <p class="mt-1 text-[11.5px] tabular-nums text-[#78837A]">
+                {% if detail.latest_optical and detail.latest_optical.valid_pixel_pct is not None %}
+                    {{ detail.latest_optical.valid_pixel_pct|floatformat:0 }}% {% translate "pixels limpos" %} · {{ detail.ndvi_observation_count }} {% translate "leituras" %}
+                {% else %}
+                    {{ detail.ndvi_observation_count }} {% translate "leituras ópticas" %}
+                {% endif %}
+            </p>
         </article>
 
-        <article class="rounded-[10px] border border-[#E2E5DE] bg-white px-4 py-3.5">
-            <p class="text-[11px] font-medium text-[#78837A]">{% translate "Leituras NDVI coletadas" %}</p>
-            <p class="mt-1.5 text-[22px] font-bold text-[#17211A]">{{ detail.ndvi_observation_count }}</p>
+        <article class="flex flex-col justify-between rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4">
+            <div class="flex items-center justify-between gap-2">
+                <p class="text-[11.5px] font-medium text-[#78837A]">{% translate "Uso do solo & EUDR" %}</p>
+                <button type="button" data-geo-open-modal="index-help-modal" data-index-help="eudr" aria-label="{% translate 'O que é EUDR e Alerta pós-2020' %}" class="inline-flex cursor-pointer items-center text-[#D97706] transition hover:text-[#B45309] focus-visible:outline-none">
+                    <i class="fa-solid fa-circle-question text-[13px]" aria-hidden="true"></i>
+                </button>
+            </div>
+            {% if detail.land_use_history %}
+                <div class="mt-2 flex items-center gap-2">
+                    {% if detail.eudr_has_alert %}
+                        <span class="h-2 w-2 rounded-full bg-[#DC2626]" aria-hidden="true"></span>
+                        <span class="text-[16px] font-semibold text-[#AE3026]">{% translate "Alerta pós-2020" %}</span>
+                    {% else %}
+                        <span class="h-2 w-2 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+                        <span class="text-[16px] font-semibold text-[#17211A]">{% translate "Lavoura consolidada" %}</span>
+                    {% endif %}
+                </div>
+                <p class="mt-1 text-[11.5px] tabular-nums text-[#78837A]">
+                    {% if detail.eudr_native_veg_pct_post_2020 is not None %}
+                        {% translate "Perda nativa pós-2020:" %} {{ detail.eudr_native_veg_pct_post_2020|floatformat:1 }}%
+                    {% else %}
+                        {% translate "Histórico MapBiomas sincronizado" %}
+                    {% endif %}
+                </p>
+            {% else %}
+                <p class="mt-2 text-[22px] font-semibold text-[#A0AAA2]">—</p>
+                <p class="mt-1 text-[11.5px] text-[#78837A]">{% translate "Aguardando histórico MapBiomas" %}</p>
+            {% endif %}
         </article>
     </section>
 
     <div class="grid gap-5 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,0.9fr)]">
-        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+        <div class="flex flex-col gap-4">
+            <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white p-4">
             <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Visualização em satélite" %}</h2>
+                    <h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#17211A]">
+                        <i class="fa-solid fa-satellite text-[13px] text-[#17211A]" aria-hidden="true"></i>
+                        <span>{% translate "Visualização em satélite" %}</span>
+                    </h2>
                     <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Polígono georreferenciado em WGS84 (SRID 4326)." %}</p>
                 </div>
                 {% if plot.source_file %}
@@ -113,13 +256,99 @@
                     </span>
                 </div>
             {% endif %}
-        </section>
+            </section>
 
-        <div class="space-y-4">
+            <section class="flex-1 rounded-[12px] border border-[#E2E5DE] bg-white p-4">
+                <h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#17211A]">
+                    <i class="fa-solid fa-sliders text-[13px] text-[#17211A]" aria-hidden="true"></i>
+                    <span>{% translate "Detalhes e ações" %}</span>
+                </h2>
+                <dl class="mt-3 space-y-2 text-[12.5px]">
+                    <div class="flex justify-between gap-4 border-b border-[#F1F3EF] pb-2">
+                        <dt class="text-[#78837A]">{% translate "Cadastrado por" %}</dt>
+                        <dd class="font-medium text-[#17211A]">{{ plot.created_by.get_full_name|default:plot.created_by.username }}</dd>
+                    </div>
+                    <div class="flex justify-between gap-4 border-b border-[#F1F3EF] pb-2">
+                        <dt class="text-[#78837A]">{% translate "Criado em" %}</dt>
+                        <dd class="font-medium text-[#17211A]">{{ plot.created_at|date:"d/m/Y H:i" }}</dd>
+                    </div>
+                    <div class="flex justify-between gap-4">
+                        <dt class="text-[#78837A]">{% translate "Atualizado em" %}</dt>
+                        <dd class="font-medium text-[#17211A]">{{ plot.updated_at|date:"d/m/Y H:i" }}</dd>
+                    </div>
+                </dl>
+
+                <div
+    id="index-help-modal"
+    data-geo-modal
+    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="index-help-modal-title"
+>
+    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#F3D8B6] bg-[#FFFDF8] text-[16px] text-[#D97706]" aria-hidden="true">
+                    <i class="fa-solid fa-circle-question"></i>
+                </span>
+                <div>
+                    <h3 id="index-help-modal-title" class="text-[15px] font-semibold text-[#17211A]">NDRE</h3>
+                    <p id="index-help-modal-subtitle" class="mt-0.5 text-[12px] text-[#657268]"></p>
+                </div>
+            </div>
+            <button
+                type="button"
+                data-geo-close-modal
+                aria-label="{% translate 'Fechar explicação' %}"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <p id="index-help-modal-body" class="mt-4 text-[13px] leading-relaxed text-[#344238]"></p>
+
+        <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px]">
+            <p class="font-semibold text-[#17211A]">{% translate "Faixa de referência" %}</p>
+            <p id="index-help-modal-range" class="mt-0.5 text-[#5C685E]"></p>
+        </div>
+
+        <div class="mt-5 flex justify-end">
+            <button
+                type="button"
+                data-geo-close-modal
+                class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                {% translate "Fechar" %}
+            </button>
+        </div>
+    </div>
+</div>
+
+{% if can_manage_geomonitoring %}
+                    <div class="mt-4 flex justify-end border-t border-[#E8EBE5] pt-3">
+                        <button
+                            type="button"
+                            data-geo-open-modal="plot-delete-modal"
+                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] px-2.5 py-1.5 text-[12px] font-semibold text-[#AE3026] transition hover:bg-[#FFF5F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#AE3026]/30"
+                        >
+                            <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
+                            {% translate "Excluir talhão" %}
+                        </button>
+                    </div>
+                {% endif %}
+            </section>
+        </div>
+
+        <div class="flex flex-col gap-4">
             <section class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
                 <div class="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                        <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Compliance socioambiental" %}</h2>
+                        <h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#17211A]">
+                            <i class="fa-solid fa-shield-halved text-[13px] text-[#17211A]" aria-hidden="true"></i>
+                            <span>{% translate "Compliance socioambiental" %}</span>
+                        </h2>
                         <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Cruzamento PostGIS contra IBAMA, PRODES, CAR, FUNAI e ICMBio." %}</p>
                     </div>
                     <form method="post" action="{% url 'geomonitoring:erp_plot_run_compliance' company_id=company.pk plot_id=plot.pk %}" data-geo-loading-form>
@@ -204,36 +433,288 @@
                 {% endif %}
             </section>
 
-            <section class="rounded-[10px] border border-[#E2E5DE] bg-white p-4">
-                <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Detalhes e ações" %}</h2>
-                <dl class="mt-3 space-y-2 text-[12.5px]">
-                    <div class="flex justify-between gap-4 border-b border-[#F1F3EF] pb-2">
-                        <dt class="text-[#78837A]">{% translate "Cadastrado por" %}</dt>
-                        <dd class="font-medium text-[#17211A]">{{ plot.created_by.get_full_name|default:plot.created_by.username }}</dd>
-                    </div>
-                    <div class="flex justify-between gap-4 border-b border-[#F1F3EF] pb-2">
-                        <dt class="text-[#78837A]">{% translate "Criado em" %}</dt>
-                        <dd class="font-medium text-[#17211A]">{{ plot.created_at|date:"d/m/Y H:i" }}</dd>
-                    </div>
-                    <div class="flex justify-between gap-4">
-                        <dt class="text-[#78837A]">{% translate "Atualizado em" %}</dt>
-                        <dd class="font-medium text-[#17211A]">{{ plot.updated_at|date:"d/m/Y H:i" }}</dd>
-                    </div>
-                </dl>
+            <section class="flex-1 rounded-[12px] border border-[#E2E5DE] bg-white p-4">
+                <div>
+                    <h2 class="flex items-center gap-2 text-[14px] font-semibold text-[#17211A]">
+                        <i class="fa-solid fa-layer-group text-[13px] text-[#17211A]" aria-hidden="true"></i>
+                        <span>{% translate "Histórico de uso do solo (MapBiomas)" %}</span>
+                    </h2>
+                    <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Composição anual do polígono para checagem EUDR (corte 2020)." %}</p>
+                </div>
 
-                {% if can_manage_geomonitoring %}
-                    <div class="mt-4 flex justify-end border-t border-[#E8EBE5] pt-3">
-                        <button
-                            type="button"
-                            data-geo-open-modal="plot-delete-modal"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] px-2.5 py-1.5 text-[12px] font-semibold text-[#AE3026] transition hover:bg-[#FFF5F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#AE3026]/30"
-                        >
-                            <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
-                            {% translate "Excluir talhão" %}
-                        </button>
+                {% if detail.land_use_rows %}
+                    <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#5C685E]">
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>{% translate "Lavoura" %}</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#D97706]" aria-hidden="true"></span>{% translate "Pastagem" %}</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#4E5B51]" aria-hidden="true"></span>{% translate "Veg. nativa" %}</span>
+                        <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full bg-[#D8DED6]" aria-hidden="true"></span>{% translate "Outros" %}</span>
                     </div>
+                    <div class="mt-3 space-y-2.5">
+                        {% for row in detail.land_use_rows %}
+                            <div class="space-y-1">
+                                <div class="flex items-center justify-between text-[11.5px]">
+                                    <span class="font-semibold tabular-nums text-[#17211A]">{{ row.year }}</span>
+                                    <span class="tabular-nums text-[#647166]">
+                                        {{ row.agriculture_pct|floatformat:0 }}% {% translate "lavoura" %}{% if row.pasture_pct > 0 %} · {{ row.pasture_pct|floatformat:0 }}% {% translate "pastagem" %}{% endif %} · {{ row.native_veg_pct|floatformat:0 }}% {% translate "nativa" %}
+                                    </span>
+                                </div>
+                                <div class="flex h-1.5 w-full overflow-hidden rounded-full bg-[#F1F3EF]" role="img" aria-label="{% translate 'Composição do uso do solo' %} {{ row.year }}">
+                                    <div style="width: {{ row.agriculture_pct|unlocalize }}%" class="bg-[#1E6B3C]"></div>
+                                    <div style="width: {{ row.pasture_pct|unlocalize }}%" class="bg-[#D97706]"></div>
+                                    <div style="width: {{ row.native_veg_pct|unlocalize }}%" class="bg-[#4E5B51]"></div>
+                                    <div style="width: {{ row.other_pct|unlocalize }}%" class="bg-[#D8DED6]"></div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="mt-3 text-[12px] text-[#78837A]">{% translate "Nenhum dado anual MapBiomas sincronizado para este talhão ainda." %}</p>
                 {% endif %}
             </section>
+        </div>
+    </div>
+
+    <section class="rounded-[12px] border border-[#E2E5DE] bg-white p-5">
+        <div class="flex flex-col gap-3 border-b border-[#ECEFEA] pb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 class="flex items-center gap-2 text-[15px] font-semibold text-[#17211A]">
+                    <i class="fa-solid fa-chart-line text-[13px] text-[#17211A]" aria-hidden="true"></i>
+                    <span>{% translate "Monitoramento óptico e radar (Sentinel-2 + Sentinel-1)" %}</span>
+                </h2>
+                <p class="mt-0.5 text-[12px] text-[#78837A]">{% translate "Acompanhe vigor vegetativo, umidade do dossel, solo exposto e radar através das nuvens." %}</p>
+            </div>
+            <div class="inline-flex shrink-0 items-center rounded-[9px] border border-[#E2E5DE] bg-[#F6F7F4] p-0.5" role="tablist" aria-label="{% translate 'Séries de satélite' %}">
+                <button type="button" role="tab" aria-selected="true" data-sat-tab="vigor" class="cursor-pointer rounded-[7px] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#17211A] shadow-sm transition">
+                    {% translate "Vigor (NDVI · NDRE · EVI)" %}
+                </button>
+                <button type="button" role="tab" aria-selected="false" data-sat-tab="moisture" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
+                    {% translate "Umidade & Solo" %}
+                </button>
+                <button type="button" role="tab" aria-selected="false" data-sat-tab="sar" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
+                    {% translate "Radar SAR" %}
+                </button>
+            </div>
+        </div>
+
+        {% if detail.heterogeneity_alert and detail.latest_optical %}
+            <div class="mt-4 flex items-center gap-2.5 rounded-[8px] border border-[#EAD8A6] bg-[#FFFDF4] px-3.5 py-2.5 text-[12px] text-[#75520A]">
+                <i class="fa-solid fa-triangle-exclamation shrink-0 text-[12px] text-[#B45309]" aria-hidden="true"></i>
+                <span>
+                    <strong>{% translate "Heterogeneidade espacial elevada:" %}</strong>
+                    {% translate "desvio padrão do NDVI em" %} <span class="font-semibold tabular-nums">{{ detail.latest_optical.ndvi_std_dev|floatformat:2 }}</span> — {% translate "possível falha de plantio, mancha de solo ou reboleira." %}
+                </span>
+            </div>
+        {% endif %}
+
+        <div class="mt-4 h-[290px] w-full">
+            <canvas id="plot-satellite-chart" aria-label="{% translate 'Gráfico de monitoramento por satélite' %}"></canvas>
+            <div id="plot-chart-empty" class="hidden flex h-full items-center justify-center rounded-[10px] border border-dashed border-[#D8DED6] bg-[#FAFBF9] p-6 text-center text-[12.5px] text-[#647166]">
+                {% translate "Nenhuma observação disponível para esta camada ainda. Execute a coleta semanal ou aguarde a sincronização automática." %}
+            </div>
+        </div>
+
+        {% if detail.latest_optical or detail.latest_sar %}
+            <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] p-3">
+                <p class="mb-2.5 px-0.5 text-[11px] font-medium text-[#78837A]">
+                    {% translate "Média espacial do talhão na última passagem válida" %}
+                </p>
+
+                <dl class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+                    <div class="flex items-center justify-between gap-2 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
+                        <dt class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#78837A]">
+                            <span>NDRE</span>
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="ndre" aria-label="{% translate 'O que é NDRE' %}" class="inline-flex cursor-pointer items-center text-[#D97706] transition hover:text-[#B45309] focus-visible:outline-none">
+                                <i class="fa-solid fa-circle-question text-[12px]" aria-hidden="true"></i>
+                            </button>
+                        </dt>
+                        <dd class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{% if detail.latest_optical and detail.latest_optical.ndre_mean is not None %}{{ detail.latest_optical.ndre_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
+                        <dt class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#78837A]">
+                            <span>EVI</span>
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="evi" aria-label="{% translate 'O que é EVI' %}" class="inline-flex cursor-pointer items-center text-[#D97706] transition hover:text-[#B45309] focus-visible:outline-none">
+                                <i class="fa-solid fa-circle-question text-[12px]" aria-hidden="true"></i>
+                            </button>
+                        </dt>
+                        <dd class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{% if detail.latest_optical and detail.latest_optical.evi_mean is not None %}{{ detail.latest_optical.evi_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
+                        <dt class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#78837A]">
+                            <span>NDMI</span>
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="ndmi" aria-label="{% translate 'O que é NDMI' %}" class="inline-flex cursor-pointer items-center text-[#D97706] transition hover:text-[#B45309] focus-visible:outline-none">
+                                <i class="fa-solid fa-circle-question text-[12px]" aria-hidden="true"></i>
+                            </button>
+                        </dt>
+                        <dd class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{% if detail.latest_optical and detail.latest_optical.ndmi_mean is not None %}{{ detail.latest_optical.ndmi_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
+                        <dt class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#78837A]">
+                            <span>BSI</span>
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="bsi" aria-label="{% translate 'O que é BSI' %}" class="inline-flex cursor-pointer items-center text-[#D97706] transition hover:text-[#B45309] focus-visible:outline-none">
+                                <i class="fa-solid fa-circle-question text-[12px]" aria-hidden="true"></i>
+                            </button>
+                        </dt>
+                        <dd class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{% if detail.latest_optical and detail.latest_optical.bsi_mean is not None %}{{ detail.latest_optical.bsi_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
+                        <dt class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#78837A]">
+                            <span>SAR VH</span>
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="sar_vh" aria-label="{% translate 'O que é SAR VH' %}" class="inline-flex cursor-pointer items-center text-[#D97706] transition hover:text-[#B45309] focus-visible:outline-none">
+                                <i class="fa-solid fa-circle-question text-[12px]" aria-hidden="true"></i>
+                            </button>
+                        </dt>
+                        <dd class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{% if detail.latest_sar and detail.latest_sar.vh_db is not None %}{{ detail.latest_sar.vh_db|floatformat:1 }} dB{% else %}—{% endif %}</dd>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2">
+                        <dt class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#78837A]">
+                            <span>SAR VV</span>
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="sar_vv" aria-label="{% translate 'O que é SAR VV' %}" class="inline-flex cursor-pointer items-center text-[#D97706] transition hover:text-[#B45309] focus-visible:outline-none">
+                                <i class="fa-solid fa-circle-question text-[12px]" aria-hidden="true"></i>
+                            </button>
+                        </dt>
+                        <dd class="text-[13.5px] font-semibold tabular-nums text-[#17211A]">{% if detail.latest_sar and detail.latest_sar.vv_db is not None %}{{ detail.latest_sar.vv_db|floatformat:1 }} dB{% else %}—{% endif %}</dd>
+                    </div>
+                </dl>
+            </div>
+        {% endif %}
+
+        {{ detail.optical_chart_payload|json_script:"optical-chart-payload" }}
+        {{ detail.sar_chart_payload|json_script:"sar-chart-payload" }}
+    </section>
+
+    <section class="rounded-[12px] border border-[#E2E5DE] bg-white p-5">
+        <div class="flex flex-col gap-3 border-b border-[#ECEFEA] pb-4 xl:flex-row xl:items-center xl:justify-between">
+            <div>
+                <h2 class="flex items-center gap-2 text-[15px] font-semibold text-[#17211A]">
+                    <i class="fa-solid fa-code-compare text-[13px] text-[#17211A]" aria-hidden="true"></i>
+                    <span>{% translate "Comparação de safras anteriores" %}</span>
+                </h2>
+                <p class="mt-0.5 text-[12px] text-[#78837A]">{% translate "Consulta sob demanda alinhada por dias desde o início da janela configurável da safra." %}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                <div class="flex items-center overflow-hidden rounded-[8px] border border-[#D8DED6] bg-white">
+                    <label for="compare-seasons-count" class="border-r border-[#ECEFEA] bg-[#FAFBF9] px-2.5 py-2 text-[11px] font-medium text-[#647166]">{% translate "Ciclos" %}</label>
+                    <select id="compare-seasons-count" class="h-[36px] bg-white px-2.5 text-[12px] font-medium text-[#17211A] focus:outline-none">
+                        <option value="3">{% translate "3 safras" %}</option>
+                        <option value="5" selected>{% translate "5 safras" %}</option>
+                        <option value="8">{% translate "8 safras" %}</option>
+                    </select>
+                </div>
+
+                <div class="flex items-center overflow-hidden rounded-[8px] border border-[#D8DED6] bg-white">
+                    <label for="compare-season-start" class="border-r border-[#ECEFEA] bg-[#FAFBF9] px-2.5 py-2 text-[11px] font-medium text-[#647166]">{% translate "Início" %}</label>
+                    <select id="compare-season-start" aria-label="{% translate 'Mês de início da janela' %}" class="h-[36px] bg-white px-2 text-[12px] font-medium text-[#17211A] focus:outline-none">
+                        <option value="01-01">{% translate "Jan" %}</option>
+                        <option value="02-01">{% translate "Fev" %}</option>
+                        <option value="03-01">{% translate "Mar" %}</option>
+                        <option value="04-01">{% translate "Abr" %}</option>
+                        <option value="05-01">{% translate "Mai" %}</option>
+                        <option value="06-01">{% translate "Jun" %}</option>
+                        <option value="07-01">{% translate "Jul" %}</option>
+                        <option value="08-01">{% translate "Ago" %}</option>
+                        <option value="09-01" selected>{% translate "Set" %}</option>
+                        <option value="10-01">{% translate "Out" %}</option>
+                        <option value="11-01">{% translate "Nov" %}</option>
+                        <option value="12-01">{% translate "Dez" %}</option>
+                    </select>
+                    <label for="compare-season-end" class="border-x border-[#ECEFEA] bg-[#FAFBF9] px-2.5 py-2 text-[11px] font-medium text-[#647166]">{% translate "Fim" %}</label>
+                    <select id="compare-season-end" aria-label="{% translate 'Mês de fim da janela' %}" class="h-[36px] bg-white px-2 text-[12px] font-medium text-[#17211A] focus:outline-none">
+                        <option value="01-31">{% translate "Jan" %}</option>
+                        <option value="02-28">{% translate "Fev" %}</option>
+                        <option value="03-31">{% translate "Mar" %}</option>
+                        <option value="04-30" selected>{% translate "Abr" %}</option>
+                        <option value="05-31">{% translate "Mai" %}</option>
+                        <option value="06-30">{% translate "Jun" %}</option>
+                        <option value="07-31">{% translate "Jul" %}</option>
+                        <option value="08-31">{% translate "Ago" %}</option>
+                        <option value="09-30">{% translate "Set" %}</option>
+                        <option value="10-31">{% translate "Out" %}</option>
+                        <option value="11-30">{% translate "Nov" %}</option>
+                        <option value="12-31">{% translate "Dez" %}</option>
+                    </select>
+                </div>
+
+                <button
+                    id="compare-seasons-btn"
+                    type="button"
+                    data-url="{% url 'geomonitoring:erp_plot_season_comparison' company_id=company.pk plot_id=plot.pk %}"
+                    class="inline-flex h-[38px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185A32] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                    <i class="fa-solid fa-layer-group text-[11px]" aria-hidden="true"></i>
+                    {% translate "Comparar safras anteriores" %}
+                </button>
+            </div>
+        </div>
+
+        <p id="season-comparison-status" class="mt-3.5 text-[12px] text-[#78837A]">
+            {% translate "Clique em \"Comparar safras anteriores\" para cruzar a safra atual com os ciclos anteriores deste talhão." %}
+        </p>
+
+        <div id="season-comparison-results" class="mt-4 hidden space-y-4">
+            <div class="h-[260px] w-full">
+                <canvas id="season-comparison-chart" aria-label="{% translate 'Comparação multi-safra de NDVI' %}"></canvas>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-[12px]">
+                    <thead>
+                        <tr class="border-b border-[#E2E5DE] text-[11px] font-semibold uppercase tracking-[0.04em] text-[#647166]">
+                            <th class="py-2 pr-3">{% translate "Safra" %}</th>
+                            <th class="py-2 px-3">{% translate "Pico NDVI" %}</th>
+                            <th class="py-2 px-3">{% translate "NDVI médio" %}</th>
+                            <th class="py-2 pl-3 text-right">{% translate "Leituras válidas" %}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="season-comparison-tbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</div>
+
+<div
+    id="index-help-modal"
+    data-geo-modal
+    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="index-help-modal-title"
+>
+    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#F3D8B6] bg-[#FFFDF8] text-[16px] text-[#D97706]" aria-hidden="true">
+                    <i class="fa-solid fa-circle-question"></i>
+                </span>
+                <div>
+                    <h3 id="index-help-modal-title" class="text-[15px] font-semibold text-[#17211A]">NDRE</h3>
+                    <p id="index-help-modal-subtitle" class="mt-0.5 text-[12px] text-[#657268]"></p>
+                </div>
+            </div>
+            <button
+                type="button"
+                data-geo-close-modal
+                aria-label="{% translate 'Fechar explicação' %}"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <p id="index-help-modal-body" class="mt-4 text-[13px] leading-relaxed text-[#344238]"></p>
+
+        <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px]">
+            <p class="font-semibold text-[#17211A]">{% translate "Faixa de referência" %}</p>
+            <p id="index-help-modal-range" class="mt-0.5 text-[#5C685E]"></p>
+        </div>
+
+        <div class="mt-5 flex justify-end">
+            <button
+                type="button"
+                data-geo-close-modal
+                class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                {% translate "Fechar" %}
+            </button>
         </div>
     </div>
 </div>
@@ -321,4 +802,6 @@
 
 {% block extra_scripts %}
     {% include "geomonitoring/partials/_leaflet_scripts.html" with with_draw=False %}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+    <script src="{% static 'geomonitoring/satellite_charts.js' %}" defer></script>
 {% endblock %}

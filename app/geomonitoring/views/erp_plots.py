@@ -2,7 +2,7 @@
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import FileResponse, Http404, HttpRequest, HttpResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.translation import gettext as _
 from django.views import View
@@ -11,6 +11,7 @@ from geomonitoring.exceptions import GeomonitoringError
 from geomonitoring.forms import FieldPlotDrawForm, FieldPlotEditForm, FieldPlotUploadForm
 from geomonitoring.models import ComplianceCheck
 from geomonitoring.services import (
+    compare_previous_seasons,
     create_field_plots_from_geojson,
     delete_field_plot,
     get_erp_farm_detail,
@@ -20,7 +21,9 @@ from geomonitoring.services import (
     set_plot_monitoring_active,
     update_field_plot,
 )
+from geomonitoring.types import SeasonWindowConfig
 from geomonitoring.views.mixins import ErpGeomonitoringContextMixin
+from integrations.satellite_types import SatelliteIntegrationError
 
 
 def _add_validation_errors(form, exc: ValidationError) -> None:
@@ -162,6 +165,100 @@ class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
             "geomonitoring:erp_farm_detail",
             company_id=self.company.pk,
             farm_id=farm_id,
+        )
+
+
+class ErpPlotSeasonComparisonView(ErpGeomonitoringContextMixin, View):
+    """Return JSON multi-season optical comparison curves on demand for one `FieldPlot`."""
+
+    require_manage_access = False
+
+    def get(self, request: HttpRequest, company_id: int, plot_id: int) -> JsonResponse:
+        detail = get_erp_plot_detail(request.user, self.company, plot_id)
+        plot = detail.plot
+
+        raw_seasons = (request.GET.get("seasons_back") or "5").strip()
+        try:
+            seasons_back = max(1, min(10, int(raw_seasons)))
+        except ValueError:
+            return JsonResponse(
+                {"error": _("Quantidade de safras inválida.")},
+                status=400,
+            )
+
+        season_start = (request.GET.get("season_start") or "").strip()
+        season_end = (request.GET.get("season_end") or "").strip()
+        try:
+            window = (
+                SeasonWindowConfig.from_strings(season_start, season_end)
+                if season_start and season_end
+                else SeasonWindowConfig.from_settings()
+            )
+        except ValueError:
+            return JsonResponse(
+                {"error": _("Janela de safra inválida. Use o formato MM-DD.")},
+                status=400,
+            )
+
+        force_refresh = request.GET.get("force_refresh", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        try:
+            comparison = compare_previous_seasons(
+                plot,
+                seasons_back=seasons_back,
+                window=window,
+                force_refresh=force_refresh,
+            )
+        except (SatelliteIntegrationError, GeomonitoringError) as exc:
+            return JsonResponse({"error": str(exc)}, status=502)
+
+        seasons_payload = []
+        for curve in comparison.seasons:
+            start_date = curve.season.start_date
+            points = []
+            for obs in curve.observations:
+                points.append(
+                    {
+                        "day_of_season": (obs.observed_at - start_date).days,
+                        "date": obs.observed_at.isoformat(),
+                        "label": obs.observed_at.strftime("%d/%m/%Y"),
+                        "ndvi": float(obs.ndvi_mean) if obs.ndvi_mean is not None else None,
+                        "ndre": float(obs.ndre_mean) if obs.ndre_mean is not None else None,
+                        "evi": float(obs.evi_mean) if obs.evi_mean is not None else None,
+                        "valid_pixel_pct": (
+                            float(obs.valid_pixel_pct)
+                            if obs.valid_pixel_pct is not None
+                            else None
+                        ),
+                    }
+                )
+            seasons_payload.append(
+                {
+                    "label": curve.season.label,
+                    "start_date": curve.season.start_date.isoformat(),
+                    "end_date": curve.season.end_date.isoformat(),
+                    "peak_ndvi": float(curve.peak_ndvi) if curve.peak_ndvi is not None else None,
+                    "peak_ndvi_date": (
+                        curve.peak_ndvi_date.isoformat() if curve.peak_ndvi_date else None
+                    ),
+                    "mean_ndvi": float(curve.mean_ndvi) if curve.mean_ndvi is not None else None,
+                    "usable_observations": curve.usable_observations,
+                    "points": points,
+                }
+            )
+
+        return JsonResponse(
+            {
+                "plot_id": plot.pk,
+                "window": {
+                    "start": f"{window.start_month:02d}-{window.start_day:02d}",
+                    "end": f"{window.end_month:02d}-{window.end_day:02d}",
+                },
+                "seasons": seasons_payload,
+            }
         )
 
 
@@ -349,4 +446,98 @@ class ErpPlotDeleteView(ErpGeomonitoringContextMixin, View):
             "geomonitoring:erp_farm_detail",
             company_id=self.company.pk,
             farm_id=farm_id,
+        )
+
+
+class ErpPlotSeasonComparisonView(ErpGeomonitoringContextMixin, View):
+    """Return JSON multi-season optical comparison curves on demand for one `FieldPlot`."""
+
+    require_manage_access = False
+
+    def get(self, request: HttpRequest, company_id: int, plot_id: int) -> JsonResponse:
+        detail = get_erp_plot_detail(request.user, self.company, plot_id)
+        plot = detail.plot
+
+        raw_seasons = (request.GET.get("seasons_back") or "5").strip()
+        try:
+            seasons_back = max(1, min(10, int(raw_seasons)))
+        except ValueError:
+            return JsonResponse(
+                {"error": _("Quantidade de safras inválida.")},
+                status=400,
+            )
+
+        season_start = (request.GET.get("season_start") or "").strip()
+        season_end = (request.GET.get("season_end") or "").strip()
+        try:
+            window = (
+                SeasonWindowConfig.from_strings(season_start, season_end)
+                if season_start and season_end
+                else SeasonWindowConfig.from_settings()
+            )
+        except ValueError:
+            return JsonResponse(
+                {"error": _("Janela de safra inválida. Use o formato MM-DD.")},
+                status=400,
+            )
+
+        force_refresh = request.GET.get("force_refresh", "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        try:
+            comparison = compare_previous_seasons(
+                plot,
+                seasons_back=seasons_back,
+                window=window,
+                force_refresh=force_refresh,
+            )
+        except (SatelliteIntegrationError, GeomonitoringError) as exc:
+            return JsonResponse({"error": str(exc)}, status=502)
+
+        seasons_payload = []
+        for curve in comparison.seasons:
+            start_date = curve.season.start_date
+            points = []
+            for obs in curve.observations:
+                points.append(
+                    {
+                        "day_of_season": (obs.observed_at - start_date).days,
+                        "date": obs.observed_at.isoformat(),
+                        "label": obs.observed_at.strftime("%d/%m/%Y"),
+                        "ndvi": float(obs.ndvi_mean) if obs.ndvi_mean is not None else None,
+                        "ndre": float(obs.ndre_mean) if obs.ndre_mean is not None else None,
+                        "evi": float(obs.evi_mean) if obs.evi_mean is not None else None,
+                        "valid_pixel_pct": (
+                            float(obs.valid_pixel_pct)
+                            if obs.valid_pixel_pct is not None
+                            else None
+                        ),
+                    }
+                )
+            seasons_payload.append(
+                {
+                    "label": curve.season.label,
+                    "start_date": curve.season.start_date.isoformat(),
+                    "end_date": curve.season.end_date.isoformat(),
+                    "peak_ndvi": float(curve.peak_ndvi) if curve.peak_ndvi is not None else None,
+                    "peak_ndvi_date": (
+                        curve.peak_ndvi_date.isoformat() if curve.peak_ndvi_date else None
+                    ),
+                    "mean_ndvi": float(curve.mean_ndvi) if curve.mean_ndvi is not None else None,
+                    "usable_observations": curve.usable_observations,
+                    "points": points,
+                }
+            )
+
+        return JsonResponse(
+            {
+                "plot_id": plot.pk,
+                "window": {
+                    "start": f"{window.start_month:02d}-{window.start_day:02d}",
+                    "end": f"{window.end_month:02d}-{window.end_day:02d}",
+                },
+                "seasons": seasons_payload,
+            }
         )
