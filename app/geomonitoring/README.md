@@ -31,7 +31,10 @@ Este módulo **não grava transações na blockchain** e foi desenhado para aten
 - **`FieldPlot`** — `created_by`, `farm_property` (nullable), `name`, `source_format`, `source_file` (`private_media/`), `area_ha`, `geom` (`MultiPolygonField`, SRID `4326`), `is_monitoring_active`.
 - **`ReferenceGeoLayerPolygon`** (ou tabelas separadas por camada) — polígonos públicos de referência (`ibama_embargo`, `prodes`, `car`, `indigenous_land`, `conservation_unit`) com índice `GIST`.
 - **`ComplianceCheck`** — snapshot de cruzamento (`field_plot` nullable para checagens da landing, status `clean` / `warning` / `blocked`, hectares sobrepostos por camada, `details_json`, `created_at`).
-- **`NdviObservation`** — série temporal por talhão (`field_plot`, `acquired_date`, `satellite`, `cloud_cover_pct`, `ndvi_mean`, `ndvi_min`, `ndvi_max`, `source`).
+- **`PlotOpticalObservation`** *(evolution of `NdviObservation`)* — weekly optical time-series (Sentinel-2 + Cloud Score+ + `-15 m` interior buffer) per plot (`field_plot`, `observed_at`, `window_start`, `window_end`, `valid_pixel_pct`, `cloud_score_threshold`, mean/std_dev/p10/p50/p90 for `ndvi`, `ndre`, `evi`, `ndmi`, `bsi`, `nbr`).
+- **`PlotSarObservation`** — Sentinel-1 SAR radar readings separated by orbit (`field_plot`, `observed_at`, `orbit_pass`, `relative_orbit_number`, `vv_db`, `vh_db`, `vh_vv_diff_db`, `dp_rvi`) to detect harvest and structural changes even under cloud cover.
+- **`PlotLandUseHistory`** — annual MapBiomas land-use history (`field_plot`, `mapbiomas_collection`, `year`, `total_area_ha`, `native_veg_ha`, `native_veg_pct`, `agriculture_pct`, `pasture_pct`, `class_breakdown_json`, `native_veg_pct_2020`, `post_2020_native_veg_loss_pct`, `eudr_conversion_alert`).
+- **`FarmClimateObservation`** — weekly regional climate context (CHIRPS + ERA5-Land) per farm (`farm_property`, `period_start`, `period_end`, `source`, `rain_chirps_mm`, `rain_era5_mm`, `temp_mean_c`, `temp_min_c`, `temp_max_c`, `evaporation_era5_mm`).
 
 ---
 

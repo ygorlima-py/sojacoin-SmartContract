@@ -576,12 +576,37 @@ class ComplianceCheck(models.Model):
         super().save(*args, **kwargs)
 
 
-class NdviObservation(models.Model):
-    """Satellite NDVI time-series observation for an authenticated FieldPlot.
+def _optical_stat_field(
+    verbose_name: str,
+    help_text: str,
+    *,
+    min_val: Decimal | None = None,
+    max_val: Decimal | None = None,
+) -> models.DecimalField:
+    """Create a nullable 4-decimal spectral index metric field for PlotOpticalObservation."""
+    validators = []
+    if min_val is not None:
+        validators.append(MinValueValidator(min_val))
+    if max_val is not None:
+        validators.append(MaxValueValidator(max_val))
+    return models.DecimalField(
+        verbose_name,
+        max_digits=6,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        validators=validators,
+        help_text=help_text,
+    )
 
-    Populated periodically (default every 7 days) by the Docker worker via
-    Google Earth Engine or an open STAC/Copernicus connector, never exposed
-    to unauthenticated landing-page queries.
+
+class PlotOpticalObservation(models.Model):
+    """Weekly multispectral optical observation (Sentinel-2 + Cloud Score+) for a FieldPlot.
+
+    Evolution of the legacy `NdviObservation`: stores valid pixel coverage after
+    Cloud Score+ masking and a -15 m interior edge buffer, plus mean, standard
+    deviation, and percentiles (p10, p50, p90) for NDVI, NDRE, EVI, NDMI, BSI,
+    and NBR to track vigor, uniformity, canopy moisture, and bare soil.
     """
 
     class Source(models.TextChoices):
@@ -592,14 +617,26 @@ class NdviObservation(models.Model):
     field_plot = models.ForeignKey(
         FieldPlot,
         on_delete=models.CASCADE,
-        related_name="ndvi_observations",
+        related_name="optical_observations",
         verbose_name=_("Talhão"),
-        help_text=_("Talhão monitorado ao qual pertence esta leitura de índice de vegetação (NDVI)."),
+        help_text=_("Talhão monitorado ao qual pertence esta leitura óptica multiespectral."),
     )
-    acquired_date = models.DateField(
-        _("Data da imagem"),
+    observed_at = models.DateField(
+        _("Data da observação"),
         db_index=True,
-        help_text=_("Data de aquisição da cena de satélite sobre a área do talhão."),
+        help_text=_("Data da cena de satélite (ou data final da janela quando sem pixels válidos)."),
+    )
+    window_start = models.DateField(
+        _("Início da janela"),
+        null=True,
+        blank=True,
+        help_text=_("Data inicial da janela semanal consultada no provedor de satélite."),
+    )
+    window_end = models.DateField(
+        _("Fim da janela"),
+        null=True,
+        blank=True,
+        help_text=_("Data final da janela semanal consultada no provedor de satélite."),
     )
     satellite = models.CharField(
         _("Satélite / Sensor"),
@@ -612,90 +649,576 @@ class NdviObservation(models.Model):
         max_length=24,
         choices=Source.choices,
         default=Source.GEE,
-        help_text=_("Conector utilizado para extrair os valores de NDVI."),
-    )
-    cloud_cover_pct = models.DecimalField(
-        _("Cobertura de nuvens (%)"),
-        max_digits=5,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
-        help_text=_("Percentual estimado de nuvens sobre a cena/talhão (0,00% a 100,00%)."),
-    )
-    ndvi_mean = models.DecimalField(
-        _("NDVI médio"),
-        max_digits=5,
-        decimal_places=4,
-        validators=[MinValueValidator(Decimal("-1")), MaxValueValidator(Decimal("1"))],
-        help_text=_("Valor médio de NDVI no polígono do talhão (escala de -1,0000 a +1,0000)."),
-    )
-    ndvi_min = models.DecimalField(
-        _("NDVI mínimo"),
-        max_digits=5,
-        decimal_places=4,
-        null=True,
-        blank=True,
-        validators=[MinValueValidator(Decimal("-1")), MaxValueValidator(Decimal("1"))],
-        help_text=_("Menor valor de NDVI registrado dentro do polígono do talhão na data."),
-    )
-    ndvi_max = models.DecimalField(
-        _("NDVI máximo"),
-        max_digits=5,
-        decimal_places=4,
-        null=True,
-        blank=True,
-        validators=[MinValueValidator(Decimal("-1")), MaxValueValidator(Decimal("1"))],
-        help_text=_("Maior valor de NDVI registrado dentro do polígono do talhão na data."),
+        help_text=_("Conector utilizado para extrair as métricas espectrais."),
     )
     scene_id = models.CharField(
         _("ID da cena"),
         max_length=128,
         blank=True,
         default="",
-        help_text=_("Identificador opcional da cena no provedor de satélite para rastreabilidade."),
+        help_text=_("Identificador da cena no provedor de satélite para rastreabilidade."),
     )
-    created_at = models.DateTimeField(
-        _("Criado em"),
-        auto_now_add=True,
+    total_pixels = models.PositiveIntegerField(
+        _("Total de pixels"),
+        default=0,
+        help_text=_("Quantidade total de pixels avaliados dentro da geometria com buffer."),
     )
-    updated_at = models.DateTimeField(
-        _("Atualizado em"),
-        auto_now=True,
+    valid_pixels = models.PositiveIntegerField(
+        _("Pixels válidos"),
+        default=0,
+        help_text=_("Pixels livres de nuvem/sombra aprovados pela máscara Cloud Score+."),
+    )
+    valid_pixel_pct = models.DecimalField(
+        _("Pixels válidos (%)"),
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=_("Percentual de pixels válidos dentro do polígono (0,00% a 100,00%)."),
+    )
+    cloud_score_threshold = models.DecimalField(
+        _("Limiar Cloud Score+"),
+        max_digits=4,
+        decimal_places=2,
+        default=Decimal("0.65"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("1"))],
+        help_text=_("Limiar mínimo da banda Cloud Score+ utilizado para aceitar o pixel."),
+    )
+    scale_m = models.PositiveSmallIntegerField(
+        _("Resolução (m)"),
+        default=20,
+        help_text=_("Escala espacial em metros usada na redução no provedor."),
+    )
+    buffer_applied_m = models.DecimalField(
+        _("Buffer interno aplicado (m)"),
+        max_digits=6,
+        decimal_places=2,
+        default=Decimal("-15.00"),
+        help_text=_("Buffer negativo aplicado na borda do talhão para evitar pixels mistos."),
     )
 
+    # NDVI (overall vegetative vigor and early canopy cover)
+    ndvi_mean = _optical_stat_field(
+        _("NDVI médio"), _("Média de NDVI no talhão."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    ndvi_std_dev = _optical_stat_field(
+        _("NDVI desvio padrão"), _("Desvio padrão espacial de NDVI (uniformidade do talhão)."), min_val=Decimal("0")
+    )
+    ndvi_p10 = _optical_stat_field(
+        _("NDVI p10"), _("Percentil 10 de NDVI."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    ndvi_p50 = _optical_stat_field(
+        _("NDVI mediana (p50)"), _("Percentil 50 de NDVI."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    ndvi_p90 = _optical_stat_field(
+        _("NDVI p90"), _("Percentil 90 de NDVI."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+
+    # NDRE (chlorophyll-sensitive during reproductive stages R1-R5)
+    ndre_mean = _optical_stat_field(
+        _("NDRE médio"), _("Média de NDRE no talhão."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    ndre_std_dev = _optical_stat_field(
+        _("NDRE desvio padrão"), _("Desvio padrão espacial de NDRE."), min_val=Decimal("0")
+    )
+    ndre_p10 = _optical_stat_field(
+        _("NDRE p10"), _("Percentil 10 de NDRE."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    ndre_p50 = _optical_stat_field(
+        _("NDRE mediana (p50)"), _("Percentil 50 de NDRE."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    ndre_p90 = _optical_stat_field(
+        _("NDRE p90"), _("Percentil 90 de NDRE."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+
+    # EVI (dense canopy biomass without early saturation)
+    evi_mean = _optical_stat_field(_("EVI médio"), _("Média de EVI no talhão."))
+    evi_std_dev = _optical_stat_field(
+        _("EVI desvio padrão"), _("Desvio padrão espacial de EVI."), min_val=Decimal("0")
+    )
+    evi_p10 = _optical_stat_field(_("EVI p10"), _("Percentil 10 de EVI."))
+    evi_p50 = _optical_stat_field(_("EVI mediana (p50)"), _("Percentil 50 de EVI."))
+    evi_p90 = _optical_stat_field(_("EVI p90"), _("Percentil 90 de EVI."))
+
+    # NDMI (canopy moisture / water stress)
+    ndmi_mean = _optical_stat_field(
+        _("NDMI médio"), _("Média de NDMI no talhão."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    ndmi_std_dev = _optical_stat_field(
+        _("NDMI desvio padrão"), _("Desvio padrão espacial de NDMI."), min_val=Decimal("0")
+    )
+    ndmi_p10 = _optical_stat_field(
+        _("NDMI p10"), _("Percentil 10 de NDMI."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    ndmi_p50 = _optical_stat_field(
+        _("NDMI mediana (p50)"), _("Percentil 50 de NDMI."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    ndmi_p90 = _optical_stat_field(
+        _("NDMI p90"), _("Percentil 90 de NDMI."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+
+    # BSI (bare soil index before planting and post-harvest)
+    bsi_mean = _optical_stat_field(
+        _("BSI médio"), _("Média de BSI no talhão."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    bsi_std_dev = _optical_stat_field(
+        _("BSI desvio padrão"), _("Desvio padrão espacial de BSI."), min_val=Decimal("0")
+    )
+    bsi_p10 = _optical_stat_field(
+        _("BSI p10"), _("Percentil 10 de BSI."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    bsi_p50 = _optical_stat_field(
+        _("BSI mediana (p50)"), _("Percentil 50 de BSI."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    bsi_p90 = _optical_stat_field(
+        _("BSI p90"), _("Percentil 90 de BSI."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+
+    # NBR (burn scar / severe disturbance)
+    nbr_mean = _optical_stat_field(
+        _("NBR médio"), _("Média de NBR no talhão."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    nbr_std_dev = _optical_stat_field(
+        _("NBR desvio padrão"), _("Desvio padrão espacial de NBR."), min_val=Decimal("0")
+    )
+    nbr_p10 = _optical_stat_field(
+        _("NBR p10"), _("Percentil 10 de NBR."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    nbr_p50 = _optical_stat_field(
+        _("NBR mediana (p50)"), _("Percentil 50 de NBR."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+    nbr_p90 = _optical_stat_field(
+        _("NBR p90"), _("Percentil 90 de NBR."), min_val=Decimal("-1"), max_val=Decimal("1")
+    )
+
+    created_at = models.DateTimeField(_("Criado em"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("Atualizado em"), auto_now=True)
+
     class Meta:
-        verbose_name = _("Observação NDVI")
-        verbose_name_plural = _("Observações NDVI")
-        ordering = ["-acquired_date", "-created_at"]
+        verbose_name = _("Observação óptica (Sentinel-2)")
+        verbose_name_plural = _("Observações ópticas (Sentinel-2)")
+        ordering = ["-observed_at", "-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["field_plot", "acquired_date", "satellite"],
-                name="uniq_ndvi_plot_date_satellite",
+                fields=["field_plot", "observed_at", "satellite"],
+                name="uniq_optical_plot_date_satellite",
             )
         ]
         indexes = [
-            models.Index(fields=["field_plot", "-acquired_date"], name="geo_ndvi_plot_date_idx"),
+            models.Index(fields=["field_plot", "-observed_at"], name="geo_opt_plot_date_idx"),
         ]
 
     def __str__(self) -> str:
-        return f"{self.field_plot.name} — {self.acquired_date} (NDVI {self.ndvi_mean})"
+        ndvi_label = self.ndvi_mean if self.ndvi_mean is not None else "-"
+        return f"{self.field_plot.name} — {self.observed_at} (NDVI {ndvi_label})"
 
     def clean(self) -> None:
         super().clean()
-        if (
-            self.ndvi_min is not None
-            and self.ndvi_mean is not None
-            and self.ndvi_min > self.ndvi_mean
-        ):
+        if self.window_start and self.window_end and self.window_start > self.window_end:
             raise ValidationError(
-                {"ndvi_min": _("O NDVI mínimo não pode ser maior que o NDVI médio.")}
+                {"window_end": _("O fim da janela não pode ser anterior ao início.")}
+            )
+        if self.total_pixels > 0 and self.valid_pixels > self.total_pixels:
+            raise ValidationError(
+                {"valid_pixels": _("Pixels válidos não podem exceder o total de pixels.")}
+            )
+        for prefix in ("ndvi", "ndre", "evi", "ndmi", "bsi", "nbr"):
+            p10 = getattr(self, f"{prefix}_p10")
+            p50 = getattr(self, f"{prefix}_p50")
+            p90 = getattr(self, f"{prefix}_p90")
+            if p10 is not None and p50 is not None and p10 > p50:
+                raise ValidationError(
+                    {f"{prefix}_p10": _("O percentil 10 não pode ser maior que a mediana (p50).")}
+                )
+            if p50 is not None and p90 is not None and p90 < p50:
+                raise ValidationError(
+                    {f"{prefix}_p90": _("O percentil 90 não pode ser menor que a mediana (p50).")}
+                )
+
+
+class PlotSarObservation(models.Model):
+    """Orbit-separated Sentinel-1 SAR radar observation for cloud-penetrating monitoring.
+
+    Stores VV and VH backscatter in decibels (converted from linear power in GEE),
+    VH-VV dB ratio, and dpRVI, keeping separate series per `orbit_pass` and
+    `relative_orbit_number` to detect harvest or structural changes during rainy
+    periods without false positives from incidence-angle shifts.
+    """
+
+    class OrbitPass(models.TextChoices):
+        ASCENDING = "ASCENDING", _("Ascendente (ASCENDING)")
+        DESCENDING = "DESCENDING", _("Descendente (DESCENDING)")
+
+    class Source(models.TextChoices):
+        GEE = "gee", "Google Earth Engine"
+        STAC = "stac", "STAC / Copernicus"
+        MANUAL = "manual", _("Manual / Teste")
+
+    field_plot = models.ForeignKey(
+        FieldPlot,
+        on_delete=models.CASCADE,
+        related_name="sar_observations",
+        verbose_name=_("Talhão"),
+        help_text=_("Talhão monitorado ao qual pertence esta leitura de radar SAR."),
+    )
+    observed_at = models.DateField(
+        _("Data da passagem"),
+        db_index=True,
+        help_text=_("Data de aquisição da cena Sentinel-1."),
+    )
+    satellite = models.CharField(
+        _("Satélite / Sensor"),
+        max_length=40,
+        default="Sentinel-1",
+        help_text=_("Sensor SAR de origem (ex.: Sentinel-1)."),
+    )
+    source = models.CharField(
+        _("Provedor de coleta"),
+        max_length=24,
+        choices=Source.choices,
+        default=Source.GEE,
+        help_text=_("Conector utilizado para extrair os valores de radar."),
+    )
+    scene_id = models.CharField(
+        _("ID da cena"),
+        max_length=128,
+        blank=True,
+        default="",
+        help_text=_("Identificador da cena SAR no provedor para rastreabilidade."),
+    )
+    orbit_pass = models.CharField(
+        _("Direção da órbita"),
+        max_length=16,
+        choices=OrbitPass.choices,
+        db_index=True,
+        help_text=_("Direção orbital do satélite (ASCENDING ou DESCENDING)."),
+    )
+    relative_orbit_number = models.PositiveSmallIntegerField(
+        _("Número da órbita relativa"),
+        null=True,
+        blank=True,
+        help_text=_("Órbita relativa para comparar apenas passagens com geometria idêntica."),
+    )
+    valid_pixels = models.PositiveIntegerField(
+        _("Pixels válidos"),
+        default=0,
+        help_text=_("Quantidade de pixels válidos avaliados na geometria do talhão."),
+    )
+    vv_db = models.DecimalField(
+        _("VV (dB)"),
+        max_digits=7,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text=_("Média espacial de retroespalhamento VV convertida para decibéis (dB)."),
+    )
+    vh_db = models.DecimalField(
+        _("VH (dB)"),
+        max_digits=7,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text=_("Média espacial de retroespalhamento VH convertida para decibéis (dB)."),
+    )
+    vh_vv_diff_db = models.DecimalField(
+        _("Diferença VH - VV (dB)"),
+        max_digits=7,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text=_("Razão polarimétrica VH/VV expressa em dB (VH_dB - VV_dB)."),
+    )
+    dp_rvi = models.DecimalField(
+        _("dpRVI"),
+        max_digits=6,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("1"))],
+        help_text=_("Dual-Pol Radar Vegetation Index (0,0000 a 1,0000)."),
+    )
+    created_at = models.DateTimeField(_("Criado em"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("Atualizado em"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("Observação SAR (Sentinel-1)")
+        verbose_name_plural = _("Observações SAR (Sentinel-1)")
+        ordering = ["-observed_at", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["field_plot", "observed_at", "orbit_pass", "relative_orbit_number"],
+                nulls_distinct=False,
+                name="uniq_sar_plot_date_orbit",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["field_plot", "orbit_pass", "-observed_at"],
+                name="geo_sar_plot_orbit_date_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.field_plot.name} — {self.observed_at} ({self.orbit_pass})"
+
+
+class PlotLandUseHistory(models.Model):
+    """Annual MapBiomas land-use/land-cover history and EUDR risk for a FieldPlot.
+
+    Recorded on plot creation/update and refreshed once per year to identify
+    consolidated cropland, recent pasture conversion, and any native vegetation
+    loss after the EUDR cutoff date (2020-12-31).
+    """
+
+    field_plot = models.ForeignKey(
+        FieldPlot,
+        on_delete=models.CASCADE,
+        related_name="land_use_histories",
+        verbose_name=_("Talhão"),
+        help_text=_("Talhão avaliado no histórico anual do MapBiomas."),
+    )
+    mapbiomas_collection = models.CharField(
+        _("Coleção MapBiomas"),
+        max_length=40,
+        default="collection9",
+        help_text=_("Identificador da coleção MapBiomas utilizada (ex.: collection9)."),
+    )
+    year = models.PositiveSmallIntegerField(
+        _("Ano de referência"),
+        db_index=True,
+        validators=[MinValueValidator(1985), MaxValueValidator(2100)],
+        help_text=_("Ano da classificação anual de uso do solo."),
+    )
+    total_area_ha = models.DecimalField(
+        _("Área total classificada (ha)"),
+        max_digits=12,
+        decimal_places=4,
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("Área total contabilizada nos pixels do MapBiomas dentro do talhão."),
+    )
+    native_veg_ha = models.DecimalField(
+        _("Vegetação nativa (ha)"),
+        max_digits=12,
+        decimal_places=4,
+        default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("Área ocupada por classes de vegetação nativa no ano."),
+    )
+    native_veg_pct = models.DecimalField(
+        _("Vegetação nativa (%)"),
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=_("Percentual de vegetação nativa no ano."),
+    )
+    agriculture_pct = models.DecimalField(
+        _("Agricultura (%)"),
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=_("Percentual de classes agrícolas (ex.: soja, lavoura temporária) no ano."),
+    )
+    pasture_pct = models.DecimalField(
+        _("Pastagem (%)"),
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=_("Percentual de pastagem no ano."),
+    )
+    other_pct = models.DecimalField(
+        _("Outros usos (%)"),
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=_("Percentual das demais classes de cobertura no ano."),
+    )
+    class_breakdown_json = models.JSONField(
+        _("Detalhamento por classe MapBiomas"),
+        default=dict,
+        blank=True,
+        help_text=_("Dicionário JSON com área (ha) e percentual por código de classe MapBiomas."),
+    )
+    native_veg_pct_2020 = models.DecimalField(
+        _("Vegetação nativa em 2020 (%)"),
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=_("Percentual de vegetação nativa registrado na linha de base EUDR (2020)."),
+    )
+    post_2020_native_veg_loss_pct = models.DecimalField(
+        _("Perda de vegetação pós-2020 (%)"),
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=_("Redução percentual de vegetação nativa comparada à linha de base de 2020."),
+    )
+    eudr_conversion_alert = models.BooleanField(
+        _("Alerta de conversão pós-2020 (EUDR)"),
+        default=False,
+        db_index=True,
+        help_text=_("Indica possível conversão de vegetação nativa após 31/12/2020."),
+    )
+    created_at = models.DateTimeField(_("Criado em"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("Atualizado em"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("Histórico de uso do solo (MapBiomas)")
+        verbose_name_plural = _("Históricos de uso do solo (MapBiomas)")
+        ordering = ["-year", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["field_plot", "mapbiomas_collection", "year"],
+                name="uniq_land_use_plot_col_year",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["field_plot", "-year"], name="geo_land_use_plot_year_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.field_plot.name} — {self.year} ({self.mapbiomas_collection})"
+
+
+class FarmClimateObservation(models.Model):
+    """Weekly regional climate context (CHIRPS and ERA5-Land) per FarmProperty.
+
+    Attached to `FarmProperty` (rather than `FieldPlot`) because climate grids
+    have 5-11 km resolution, avoiding redundant GEE calls while providing rainfall,
+    temperature, and evaporation context to validate drought or harvest alerts.
+    """
+
+    class Source(models.TextChoices):
+        GEE = "gee", "Google Earth Engine (CHIRPS + ERA5)"
+        CHIRPS = "chirps", "CHIRPS"
+        ERA5 = "era5", "ERA5-Land"
+        IMERG = "imerg", "NASA GPM IMERG"
+        MANUAL = "manual", _("Manual / Teste")
+
+    farm_property = models.ForeignKey(
+        FarmProperty,
+        on_delete=models.CASCADE,
+        related_name="climate_observations",
+        verbose_name=_("Propriedade rural"),
+        help_text=_("Fazenda associada a este registro climático regional."),
+    )
+    period_start = models.DateField(
+        _("Início do período"),
+        db_index=True,
+        help_text=_("Data inicial da janela climática agregada."),
+    )
+    period_end = models.DateField(
+        _("Fim do período"),
+        db_index=True,
+        help_text=_("Data final da janela climática agregada."),
+    )
+    source = models.CharField(
+        _("Fonte climática"),
+        max_length=24,
+        choices=Source.choices,
+        default=Source.GEE,
+        help_text=_("Provedor ou combinação de datasets utilizada na agregação."),
+    )
+    rain_chirps_mm = models.DecimalField(
+        _("Chuva CHIRPS (mm)"),
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("Precipitação acumulada no período via CHIRPS (mm)."),
+    )
+    rain_era5_mm = models.DecimalField(
+        _("Chuva ERA5-Land (mm)"),
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0"))],
+        help_text=_("Precipitação acumulada no período via ERA5-Land (mm)."),
+    )
+    temp_mean_c = models.DecimalField(
+        _("Temperatura média (°C)"),
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_("Temperatura média do ar a 2 m no período (°C)."),
+    )
+    temp_min_c = models.DecimalField(
+        _("Temperatura mínima (°C)"),
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_("Temperatura mínima diária média ou observada no período (°C)."),
+    )
+    temp_max_c = models.DecimalField(
+        _("Temperatura máxima (°C)"),
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_("Temperatura máxima diária média ou observada no período (°C)."),
+    )
+    evaporation_era5_mm = models.DecimalField(
+        _("Evaporação ERA5-Land (mm)"),
+        max_digits=8,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_("Evaporação/evapotranspiração acumulada no período via ERA5-Land (mm)."),
+    )
+    created_at = models.DateTimeField(_("Criado em"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("Atualizado em"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("Observação climática da fazenda")
+        verbose_name_plural = _("Observações climáticas das fazendas")
+        ordering = ["-period_end", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["farm_property", "period_start", "period_end", "source"],
+                name="uniq_climate_farm_period_source",
+            )
+        ]
+        indexes = [
+            models.Index(
+                fields=["farm_property", "-period_end"],
+                name="geo_climate_farm_period_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.farm_property.name} — {self.period_start} a {self.period_end} ({self.source})"
+
+    def clean(self) -> None:
+        super().clean()
+        if self.period_start and self.period_end and self.period_start > self.period_end:
+            raise ValidationError(
+                {"period_end": _("O fim do período não pode ser anterior ao início.")}
             )
         if (
-            self.ndvi_max is not None
-            and self.ndvi_mean is not None
-            and self.ndvi_max < self.ndvi_mean
+            self.temp_min_c is not None
+            and self.temp_mean_c is not None
+            and self.temp_min_c > self.temp_mean_c
         ):
             raise ValidationError(
-                {"ndvi_max": _("O NDVI máximo não pode ser menor que o NDVI médio.")}
+                {"temp_min_c": _("A temperatura mínima não pode ser maior que a média.")}
+            )
+        if (
+            self.temp_max_c is not None
+            and self.temp_mean_c is not None
+            and self.temp_max_c < self.temp_mean_c
+        ):
+            raise ValidationError(
+                {"temp_max_c": _("A temperatura máxima não pode ser menor que a média.")}
             )
