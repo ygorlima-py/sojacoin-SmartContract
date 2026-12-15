@@ -9,10 +9,14 @@ using idempotent upserts.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date, timedelta
 import json
+import logging
 
+from django.conf import settings
 from django.contrib.gis.geos import GeometryCollection, Point
 from django.db import transaction
+from django.utils import timezone
 
 from geomonitoring.models import (
     FarmClimateObservation,
@@ -30,10 +34,13 @@ from integrations.satellite_types import (
     SarObservationPayload,
     SatelliteDateRange,
     SatelliteFarmPointTarget,
+    SatelliteIntegrationError,
     SatellitePayloadError,
     SatellitePlotTarget,
     SatelliteProvider,
 )
+
+logger = logging.getLogger(__name__)
 
 OPTICAL_INDEX_PREFIXES: tuple[str, ...] = ("ndvi", "ndre", "evi", "ndmi", "bsi", "nbr")
 OPTICAL_STAT_SUFFIXES: tuple[str, ...] = ("mean", "std_dev", "p10", "p50", "p90")
@@ -376,3 +383,73 @@ def sync_plot_bundle(
         climate_saved=climate_saved,
         skipped_farms_without_coords=skipped,
     )
+
+
+def trigger_initial_plot_collection(
+    plots: Sequence[FieldPlot],
+    *,
+    reference_date: date | None = None,
+    window_days: int = 14,
+    include_land_use: bool = True,
+    include_climate: bool = True,
+    provider: SatelliteProvider | None = None,
+) -> SatelliteSyncSummary:
+    """Run an immediate, best-effort initial satellite collection for newly saved plots.
+
+    Filters to plots with `is_monitoring_active=True` and valid geometry. Errors from
+    the external provider are logged and swallowed so plot creation/editing never fails
+    when Earth Engine is unconfigured, rate-limited, or temporarily unavailable.
+    """
+    active_plots = [
+        plot
+        for plot in plots
+        if plot.pk is not None and plot.geom is not None and plot.is_monitoring_active
+    ]
+    if not active_plots:
+        return SatelliteSyncSummary()
+
+    if provider is None and not getattr(settings, "GEE_PRIVATE_KEY_PATH", ""):
+        return SatelliteSyncSummary()
+
+    end_date = reference_date or timezone.localdate()
+    start_date = end_date - timedelta(days=max(1, window_days))
+    window = SatelliteDateRange(start_date=start_date, end_date=end_date)
+
+    active_provider = provider or get_default_satellite_provider()
+    try:
+        optical_saved = sync_plots_optical(active_plots, window, provider=active_provider)
+        sar_saved = sync_plots_sar(active_plots, window, provider=active_provider)
+        land_use_saved = (
+            sync_plots_land_use(active_plots, provider=active_provider)
+            if include_land_use
+            else 0
+        )
+
+        climate_saved = 0
+        skipped = 0
+        if include_climate:
+            farms_by_id: dict[int, FarmProperty] = {}
+            for plot in active_plots:
+                if plot.farm_property is not None and plot.farm_property.pk is not None:
+                    farms_by_id[plot.farm_property.pk] = plot.farm_property
+            if farms_by_id:
+                climate_saved, skipped = sync_farms_climate(
+                    list(farms_by_id.values()),
+                    window,
+                    provider=active_provider,
+                )
+
+        return SatelliteSyncSummary(
+            optical_saved=optical_saved,
+            sar_saved=sar_saved,
+            land_use_saved=land_use_saved,
+            climate_saved=climate_saved,
+            skipped_farms_without_coords=skipped,
+        )
+    except SatelliteIntegrationError as exc:
+        logger.warning(
+            "Initial satellite collection skipped/failed for plots %s: %s",
+            [plot.pk for plot in active_plots],
+            exc,
+        )
+        return SatelliteSyncSummary()

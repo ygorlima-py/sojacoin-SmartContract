@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 from typing import Any
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
@@ -19,7 +20,9 @@ from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
 from geomonitoring.rules import require_plot_access, require_plot_target_farm
 from geomonitoring.services.compliance import check_polygon_compliance
 from geomonitoring.services.geo_import import parse_geo_file, parse_geojson_payload
+from geomonitoring.services.satellite_sync import trigger_initial_plot_collection
 from geomonitoring.types import GeoImportResult, ParsedFieldPlot, PlotCreationResult
+from integrations.satellite_types import SatelliteProvider
 
 _UNSET: Any = object()
 MAX_PLOT_NAME_LENGTH = 120
@@ -34,6 +37,8 @@ def import_field_plots_from_file(
     custom_name: str = "",
     plot_names: Sequence[str] | None = None,
     is_monitoring_active: bool = True,
+    collect_initial_satellite: bool | None = None,
+    satellite_provider: SatelliteProvider | None = None,
 ) -> PlotCreationResult:
     """Parse an uploaded geospatial file and persist 1 or N `FieldPlot` records atomically.
 
@@ -58,6 +63,8 @@ def import_field_plots_from_file(
         custom_name=custom_name,
         plot_names=plot_names,
         is_monitoring_active=is_monitoring_active,
+        collect_initial_satellite=collect_initial_satellite,
+        satellite_provider=satellite_provider,
     )
 
 
@@ -70,6 +77,8 @@ def create_field_plots_from_geojson(
     custom_name: str = "",
     plot_names: Sequence[str] | None = None,
     is_monitoring_active: bool = True,
+    collect_initial_satellite: bool | None = None,
+    satellite_provider: SatelliteProvider | None = None,
 ) -> PlotCreationResult:
     """Validate an external/Leaflet GeoJSON payload and persist 1 or N `FieldPlot` records."""
     context = require_plot_target_farm(
@@ -91,6 +100,8 @@ def create_field_plots_from_geojson(
         custom_name=custom_name,
         plot_names=plot_names,
         is_monitoring_active=is_monitoring_active,
+        collect_initial_satellite=collect_initial_satellite,
+        satellite_provider=satellite_provider,
     )
 
 
@@ -102,6 +113,8 @@ def update_field_plot(
     farm_property: FarmProperty | None = _UNSET,
     is_monitoring_active: bool | None = None,
     geojson_payload: str | bytes | dict[str, Any] | None = None,
+    collect_initial_satellite: bool | None = None,
+    satellite_provider: SatelliteProvider | None = None,
 ) -> FieldPlot:
     """Update metadata, farm association, NDVI monitoring toggle, or geometry of one plot."""
     context = require_plot_access(actor, field_plot, manage=True)
@@ -151,6 +164,16 @@ def update_field_plot(
                 origin=ComplianceCheck.Origin.PLOT_SAVE,
                 save=True,
             )
+
+    should_collect = _should_trigger_initial_collection(
+        collect_initial_satellite=collect_initial_satellite,
+        satellite_provider=satellite_provider,
+    )
+    if should_collect and (
+        geometry_changed
+        or (field_plot.is_monitoring_active and not field_plot.optical_observations.exists())
+    ):
+        trigger_initial_plot_collection([field_plot], provider=satellite_provider)
     return field_plot
 
 
@@ -182,6 +205,8 @@ def _persist_parsed_plots(
     custom_name: str,
     plot_names: Sequence[str] | None,
     is_monitoring_active: bool,
+    collect_initial_satellite: bool | None = None,
+    satellite_provider: SatelliteProvider | None = None,
 ) -> PlotCreationResult:
     """Persist all `ParsedFieldPlot` entries atomically and return `PlotCreationResult`."""
     resolved_names = _resolve_plot_names(
@@ -231,12 +256,31 @@ def _persist_parsed_plots(
             created_plots.append(plot)
 
     total_area_ha = sum((plot.area_ha for plot in created_plots), start=Decimal("0.0000"))
+    if _should_trigger_initial_collection(
+        collect_initial_satellite=collect_initial_satellite,
+        satellite_provider=satellite_provider,
+    ):
+        trigger_initial_plot_collection(created_plots, provider=satellite_provider)
+
     return PlotCreationResult(
         plots=tuple(created_plots),
         source_format=import_result.source_format,
         total_area_ha=total_area_ha,
         compliance_checks=tuple(created_checks),
     )
+
+
+def _should_trigger_initial_collection(
+    *,
+    collect_initial_satellite: bool | None,
+    satellite_provider: SatelliteProvider | None,
+) -> bool:
+    """Determine whether initial satellite sync should run after saving/updating plots."""
+    if collect_initial_satellite is not None:
+        return collect_initial_satellite
+    if satellite_provider is not None:
+        return True
+    return bool(getattr(settings, "GEOMONITORING_AUTO_COLLECT_ON_SAVE", False))
 
 
 def _resolve_plot_names(

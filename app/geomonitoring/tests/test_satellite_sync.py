@@ -13,10 +13,15 @@ from geomonitoring.models import (
     PlotOpticalObservation,
     PlotSarObservation,
 )
+from geomonitoring.services.plots import (
+    create_field_plots_from_geojson,
+    update_field_plot,
+)
 from geomonitoring.services.satellite_sync import (
     resolve_farm_climate_target,
     sync_farms_climate,
     sync_plot_bundle,
+    trigger_initial_plot_collection,
 )
 from geomonitoring.utils.geometry import normalize_to_multipolygon
 from integrations.satellite_types import (
@@ -27,6 +32,7 @@ from integrations.satellite_types import (
     PlotLandUseHistoryPayload,
     SarObservationPayload,
     SatelliteDateRange,
+    SatelliteUnavailableError,
 )
 
 User = get_user_model()
@@ -255,3 +261,97 @@ class SatelliteSyncServiceTests(TestCase):
         )
         self.assertEqual(saved, 1)
         self.assertEqual(skipped, 1)
+
+    def test_create_and_update_plot_trigger_initial_satellite_collection(self):
+        provider = FakeSatelliteProvider()
+        geojson = {
+            "type": "Feature",
+            "properties": {"name": "Talhão Inicial"},
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[
+                    [-63.1700, -9.2450],
+                    [-63.1650, -9.2450],
+                    [-63.1650, -9.2500],
+                    [-63.1700, -9.2500],
+                    [-63.1700, -9.2450],
+                ]],
+            },
+        }
+        result = create_field_plots_from_geojson(
+            self.user,
+            geojson,
+            farm_property=self.farm_with_point,
+            satellite_provider=provider,
+        )
+        plot = result.plots[0]
+        self.assertEqual(provider.optical_calls, 1)
+        self.assertEqual(provider.sar_calls, 1)
+        self.assertEqual(provider.land_use_calls, 1)
+        self.assertEqual(provider.climate_calls, 1)
+        self.assertEqual(PlotOpticalObservation.objects.filter(field_plot=plot).count(), 1)
+        self.assertEqual(PlotSarObservation.objects.filter(field_plot=plot).count(), 1)
+        self.assertEqual(PlotLandUseHistory.objects.filter(field_plot=plot).count(), 2)
+
+        # Metadata-only rename does not re-trigger satellite calls
+        update_field_plot(
+            self.user,
+            plot,
+            name="Talhão Inicial Renomeado",
+            satellite_provider=provider,
+        )
+        self.assertEqual(provider.optical_calls, 1)
+
+        # Geometry change re-triggers initial collection
+        updated_geojson = {
+            "type": "Polygon",
+            "coordinates": [[
+                [-63.1710, -9.2450],
+                [-63.1650, -9.2450],
+                [-63.1650, -9.2500],
+                [-63.1710, -9.2500],
+                [-63.1710, -9.2450],
+            ]],
+        }
+        update_field_plot(
+            self.user,
+            plot,
+            geojson_payload=updated_geojson,
+            satellite_provider=provider,
+        )
+        self.assertEqual(provider.optical_calls, 2)
+
+    def test_trigger_initial_collection_skips_inactive_and_swallows_provider_errors(self):
+        inactive_plot = FieldPlot.objects.create(
+            created_by=self.user,
+            farm_property=None,
+            name="Talhão Pausado",
+            geom=self.plot_polygon,
+            is_monitoring_active=False,
+        )
+        provider = FakeSatelliteProvider()
+        summary = trigger_initial_plot_collection([inactive_plot], provider=provider)
+        self.assertEqual(summary.optical_saved, 0)
+        self.assertEqual(provider.optical_calls, 0)
+
+        class FailingProvider(FakeSatelliteProvider):
+            def fetch_optical_observations(self, targets, window, *, cloud_score_threshold=None):
+                raise SatelliteUnavailableError("GEE temporarily down", provider="gee")
+
+        result = create_field_plots_from_geojson(
+            self.user,
+            {
+                "type": "Polygon",
+                "coordinates": [[
+                    [-63.1700, -9.2450],
+                    [-63.1650, -9.2450],
+                    [-63.1650, -9.2500],
+                    [-63.1700, -9.2500],
+                    [-63.1700, -9.2450],
+                ]],
+            },
+            custom_name="Talhão Resiliente",
+            satellite_provider=FailingProvider(),
+        )
+        self.assertEqual(len(result.plots), 1)
+        self.assertEqual(result.plots[0].name, "Talhão Resiliente")
