@@ -2,12 +2,14 @@
 
 from datetime import date
 import json
+import ssl
 
 from django.contrib.gis.geos import MultiPolygon
 from django.test import SimpleTestCase, override_settings
 import httpx
 
 from geomonitoring.clients import (
+    BaseGeoLayerClient,
     FunaiIndigenousLandClient,
     GeoLayerProvider,
     IbamaEmbargoClient,
@@ -249,18 +251,58 @@ class GeoClientsInfrastructureTests(SimpleTestCase):
         self.assertEqual(proto_attempts, 2)
         self.assertEqual(ctx_proto.exception.code, "transport_error")
 
-        # Default settings prevent regressions on FUNAI SSL chain & PRODES 60s timeout
+        # Default settings prevent regressions on FUNAI SSL chain, SICAR legacy TLS & PRODES 60s timeout
         with FunaiIndigenousLandClient() as default_funai:
             self.assertFalse(default_funai.config.verify_ssl)
+            self.assertTrue(default_funai.config.allow_legacy_tls)
         with override_settings(GEOMONITORING_FUNAI_SSL_VERIFY=True):
             with FunaiIndigenousLandClient() as strict_funai:
                 self.assertTrue(strict_funai.config.verify_ssl)
+
+        with SicarCarClient() as default_sicar:
+            self.assertTrue(default_sicar.config.verify_ssl)
+            self.assertTrue(default_sicar.config.allow_legacy_tls)
+        with override_settings(
+            GEOMONITORING_SICAR_SSL_VERIFY=False,
+            GEOMONITORING_SICAR_ALLOW_LEGACY_TLS=False,
+        ):
+            with SicarCarClient() as custom_sicar:
+                self.assertFalse(custom_sicar.config.verify_ssl)
+                self.assertFalse(custom_sicar.config.allow_legacy_tls)
 
         with ProdesDeforestationClient() as default_prodes:
             self.assertEqual(default_prodes.config.timeout_seconds, 60.0)
         with override_settings(GEOMONITORING_PRODES_TIMEOUT_SECONDS=90.0):
             with ProdesDeforestationClient() as custom_prodes:
                 self.assertEqual(custom_prodes.config.timeout_seconds, 90.0)
+
+    def test_build_ssl_verify_respects_allow_legacy_tls_and_verify_ssl(self) -> None:
+        self.assertTrue(
+            BaseGeoLayerClient._build_ssl_verify(
+                GeoClientConfig(base_url="https://example.test", verify_ssl=True, allow_legacy_tls=False)
+            )
+        )
+        self.assertFalse(
+            BaseGeoLayerClient._build_ssl_verify(
+                GeoClientConfig(base_url="https://example.test", verify_ssl=False, allow_legacy_tls=False)
+            )
+        )
+
+        strict_legacy_ctx = BaseGeoLayerClient._build_ssl_verify(
+            GeoClientConfig(base_url="https://example.test", verify_ssl=True, allow_legacy_tls=True)
+        )
+        self.assertIsInstance(strict_legacy_ctx, ssl.SSLContext)
+        assert isinstance(strict_legacy_ctx, ssl.SSLContext)
+        self.assertEqual(strict_legacy_ctx.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(strict_legacy_ctx.check_hostname)
+
+        relaxed_legacy_ctx = BaseGeoLayerClient._build_ssl_verify(
+            GeoClientConfig(base_url="https://example.test", verify_ssl=False, allow_legacy_tls=True)
+        )
+        self.assertIsInstance(relaxed_legacy_ctx, ssl.SSLContext)
+        assert isinstance(relaxed_legacy_ctx, ssl.SSLContext)
+        self.assertEqual(relaxed_legacy_ctx.verify_mode, ssl.CERT_NONE)
+        self.assertFalse(relaxed_legacy_ctx.check_hostname)
 
 
 class ConcreteAgencyClientsTests(SimpleTestCase):

@@ -250,6 +250,7 @@ class GeoClientConfig:
     page_size: int = 500
     max_pages: int = 100
     verify_ssl: bool = True
+    allow_legacy_tls: bool = False
     default_headers: dict[str, str] = field(default_factory=dict)
 
 

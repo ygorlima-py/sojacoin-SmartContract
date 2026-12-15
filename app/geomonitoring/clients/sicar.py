@@ -34,8 +34,9 @@ class SicarCarClient(BaseWfsGeoServerClient):
     def __init__(self, config: GeoClientConfig | None = None, **kwargs) -> None:
         resolved_config = config or GeoClientConfig(
             base_url=getattr(settings, "GEOMONITORING_SICAR_WFS_URL", DEFAULT_SICAR_WFS_URL),
-            # Federal CAR GeoServer certificates occasionally fail strict validation; configurable via settings.
-            verify_ssl=bool(getattr(settings, "GEOMONITORING_SICAR_SSL_VERIFY", False)),
+            # SICAR GeoServer passes CA validation once OpenSSL permits legacy TLS ciphers (@SECLEVEL=1).
+            verify_ssl=bool(getattr(settings, "GEOMONITORING_SICAR_SSL_VERIFY", True)),
+            allow_legacy_tls=bool(getattr(settings, "GEOMONITORING_SICAR_ALLOW_LEGACY_TLS", True)),
         )
         self.layer_template = getattr(
             settings,

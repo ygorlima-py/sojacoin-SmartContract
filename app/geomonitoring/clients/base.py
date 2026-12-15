@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 import random
+import ssl
 import time
 from typing import Any, Protocol, runtime_checkable
 
@@ -151,9 +152,23 @@ class BaseGeoLayerClient(ABC):
         return httpx.Client(
             timeout=httpx.Timeout(config.timeout_seconds),
             follow_redirects=True,
-            verify=config.verify_ssl,
+            verify=self._build_ssl_verify(config),
             transport=transport,
         )
+
+    @staticmethod
+    def _build_ssl_verify(config: GeoClientConfig) -> bool | ssl.SSLContext:
+        """Build the TLS verification argument, lowering OpenSSL security level when needed."""
+        if not config.allow_legacy_tls:
+            return config.verify_ssl
+
+        # Some older Brazilian public GeoServers reject OpenSSL 3's default @SECLEVEL=2 handshake.
+        context = ssl.create_default_context()
+        context.set_ciphers("DEFAULT:@SECLEVEL=1")
+        if not config.verify_ssl:
+            context.check_hostname = False
+            context.verify_mode = ssl.CERT_NONE
+        return context
 
     def _resolve_retry_delay(self, response: httpx.Response, attempt: int) -> float:
         """Respect numeric `Retry-After` header when present, otherwise use jittered backoff."""
