@@ -1,8 +1,11 @@
 from datetime import date
 from decimal import Decimal
+from io import StringIO
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point, Polygon
+from django.core.management import CommandError, call_command
 from django.test import TestCase
 
 from geomonitoring.models import (
@@ -19,6 +22,7 @@ from geomonitoring.services.plots import (
 )
 from geomonitoring.services.satellite_sync import (
     resolve_farm_climate_target,
+    run_scheduled_satellite_collection,
     sync_farms_climate,
     sync_plot_bundle,
     trigger_initial_plot_collection,
@@ -355,3 +359,63 @@ class SatelliteSyncServiceTests(TestCase):
         )
         self.assertEqual(len(result.plots), 1)
         self.assertEqual(result.plots[0].name, "Talhão Resiliente")
+
+    def test_run_scheduled_satellite_collection_batches_and_deduplicates_farms(self):
+        FieldPlot.objects.create(
+            created_by=self.user,
+            farm_property=self.farm_without_point,
+            name="Talhão Irmão Mesma Fazenda",
+            geom=self.plot_polygon,
+        )
+        FieldPlot.objects.create(
+            created_by=self.user,
+            farm_property=self.farm_with_point,
+            name="Talhão Desativado",
+            geom=self.plot_polygon,
+            is_monitoring_active=False,
+        )
+
+        provider = FakeSatelliteProvider()
+        result = run_scheduled_satellite_collection(
+            window=SatelliteDateRange(start_date=date(2026, 8, 5), end_date=date(2026, 8, 12)),
+            batch_size=2,
+            include_land_use=True,
+            provider=provider,
+        )
+        # Active plots: plot_with_farm, standalone_plot, and sibling plot = 3 plots
+        self.assertEqual(result.plots_processed, 3)
+        self.assertEqual(result.farms_processed, 1)
+        self.assertEqual(result.optical_saved, 3)
+        self.assertEqual(result.sar_saved, 3)
+        self.assertEqual(result.land_use_saved, 6)
+        self.assertEqual(result.climate_saved, 1)
+        self.assertEqual(result.failed_batches, 0)
+        # 3 plots with batch_size=2 -> 2 optical calls; 1 farm -> 1 climate call
+        self.assertEqual(provider.optical_calls, 2)
+        self.assertEqual(provider.climate_calls, 1)
+
+    def test_collect_satellite_management_command(self):
+        provider = FakeSatelliteProvider()
+        out = StringIO()
+        with patch(
+            "geomonitoring.services.satellite_sync.get_default_satellite_provider",
+            return_value=provider,
+        ):
+            call_command(
+                "collect_satellite",
+                "--start-date",
+                "2026-08-05",
+                "--end-date",
+                "2026-08-12",
+                "--batch-size",
+                "5",
+                stdout=out,
+            )
+
+        output = out.getvalue()
+        self.assertIn("Satellite sync finished:", output)
+        self.assertIn("plots=2", output)
+        self.assertIn("optical=2", output)
+
+        with self.assertRaises(CommandError):
+            call_command("collect_satellite", "--start-date", "2026-08-05")

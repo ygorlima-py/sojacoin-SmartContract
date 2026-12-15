@@ -39,9 +39,11 @@ from geomonitoring.services.presentation import (
 )
 from geomonitoring.services.satellite_sync import (
     SatelliteSyncSummary,
+    ScheduledCollectionResult,
     build_plot_target,
     get_default_satellite_provider,
     resolve_farm_climate_target,
+    run_scheduled_satellite_collection,
     sync_farms_climate,
     sync_plot_bundle,
     sync_plots_land_use,
@@ -56,6 +58,7 @@ from geomonitoring.services.satellite_sync import (
 
 __all__ = [
     "SatelliteSyncSummary",
+    "ScheduledCollectionResult",
     "build_compliance_overlaps_geojson",
     "build_plot_target",
     "check_polygon_compliance",
@@ -76,6 +79,7 @@ __all__ = [
     "resolve_farm_climate_target",
     "resolve_sync_target_ufs",
     "run_plot_compliance_check",
+    "run_scheduled_satellite_collection",
     "serialize_farm_points_to_geojson",
     "serialize_plots_to_geojson",
     "set_plot_monitoring_active",

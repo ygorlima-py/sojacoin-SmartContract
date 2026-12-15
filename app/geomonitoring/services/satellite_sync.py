@@ -57,6 +57,20 @@ class SatelliteSyncSummary:
     skipped_farms_without_coords: int = 0
 
 
+@dataclass(frozen=True, slots=True)
+class ScheduledCollectionResult:
+    """Aggregated counters returned by `run_scheduled_satellite_collection`."""
+
+    plots_processed: int = 0
+    farms_processed: int = 0
+    optical_saved: int = 0
+    sar_saved: int = 0
+    land_use_saved: int = 0
+    climate_saved: int = 0
+    skipped_farms_without_coords: int = 0
+    failed_batches: int = 0
+
+
 def get_default_satellite_provider() -> SatelliteProvider:
     """Return the default configured `SatelliteProvider` connector."""
     return GoogleEarthEngineConnector()
@@ -453,3 +467,123 @@ def trigger_initial_plot_collection(
             exc,
         )
         return SatelliteSyncSummary()
+
+
+def _iter_batches[T](items: Sequence[T], batch_size: int) -> Sequence[Sequence[T]]:
+    """Split `items` into contiguous slices of at most `batch_size` elements."""
+    size = max(1, batch_size)
+    return [items[idx : idx + size] for idx in range(0, len(items), size)]
+
+
+def run_scheduled_satellite_collection(
+    *,
+    window: SatelliteDateRange | None = None,
+    days: int | None = None,
+    plot_ids: Sequence[int] | None = None,
+    batch_size: int = 20,
+    include_optical: bool = True,
+    include_sar: bool = True,
+    include_climate: bool = True,
+    include_land_use: bool = False,
+    land_use_years: Sequence[int] | None = None,
+    provider: SatelliteProvider | None = None,
+) -> ScheduledCollectionResult:
+    """Run batch satellite & climate collection for all active monitored `FieldPlot`s.
+
+    Processes plots in chunks of `batch_size` (default 20) so GEE `reduceRegions`
+    calls stay within Community tier memory/EECU budgets, and deduplicates farms so
+    weekly climate (CHIRPS/ERA5-Land) is queried once per `FarmProperty`.
+    """
+    if window is None:
+        lookback_days = max(
+            1,
+            int(days if days is not None else getattr(settings, "GEOMONITORING_NDVI_INTERVAL_DAYS", 7)),
+        )
+        end_date = timezone.localdate()
+        window = SatelliteDateRange(
+            start_date=end_date - timedelta(days=lookback_days),
+            end_date=end_date,
+        )
+
+    queryset = (
+        FieldPlot.objects.filter(is_monitoring_active=True, geom__isnull=False)
+        .select_related("farm_property")
+        .order_by("pk")
+    )
+    if plot_ids:
+        queryset = queryset.filter(pk__in=list(plot_ids))
+
+    plots = list(queryset)
+    if not plots:
+        return ScheduledCollectionResult()
+
+    active_provider = provider or get_default_satellite_provider()
+    optical_saved = 0
+    sar_saved = 0
+    land_use_saved = 0
+    climate_saved = 0
+    skipped_farms = 0
+    failed_batches = 0
+
+    for plot_batch in _iter_batches(plots, batch_size):
+        try:
+            if include_optical:
+                optical_saved += sync_plots_optical(
+                    plot_batch,
+                    window,
+                    provider=active_provider,
+                )
+            if include_sar:
+                sar_saved += sync_plots_sar(
+                    plot_batch,
+                    window,
+                    provider=active_provider,
+                )
+            if include_land_use:
+                land_use_saved += sync_plots_land_use(
+                    plot_batch,
+                    years=land_use_years,
+                    provider=active_provider,
+                )
+        except SatelliteIntegrationError as exc:
+            failed_batches += 1
+            logger.warning(
+                "Scheduled satellite batch failed for plots %s: %s",
+                [p.pk for p in plot_batch],
+                exc,
+            )
+
+    farms_by_id: dict[int, FarmProperty] = {}
+    if include_climate:
+        for plot in plots:
+            if plot.farm_property is not None and plot.farm_property.pk is not None:
+                farms_by_id[plot.farm_property.pk] = plot.farm_property
+
+    farms = list(farms_by_id.values())
+    for farm_batch in _iter_batches(farms, batch_size):
+        try:
+            saved_count, skipped_count = sync_farms_climate(
+                farm_batch,
+                window,
+                provider=active_provider,
+            )
+            climate_saved += saved_count
+            skipped_farms += skipped_count
+        except SatelliteIntegrationError as exc:
+            failed_batches += 1
+            logger.warning(
+                "Scheduled climate batch failed for farms %s: %s",
+                [f.pk for f in farm_batch],
+                exc,
+            )
+
+    return ScheduledCollectionResult(
+        plots_processed=len(plots),
+        farms_processed=len(farms),
+        optical_saved=optical_saved,
+        sar_saved=sar_saved,
+        land_use_saved=land_use_saved,
+        climate_saved=climate_saved,
+        skipped_farms_without_coords=skipped_farms,
+        failed_batches=failed_batches,
+    )
