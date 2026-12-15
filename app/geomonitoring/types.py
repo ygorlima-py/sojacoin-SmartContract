@@ -413,3 +413,22 @@ class ComplianceCheckResult:
     def is_clean(self) -> bool:
         """Return True when no blocker or warning overlap was detected."""
         return self.status == "clean"
+
+
+# ---------------------------------------------------------------------------
+# Re-exported earth-observation provider contracts (decoupled from ORM)
+# ---------------------------------------------------------------------------
+
+from integrations.satellite_types import (  # noqa: E402, F401
+    FarmClimatePayload,
+    IndexSummaryStats,
+    LandUseYearPayload,
+    OpticalObservationPayload,
+    PlotLandUseHistoryPayload,
+    SarObservationPayload,
+    SatelliteDateRange,
+    SatelliteFarmPointTarget,
+    SatellitePlotTarget,
+    SatelliteProvider,
+    SatelliteProviderConfig,
+)
