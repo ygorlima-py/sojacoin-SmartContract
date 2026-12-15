@@ -90,29 +90,34 @@
                 {% endif %}
             </header>
 
-            {% if detail.plots %}
+            {% if detail.plot_rows %}
                 <div class="divide-y divide-[#E8EBE5]">
-                    {% for plot in detail.plots %}
-                        <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=plot.pk %}" class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-[#F7FAF8]">
-                            <div class="min-w-0">
-                                <h3 class="truncate text-[13.5px] font-semibold text-[#17211A]">{{ plot.name }}</h3>
-                                <p class="mt-0.5 text-[11.5px] text-[#647166]">
-                                    <span>{{ plot.get_source_format_display }}</span>
-                                </p>
-                            </div>
-                            <div class="shrink-0 text-right">
-                                <p class="text-[13px] font-semibold text-[#17211A]">{{ plot.area_ha|floatformat:2 }} ha</p>
-                                {% if plot.is_monitoring_active %}
-                                    <span class="mt-0.5 inline-flex items-center gap-1 rounded-full bg-[#E9F2EC] px-2 py-0.5 text-[10.5px] font-semibold text-[#1E6B3C]">
-                                        <i class="fa-solid fa-satellite text-[9px]" aria-hidden="true"></i> {% translate "NDVI ativo" %}
-                                    </span>
-                                {% else %}
-                                    <span class="mt-0.5 inline-flex items-center rounded-full bg-[#F1F3EF] px-2 py-0.5 text-[10.5px] font-semibold text-[#647166]">
-                                        {% translate "NDVI pausado" %}
-                                    </span>
-                                {% endif %}
-                            </div>
-                        </a>
+                    {% for item in detail.plot_rows %}
+                        {% with plot=item.plot %}
+                            <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=plot.pk %}" class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-[#F7FAF8]">
+                                <div class="min-w-0">
+                                    <h3 class="truncate text-[13.5px] font-semibold text-[#17211A]">{{ plot.name }}</h3>
+                                    <p class="mt-0.5 text-[11.5px] text-[#647166]">
+                                        <span>{{ plot.get_source_format_display }}</span>
+                                    </p>
+                                </div>
+                                <div class="shrink-0 text-right">
+                                    <p class="text-[13px] font-semibold text-[#17211A] tabular-nums">{{ plot.area_ha|floatformat:2 }} ha</p>
+                                    <div class="mt-1 flex flex-wrap items-center justify-end gap-1.5">
+                                        {% include "geomonitoring/partials/_compliance_badge.html" with status=item.latest_check.status|default:"" compact=True %}
+                                        {% if plot.is_monitoring_active %}
+                                            <span class="inline-flex items-center gap-1 rounded-full bg-[#E9F2EC] px-2 py-0.5 text-[10.5px] font-semibold text-[#1E6B3C]">
+                                                <i class="fa-solid fa-satellite text-[9px]" aria-hidden="true"></i> {% translate "NDVI ativo" %}
+                                            </span>
+                                        {% else %}
+                                            <span class="inline-flex items-center rounded-full bg-[#F1F3EF] px-2 py-0.5 text-[10.5px] font-semibold text-[#647166]">
+                                                {% translate "NDVI pausado" %}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </a>
+                        {% endwith %}
                     {% endfor %}
                 </div>
             {% else %}

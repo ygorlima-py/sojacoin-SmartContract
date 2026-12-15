@@ -17,6 +17,66 @@
         fillColor: "#22C55E",
         fillOpacity: 0.42,
     };
+    const PLOT_STATUS_STYLES = {
+        clean: {
+            base: PLOT_STYLE,
+            highlight: PLOT_HIGHLIGHT_STYLE,
+        },
+        warning: {
+            base: {
+                color: "#B45309",
+                weight: 2.5,
+                opacity: 0.95,
+                fillColor: "#F59E0B",
+                fillOpacity: 0.24,
+            },
+            highlight: {
+                color: "#92400E",
+                weight: 3.5,
+                fillColor: "#F59E0B",
+                fillOpacity: 0.38,
+            },
+        },
+        blocked: {
+            base: {
+                color: "#B91C1C",
+                weight: 2.5,
+                opacity: 0.95,
+                fillColor: "#EF4444",
+                fillOpacity: 0.24,
+            },
+            highlight: {
+                color: "#7F1D1D",
+                weight: 3.5,
+                fillColor: "#EF4444",
+                fillOpacity: 0.38,
+            },
+        },
+    };
+    const OVERLAP_STYLES = {
+        blocked: {
+            color: "#B91C1C",
+            weight: 2.5,
+            opacity: 0.98,
+            fillColor: "#DC2626",
+            fillOpacity: 0.46,
+        },
+        warning: {
+            color: "#B45309",
+            weight: 2.5,
+            opacity: 0.98,
+            fillColor: "#F59E0B",
+            fillOpacity: 0.42,
+        },
+        info: {
+            color: "#1D4ED8",
+            weight: 2,
+            opacity: 0.95,
+            dashArray: "5 4",
+            fillColor: "#3B82F6",
+            fillOpacity: 0.16,
+        },
+    };
     const CONTEXT_PLOT_STYLE = {
         color: "#64748B",
         weight: 1.5,
@@ -105,14 +165,27 @@
         return div.innerHTML;
     }
 
+    function resolvePlotStylePair(feature) {
+        const status = feature && feature.properties ? feature.properties.compliance_status : "";
+        return PLOT_STATUS_STYLES[status] || PLOT_STATUS_STYLES.clean;
+    }
+
     function addPlotLayer(map, plotsGeojson, styleOverride) {
         if (!plotsGeojson || !plotsGeojson.features || !plotsGeojson.features.length) {
             return null;
         }
         const layer = L.geoJSON(plotsGeojson, {
-            style: () => styleOverride || PLOT_STYLE,
+            style: (feature) => styleOverride || resolvePlotStylePair(feature).base,
             onEachFeature: (feature, featureLayer) => {
                 const props = feature.properties || {};
+                const statusLabels = {
+                    clean: "Conforme",
+                    warning: "Atenção / Alerta",
+                    blocked: "Irregular / Bloqueado",
+                };
+                const statusLine = props.compliance_status && statusLabels[props.compliance_status]
+                    ? `<div class="text-[11px] font-medium text-[#4E5B51]">Compliance: ${escapeHtml(statusLabels[props.compliance_status])}</div>`
+                    : "";
                 const link = props.detail_url
                     ? `<a href="${escapeHtml(props.detail_url)}" class="font-semibold text-[#1E6B3C] underline">Abrir talhão</a>`
                     : "";
@@ -124,15 +197,54 @@
                         <div class="font-semibold text-[#17211A]">${escapeHtml(props.name || "Talhão")}</div>
                         ${farmLine}
                         <div class="text-[#344238]">Área: <strong>${escapeHtml(props.area_ha || "0.00")} ha</strong></div>
+                        ${statusLine}
                         ${link}
                     </div>`
                 );
                 if (!styleOverride) {
-                    featureLayer.on("mouseover", () => featureLayer.setStyle(PLOT_HIGHLIGHT_STYLE));
-                    featureLayer.on("mouseout", () => featureLayer.setStyle(PLOT_STYLE));
+                    const pair = resolvePlotStylePair(feature);
+                    featureLayer.on("mouseover", () => featureLayer.setStyle(pair.highlight));
+                    featureLayer.on("mouseout", () => featureLayer.setStyle(pair.base));
                 }
             },
         }).addTo(map);
+        return layer;
+    }
+
+    function addOverlapsLayer(map, overlapsGeojson, layersControl) {
+        if (!overlapsGeojson || !overlapsGeojson.features || !overlapsGeojson.features.length) {
+            return null;
+        }
+        const layer = L.geoJSON(overlapsGeojson, {
+            style: (feature) => {
+                const severity = feature && feature.properties ? feature.properties.severity : "info";
+                return OVERLAP_STYLES[severity] || OVERLAP_STYLES.info;
+            },
+            onEachFeature: (feature, featureLayer) => {
+                const props = feature.properties || {};
+                const titleLine = props.name
+                    ? `<div class="font-medium text-[#17211A]">${escapeHtml(props.name)}</div>`
+                    : "";
+                const extLine = props.external_id
+                    ? `<div class="font-mono text-[10.5px] text-[#5C685E]">ID: ${escapeHtml(props.external_id)}</div>`
+                    : "";
+                const dateLine = props.reference_date
+                    ? `<div class="text-[11px] text-[#5C685E]">Data ref.: ${escapeHtml(props.reference_date)}</div>`
+                    : "";
+                featureLayer.bindPopup(
+                    `<div class="space-y-1 text-[12px]">
+                        <div class="font-semibold text-[#17211A]">${escapeHtml(props.layer_label || props.layer || "Sobreposição")}</div>
+                        ${titleLine}
+                        ${extLine}
+                        <div class="text-[#344238]">Sobreposição: <strong>${escapeHtml(props.overlap_ha || "0.00")} ha</strong></div>
+                        ${dateLine}
+                    </div>`
+                );
+            },
+        }).addTo(map);
+        if (layersControl) {
+            layersControl.addOverlay(layer, "Sobreposições");
+        }
         return layer;
     }
 
@@ -192,13 +304,16 @@
             const preferSatellite = container.dataset.preferSatellite !== "false";
             const { defaultLayer, baseMaps } = createBaseLayers(preferSatellite);
             const map = L.map(container, { layers: [defaultLayer] });
-            L.control.layers(baseMaps, null, { position: "topright" }).addTo(map);
+            const layersControl = L.control.layers(baseMaps, null, { position: "topright" }).addTo(map);
 
             const plotsData = parseJsonScript(container.dataset.plotsId);
             const pointsData = parseJsonScript(container.dataset.pointsId);
+            const overlapsData = parseJsonScript(container.dataset.overlapsId);
             const layers = [];
             const plotsLayer = addPlotLayer(map, plotsData);
             if (plotsLayer) layers.push(plotsLayer);
+            const overlapsLayer = addOverlapsLayer(map, overlapsData, layersControl);
+            if (overlapsLayer) layers.push(overlapsLayer);
             const pointsLayer = addFarmPointsLayer(map, pointsData);
             if (pointsLayer) layers.push(pointsLayer);
             fitMapToLayers(map, layers);

@@ -100,23 +100,38 @@
                 <h2 id="farms-table-heading" class="text-[14px] font-semibold text-[#17211A]">{% translate "Propriedades rurais" %}</h2>
                 <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Clique em uma fazenda para abrir o mapa satélite e gerenciar os talhões." %}</p>
             </div>
-            <span class="rounded-full bg-[#F1F3EF] px-2.5 py-1 text-[11px] font-semibold text-[#4E5B51] tabular-nums">
-                {{ dashboard.total_farms }} {% if dashboard.total_farms == 1 %}{% translate "propriedade" %}{% else %}{% translate "propriedades" %}{% endif %}
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+                {% if dashboard.blocked_plots %}
+                    <span class="inline-flex items-center gap-1 rounded-full bg-[#FDE8E6] px-2.5 py-1 text-[11px] font-semibold text-[#AE3026] tabular-nums">
+                        <i class="fa-solid fa-circle-xmark text-[10px]" aria-hidden="true"></i>
+                        {{ dashboard.blocked_plots }} {% if dashboard.blocked_plots == 1 %}{% translate "talhão bloqueado" %}{% else %}{% translate "talhões bloqueados" %}{% endif %}
+                    </span>
+                {% endif %}
+                {% if dashboard.warning_plots %}
+                    <span class="inline-flex items-center gap-1 rounded-full bg-[#FFF3CD] px-2.5 py-1 text-[11px] font-semibold text-[#75520A] tabular-nums">
+                        <i class="fa-solid fa-triangle-exclamation text-[10px]" aria-hidden="true"></i>
+                        {{ dashboard.warning_plots }} {% translate "em alerta" %}
+                    </span>
+                {% endif %}
+                <span class="rounded-full bg-[#F1F3EF] px-2.5 py-1 text-[11px] font-semibold text-[#4E5B51] tabular-nums">
+                    {{ dashboard.total_farms }} {% if dashboard.total_farms == 1 %}{% translate "propriedade" %}{% else %}{% translate "propriedades" %}{% endif %}
+                </span>
+            </div>
         </header>
 
         {% if dashboard.farms %}
             <div class="overflow-x-auto">
-                <table class="w-full min-w-[980px] table-fixed border-collapse text-center">
+                <table class="w-full min-w-[1060px] table-fixed border-collapse text-center">
                     <colgroup>
-                        <col class="w-[18%]">
                         <col class="w-[16%]">
-                        <col class="w-[12%]">
-                        <col class="w-[12%]">
-                        <col class="w-[14%]">
-                        <col class="w-[7%]">
-                        <col class="w-[9%]">
-                        <col class="w-[12%]">
+                        <col class="w-[15%]">
+                        <col class="w-[11%]">
+                        <col class="w-[11%]">
+                        <col class="w-[13%]">
+                        <col class="w-[6%]">
+                        <col class="w-[8%]">
+                        <col class="w-[10%]">
+                        <col class="w-[10%]">
                     </colgroup>
                     <thead class="bg-[#F8F9F6] text-[10px] font-bold uppercase tracking-[0.5px] text-[#657268]">
                         <tr class="border-b border-[#E2E5DE]">
@@ -127,6 +142,7 @@
                             <th scope="col" class="px-3 py-3 text-center">{% translate "CAR / Situação" %}</th>
                             <th scope="col" class="px-3 py-3 text-center">{% translate "Talhões" %}</th>
                             <th scope="col" class="px-3 py-3 text-center">{% translate "Área (ha)" %}</th>
+                            <th scope="col" class="px-3 py-3 text-center">{% translate "Compliance" %}</th>
                             <th scope="col" class="px-3 py-3 text-center">{% translate "Ações" %}</th>
                         </tr>
                     </thead>
@@ -187,6 +203,14 @@
 
                                 <td class="px-3 py-3.5 text-center font-semibold text-[#17211A] tabular-nums">
                                     {{ row.total_area_ha|floatformat:2 }} ha
+                                </td>
+
+                                <td class="px-3 py-3.5 text-center">
+                                    {% if row.plot_count == 0 %}
+                                        <span class="text-[12px] text-[#8A948B]">—</span>
+                                    {% else %}
+                                        {% include "geomonitoring/partials/_compliance_badge.html" with status=row.compliance_status compact=True %}
+                                    {% endif %}
                                 </td>
 
                                 <td class="px-3 py-3.5 text-center">

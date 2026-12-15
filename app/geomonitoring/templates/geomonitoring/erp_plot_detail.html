@@ -86,11 +86,33 @@
                 class="geo-map-frame geo-map-frame--tall"
                 data-geo-display-map
                 data-plots-id="erp-plot-detail-geojson"
+                data-overlaps-id="erp-plot-overlaps-geojson"
                 data-prefer-satellite="true"
                 role="region"
                 aria-label="{% translate 'Mapa satélite do talhão' %}"
             ></div>
             {{ detail.plot_geojson|json_script:"erp-plot-detail-geojson" }}
+            {{ detail.overlaps_geojson|json_script:"erp-plot-overlaps-geojson" }}
+            {% if detail.overlaps_geojson.features %}
+                <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] px-3 py-2 text-[11px] text-[#4E5B51]">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="inline-block h-2.5 w-2.5 rounded-[2px] border border-[#1E6B3C] bg-[#2E8B57]/35" aria-hidden="true"></span>
+                        {% translate "Perímetro do talhão" %}
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="inline-block h-2.5 w-2.5 rounded-[2px] border border-[#B91C1C] bg-[#DC2626]/45" aria-hidden="true"></span>
+                        {% translate "Bloqueio (IBAMA / FUNAI / ICMBio)" %}
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="inline-block h-2.5 w-2.5 rounded-[2px] border border-[#B45309] bg-[#F59E0B]/45" aria-hidden="true"></span>
+                        {% translate "Alerta (PRODES)" %}
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="inline-block h-2.5 w-2.5 rounded-[2px] border border-dashed border-[#1D4ED8] bg-[#3B82F6]/20" aria-hidden="true"></span>
+                        {% translate "CAR (informativo)" %}
+                    </span>
+                </div>
+            {% endif %}
         </section>
 
         <div class="space-y-4">

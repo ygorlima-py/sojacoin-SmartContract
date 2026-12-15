@@ -117,25 +117,47 @@ class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
         farm_id: int,
         result,
     ) -> HttpResponse:
-        """Flash summary feedback and redirect to the new plot or batch farm list."""
+        """Flash summary feedback (including auto-compliance status) and redirect."""
         if result.created_count == 1:
             plot = result.plots[0]
-            messages.success(
-                request,
-                _("Talhão \"%(name)s\" salvo com %(area)s ha.")
-                % {"name": plot.name, "area": f"{plot.area_ha:.2f}"},
-            )
+            base_msg = _("Talhão \"%(name)s\" salvo com %(area)s ha.") % {
+                "name": plot.name,
+                "area": f"{plot.area_ha:.2f}",
+            }
+            if result.blocked_count > 0:
+                messages.warning(
+                    request,
+                    f"{base_msg} "
+                    + _("Atenção: checagem automática detectou sobreposição impeditiva."),
+                )
+            elif result.warning_count > 0:
+                messages.warning(
+                    request,
+                    f"{base_msg} "
+                    + _("Checagem automática registrou alerta socioambiental."),
+                )
+            else:
+                messages.success(request, base_msg)
             return redirect(
                 "geomonitoring:erp_plot_detail",
                 company_id=self.company.pk,
                 plot_id=plot.pk,
             )
 
-        messages.success(
-            request,
-            _("%(count)s talhões importados com sucesso (%(area)s ha no total).")
-            % {"count": result.created_count, "area": f"{result.total_area_ha:.2f}"},
-        )
+        summary_msg = _(
+            "%(count)s talhões importados com sucesso (%(area)s ha no total)."
+        ) % {"count": result.created_count, "area": f"{result.total_area_ha:.2f}"}
+        if result.blocked_count > 0 or result.warning_count > 0:
+            messages.warning(
+                request,
+                f"{summary_msg} "
+                + _(
+                    "Conformidade automática: %(blocked)s com bloqueio, %(warning)s com alerta."
+                )
+                % {"blocked": result.blocked_count, "warning": result.warning_count},
+            )
+        else:
+            messages.success(request, summary_msg)
         return redirect(
             "geomonitoring:erp_farm_detail",
             company_id=self.company.pk,

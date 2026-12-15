@@ -536,3 +536,116 @@ class SyncGeoLayersManagementCommandTests(TestCase):
         self.assertIn("[OK] indigenous_land", out_batch.getvalue())
         self.assertIn("[SKIP] car", out_batch.getvalue())
         self.assertIn("[FAIL] ibama_embargo [access_blocked_403]", err_batch.getvalue())
+
+    def test_wfs_streaming_past_max_pages_start_index_and_cli_live_progress(self) -> None:
+        from django.core.management.base import CommandError
+        import httpx
+
+        from geomonitoring.clients import SicarCarClient
+        from geomonitoring.types import GeoClientConfig, GeoLayerBatchProgress
+
+        # Seed one stale CAR polygon for RO to verify multi-batch deactivation at stream end
+        ReferenceGeoLayerPolygon.objects.create(
+            layer="car",
+            external_id="RO-STALE-OLD",
+            name="CAR Antigo",
+            state_uf="RO",
+            geom=normalize_to_multipolygon(_poly(0.12)),
+        )
+
+        features = [
+            {
+                "type": "Feature",
+                "id": f"car.{idx}",
+                "geometry": {"type": "Polygon", "coordinates": [[
+                    [-63.0 + idx * 0.01, -9.0],
+                    [-62.995 + idx * 0.01, -9.0],
+                    [-62.995 + idx * 0.01, -9.005],
+                    [-63.0 + idx * 0.01, -9.005],
+                    [-63.0 + idx * 0.01, -9.0],
+                ]]},
+                "properties": {"cod_imovel": f"RO-ITEM-{idx}", "nom_imovel": f"Imovel {idx}", "uf": "RO"},
+            }
+            for idx in range(5)
+        ]
+
+        seen_start_indices: list[int] = []
+
+        def wfs_handler(request: httpx.Request) -> httpx.Response:
+            start = int(request.url.params.get("startIndex", "0"))
+            count = int(request.url.params.get("count", "2"))
+            seen_start_indices.append(start)
+            return httpx.Response(
+                200,
+                json={"type": "FeatureCollection", "features": features[start : start + count]},
+            )
+
+        # Intentionally set max_pages=1 while streaming 5 records (3 pages) via sync_geo_layer
+        config = GeoClientConfig(
+            base_url="https://car-stream.test/ows",
+            page_size=2,
+            max_pages=1,
+            max_retries=0,
+        )
+        progress_events: list[GeoLayerBatchProgress] = []
+        with SicarCarClient(config=config, transport=httpx.MockTransport(wfs_handler)) as client:
+            with self.assertRaises(GeoLayerRequestError) as ctx_partial:
+                sync_geo_layer(
+                    client,
+                    query=GeoLayerQuery(state_uf="RO", start_index=2),
+                    deactivate_missing=True,
+                )
+            self.assertEqual(ctx_partial.exception.code, "partial_sync_cannot_deactivate")
+
+            res = sync_geo_layer(
+                client,
+                query=GeoLayerQuery(state_uf="RO"),
+                deactivate_missing=True,
+                progress_callback=progress_events.append,
+            )
+
+        self.assertEqual(seen_start_indices, [0, 2, 4])
+        self.assertEqual(res.fetched_count, 5)
+        self.assertEqual(res.created_count, 5)
+        self.assertEqual(res.deactivated_count, 1)
+        self.assertEqual(len(progress_events), 3)
+        self.assertEqual([ev.total_fetched for ev in progress_events], [2, 4, 5])
+        self.assertFalse(
+            ReferenceGeoLayerPolygon.objects.get(layer="car", external_id="RO-STALE-OLD").is_active
+        )
+
+        # Test start_index resuming skips earlier records cleanly
+        seen_start_indices.clear()
+        with SicarCarClient(config=config, transport=httpx.MockTransport(wfs_handler)) as client_resume:
+            res_resume = sync_geo_layer(
+                client_resume,
+                query=GeoLayerQuery(state_uf="RO", start_index=4),
+            )
+        self.assertEqual(seen_start_indices, [4])
+        self.assertEqual(res_resume.fetched_count, 1)
+        self.assertEqual(res_resume.updated_count, 1)
+
+        # CLI --file streams in chunks with live stdout progress & rejects bad --start-index combinations
+        multi_payload = {"type": "FeatureCollection", "features": features[:3]}
+        cli_out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            file_path = Path(tmp_dir) / "car_stream.geojson"
+            file_path.write_text(json.dumps(multi_payload), encoding="utf-8")
+            with patch("geomonitoring.services.layer_sync.BATCH_WRITE_SIZE", 2):
+                call_command(
+                    "sync_geo_layers",
+                    "--layer",
+                    "car",
+                    "--uf",
+                    "RO",
+                    "--file",
+                    str(file_path),
+                    stdout=cli_out,
+                )
+        output_text = cli_out.getvalue()
+        self.assertIn("[car (RO)] lote 1: +2 feições", output_text)
+        self.assertIn("[car (RO)] lote 2: +1 feições", output_text)
+        self.assertIn("[car] importados=3", output_text)
+
+        with self.assertRaises(CommandError):
+            call_command("sync_geo_layers", "--all", "--start-index", "100")

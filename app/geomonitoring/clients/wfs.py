@@ -1,7 +1,7 @@
 """Shared OGC WFS (GeoServer) base client and attribute-parsing helpers."""
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import date, datetime
 import json
@@ -57,16 +57,34 @@ class BaseWfsGeoServerClient(BaseGeoLayerClient, ABC):
         self,
         query: GeoLayerQuery | None = None,
     ) -> list[NormalizedReferencePolygon]:
-        """Fetch paginated WFS GeoJSON features, validate via Pydantic, and normalize polygons."""
+        """Fetch paginated WFS GeoJSON features up to `max_pages` into memory."""
+        results: list[NormalizedReferencePolygon] = []
+        for page_records in self.iter_polygon_pages(query, enforce_max_pages=True):
+            results.extend(page_records)
+        return results
+
+    def iter_polygon_pages(
+        self,
+        query: GeoLayerQuery | None = None,
+        *,
+        enforce_max_pages: bool = False,
+    ) -> Iterator[list[NormalizedReferencePolygon]]:
+        """Yield one normalized WFS page at a time so huge layers can stream to PostGIS.
+
+        Supports `query.start_index` for resuming partial syncs and iterates across
+        all pages until exhausted when `enforce_max_pages=False` and `query.limit` is None.
+        """
         resolved_query = self._normalize_and_validate_query(query or GeoLayerQuery())
         self._validate_agency_query(resolved_query)
 
-        results: list[NormalizedReferencePolygon] = []
         remaining = resolved_query.limit
 
         for spec in self._get_layer_specs(resolved_query):
-            start_index = 0
-            for _page in range(self.config.max_pages):
+            start_index = resolved_query.start_index
+            page_index = 0
+            while True:
+                if enforce_max_pages and page_index >= self.config.max_pages:
+                    break
                 if remaining is not None and remaining <= 0:
                     break
 
@@ -87,21 +105,24 @@ class BaseWfsGeoServerClient(BaseGeoLayerClient, ABC):
                 if not collection.features:
                     break
 
+                page_records: list[NormalizedReferencePolygon] = []
                 for feature in collection.features:
                     parsed = self._parse_feature(feature, spec, resolved_query)
                     if parsed is not None:
-                        results.append(parsed)
+                        page_records.append(parsed)
                         if remaining is not None:
                             remaining -= 1
                             if remaining <= 0:
                                 break
 
+                if page_records:
+                    yield page_records
+
                 fetched_count = len(collection.features)
+                page_index += 1
                 if fetched_count < page_limit:
                     break
                 start_index += fetched_count
-
-        return results
 
     def _validate_agency_query(self, query: GeoLayerQuery) -> None:
         """Hook allowing subclasses (e.g. SICAR/CAR) to enforce mandatory filters."""
@@ -131,7 +152,19 @@ class BaseWfsGeoServerClient(BaseGeoLayerClient, ABC):
                 layer=self.layer_type,
             )
 
-        return GeoLayerQuery(state_uf=cleaned_uf, bbox=query.bbox, limit=query.limit)
+        if query.start_index < 0:
+            raise GeoLayerRequestError(
+                "O índice inicial (`start_index`) não pode ser negativo.",
+                code="invalid_start_index",
+                layer=self.layer_type,
+            )
+
+        return GeoLayerQuery(
+            state_uf=cleaned_uf,
+            bbox=query.bbox,
+            limit=query.limit,
+            start_index=query.start_index,
+        )
 
     def _validate_bbox(self, bbox: tuple[float, float, float, float]) -> None:
         """Ensure bounding box follows `(min_lon, min_lat, max_lon, max_lat)` WGS84 bounds."""

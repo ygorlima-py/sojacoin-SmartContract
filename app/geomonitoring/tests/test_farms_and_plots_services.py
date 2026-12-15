@@ -435,3 +435,70 @@ class FieldPlotServiceTests(TestCase):
         self.assertEqual(deleted_pk, expected_pk)
         self.assertIsNone(updated.pk)
         self.assertFalse(FieldPlot.objects.filter(pk=deleted_pk).exists())
+
+    def test_auto_compliance_runs_on_plot_create_and_geometry_update(self) -> None:
+        from django.contrib.gis.geos import Polygon as GeosPolygon
+
+        from geomonitoring.models import ComplianceCheck, ReferenceGeoLayerPolygon
+        from geomonitoring.utils.geometry import normalize_to_multipolygon
+
+        ReferenceGeoLayerPolygon.objects.create(
+            layer=ReferenceGeoLayerPolygon.LayerType.IBAMA_EMBARGO,
+            external_id="AUTO-TAD-1",
+            name="Embargo Auto Check",
+            state_uf="MT",
+            geom=normalize_to_multipolygon(
+                GeosPolygon(
+                    (
+                        (-55.5000, -11.8000),
+                        (-55.4950, -11.8000),
+                        (-55.4950, -11.8100),
+                        (-55.5000, -11.8100),
+                        (-55.5000, -11.8000),
+                    ),
+                    srid=4326,
+                )
+            ),
+        )
+
+        # Creation automatically triggers PLOT_SAVE compliance checks
+        batch_res = create_field_plots_from_geojson(
+            self.reg_a,
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [RING_A]}},
+                    {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": [RING_B]}},
+                ],
+            },
+            farm_property=self.erp_farm_a1,
+            company_id=self.company_a.pk,
+            custom_name="Talhao Auto",
+        )
+        self.assertEqual(len(batch_res.compliance_checks), 2)
+        self.assertEqual(batch_res.blocked_count, 1)
+        self.assertEqual(batch_res.clean_count, 1)
+        self.assertEqual(batch_res.warning_count, 0)
+        self.assertTrue(
+            all(chk.origin == ComplianceCheck.Origin.PLOT_SAVE for chk in batch_res.compliance_checks)
+        )
+
+        clean_plot = batch_res.plots[1]
+        self.assertEqual(clean_plot.compliance_checks.count(), 1)
+        self.assertEqual(clean_plot.compliance_checks.first().status, ComplianceCheck.Status.CLEAN)
+
+        # Updating metadata only on already-checked plot keeps existing check count
+        update_field_plot(self.reg_a, clean_plot, name="Talhao Auto Renomeado")
+        self.assertEqual(clean_plot.compliance_checks.count(), 1)
+
+        # Redrawing geometry onto blocked area creates a new PLOT_SAVE check detecting the block
+        update_field_plot(
+            self.reg_a,
+            clean_plot,
+            geojson_payload={"type": "Polygon", "coordinates": [RING_A]},
+        )
+        self.assertEqual(clean_plot.compliance_checks.count(), 2)
+        latest = clean_plot.compliance_checks.order_by("-created_at", "-pk").first()
+        self.assertIsNotNone(latest)
+        self.assertEqual(latest.origin, ComplianceCheck.Origin.PLOT_SAVE)
+        self.assertEqual(latest.status, ComplianceCheck.Status.BLOCKED)

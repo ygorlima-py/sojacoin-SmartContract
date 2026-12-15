@@ -1,0 +1,21 @@
+{% load i18n %}
+{% if status == "clean" %}
+    <span class="inline-flex items-center gap-1 rounded-full bg-[#E9F2EC] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#1E6B3C]">
+        <i class="fa-solid fa-circle-check text-[9.5px]" aria-hidden="true"></i>
+        {% if compact %}{% translate "Conforme" %}{% else %}{% translate "Conforme" %}{% endif %}
+    </span>
+{% elif status == "warning" %}
+    <span class="inline-flex items-center gap-1 rounded-full bg-[#FFF3CD] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#75520A]">
+        <i class="fa-solid fa-triangle-exclamation text-[9.5px]" aria-hidden="true"></i>
+        {% translate "Atenção" %}
+    </span>
+{% elif status == "blocked" %}
+    <span class="inline-flex items-center gap-1 rounded-full bg-[#FDE8E6] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#AE3026]">
+        <i class="fa-solid fa-circle-xmark text-[9.5px]" aria-hidden="true"></i>
+        {% translate "Bloqueado" %}
+    </span>
+{% else %}
+    <span class="inline-flex items-center rounded-full bg-[#F1F3EF] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#647166]">
+        {% translate "Não verificado" %}
+    </span>
+{% endif %}

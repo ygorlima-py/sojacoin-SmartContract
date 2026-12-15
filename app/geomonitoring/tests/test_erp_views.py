@@ -414,7 +414,28 @@ class ErpGeomonitoringViewsTests(TestCase):
         self.assertContains(resp, "Irregular / Bloqueado")
         self.assertContains(resp, "Embargo Sobreposto UI")
         self.assertContains(resp, "UI-TAD-55")
+        # Overlap GeoJSON payload & map legend appear in plot detail response
+        self.assertContains(resp, 'id="erp-plot-overlaps-geojson"')
+        self.assertContains(resp, 'data-overlaps-id="erp-plot-overlaps-geojson"')
+        self.assertContains(resp, "Perímetro do talhão")
+        self.assertContains(resp, "UI-TAD-55")
         self.assertEqual(
             ComplianceCheck.objects.filter(field_plot=self.plot_a, status=ComplianceCheck.Status.BLOCKED).count(),
             1,
         )
+
+        # Dashboard and Farm detail show compliance status badges and map feature status
+        dash_url = reverse("geomonitoring:erp_dashboard", kwargs={"company_id": self.company_a.pk})
+        dash_resp = self.client.get(dash_url)
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, "talhão bloqueado")
+        self.assertContains(dash_resp, "Bloqueado")
+
+        farm_url = reverse(
+            "geomonitoring:erp_farm_detail",
+            kwargs={"company_id": self.company_a.pk, "farm_id": self.farm_a.pk},
+        )
+        farm_resp = self.client.get(farm_url)
+        self.assertEqual(farm_resp.status_code, 200)
+        self.assertContains(farm_resp, "Bloqueado")
+        self.assertContains(farm_resp, '"compliance_status": "blocked"')

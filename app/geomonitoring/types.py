@@ -118,6 +118,7 @@ class PlotCreationResult:
     plots: tuple["FieldPlot", ...]
     source_format: str
     total_area_ha: Decimal
+    compliance_checks: tuple["ComplianceCheck", ...] = ()
 
     @property
     def created_count(self) -> int:
@@ -129,6 +130,29 @@ class PlotCreationResult:
         """Return True when multiple plots were created in a single operation."""
         return len(self.plots) > 1
 
+    @property
+    def clean_count(self) -> int:
+        """Return how many created plots passed socio-environmental checks cleanly."""
+        return sum(1 for check in self.compliance_checks if check.status == "clean")
+
+    @property
+    def warning_count(self) -> int:
+        """Return how many created plots triggered socio-environmental warnings."""
+        return sum(1 for check in self.compliance_checks if check.status == "warning")
+
+    @property
+    def blocked_count(self) -> int:
+        """Return how many created plots triggered socio-environmental blocks."""
+        return sum(1 for check in self.compliance_checks if check.status == "blocked")
+
+
+@dataclass(frozen=True, slots=True)
+class FarmPlotSummaryRow:
+    """Pair a `FieldPlot` with its latest PostGIS `ComplianceCheck` snapshot."""
+
+    plot: "FieldPlot"
+    latest_check: "ComplianceCheck | None" = None
+
 
 @dataclass(frozen=True, slots=True)
 class FarmSummaryRow:
@@ -137,6 +161,11 @@ class FarmSummaryRow:
     farm: "FarmProperty"
     plot_count: int
     total_area_ha: Decimal
+    compliance_status: str = ""
+    checked_plot_count: int = 0
+    clean_plot_count: int = 0
+    warning_plot_count: int = 0
+    blocked_plot_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -151,6 +180,10 @@ class ErpMonitoringDashboardData:
     active_monitoring_plots: int
     search_query: str = ""
     selected_participant_id: int | None = None
+    blocked_plots: int = 0
+    warning_plots: int = 0
+    clean_plots: int = 0
+    unchecked_plots: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +197,7 @@ class ErpFarmDetailData:
     active_monitoring_plots: int
     plots_geojson: dict[str, Any]
     farm_point_geojson: dict[str, Any] | None
+    plot_rows: tuple[FarmPlotSummaryRow, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,6 +210,9 @@ class ErpPlotDetailData:
     latest_compliance_check: "ComplianceCheck | None"
     compliance_history: tuple["ComplianceCheck", ...]
     ndvi_observation_count: int
+    overlaps_geojson: dict[str, Any] = field(
+        default_factory=lambda: {"type": "FeatureCollection", "features": []}
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -261,6 +298,7 @@ class GeoLayerQuery:
     state_uf: str | None = None
     bbox: tuple[float, float, float, float] | None = None
     limit: int | None = None
+    start_index: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -286,6 +324,22 @@ class GeoLayerSyncResult:
     updated_count: int
     deactivated_count: int = 0
     state_uf: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class GeoLayerBatchProgress:
+    """Live progress snapshot emitted after each persisted 500-record sync batch."""
+
+    layer: str
+    state_uf: str
+    batch_number: int
+    batch_fetched: int
+    batch_created: int
+    batch_updated: int
+    total_fetched: int
+    total_created: int
+    total_updated: int
+    next_start_index: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

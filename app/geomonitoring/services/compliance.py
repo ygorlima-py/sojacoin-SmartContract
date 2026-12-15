@@ -7,6 +7,7 @@ geometric union (`ST_Union`) so overlapping agency features are never double-cou
 """
 
 from decimal import Decimal, ROUND_HALF_UP
+import json
 from typing import Any
 
 from django.conf import settings
@@ -144,6 +145,96 @@ def check_polygon_compliance(
         hits=hits,
         reasons=reasons,
     )
+
+
+def build_compliance_overlaps_geojson(
+    field_plot: FieldPlot,
+    latest_check: ComplianceCheck | None,
+) -> dict[str, Any]:
+    """Build an RFC 7946 FeatureCollection of clipped PostGIS overlap polygons for Leaflet."""
+    empty_collection: dict[str, Any] = {"type": "FeatureCollection", "features": []}
+    if latest_check is None or field_plot.geom is None:
+        return empty_collection
+
+    hits = (latest_check.details_json or {}).get("hits") or []
+    hit_by_ref_id: dict[int, dict[str, Any]] = {}
+    for hit in hits:
+        ref_id = hit.get("reference_id")
+        if ref_id is None:
+            continue
+        hit_by_ref_id[int(ref_id)] = hit
+
+    if not hit_by_ref_id:
+        return empty_collection
+
+    checked_geom = latest_check.checked_geom or field_plot.geom
+    wkb_bytes = bytes(checked_geom.wkb)
+    sql = """
+        SELECT
+            ref.id,
+            ref.layer,
+            ref.external_id,
+            ref.name,
+            ref.state_uf,
+            ST_AsGeoJSON(
+                ST_CollectionExtract(
+                    ST_Intersection(
+                        ST_MakeValid(ST_GeomFromWKB(%s, 4326)),
+                        ST_MakeValid(ref.geom)
+                    ),
+                    3
+                ),
+                6
+            ) AS intersection_geojson
+        FROM geomonitoring_referencegeolayerpolygon AS ref
+        WHERE ref.id = ANY(%s)
+          AND ST_Intersects(ref.geom, ST_GeomFromWKB(%s, 4326))
+        ORDER BY ref.layer ASC, ref.external_id ASC
+    """
+    layer_labels = dict(ReferenceGeoLayerPolygon.LayerType.choices)
+    features: list[dict[str, Any]] = []
+
+    with connection.cursor() as cursor:
+        cursor.execute(sql, [wkb_bytes, list(hit_by_ref_id.keys()), wkb_bytes])
+        for ref_id, layer, ext_id, name, state_uf, raw_geojson in cursor.fetchall():
+            if not raw_geojson:
+                continue
+            parsed_geom = json.loads(raw_geojson)
+            if not parsed_geom or not parsed_geom.get("coordinates"):
+                continue
+
+            hit_meta = hit_by_ref_id.get(int(ref_id), {})
+            overlap_ha_decimal = Decimal(str(hit_meta.get("overlap_ha", "0")))
+            features.append(
+                {
+                    "type": "Feature",
+                    "id": int(ref_id),
+                    "geometry": parsed_geom,
+                    "properties": {
+                        "reference_id": int(ref_id),
+                        "layer": str(layer),
+                        "layer_label": str(layer_labels.get(layer, layer)),
+                        "severity": _resolve_layer_severity(str(layer)),
+                        "external_id": str(ext_id),
+                        "name": str(name or ""),
+                        "state_uf": str(state_uf or ""),
+                        "reference_date": hit_meta.get("reference_date"),
+                        "overlap_ha": f"{overlap_ha_decimal:.2f}",
+                    },
+                }
+            )
+
+    return {"type": "FeatureCollection", "features": features}
+
+
+def _resolve_layer_severity(layer: str) -> str:
+    """Map one `ReferenceGeoLayerPolygon.LayerType` to Leaflet styling severity."""
+    if layer in BLOCKING_LAYERS:
+        return ComplianceCheck.Status.BLOCKED
+    if layer in WARNING_LAYERS:
+        prodes_blocks = bool(getattr(settings, "GEOMONITORING_PRODES_BLOCKS_COMPLIANCE", False))
+        return ComplianceCheck.Status.BLOCKED if prodes_blocks else ComplianceCheck.Status.WARNING
+    return "info"
 
 
 def _prepare_checked_geometry(geom: GEOSGeometry | str) -> Any:

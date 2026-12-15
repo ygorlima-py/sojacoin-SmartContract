@@ -6,7 +6,7 @@ orchestrator (`sync_all_reference_layers`) plus reusable single-layer and local
 file import helpers.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 import logging
 from pathlib import Path
 from typing import Any
@@ -22,18 +22,19 @@ from geomonitoring.clients.wfs import (
     parse_flexible_date,
 )
 from geomonitoring.exceptions import (
-    GeoImportError,
     GeoLayerRequestError,
     GeomonitoringError,
 )
 from geomonitoring.models import FarmProperty, ReferenceGeoLayerPolygon
-from geomonitoring.services.geo_import import parse_geo_file
+from geomonitoring.services.geo_import import iter_geo_file_batches
 from geomonitoring.types import (
+    GeoLayerBatchProgress,
     GeoLayerBatchSyncResult,
     GeoLayerQuery,
     GeoLayerSyncFailure,
     GeoLayerSyncResult,
     NormalizedReferencePolygon,
+    ParsedFieldPlot,
 )
 from geomonitoring.utils.geometry import normalize_to_multipolygon
 
@@ -84,8 +85,10 @@ def sync_all_reference_layers(
     layers: Sequence[str] | None = None,
     state_ufs: Sequence[str] | None = None,
     limit: int | None = None,
+    start_index: int = 0,
     deactivate_missing: bool = False,
     client_factory: Callable[[str], GeoLayerProvider] = get_geo_layer_client,
+    progress_callback: Callable[[GeoLayerBatchProgress], None] | None = None,
 ) -> GeoLayerBatchSyncResult:
     """Orchestrate periodic synchronization across public geo layers (Celery cron entry point).
 
@@ -128,12 +131,17 @@ def sync_all_reference_layers(
 
         try:
             for uf in uf_slices:
-                query = GeoLayerQuery(state_uf=uf or None, limit=limit)
+                query = GeoLayerQuery(
+                    state_uf=uf or None,
+                    limit=limit,
+                    start_index=start_index,
+                )
                 try:
                     sync_result = sync_geo_layer(
                         provider,
                         query=query,
                         deactivate_missing=deactivate_missing,
+                        progress_callback=progress_callback,
                     )
                 except GeomonitoringError as exc:
                     logger.warning(
@@ -170,8 +178,9 @@ def sync_geo_layer(
     *,
     query: GeoLayerQuery | None = None,
     deactivate_missing: bool = False,
+    progress_callback: Callable[[GeoLayerBatchProgress], None] | None = None,
 ) -> GeoLayerSyncResult:
-    """Fetch polygons from one `GeoLayerProvider` and upsert them into PostGIS."""
+    """Fetch polygons from one `GeoLayerProvider` in streaming batches and upsert into PostGIS."""
     resolved_query = query or GeoLayerQuery()
     layer = _validate_layer_type(provider.layer_type)
     _validate_deactivate_safety(
@@ -180,13 +189,21 @@ def sync_geo_layer(
         deactivate_missing=deactivate_missing,
     )
 
-    records = provider.fetch_polygons(resolved_query)
     normalized_uf = _normalize_single_uf(resolved_query.state_uf)
-    return upsert_reference_polygons(
+    iter_pages = getattr(provider, "iter_polygon_pages", None)
+    if callable(iter_pages):
+        batches = iter_pages(resolved_query, enforce_max_pages=False)
+    else:
+        records = provider.fetch_polygons(resolved_query)
+        batches = (records,) if records else ()
+
+    return _ingest_record_batches(
         layer=layer,
-        records=records,
+        record_batches=batches,
         state_uf=normalized_uf,
         deactivate_missing=deactivate_missing,
+        start_index=resolved_query.start_index,
+        progress_callback=progress_callback,
     )
 
 
@@ -196,69 +213,212 @@ def import_reference_layer_from_file(
     *,
     state_uf: str = "",
     deactivate_missing: bool = False,
+    batch_size: int | None = None,
+    progress_callback: Callable[[GeoLayerBatchProgress], None] | None = None,
 ) -> GeoLayerSyncResult:
-    """Import official reference polygons from a local `.geojson`/`.kml`/`.kmz`/`.zip` file.
+    """Import official reference polygons from a local file in bounded memory chunks.
 
-    Reuses `geo_import.parse_geo_file` so operators or scripts can ingest downloaded
-    agency packages (e.g. IBAMA embargo archives) into `ReferenceGeoLayerPolygon`.
+    Streams features in batches of `batch_size` (default 500) via `iter_geo_file_batches`
+    and commits each batch to PostGIS immediately so state-scale CAR/IBAMA archives
+    never exhaust container RAM.
     """
     validated_layer = _validate_layer_type(layer)
     normalized_uf = _normalize_single_uf(state_uf)
+    resolved_batch_size = batch_size if batch_size is not None else BATCH_WRITE_SIZE
 
-    if isinstance(file_source, (str, Path)):
-        path = Path(file_source)
-        if not path.exists() or not path.is_file():
-            raise GeoImportError(
-                f"Arquivo de camada de referência não encontrado: {path}",
-                code="file_not_found",
-            )
-        with path.open("rb") as stream:
-            adapter = _LocalPathUploadAdapter(stream, path.name, path.stat().st_size)
-            parsed = parse_geo_file(adapter)
-    else:
-        parsed = parse_geo_file(file_source)
+    def _record_batches() -> Iterable[list[NormalizedReferencePolygon]]:
+        for filename, plot_batch in iter_geo_file_batches(
+            file_source,
+            batch_size=resolved_batch_size,
+            skip_invalid_geometries=True,
+        ):
+            yield [
+                _parsed_plot_to_reference_record(
+                    layer=validated_layer,
+                    filename=filename,
+                    plot=plot,
+                    fallback_uf=normalized_uf,
+                )
+                for plot in plot_batch
+            ]
 
-    records: list[NormalizedReferencePolygon] = []
-    for plot in parsed.plots:
-        attrs = dict(plot.attributes)
-        lower_attrs = {str(k).strip().lower(): v for k, v in attrs.items()}
-        external_id = _extract_local_external_id(
-            lower_attrs=lower_attrs,
-            filename=parsed.filename,
-            index=plot.index,
-        )
-        name = (
-            plot.suggested_name
-            or first_non_empty_str(lower_attrs, ("nome", "name", "nom_pessoa", "nomeuc", "terrai_nome"), max_length=255)
-            or external_id
-        )[:255]
-        record_uf = normalize_uf_value(
-            lower_attrs,
-            ("sig_uf", "uf_sigla", "uf", "state", "sg_uf"),
-            fallback=normalized_uf,
-        )
-        ref_date = parse_flexible_date(
-            lower_attrs,
-            ("dat_embargo", "data_embargo", "data_atualizacao", "image_date", "reference_date"),
-            year_keys=("year", "criacaoano"),
-        )
-        records.append(
-            NormalizedReferencePolygon(
-                layer=validated_layer,
-                external_id=external_id,
-                name=name,
-                state_uf=record_uf,
-                reference_date=ref_date,
-                geom=plot.geom,
-                attributes_json=attrs,
-            )
-        )
-
-    return upsert_reference_polygons(
+    return _ingest_record_batches(
         layer=validated_layer,
-        records=records,
+        record_batches=_record_batches(),
         state_uf=normalized_uf,
         deactivate_missing=deactivate_missing,
+        progress_callback=progress_callback,
+    )
+
+
+def _ingest_record_batches(
+    *,
+    layer: str,
+    record_batches: Iterable[Sequence[NormalizedReferencePolygon]],
+    state_uf: str,
+    deactivate_missing: bool,
+    start_index: int = 0,
+    progress_callback: Callable[[GeoLayerBatchProgress], None] | None = None,
+) -> GeoLayerSyncResult:
+    """Persist streamed polygon batches sequentially and finalize optional deactivation."""
+    total_fetched = 0
+    total_created = 0
+    total_updated = 0
+    batch_number = 0
+    seen_external_ids: set[str] = set()
+
+    for batch in record_batches:
+        if not batch:
+            continue
+        batch_number += 1
+        if deactivate_missing:
+            seen_external_ids.update(
+                (record.external_id or "").strip()[:128]
+                for record in batch
+                if (record.external_id or "").strip()
+            )
+
+        batch_res = upsert_reference_polygons(
+            layer=layer,
+            records=batch,
+            state_uf=state_uf,
+            deactivate_missing=False,
+        )
+        total_fetched += batch_res.fetched_count
+        total_created += batch_res.created_count
+        total_updated += batch_res.updated_count
+
+        if progress_callback is not None:
+            progress_callback(
+                GeoLayerBatchProgress(
+                    layer=layer,
+                    state_uf=state_uf,
+                    batch_number=batch_number,
+                    batch_fetched=batch_res.fetched_count,
+                    batch_created=batch_res.created_count,
+                    batch_updated=batch_res.updated_count,
+                    total_fetched=total_fetched,
+                    total_created=total_created,
+                    total_updated=total_updated,
+                    next_start_index=start_index + total_fetched,
+                )
+            )
+
+    if total_fetched == 0:
+        if deactivate_missing:
+            logger.warning(
+                "Skipping deactivation for layer=%s uf=%s because fetched record list is empty.",
+                layer,
+                state_uf,
+            )
+        return GeoLayerSyncResult(
+            layer=layer,
+            fetched_count=0,
+            created_count=0,
+            updated_count=0,
+            deactivated_count=0,
+            state_uf=state_uf,
+        )
+
+    deactivated_count = 0
+    if deactivate_missing and seen_external_ids:
+        deactivated_count = _deactivate_unseen_reference_polygons(
+            layer=layer,
+            state_uf=state_uf,
+            seen_external_ids=seen_external_ids,
+        )
+
+    return GeoLayerSyncResult(
+        layer=layer,
+        fetched_count=total_fetched,
+        created_count=total_created,
+        updated_count=total_updated,
+        deactivated_count=deactivated_count,
+        state_uf=state_uf,
+    )
+
+
+def _deactivate_unseen_reference_polygons(
+    *,
+    layer: str,
+    state_uf: str,
+    seen_external_ids: set[str],
+) -> int:
+    """Deactivate active rows in `layer` (+ optional `state_uf`) omitted from a full sync."""
+    now = timezone.now()
+    with transaction.atomic():
+        qs = ReferenceGeoLayerPolygon.objects.filter(layer=layer, is_active=True)
+        if state_uf:
+            qs = qs.filter(state_uf=state_uf)
+        existing_active_ids = set(qs.values_list("external_id", flat=True))
+        to_deactivate = list(existing_active_ids - seen_external_ids)
+        if not to_deactivate:
+            return 0
+
+        deactivated_count = 0
+        for start in range(0, len(to_deactivate), BATCH_WRITE_SIZE):
+            chunk = to_deactivate[start : start + BATCH_WRITE_SIZE]
+            updated = ReferenceGeoLayerPolygon.objects.filter(
+                layer=layer,
+                is_active=True,
+                external_id__in=chunk,
+            ).update(is_active=False, updated_at=now)
+            deactivated_count += int(updated)
+        return deactivated_count
+
+
+def _parsed_plot_to_reference_record(
+    *,
+    layer: str,
+    filename: str,
+    plot: ParsedFieldPlot,
+    fallback_uf: str,
+) -> NormalizedReferencePolygon:
+    """Convert a parsed file feature into a `NormalizedReferencePolygon` record."""
+    attrs = dict(plot.attributes)
+    lower_attrs = {str(k).strip().lower(): v for k, v in attrs.items()}
+    external_id = _extract_local_external_id(
+        lower_attrs=lower_attrs,
+        filename=filename,
+        index=plot.index,
+    )
+    name = (
+        plot.suggested_name
+        or first_non_empty_str(
+            lower_attrs,
+            ("nome", "name", "nom_pessoa", "nom_imovel", "nome_imovel", "nomeuc", "terrai_nome"),
+            max_length=255,
+        )
+        or external_id
+    )[:255]
+    record_uf = normalize_uf_value(
+        lower_attrs,
+        ("sig_uf", "uf_sigla", "uf", "state", "sg_uf", "cod_estado"),
+        fallback=fallback_uf,
+    )
+    ref_date = parse_flexible_date(
+        lower_attrs,
+        (
+            "dat_embargo",
+            "data_embargo",
+            "data_atualizacao",
+            "dat_atualizacao",
+            "dat_atuali",
+            "dat_criacao",
+            "dat_criaca",
+            "image_date",
+            "reference_date",
+        ),
+        year_keys=("year", "criacaoano"),
+    )
+    return NormalizedReferencePolygon(
+        layer=layer,
+        external_id=external_id,
+        name=name,
+        state_uf=record_uf,
+        reference_date=ref_date,
+        geom=plot.geom,
+        attributes_json=attrs,
     )
 
 
@@ -469,10 +629,12 @@ def _validate_deactivate_safety(
     query: GeoLayerQuery,
     deactivate_missing: bool,
 ) -> None:
-    """Prevent accidental deactivation when running a partial `bbox` or `limit` sync."""
-    if deactivate_missing and (query.bbox is not None or query.limit is not None):
+    """Prevent accidental deactivation when running a partial `bbox`, `limit`, or `start_index` sync."""
+    if deactivate_missing and (
+        query.bbox is not None or query.limit is not None or query.start_index > 0
+    ):
         raise GeoLayerRequestError(
-            "Não é permitido usar `deactivate_missing=True` em sincronizações parciais com `bbox` ou `limit`.",
+            "Não é permitido usar `deactivate_missing=True` em sincronizações parciais com `bbox`, `limit` ou `start_index`.",
             code="partial_sync_cannot_deactivate",
             layer=layer,
         )

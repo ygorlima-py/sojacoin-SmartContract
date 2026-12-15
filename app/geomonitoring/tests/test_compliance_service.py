@@ -17,6 +17,7 @@ from geomonitoring.models import (
     ReferenceGeoLayerPolygon,
 )
 from geomonitoring.services.compliance import (
+    build_compliance_overlaps_geojson,
     check_polygon_compliance,
     run_plot_compliance_check,
 )
@@ -209,3 +210,48 @@ class ComplianceServiceTests(TestCase):
         self.assertIsNone(pub_res.compliance_check.field_plot)
         self.assertIsNone(pub_res.compliance_check.checked_by)
         self.assertEqual(pub_res.compliance_check.origin, ComplianceCheck.Origin.LANDING_PUBLIC)
+
+    def test_build_compliance_overlaps_geojson_clips_polygons_by_severity(self) -> None:
+        empty_fc = build_compliance_overlaps_geojson(self.erp_plot, None)
+        self.assertEqual(empty_fc, {"type": "FeatureCollection", "features": []})
+
+        ibama_ref = ReferenceGeoLayerPolygon.objects.create(
+            layer=ReferenceGeoLayerPolygon.LayerType.IBAMA_EMBARGO,
+            external_id="TAD-MAP-1",
+            name="Embargo Mapa",
+            state_uf="MT",
+            geom=normalize_to_multipolygon(_box(-55.5020, -11.8120, -55.4950, -11.7980)),
+        )
+        prodes_ref = ReferenceGeoLayerPolygon.objects.create(
+            layer=ReferenceGeoLayerPolygon.LayerType.PRODES,
+            external_id="PRODES-MAP-1",
+            name="Desmate PRODES",
+            state_uf="MT",
+            geom=normalize_to_multipolygon(_box(-55.4940, -11.8100, -55.4900, -11.8000)),
+        )
+        car_ref = ReferenceGeoLayerPolygon.objects.create(
+            layer=ReferenceGeoLayerPolygon.LayerType.CAR,
+            external_id="MT-CAR-1",
+            name="Imovel CAR",
+            state_uf="MT",
+            geom=normalize_to_multipolygon(_box(-55.5000, -11.8100, -55.4900, -11.8000)),
+        )
+
+        result = run_plot_compliance_check(self.auditor_user, self.erp_plot)
+        overlaps_fc = build_compliance_overlaps_geojson(self.erp_plot, result.compliance_check)
+        self.assertEqual(overlaps_fc["type"], "FeatureCollection")
+        self.assertEqual(len(overlaps_fc["features"]), 3)
+
+        by_ext_id = {feat["properties"]["external_id"]: feat for feat in overlaps_fc["features"]}
+        self.assertEqual(by_ext_id["TAD-MAP-1"]["properties"]["severity"], "blocked")
+        self.assertEqual(by_ext_id["PRODES-MAP-1"]["properties"]["severity"], "warning")
+        self.assertEqual(by_ext_id["MT-CAR-1"]["properties"]["severity"], "info")
+        self.assertIn(by_ext_id["TAD-MAP-1"]["geometry"]["type"], ("Polygon", "MultiPolygon"))
+        self.assertGreater(Decimal(by_ext_id["TAD-MAP-1"]["properties"]["overlap_ha"]), Decimal("0"))
+
+        # Gracefully returns empty list if source reference polygon was later removed
+        ibama_ref.delete()
+        prodes_ref.delete()
+        car_ref.delete()
+        deleted_refs_fc = build_compliance_overlaps_geojson(self.erp_plot, result.compliance_check)
+        self.assertEqual(deleted_refs_fc["features"], [])

@@ -8,6 +8,7 @@ from geomonitoring.services.layer_sync import (
     import_reference_layer_from_file,
     sync_all_reference_layers,
 )
+from geomonitoring.types import GeoLayerBatchProgress
 
 
 class Command(BaseCommand):
@@ -42,10 +43,17 @@ class Command(BaseCommand):
             help="Limite máximo de feições por camada (útil para testes rápidos).",
         )
         parser.add_argument(
+            "--start-index",
+            type=int,
+            default=0,
+            dest="start_index",
+            help="Deslocamento inicial WFS (`startIndex`) para retomar uma sincronização.",
+        )
+        parser.add_argument(
             "--file",
             dest="local_file",
             default=None,
-            help="Caminho de arquivo local (.geojson/.kml/.kmz/.zip) para importar em uma camada.",
+            help="Caminho de arquivo local (.gpkg/.geojson/.kml/.kmz/.zip) para importar em uma camada.",
         )
         parser.add_argument(
             "--deactivate-missing",
@@ -59,14 +67,30 @@ class Command(BaseCommand):
         sync_all = bool(options.get("sync_all"))
         ufs = options.get("ufs")
         limit = options.get("limit")
+        start_index = int(options.get("start_index") or 0)
         local_file = options.get("local_file")
         deactivate_missing = bool(options.get("deactivate_missing"))
+
+        def _emit_batch_progress(progress: GeoLayerBatchProgress) -> None:
+            uf_label = f" ({progress.state_uf})" if progress.state_uf else ""
+            self.stdout.write(
+                f"[{progress.layer}{uf_label}] lote {progress.batch_number}: "
+                f"+{progress.batch_fetched} feições "
+                f"(criados={progress.batch_created}, atualizados={progress.batch_updated}) "
+                f"| acumulado={progress.total_fetched}"
+            )
+            self.stdout.flush()
+
+        if start_index < 0:
+            raise CommandError("`--start-index` não pode ser negativo.")
 
         if local_file:
             if sync_all or not layers or len(layers) != 1:
                 raise CommandError("Com `--file`, informe exatamente uma camada via `--layer`.")
             if limit is not None:
                 raise CommandError("Não combine `--file` com `--limit`.")
+            if start_index > 0:
+                raise CommandError("Não combine `--file` com `--start-index`.")
             target_uf = ufs[0] if ufs else ""
             if ufs and len(ufs) > 1:
                 raise CommandError("Com `--file`, informe no máximo uma `--uf`.")
@@ -76,6 +100,7 @@ class Command(BaseCommand):
                     file_source=local_file,
                     state_uf=target_uf,
                     deactivate_missing=deactivate_missing,
+                    progress_callback=_emit_batch_progress,
                 )
             except GeomonitoringError as exc:
                 raise CommandError(exc.message) from exc
@@ -93,13 +118,17 @@ class Command(BaseCommand):
             raise CommandError("Informe `--all` ou ao menos uma camada com `--layer`.")
         if sync_all and layers:
             raise CommandError("Use `--all` ou `--layer`, não ambos ao mesmo tempo.")
+        if start_index > 0 and (sync_all or len(layers or []) != 1):
+            raise CommandError("Use `--start-index` apenas com uma única camada em `--layer`.")
 
         try:
             batch_result = sync_all_reference_layers(
                 layers=layers if layers else None,
                 state_ufs=ufs,
                 limit=limit,
+                start_index=start_index,
                 deactivate_missing=deactivate_missing,
+                progress_callback=_emit_batch_progress,
             )
         except GeomonitoringError as exc:
             raise CommandError(exc.message) from exc

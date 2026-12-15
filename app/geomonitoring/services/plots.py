@@ -15,8 +15,9 @@ from django.core.files.base import ContentFile
 from django.db import transaction
 
 from geomonitoring.exceptions import FieldPlotError
-from geomonitoring.models import FarmProperty, FieldPlot
+from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
 from geomonitoring.rules import require_plot_access, require_plot_target_farm
+from geomonitoring.services.compliance import check_polygon_compliance
 from geomonitoring.services.geo_import import parse_geo_file, parse_geojson_payload
 from geomonitoring.types import GeoImportResult, ParsedFieldPlot, PlotCreationResult
 
@@ -124,7 +125,8 @@ def update_field_plot(
     if is_monitoring_active is not None:
         field_plot.is_monitoring_active = bool(is_monitoring_active)
 
-    if geojson_payload is not None:
+    geometry_changed = geojson_payload is not None
+    if geometry_changed:
         parsed_result = parse_geojson_payload(
             geojson_payload,
             source_format=FieldPlot.SourceFormat.DRAWN,
@@ -139,7 +141,16 @@ def update_field_plot(
         field_plot.area_ha = parsed_plot.area_ha
         field_plot.source_format = FieldPlot.SourceFormat.DRAWN
 
-    _clean_and_save_plot(field_plot)
+    with transaction.atomic():
+        _clean_and_save_plot(field_plot)
+        if geometry_changed or not field_plot.compliance_checks.exists():
+            check_polygon_compliance(
+                field_plot.geom,
+                actor=context.user,
+                field_plot=field_plot,
+                origin=ComplianceCheck.Origin.PLOT_SAVE,
+                save=True,
+            )
     return field_plot
 
 
@@ -179,6 +190,7 @@ def _persist_parsed_plots(
         plot_names=plot_names,
     )
     created_plots: list[FieldPlot] = []
+    created_checks: list[ComplianceCheck] = []
     stored_file_name: str | None = None
 
     with transaction.atomic():
@@ -207,6 +219,15 @@ def _persist_parsed_plots(
             _clean_and_save_plot(plot)
             if stored_file_name is None and plot.source_file:
                 stored_file_name = plot.source_file.name
+            check_result = check_polygon_compliance(
+                plot.geom,
+                actor=creator,
+                field_plot=plot,
+                origin=ComplianceCheck.Origin.PLOT_SAVE,
+                save=True,
+            )
+            if check_result.compliance_check is not None:
+                created_checks.append(check_result.compliance_check)
             created_plots.append(plot)
 
     total_area_ha = sum((plot.area_ha for plot in created_plots), start=Decimal("0.0000"))
@@ -214,6 +235,7 @@ def _persist_parsed_plots(
         plots=tuple(created_plots),
         source_format=import_result.source_format,
         total_area_ha=total_area_ha,
+        compliance_checks=tuple(created_checks),
     )
 
 
