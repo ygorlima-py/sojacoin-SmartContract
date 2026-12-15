@@ -37,6 +37,15 @@ from geomonitoring.services.presentation import (
     serialize_farm_points_to_geojson,
     serialize_plots_to_geojson,
 )
+from geomonitoring.services.season_history import (
+    SeasonComparisonResult,
+    SeasonCurve,
+    SeasonRange,
+    SeasonWindowConfig,
+    build_season_ranges,
+    compare_previous_seasons,
+    split_into_windows,
+)
 from geomonitoring.services.satellite_sync import (
     SatelliteSyncSummary,
     ScheduledCollectionResult,
@@ -58,6 +67,13 @@ from geomonitoring.services.satellite_sync import (
 
 __all__ = [
     "SatelliteSyncSummary",
+    "SeasonComparisonResult",
+    "SeasonCurve",
+    "SeasonRange",
+    "SeasonWindowConfig",
+    "build_season_ranges",
+    "compare_previous_seasons",
+    "split_into_windows",
     "ScheduledCollectionResult",
     "build_compliance_overlaps_geojson",
     "build_plot_target",

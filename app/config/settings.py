@@ -230,6 +230,10 @@ GEOMONITORING_AUTO_COLLECT_ON_SAVE = (
     .lower()
     in {"1", "true", "yes"}
 )
+# Default season boundaries (MM-DD) for the on-demand multi-season comparison.
+# Overridable per call because planting calendars vary by region.
+GEOMONITORING_SEASON_START = os.environ.get("GEOMONITORING_SEASON_START", "09-01").strip()
+GEOMONITORING_SEASON_END = os.environ.get("GEOMONITORING_SEASON_END", "04-30").strip()
 GEE_SERVICE_ACCOUNT_EMAIL = os.environ.get("GEE_SERVICE_ACCOUNT_EMAIL", "").strip()
 GEE_PRIVATE_KEY_PATH = os.environ.get("GEE_PRIVATE_KEY_PATH", "").strip()
 

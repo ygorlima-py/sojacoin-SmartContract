@@ -21,7 +21,12 @@ if TYPE_CHECKING:
     from django.contrib.auth.models import AbstractBaseUser
 
     from companies.models import Company, CompanyMembership
-    from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
+    from geomonitoring.models import (
+        ComplianceCheck,
+        FarmProperty,
+        FieldPlot,
+        PlotOpticalObservation,
+    )
     from participants.models import Participant
 
 
@@ -413,6 +418,124 @@ class ComplianceCheckResult:
     def is_clean(self) -> bool:
         """Return True when no blocker or warning overlap was detected."""
         return self.status == "clean"
+
+
+@dataclass(frozen=True, slots=True)
+class SatelliteSyncSummary:
+    """Counters returned by batch or single-plot satellite sync operations."""
+
+    optical_saved: int = 0
+    sar_saved: int = 0
+    land_use_saved: int = 0
+    climate_saved: int = 0
+    skipped_farms_without_coords: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ScheduledCollectionResult:
+    """Aggregated counters returned by `run_scheduled_satellite_collection`."""
+
+    plots_processed: int = 0
+    farms_processed: int = 0
+    optical_saved: int = 0
+    sar_saved: int = 0
+    land_use_saved: int = 0
+    climate_saved: int = 0
+    skipped_farms_without_coords: int = 0
+    failed_batches: int = 0
+
+
+_SEASON_LEAP_YEAR = 2024
+
+
+def _parse_season_month_day(raw: str) -> tuple[int, int]:
+    """Parse an `MM-DD` string into a validated `(month, day)` tuple."""
+    try:
+        month_raw, day_raw = raw.strip().split("-")
+        month, day = int(month_raw), int(day_raw)
+        date(_SEASON_LEAP_YEAR, month, day)
+    except ValueError as exc:
+        raise ValueError(f"Invalid season boundary '{raw}'. Expected MM-DD.") from exc
+    return month, day
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonWindowConfig:
+    """Configurable seasonal boundaries expressed as month/day pairs.
+
+    When the end boundary is earlier in the calendar than the start boundary
+    (e.g. Sep 1 -> Apr 30), the season crosses into the following year.
+    """
+
+    start_month: int = 9
+    start_day: int = 1
+    end_month: int = 4
+    end_day: int = 30
+
+    def __post_init__(self) -> None:
+        for month, day in (
+            (self.start_month, self.start_day),
+            (self.end_month, self.end_day),
+        ):
+            try:
+                date(_SEASON_LEAP_YEAR, month, day)
+            except ValueError as exc:
+                raise ValueError(f"Invalid season boundary {month:02d}-{day:02d}.") from exc
+
+    @property
+    def crosses_year(self) -> bool:
+        """Return True when the season ends in the calendar year after it starts."""
+        return (self.end_month, self.end_day) < (self.start_month, self.start_day)
+
+    @classmethod
+    def from_strings(cls, start: str, end: str) -> "SeasonWindowConfig":
+        """Create a config from `MM-DD` boundary strings."""
+        start_month, start_day = _parse_season_month_day(start)
+        end_month, end_day = _parse_season_month_day(end)
+        return cls(start_month, start_day, end_month, end_day)
+
+    @classmethod
+    def from_settings(cls) -> "SeasonWindowConfig":
+        """Create a config from `GEOMONITORING_SEASON_START` / `GEOMONITORING_SEASON_END`."""
+        from django.conf import settings
+
+        return cls.from_strings(
+            getattr(settings, "GEOMONITORING_SEASON_START", "09-01"),
+            getattr(settings, "GEOMONITORING_SEASON_END", "04-30"),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonRange:
+    """One concrete season interval (already clipped to the reference date)."""
+
+    label: str
+    start_date: date
+    end_date: date
+
+
+@dataclass(slots=True)
+class SeasonCurve:
+    """Stored optical observations and summary KPIs for one season."""
+
+    season: SeasonRange
+    observations: list["PlotOpticalObservation"] = field(default_factory=list)
+    peak_ndvi: Decimal | None = None
+    peak_ndvi_date: date | None = None
+    mean_ndvi: Decimal | None = None
+    usable_observations: int = 0
+
+
+@dataclass(slots=True)
+class SeasonComparisonResult:
+    """Outcome of `compare_previous_seasons` for one plot."""
+
+    plot_id: int
+    seasons: list[SeasonCurve] = field(default_factory=list)
+    windows_total: int = 0
+    windows_fetched: int = 0
+    windows_cached: int = 0
+    windows_failed: int = 0
 
 
 # ---------------------------------------------------------------------------

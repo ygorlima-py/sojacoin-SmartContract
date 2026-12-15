@@ -8,7 +8,6 @@ using idempotent upserts.
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
 from datetime import date, timedelta
 import json
 import logging
@@ -26,6 +25,7 @@ from geomonitoring.models import (
     PlotOpticalObservation,
     PlotSarObservation,
 )
+from geomonitoring.types import SatelliteSyncSummary, ScheduledCollectionResult
 from integrations.satellite import GoogleEarthEngineConnector
 from integrations.satellite_types import (
     FarmClimatePayload,
@@ -44,31 +44,6 @@ logger = logging.getLogger(__name__)
 
 OPTICAL_INDEX_PREFIXES: tuple[str, ...] = ("ndvi", "ndre", "evi", "ndmi", "bsi", "nbr")
 OPTICAL_STAT_SUFFIXES: tuple[str, ...] = ("mean", "std_dev", "p10", "p50", "p90")
-
-
-@dataclass(frozen=True, slots=True)
-class SatelliteSyncSummary:
-    """Counters returned by batch or single-plot satellite sync operations."""
-
-    optical_saved: int = 0
-    sar_saved: int = 0
-    land_use_saved: int = 0
-    climate_saved: int = 0
-    skipped_farms_without_coords: int = 0
-
-
-@dataclass(frozen=True, slots=True)
-class ScheduledCollectionResult:
-    """Aggregated counters returned by `run_scheduled_satellite_collection`."""
-
-    plots_processed: int = 0
-    farms_processed: int = 0
-    optical_saved: int = 0
-    sar_saved: int = 0
-    land_use_saved: int = 0
-    climate_saved: int = 0
-    skipped_farms_without_coords: int = 0
-    failed_batches: int = 0
 
 
 def get_default_satellite_provider() -> SatelliteProvider:
