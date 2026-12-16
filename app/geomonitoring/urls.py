@@ -3,6 +3,7 @@
 from django.urls import path
 
 from geomonitoring.views import (
+    ErpCeleryTaskStatusView,
     ErpFarmClimateRefreshView,
     ErpFarmCreateView,
     ErpFarmDeleteView,
@@ -91,5 +92,10 @@ urlpatterns = [
         "<int:company_id>/plots/<int:plot_id>/delete/",
         ErpPlotDeleteView.as_view(),
         name="erp_plot_delete",
+    ),
+    path(
+        "<int:company_id>/tasks/<str:task_id>/",
+        ErpCeleryTaskStatusView.as_view(),
+        name="erp_task_status",
     ),
 ]

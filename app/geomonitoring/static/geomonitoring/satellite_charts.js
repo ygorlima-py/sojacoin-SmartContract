@@ -65,47 +65,258 @@
         var optical = readJsonScript("optical-chart-payload") || { labels: [] };
         var sar = readJsonScript("sar-chart-payload") || { ascending: [], descending: [] };
         var emptyState = document.getElementById("plot-chart-empty");
+        var chartNote = document.getElementById("plot-chart-note");
         var chartInstance = null;
+
+        function setChartNote(text) {
+            if (!chartNote) return;
+            if (!text) {
+                chartNote.textContent = "";
+                chartNote.classList.add("hidden");
+                return;
+            }
+            chartNote.textContent = text;
+            chartNote.classList.remove("hidden");
+        }
+
+        function createReferenceBandPlugin(band) {
+            return {
+                id: "geoReferenceBand",
+                beforeDatasetsDraw: function (chart) {
+                    if (!band || !chart.scales || !chart.scales.y || !chart.chartArea) return;
+                    var ctx = chart.ctx;
+                    var area = chart.chartArea;
+                    var yScale = chart.scales.y;
+                    ctx.save();
+                    if (band.min !== undefined && band.max !== undefined) {
+                        var yTop = yScale.getPixelForValue(band.max);
+                        var yBottom = yScale.getPixelForValue(band.min);
+                        var top = Math.max(area.top, Math.min(yTop, yBottom));
+                        var bottom = Math.min(area.bottom, Math.max(yTop, yBottom));
+                        if (bottom > top) {
+                            ctx.fillStyle = band.fill || "rgba(30, 107, 60, 0.06)";
+                            ctx.fillRect(area.left, top, area.right - area.left, bottom - top);
+                            if (band.label) {
+                                ctx.fillStyle = band.labelColor || "#1E6B3C";
+                                ctx.font = "500 10px sans-serif";
+                                ctx.textAlign = "right";
+                                ctx.fillText(band.label, area.right - 8, top + 12);
+                            }
+                        }
+                    }
+                    if (band.lineValue !== undefined) {
+                        var yLine = yScale.getPixelForValue(band.lineValue);
+                        if (yLine >= area.top && yLine <= area.bottom) {
+                            ctx.strokeStyle = band.lineColor || "#CBD5E1";
+                            ctx.lineWidth = 1;
+                            ctx.setLineDash([4, 4]);
+                            ctx.beginPath();
+                            ctx.moveTo(area.left, yLine);
+                            ctx.lineTo(area.right, yLine);
+                            ctx.stroke();
+                            if (band.lineLabel) {
+                                ctx.fillStyle = "#647166";
+                                ctx.font = "500 10px sans-serif";
+                                ctx.textAlign = "right";
+                                ctx.fillText(band.lineLabel, area.right - 8, yLine - 5);
+                            }
+                        }
+                    }
+                    ctx.restore();
+                },
+            };
+        }
+
+        function opticalTooltipCallbacks(singlePointIndex) {
+            return {
+                afterBody: function (items) {
+                    if (!items.length) return [];
+                    var idx = singlePointIndex !== undefined ? singlePointIndex : items[0].dataIndex;
+                    var lines = [];
+                    var stage = optical.stages && optical.stages[idx];
+                    if (stage) lines.push("Estágio: " + stage);
+                    var pct = optical.valid_pixel_pct && optical.valid_pixel_pct[idx];
+                    if (pct !== null && pct !== undefined) {
+                        lines.push("Céu: " + Math.round(pct) + "% limpo");
+                    }
+                    var range = optical.window_ranges && optical.window_ranges[idx];
+                    if (range) lines.push("Período analisado: " + range);
+                    return lines;
+                },
+            };
+        }
 
         function buildOpticalConfig(mode) {
             var labels = optical.labels || [];
-            if (!labels.length) return null;
+            if (!labels.length) {
+                return { config: null, note: "" };
+            }
 
-            var options = baseChartOptions("Índice espectral", 0, 1);
-            options.plugins.tooltip.callbacks = {
-                afterBody: function (items) {
-                    if (!items.length) return "";
-                    var idx = items[0].dataIndex;
-                    var pct = optical.valid_pixel_pct && optical.valid_pixel_pct[idx];
-                    return pct !== null && pct !== undefined
-                        ? "Pixels limpos: " + Math.round(pct) + "%"
-                        : "";
-                },
-            };
+            var isSingle = labels.length === 1;
+            var isMoisture = mode === "moisture";
+            var options = baseChartOptions(
+                isMoisture ? "Índice (-1 a 1)" : "Índice espectral",
+                isMoisture ? -0.5 : 0,
+                isMoisture ? 0.8 : 1
+            );
+            options.plugins.tooltip.callbacks = opticalTooltipCallbacks(isSingle ? 0 : undefined);
 
-            if (mode === "moisture") {
+            if (isSingle) {
+                var singleDate = labels[0];
+                var singleRange = optical.window_ranges && optical.window_ranges[0];
+                var note =
+                    "Apenas 1 leitura óptica limpa no período (" +
+                    singleDate +
+                    (singleRange ? ", média de " + singleRange : "") +
+                    ") — as demais datas tiveram nuvens. Veja a aba Radar SAR para acompanhar sem nuvens.";
+
+                if (isMoisture) {
+                    return {
+                        note: note,
+                        config: {
+                            type: "bar",
+                            data: {
+                                labels: ["NDMI (Umidade)", "BSI (Solo exposto)"],
+                                datasets: [
+                                    {
+                                        label: "Leitura em " + singleDate,
+                                        data: [
+                                            optical.ndmi ? optical.ndmi[0] : null,
+                                            optical.bsi ? optical.bsi[0] : null,
+                                        ],
+                                        backgroundColor: ["#0284C7", "#D97706"],
+                                        borderRadius: 6,
+                                        maxBarThickness: 56,
+                                    },
+                                ],
+                            },
+                            options: options,
+                            plugins: [
+                                createReferenceBandPlugin({
+                                    lineValue: 0,
+                                    lineColor: "#CBD5E1",
+                                    lineLabel: "Limite umidade / solo exposto (0,00)",
+                                }),
+                            ],
+                        },
+                    };
+                }
+
                 return {
+                    note: note,
+                    config: {
+                        type: "bar",
+                        data: {
+                            labels: ["NDVI (Vigor)", "NDRE (Clorofila)", "EVI (Dossel)"],
+                            datasets: [
+                                {
+                                    label: "Leitura em " + singleDate,
+                                    data: [
+                                        optical.ndvi ? optical.ndvi[0] : null,
+                                        optical.ndre ? optical.ndre[0] : null,
+                                        optical.evi ? optical.evi[0] : null,
+                                    ],
+                                    backgroundColor: ["#15803D", "#0F766E", "#2563EB"],
+                                    borderRadius: 6,
+                                    maxBarThickness: 56,
+                                },
+                            ],
+                        },
+                        options: options,
+                        plugins: [
+                            createReferenceBandPlugin({
+                                min: 0.6,
+                                max: 0.85,
+                                fill: "rgba(30, 107, 60, 0.07)",
+                                label: "Faixa produtiva soja (NDVI 0,60–0,85)",
+                            }),
+                        ],
+                    },
+                };
+            }
+
+            if (isMoisture) {
+                return {
+                    note: "NDMI positivo indica vegetação úmida e hidratada; BSI positivo indica solo exposto ou recém-plantado.",
+                    config: {
+                        type: "line",
+                        data: {
+                            labels: labels,
+                            datasets: [
+                                {
+                                    label: "NDMI (Umidade)",
+                                    data: optical.ndmi || [],
+                                    borderColor: "#0284C7",
+                                    backgroundColor: "rgba(2, 132, 199, 0.08)",
+                                    borderWidth: 2,
+                                    tension: 0.25,
+                                    pointRadius: 3,
+                                    pointHoverRadius: 5,
+                                    fill: true,
+                                    spanGaps: true,
+                                },
+                                {
+                                    label: "BSI (Solo exposto)",
+                                    data: optical.bsi || [],
+                                    borderColor: "#D97706",
+                                    borderDash: [5, 4],
+                                    borderWidth: 2,
+                                    tension: 0.25,
+                                    pointRadius: 3,
+                                    pointHoverRadius: 5,
+                                    fill: false,
+                                    spanGaps: true,
+                                },
+                            ],
+                        },
+                        options: options,
+                        plugins: [
+                            createReferenceBandPlugin({
+                                lineValue: 0,
+                                lineColor: "#CBD5E1",
+                                lineLabel: "Zero (solo exposto / umidade neutra)",
+                            }),
+                        ],
+                    },
+                };
+            }
+
+            return {
+                note: "",
+                config: {
                     type: "line",
                     data: {
                         labels: labels,
                         datasets: [
                             {
-                                label: "NDMI (Umidade)",
-                                data: optical.ndmi || [],
-                                borderColor: "#0284C7",
-                                backgroundColor: "rgba(2, 132, 199, 0.08)",
-                                borderWidth: 2,
+                                label: "NDVI",
+                                data: optical.ndvi || [],
+                                borderColor: "#15803D",
+                                backgroundColor: "rgba(21, 128, 61, 0.08)",
+                                borderWidth: 2.2,
                                 tension: 0.25,
-                                pointRadius: 2.5,
+                                pointRadius: 3,
+                                pointHoverRadius: 5,
                                 fill: true,
                                 spanGaps: true,
                             },
                             {
-                                label: "BSI (Solo exposto)",
-                                data: optical.bsi || [],
-                                borderColor: "#D97706",
+                                label: "NDRE",
+                                data: optical.ndre || [],
+                                borderColor: "#0F766E",
                                 borderDash: [5, 4],
-                                borderWidth: 2,
+                                borderWidth: 1.8,
+                                tension: 0.25,
+                                pointRadius: 2.5,
+                                fill: false,
+                                spanGaps: true,
+                            },
+                            {
+                                label: "EVI",
+                                data: optical.evi || [],
+                                borderColor: "#2563EB",
+                                borderDash: [2, 3],
+                                borderWidth: 1.8,
                                 tension: 0.25,
                                 pointRadius: 2.5,
                                 fill: false,
@@ -113,67 +324,36 @@
                             },
                         ],
                     },
-                    options: baseChartOptions("Índice (-1 a 1)", -0.5, 0.8),
-                };
-            }
-
-            return {
-                type: "line",
-                data: {
-                    labels: labels,
-                    datasets: [
-                        {
-                            label: "NDVI",
-                            data: optical.ndvi || [],
-                            borderColor: "#15803D",
-                            backgroundColor: "rgba(21, 128, 61, 0.08)",
-                            borderWidth: 2.2,
-                            tension: 0.25,
-                            pointRadius: 2.5,
-                            fill: true,
-                            spanGaps: true,
-                        },
-                        {
-                            label: "NDRE",
-                            data: optical.ndre || [],
-                            borderColor: "#0F766E",
-                            borderDash: [5, 4],
-                            borderWidth: 1.8,
-                            tension: 0.25,
-                            pointRadius: 2,
-                            fill: false,
-                            spanGaps: true,
-                        },
-                        {
-                            label: "EVI",
-                            data: optical.evi || [],
-                            borderColor: "#2563EB",
-                            borderDash: [2, 3],
-                            borderWidth: 1.8,
-                            tension: 0.25,
-                            pointRadius: 2,
-                            fill: false,
-                            spanGaps: true,
-                        },
+                    options: options,
+                    plugins: [
+                        createReferenceBandPlugin({
+                            min: 0.6,
+                            max: 0.85,
+                            fill: "rgba(30, 107, 60, 0.06)",
+                            label: "Faixa produtiva soja (NDVI 0,60–0,85)",
+                        }),
                     ],
                 },
-                options: options,
             };
         }
 
         function buildSarConfig() {
             var asc = sar.ascending || [];
             var desc = sar.descending || [];
-            if (!asc.length && !desc.length) return null;
+            if (!asc.length && !desc.length) return { config: null, note: "" };
 
             var dateMap = {};
             asc.forEach(function (pt) {
                 dateMap[pt.date] = dateMap[pt.date] || { label: pt.label };
                 dateMap[pt.date].asc = pt.vh_db;
+                dateMap[pt.date].ascVv = pt.vv_db;
+                dateMap[pt.date].orbitAsc = pt.orbit;
             });
             desc.forEach(function (pt) {
                 dateMap[pt.date] = dateMap[pt.date] || { label: pt.label };
                 dateMap[pt.date].desc = pt.vh_db;
+                dateMap[pt.date].descVv = pt.vv_db;
+                dateMap[pt.date].orbitDesc = pt.orbit;
             });
 
             var sortedDates = Object.keys(dateMap).sort();
@@ -184,51 +364,86 @@
             var descSeries = sortedDates.map(function (d) {
                 return dateMap[d].desc !== undefined ? dateMap[d].desc : null;
             });
+            var pointRadius = labels.length === 1 ? 6 : 3.5;
+
+            var options = baseChartOptions("Retroespalhamento VH (dB)", -26, -6);
+            options.plugins.tooltip.callbacks = {
+                afterBody: function (items) {
+                    if (!items.length) return [];
+                    var dateKey = sortedDates[items[0].dataIndex];
+                    var entry = dateMap[dateKey];
+                    if (!entry) return [];
+                    var lines = [];
+                    if (entry.ascVv !== undefined && entry.ascVv !== null) {
+                        lines.push("VV Ascendente: " + entry.ascVv.toFixed(1) + " dB");
+                    }
+                    if (entry.descVv !== undefined && entry.descVv !== null) {
+                        lines.push("VV Descendente: " + entry.descVv.toFixed(1) + " dB");
+                    }
+                    return lines;
+                },
+            };
 
             return {
-                type: "line",
-                data: {
-                    labels: labels,
-                    datasets: [
-                        {
-                            label: "VH Ascendente (dB)",
-                            data: ascSeries,
-                            borderColor: "#1D4ED8",
-                            borderWidth: 2,
-                            tension: 0.2,
-                            pointRadius: 3,
-                            spanGaps: true,
-                        },
-                        {
-                            label: "VH Descendente (dB)",
-                            data: descSeries,
-                            borderColor: "#7C3AED",
-                            borderDash: [5, 4],
-                            borderWidth: 2,
-                            tension: 0.2,
-                            pointRadius: 3,
-                            spanGaps: true,
-                        },
+                note: "Radar Sentinel-1 atravessa nuvens (passa a cada ~12 dias). VH próximo de -10 dB indica dossel denso; próximo de -22 dB indica solo limpo.",
+                config: {
+                    type: "line",
+                    data: {
+                        labels: labels,
+                        datasets: [
+                            {
+                                label: "VH Ascendente (dB)",
+                                data: ascSeries,
+                                borderColor: "#1D4ED8",
+                                borderWidth: 2,
+                                tension: 0.2,
+                                pointRadius: pointRadius,
+                                pointHoverRadius: pointRadius + 2,
+                                spanGaps: true,
+                            },
+                            {
+                                label: "VH Descendente (dB)",
+                                data: descSeries,
+                                borderColor: "#7C3AED",
+                                borderDash: [5, 4],
+                                borderWidth: 2,
+                                tension: 0.2,
+                                pointRadius: pointRadius,
+                                pointHoverRadius: pointRadius + 2,
+                                spanGaps: true,
+                            },
+                        ],
+                    },
+                    options: options,
+                    plugins: [
+                        createReferenceBandPlugin({
+                            min: -16,
+                            max: -10,
+                            fill: "rgba(29, 78, 216, 0.05)",
+                            label: "Estrutura / dossel fechado (-16 a -10 dB)",
+                            labelColor: "#1D4ED8",
+                        }),
                     ],
                 },
-                options: baseChartOptions("Retroespalhamento (dB)", -25, -5),
             };
         }
 
         function renderMode(mode) {
-            var config = mode === "sar" ? buildSarConfig() : buildOpticalConfig(mode);
+            var built = mode === "sar" ? buildSarConfig() : buildOpticalConfig(mode);
             if (chartInstance) {
                 chartInstance.destroy();
                 chartInstance = null;
             }
-            if (!config) {
+            if (!built || !built.config) {
                 canvas.classList.add("hidden");
                 if (emptyState) emptyState.classList.remove("hidden");
+                setChartNote("");
                 return;
             }
             canvas.classList.remove("hidden");
             if (emptyState) emptyState.classList.add("hidden");
-            chartInstance = new window.Chart(canvas.getContext("2d"), config);
+            setChartNote(built.note || "");
+            chartInstance = new window.Chart(canvas.getContext("2d"), built.config);
         }
 
         var tabButtons = document.querySelectorAll("[data-sat-tab]");
@@ -281,21 +496,98 @@
             return fallback;
         }
 
-        triggerBtn.addEventListener("click", function () {
-            if (!url) return;
-            var params = new URLSearchParams({
-                seasons_back: seasonsSelect ? seasonsSelect.value : "5",
-                season_start: toMonthDay(startInput ? startInput.value : "", "09-01"),
-                season_end: toMonthDay(endInput ? endInput.value : "", "04-30"),
-            });
+        function setStatus(message, isError) {
+            if (!statusBox) return;
+            statusBox.textContent = message || "";
+            statusBox.className = isError
+                ? "mt-3 text-[12px] text-rose-600"
+                : "mt-3 text-[12px] text-[#647166]";
+        }
 
-            triggerBtn.disabled = true;
-            if (statusBox) {
-                statusBox.textContent = "Consultando séries históricas...";
-                statusBox.className = "mt-3 text-[12px] text-slate-600";
+        function renderComparison(data) {
+            var seasons = (data && data.seasons) || [];
+            if (!seasons.length) {
+                setStatus("Nenhuma observação disponível para a janela selecionada.", false);
+                if (resultsBox) resultsBox.classList.add("hidden");
+                return;
             }
 
-            fetch(url + "?" + params.toString(), {
+            setStatus("", false);
+            if (resultsBox) resultsBox.classList.remove("hidden");
+
+            if (tbody) {
+                tbody.innerHTML = "";
+                seasons.forEach(function (season, idx) {
+                    var tr = document.createElement("tr");
+                    tr.className = "border-b border-[#E2E5DE] last:border-0";
+                    var style = palette[idx % palette.length];
+                    tr.innerHTML =
+                        '<td class="py-2 pr-3 font-medium text-[#17211A]"><span class="mr-2 inline-block h-2 w-2 rounded-full" style="background:' +
+                        style.color +
+                        '"></span>' +
+                        season.label +
+                        "</td>" +
+                        '<td class="py-2 px-3 tabular-nums text-[#38443B]">' +
+                        (season.peak_ndvi !== null ? season.peak_ndvi.toFixed(2) : "—") +
+                        "</td>" +
+                        '<td class="py-2 px-3 tabular-nums text-[#38443B]">' +
+                        (season.mean_ndvi !== null ? season.mean_ndvi.toFixed(2) : "—") +
+                        "</td>" +
+                        '<td class="py-2 pl-3 text-right tabular-nums text-[#647166]">' +
+                        season.usable_observations +
+                        "</td>";
+                    tbody.appendChild(tr);
+                });
+            }
+
+            if (canvas && typeof window.Chart !== "undefined") {
+                var datasets = seasons.map(function (season, idx) {
+                    var style = palette[idx % palette.length];
+                    return {
+                        label: season.label,
+                        data: (season.points || []).map(function (pt) {
+                            return { x: pt.day_of_season, y: pt.ndvi };
+                        }),
+                        borderColor: style.color,
+                        borderDash: style.dash,
+                        borderWidth: style.width,
+                        tension: 0.25,
+                        pointRadius: 2,
+                        spanGaps: true,
+                    };
+                });
+
+                if (chart) chart.destroy();
+                var opts = baseChartOptions("NDVI médio", 0, 1);
+                opts.scales.x = {
+                    type: "linear",
+                    title: {
+                        display: true,
+                        text: "Dias desde o início da janela",
+                        color: "#78837A",
+                        font: { size: 11 },
+                    },
+                    grid: { color: "#EEF0EB" },
+                    ticks: { color: "#78837A", font: { size: 11 } },
+                };
+                chart = new window.Chart(canvas.getContext("2d"), {
+                    type: "line",
+                    data: { datasets: datasets },
+                    options: opts,
+                });
+            }
+        }
+
+        var pollTimerId = null;
+
+        function pollTaskStatus(statusUrl, attempt) {
+            if (attempt >= 240) {
+                triggerBtn.disabled = false;
+                setStatus("Tempo limite excedido ao aguardar o processamento em segundo plano.", true);
+                return;
+            }
+
+            fetch(statusUrl, {
                 headers: { Accept: "application/json" },
                 credentials: "same-origin",
             })
@@ -306,90 +598,75 @@
                 })
                 .then(function (res) {
                     if (!res.ok) {
-                        throw new Error(res.body && res.body.error ? res.body.error : "Erro ao comparar safras.");
+                        throw new Error((res.body && res.body.error) || "Falha ao consultar tarefa.");
                     }
-                    var seasons = (res.body && res.body.seasons) || [];
-                    if (!seasons.length) {
-                        if (statusBox) {
-                            statusBox.textContent = "Nenhuma observação disponível para a janela selecionada.";
-                        }
-                        if (resultsBox) resultsBox.classList.add("hidden");
+                    var body = res.body || {};
+                    if (body.status === "SUCCESS") {
+                        triggerBtn.disabled = false;
+                        renderComparison(body.result || {});
                         return;
                     }
-
-                    if (statusBox) statusBox.textContent = "";
-                    if (resultsBox) resultsBox.classList.remove("hidden");
-
-                    if (tbody) {
-                        tbody.innerHTML = "";
-                        seasons.forEach(function (season, idx) {
-                            var tr = document.createElement("tr");
-                            tr.className = "border-b border-slate-100 last:border-0";
-                            var style = palette[idx % palette.length];
-                            tr.innerHTML =
-                                '<td class="py-2 pr-3 font-medium text-slate-900"><span class="mr-2 inline-block h-2 w-2 rounded-full" style="background:' +
-                                style.color +
-                                '"></span>' +
-                                season.label +
-                                "</td>" +
-                                '<td class="py-2 px-3 tabular-nums text-slate-700">' +
-                                (season.peak_ndvi !== null ? season.peak_ndvi.toFixed(2) : "—") +
-                                "</td>" +
-                                '<td class="py-2 px-3 tabular-nums text-slate-700">' +
-                                (season.mean_ndvi !== null ? season.mean_ndvi.toFixed(2) : "—") +
-                                "</td>" +
-                                '<td class="py-2 pl-3 text-right tabular-nums text-slate-600">' +
-                                season.usable_observations +
-                                "</td>";
-                            tbody.appendChild(tr);
-                        });
+                    if (body.status === "FAILURE") {
+                        throw new Error(body.error || "Falha ao comparar safras anteriores.");
                     }
-
-                    if (canvas && typeof window.Chart !== "undefined") {
-                        var datasets = seasons.map(function (season, idx) {
-                            var style = palette[idx % palette.length];
-                            return {
-                                label: season.label,
-                                data: (season.points || []).map(function (pt) {
-                                    return { x: pt.day_of_season, y: pt.ndvi };
-                                }),
-                                borderColor: style.color,
-                                borderDash: style.dash,
-                                borderWidth: style.width,
-                                tension: 0.25,
-                                pointRadius: 2,
-                                spanGaps: true,
-                            };
-                        });
-
-                        if (chart) chart.destroy();
-                        var opts = baseChartOptions("NDVI médio", 0, 1);
-                        opts.scales.x = {
-                            type: "linear",
-                            title: {
-                                display: true,
-                                text: "Dias desde o início da janela",
-                                color: "#64748B",
-                                font: { size: 11 },
-                            },
-                            grid: { color: "#F1F5F9" },
-                            ticks: { color: "#64748B", font: { size: 11 } },
-                        };
-                        chart = new window.Chart(canvas.getContext("2d"), {
-                            type: "line",
-                            data: { datasets: datasets },
-                            options: opts,
-                        });
-                    }
+                    setStatus("Processando séries históricas em segundo plano (Earth Engine)...", false);
+                    pollTimerId = window.setTimeout(function () {
+                        pollTaskStatus(statusUrl, attempt + 1);
+                    }, 2500);
                 })
                 .catch(function (err) {
-                    if (statusBox) {
-                        statusBox.textContent = err.message || "Falha ao carregar safras anteriores.";
-                        statusBox.className = "mt-3 text-[12px] text-rose-600";
-                    }
-                })
-                .finally(function () {
                     triggerBtn.disabled = false;
+                    setStatus(err.message || "Falha ao carregar safras anteriores.", true);
+                });
+        }
+
+        window.addEventListener("beforeunload", function () {
+            if (pollTimerId !== null) {
+                window.clearTimeout(pollTimerId);
+                pollTimerId = null;
+            }
+        });
+
+        triggerBtn.addEventListener("click", function () {
+            if (!url) return;
+            if (pollTimerId !== null) {
+                window.clearTimeout(pollTimerId);
+                pollTimerId = null;
+            }
+            var params = new URLSearchParams({
+                seasons_back: seasonsSelect ? seasonsSelect.value : "5",
+                season_start: toMonthDay(startInput ? startInput.value : "", "09-01"),
+                season_end: toMonthDay(endInput ? endInput.value : "", "04-30"),
+            });
+
+            triggerBtn.disabled = true;
+            setStatus("Consultando séries históricas...", false);
+
+            fetch(url + "?" + params.toString(), {
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
+            })
+                .then(function (resp) {
+                    return resp.json().then(function (body) {
+                        return { ok: resp.ok, status: resp.status, body: body };
+                    });
+                })
+                .then(function (res) {
+                    if (!res.ok) {
+                        throw new Error(res.body && res.body.error ? res.body.error : "Erro ao comparar safras.");
+                    }
+                    var body = res.body || {};
+                    if (res.status === 202 || (body.status === "PENDING" && body.status_url)) {
+                        setStatus("Solicitação enfileirada no servidor. Aguardando retorno do Earth Engine...", false);
+                        pollTaskStatus(body.status_url, 0);
+                        return;
+                    }
+                    triggerBtn.disabled = false;
+                    renderComparison(body);
+                })
+                .catch(function (err) {
+                    triggerBtn.disabled = false;
+                    setStatus(err.message || "Falha ao carregar safras anteriores.", true);
                 });
         });
     }

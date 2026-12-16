@@ -82,8 +82,8 @@ class SatelliteProviderConfig:
     sar_scale_m: int = 20
     climate_scale_m: int = 5_500
     land_use_scale_m: int = 30
-    cloud_score_band: str = "cs"
-    cloud_score_threshold: float = 0.65
+    cloud_score_band: str = "cs_cdf"
+    cloud_score_threshold: float = 0.60
     edge_buffer_m: float = -15.0
     min_buffered_area_ratio: float = 0.25
     mapbiomas_asset_id: str = (

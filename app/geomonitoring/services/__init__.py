@@ -44,6 +44,8 @@ from geomonitoring.services.season_history import (
     SeasonWindowConfig,
     build_season_ranges,
     compare_previous_seasons,
+    has_missing_season_windows,
+    serialize_season_comparison,
     split_into_windows,
 )
 from geomonitoring.services.satellite_sync import (
@@ -73,6 +75,8 @@ __all__ = [
     "SeasonWindowConfig",
     "build_season_ranges",
     "compare_previous_seasons",
+    "has_missing_season_windows",
+    "serialize_season_comparison",
     "split_into_windows",
     "ScheduledCollectionResult",
     "build_compliance_overlaps_geojson",

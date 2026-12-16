@@ -1,0 +1,135 @@
+"""Celery tasks for scheduled geo/satellite syncing and async plot operations."""
+
+import logging
+from typing import Any
+
+from celery import shared_task
+
+from geomonitoring.models import FieldPlot
+from geomonitoring.services.layer_sync import sync_all_reference_layers
+from geomonitoring.services.satellite_sync import (
+    run_scheduled_satellite_collection,
+    trigger_initial_plot_collection,
+)
+from geomonitoring.services.season_history import (
+    compare_previous_seasons,
+    serialize_season_comparison,
+)
+from geomonitoring.types import SeasonWindowConfig
+from integrations.satellite_types import SatelliteUnavailableError
+
+logger = logging.getLogger(__name__)
+
+
+@shared_task(
+    name="geomonitoring.tasks.collect_weekly_satellite_task",
+    ignore_result=True,
+)
+def collect_weekly_satellite_task() -> dict[str, int]:
+    """Run weekly Sentinel-2/1 optical, SAR, and farm climate sync for active plots."""
+    result = run_scheduled_satellite_collection()
+    summary = {
+        "plots_processed": result.plots_processed,
+        "farms_processed": result.farms_processed,
+        "optical_saved": result.optical_saved,
+        "sar_saved": result.sar_saved,
+        "land_use_saved": result.land_use_saved,
+        "climate_saved": result.climate_saved,
+        "failed_batches": result.failed_batches,
+    }
+    logger.info("Weekly satellite collection completed: %s", summary)
+    return summary
+
+
+@shared_task(
+    name="geomonitoring.tasks.sync_geo_layers_task",
+    ignore_result=True,
+)
+def sync_geo_layers_task() -> dict[str, int]:
+    """Synchronize public reference geo-layers (FUNAI, ICMBio, PRODES, IBAMA, CAR)."""
+    result = sync_all_reference_layers()
+    summary = {
+        "layers_succeeded": len(result.results),
+        "layers_failed": len(result.failures),
+        "layers_skipped": len(result.skipped_layers),
+        "created": result.total_created,
+        "updated": result.total_updated,
+        "deactivated": result.total_deactivated,
+    }
+    logger.info("Public geo-layer sync completed: %s", summary)
+    return summary
+
+
+@shared_task(
+    name="geomonitoring.tasks.collect_initial_plot_satellite_task",
+    autoretry_for=(SatelliteUnavailableError,),
+    retry_backoff=True,
+    max_retries=2,
+)
+def collect_initial_plot_satellite_task(
+    plot_ids: list[int],
+    *,
+    window_days: int = 90,
+    include_land_use: bool = True,
+    include_climate: bool = True,
+) -> dict[str, int]:
+    """Collect initial Sentinel, MapBiomas, and climate history for newly saved plots."""
+    if not plot_ids:
+        return {"plots_found": 0, "optical_saved": 0, "sar_saved": 0, "land_use_saved": 0, "climate_saved": 0}
+
+    plots = list(
+        FieldPlot.objects.select_related("farm_property").filter(pk__in=plot_ids)
+    )
+    summary = trigger_initial_plot_collection(
+        plots,
+        window_days=window_days,
+        include_land_use=include_land_use,
+        include_climate=include_climate,
+    )
+    payload = {
+        "plots_found": len(plots),
+        "optical_saved": summary.optical_saved,
+        "sar_saved": summary.sar_saved,
+        "land_use_saved": summary.land_use_saved,
+        "climate_saved": summary.climate_saved,
+    }
+    logger.info("Initial plot satellite task finished for plots=%s: %s", plot_ids, payload)
+    return payload
+
+
+@shared_task(
+    name="geomonitoring.tasks.compare_previous_seasons_task",
+    autoretry_for=(SatelliteUnavailableError,),
+    retry_backoff=True,
+    max_retries=2,
+)
+def compare_previous_seasons_task(
+    plot_id: int,
+    *,
+    seasons_back: int = 5,
+    season_start: str | None = None,
+    season_end: str | None = None,
+    step_days: int = 21,
+    force_refresh: bool = False,
+    company_id: int | None = None,
+) -> dict[str, Any]:
+    """Fetch uncached historical season observations for a plot and serialize curves."""
+    plot = FieldPlot.objects.select_related("farm_property").get(pk=plot_id)
+    window = (
+        SeasonWindowConfig.from_strings(season_start, season_end)
+        if season_start and season_end
+        else SeasonWindowConfig.from_settings()
+    )
+    comparison = compare_previous_seasons(
+        plot,
+        seasons_back=seasons_back,
+        window=window,
+        step_days=step_days,
+        force_refresh=force_refresh,
+    )
+    payload = serialize_season_comparison(comparison, window)
+    resolved_company_id = company_id
+    if resolved_company_id is None and plot.farm_property is not None:
+        resolved_company_id = plot.farm_property.company_id
+    payload["company_id"] = resolved_company_id
+    return payload

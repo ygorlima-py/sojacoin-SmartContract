@@ -360,6 +360,37 @@ class SatelliteSyncServiceTests(TestCase):
         self.assertEqual(len(result.plots), 1)
         self.assertEqual(result.plots[0].name, "Talhão Resiliente")
 
+    def test_trigger_initial_collection_splits_90_day_optical_into_subwindows(self):
+        class WindowDatedProvider(FakeSatelliteProvider):
+            def fetch_optical_observations(self, targets, window, *, cloud_score_threshold=None):
+                payloads = super().fetch_optical_observations(
+                    targets,
+                    window,
+                    cloud_score_threshold=cloud_score_threshold,
+                )
+                return [
+                    payload.model_copy(update={"acquired_date": window.end_date})
+                    for payload in payloads
+                ]
+
+        plot = FieldPlot.objects.create(
+            created_by=self.user,
+            farm_property=self.farm_with_point,
+            name="Talhão Subjanelas",
+            geom=self.plot_polygon,
+        )
+        provider = WindowDatedProvider()
+        summary = trigger_initial_plot_collection(
+            [plot],
+            reference_date=date(2026, 12, 16),
+            window_days=90,
+            optical_step_days=15,
+            provider=provider,
+        )
+        self.assertEqual(provider.optical_calls, 6)
+        self.assertEqual(summary.optical_saved, 6)
+        self.assertEqual(plot.optical_observations.count(), 6)
+
     def test_run_scheduled_satellite_collection_batches_and_deduplicates_farms(self):
         FieldPlot.objects.create(
             created_by=self.user,

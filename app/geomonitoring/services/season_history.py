@@ -14,6 +14,7 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 import logging
+from typing import Any
 
 from django.utils import timezone
 
@@ -83,6 +84,67 @@ def split_into_windows(season: SeasonRange, *, step_days: int) -> list[Satellite
     return windows
 
 
+def _resolve_season_windows(
+    plot: FieldPlot,
+    *,
+    seasons_back: int = 5,
+    window: SeasonWindowConfig | None = None,
+    step_days: int = 15,
+    reference_date: date | None = None,
+    force_refresh: bool = False,
+) -> tuple[list[SeasonRange], list[SatelliteDateRange], list[SatelliteDateRange]]:
+    """Compute target seasons, all sub-windows, and uncached sub-windows for `plot`."""
+    if not 1 <= seasons_back <= MAX_SEASONS_BACK:
+        raise ValueError(f"seasons_back must be between 1 and {MAX_SEASONS_BACK}.")
+    if not MIN_STEP_DAYS <= step_days <= MAX_STEP_DAYS:
+        raise ValueError(f"step_days must be between {MIN_STEP_DAYS} and {MAX_STEP_DAYS}.")
+    if plot.pk is None or plot.geom is None:
+        raise ValueError("The plot must be saved and have a geometry.")
+
+    config = window or SeasonWindowConfig.from_settings()
+    today = reference_date or timezone.localdate()
+    seasons = build_season_ranges(config, reference_date=today, seasons_back=seasons_back)
+    if not seasons:
+        return [], [], []
+
+    cached_keys: set[tuple[date, date]] = set()
+    if not force_refresh:
+        cached_keys = set(
+            PlotOpticalObservation.objects.filter(
+                field_plot=plot,
+                window_start__gte=seasons[0].start_date,
+                window_end__lte=seasons[-1].end_date,
+            ).values_list("window_start", "window_end")
+        )
+
+    all_windows = [
+        win
+        for season in seasons
+        for win in split_into_windows(season, step_days=step_days)
+    ]
+    missing = [w for w in all_windows if (w.start_date, w.end_date) not in cached_keys]
+    return seasons, all_windows, missing
+
+
+def has_missing_season_windows(
+    plot: FieldPlot,
+    *,
+    seasons_back: int = 5,
+    window: SeasonWindowConfig | None = None,
+    step_days: int = 15,
+    reference_date: date | None = None,
+) -> bool:
+    """Return True when at least one seasonal sub-window lacks cached optical data."""
+    _, _, missing = _resolve_season_windows(
+        plot,
+        seasons_back=seasons_back,
+        window=window,
+        step_days=step_days,
+        reference_date=reference_date,
+    )
+    return bool(missing)
+
+
 def compare_previous_seasons(
     plot: FieldPlot,
     *,
@@ -101,36 +163,18 @@ def compare_previous_seasons(
     Earth Engine quota. Per-window provider failures are logged and counted; a
     configuration error (missing credentials) is re-raised.
     """
-    if not 1 <= seasons_back <= MAX_SEASONS_BACK:
-        raise ValueError(f"seasons_back must be between 1 and {MAX_SEASONS_BACK}.")
-    if not MIN_STEP_DAYS <= step_days <= MAX_STEP_DAYS:
-        raise ValueError(f"step_days must be between {MIN_STEP_DAYS} and {MAX_STEP_DAYS}.")
-    if plot.pk is None or plot.geom is None:
-        raise ValueError("The plot must be saved and have a geometry.")
-
-    config = window or SeasonWindowConfig.from_settings()
-    today = reference_date or timezone.localdate()
-    seasons = build_season_ranges(config, reference_date=today, seasons_back=seasons_back)
+    seasons, all_windows, missing = _resolve_season_windows(
+        plot,
+        seasons_back=seasons_back,
+        window=window,
+        step_days=step_days,
+        reference_date=reference_date,
+        force_refresh=force_refresh,
+    )
     result = SeasonComparisonResult(plot_id=plot.pk)
     if not seasons:
         return result
 
-    cached_keys: set[tuple[date, date]] = set()
-    if not force_refresh:
-        cached_keys = set(
-            PlotOpticalObservation.objects.filter(
-                field_plot=plot,
-                window_start__gte=seasons[0].start_date,
-                window_end__lte=seasons[-1].end_date,
-            ).values_list("window_start", "window_end")
-        )
-
-    all_windows = [
-        win
-        for season in seasons
-        for win in split_into_windows(season, step_days=step_days)
-    ]
-    missing = [w for w in all_windows if (w.start_date, w.end_date) not in cached_keys]
     result.windows_total = len(all_windows)
     result.windows_cached = len(all_windows) - len(missing)
 
@@ -193,3 +237,56 @@ def _summarize_season(
         total = sum((obs.ndvi_mean for obs in usable), start=Decimal("0"))
         curve.mean_ndvi = (total / len(usable)).quantize(Decimal("0.0001"))
     return curve
+
+
+def serialize_season_comparison(
+    comparison: SeasonComparisonResult,
+    window: SeasonWindowConfig,
+) -> dict[str, Any]:
+    """Serialize a `SeasonComparisonResult` into JSON-ready chart & table data."""
+    seasons_payload: list[dict[str, Any]] = []
+    for curve in comparison.seasons:
+        start_date = curve.season.start_date
+        points = [
+            {
+                "day_of_season": (obs.observed_at - start_date).days,
+                "date": obs.observed_at.isoformat(),
+                "label": obs.observed_at.strftime("%d/%m/%Y"),
+                "ndvi": float(obs.ndvi_mean) if obs.ndvi_mean is not None else None,
+                "ndre": float(obs.ndre_mean) if obs.ndre_mean is not None else None,
+                "evi": float(obs.evi_mean) if obs.evi_mean is not None else None,
+                "valid_pixel_pct": (
+                    float(obs.valid_pixel_pct)
+                    if obs.valid_pixel_pct is not None
+                    else None
+                ),
+            }
+            for obs in curve.observations
+        ]
+        seasons_payload.append(
+            {
+                "label": curve.season.label,
+                "start_date": curve.season.start_date.isoformat(),
+                "end_date": curve.season.end_date.isoformat(),
+                "peak_ndvi": float(curve.peak_ndvi) if curve.peak_ndvi is not None else None,
+                "peak_ndvi_date": (
+                    curve.peak_ndvi_date.isoformat() if curve.peak_ndvi_date else None
+                ),
+                "mean_ndvi": float(curve.mean_ndvi) if curve.mean_ndvi is not None else None,
+                "usable_observations": curve.usable_observations,
+                "points": points,
+            }
+        )
+
+    return {
+        "plot_id": comparison.plot_id,
+        "window": {
+            "start": f"{window.start_month:02d}-{window.start_day:02d}",
+            "end": f"{window.end_month:02d}-{window.end_day:02d}",
+        },
+        "windows_total": comparison.windows_total,
+        "windows_cached": comparison.windows_cached,
+        "windows_fetched": comparison.windows_fetched,
+        "windows_failed": comparison.windows_failed,
+        "seasons": seasons_payload,
+    }

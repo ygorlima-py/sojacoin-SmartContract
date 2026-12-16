@@ -459,7 +459,7 @@ class GoogleEarthEngineConnector:
                             window_start=window.start_date,
                             window_end=window.end_date,
                             valid_pixel_pct=Decimal("0.00"),
-                            cloud_score_threshold=quantize_decimal(threshold, QUANT_2) or Decimal("0.65"),
+                            cloud_score_threshold=quantize_decimal(threshold, QUANT_2) or Decimal("0.60"),
                             scale_m=self.config.optical_scale_m,
                             buffer_applied_m=quantize_decimal(requested_buf, QUANT_2) or Decimal("0.00"),
                         )

@@ -7,6 +7,7 @@ Leaflet-drawn polygons share one consistent, safe workflow.
 
 from collections.abc import Sequence
 from decimal import Decimal
+import logging
 from typing import Any
 
 from django.conf import settings
@@ -26,6 +27,7 @@ from integrations.satellite_types import SatelliteProvider
 
 _UNSET: Any = object()
 MAX_PLOT_NAME_LENGTH = 120
+logger = logging.getLogger(__name__)
 
 
 def import_field_plots_from_file(
@@ -173,7 +175,10 @@ def update_field_plot(
         geometry_changed
         or (field_plot.is_monitoring_active and not field_plot.optical_observations.exists())
     ):
-        trigger_initial_plot_collection([field_plot], provider=satellite_provider)
+        _schedule_initial_satellite_collection(
+            [field_plot],
+            satellite_provider=satellite_provider,
+        )
     return field_plot
 
 
@@ -242,8 +247,10 @@ def _persist_parsed_plots(
                     plot.source_file.name = stored_file_name
 
             _clean_and_save_plot(plot)
+            
             if stored_file_name is None and plot.source_file:
                 stored_file_name = plot.source_file.name
+                
             check_result = check_polygon_compliance(
                 plot.geom,
                 actor=creator,
@@ -251,16 +258,21 @@ def _persist_parsed_plots(
                 origin=ComplianceCheck.Origin.PLOT_SAVE,
                 save=True,
             )
+            
             if check_result.compliance_check is not None:
                 created_checks.append(check_result.compliance_check)
             created_plots.append(plot)
 
     total_area_ha = sum((plot.area_ha for plot in created_plots), start=Decimal("0.0000"))
+    
     if _should_trigger_initial_collection(
         collect_initial_satellite=collect_initial_satellite,
         satellite_provider=satellite_provider,
     ):
-        trigger_initial_plot_collection(created_plots, provider=satellite_provider)
+        _schedule_initial_satellite_collection(
+            created_plots,
+            satellite_provider=satellite_provider,
+        )
 
     return PlotCreationResult(
         plots=tuple(created_plots),
@@ -278,9 +290,45 @@ def _should_trigger_initial_collection(
     """Determine whether initial satellite sync should run after saving/updating plots."""
     if collect_initial_satellite is not None:
         return collect_initial_satellite
+    
     if satellite_provider is not None:
         return True
     return bool(getattr(settings, "GEOMONITORING_AUTO_COLLECT_ON_SAVE", False))
+
+
+def _enqueue_initial_plot_collection(plot_ids: list[int]) -> None:
+    """Dispatch initial satellite/climate collection to the Celery worker."""
+    from geomonitoring.tasks import collect_initial_plot_satellite_task
+
+    try:
+        collect_initial_plot_satellite_task.delay(plot_ids, window_days=90)
+    except Exception as exc:
+        logger.warning(
+            "Failed to enqueue initial satellite collection for plots=%s: %s",
+            plot_ids,
+            exc,
+        )
+
+
+def _schedule_initial_satellite_collection(
+    plots: Sequence[FieldPlot],
+    *,
+    satellite_provider: SatelliteProvider | None,
+) -> None:
+    """Run injected sync provider directly in tests or queue Celery task after commit."""
+    if satellite_provider is not None:
+        trigger_initial_plot_collection(plots, provider=satellite_provider)
+        return
+
+    plot_ids = [
+        plot.pk
+        for plot in plots
+        if plot.pk is not None and plot.geom is not None and plot.is_monitoring_active
+    ]
+    if not plot_ids:
+        return
+
+    transaction.on_commit(lambda ids=plot_ids: _enqueue_initial_plot_collection(ids))
 
 
 def _resolve_plot_names(

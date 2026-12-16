@@ -374,20 +374,45 @@ def sync_plot_bundle(
     )
 
 
+def _build_initial_optical_windows(
+    start_date: date,
+    end_date: date,
+    *,
+    step_days: int = 15,
+) -> list[SatelliteDateRange]:
+    """Split an initial collection range into bounded composite windows for multi-point curves."""
+    step = max(1, step_days)
+    windows: list[SatelliteDateRange] = []
+    cursor = start_date
+    while cursor <= end_date:
+        win_end = min(cursor + timedelta(days=step - 1), end_date)
+        windows.append(SatelliteDateRange(start_date=cursor, end_date=win_end))
+        cursor = win_end + timedelta(days=1)
+
+    if len(windows) >= 2 and (windows[-1].end_date - windows[-1].start_date).days < 4:
+        tail_end = windows.pop().end_date
+        prev = windows[-1]
+        windows[-1] = SatelliteDateRange(start_date=prev.start_date, end_date=tail_end)
+
+    return windows
+
+
 def trigger_initial_plot_collection(
     plots: Sequence[FieldPlot],
     *,
     reference_date: date | None = None,
     window_days: int = 14,
+    optical_step_days: int = 15,
     include_land_use: bool = True,
     include_climate: bool = True,
     provider: SatelliteProvider | None = None,
 ) -> SatelliteSyncSummary:
     """Run an immediate, best-effort initial satellite collection for newly saved plots.
 
-    Filters to plots with `is_monitoring_active=True` and valid geometry. Errors from
-    the external provider are logged and swallowed so plot creation/editing never fails
-    when Earth Engine is unconfigured, rate-limited, or temporarily unavailable.
+    Filters to plots with `is_monitoring_active=True` and valid geometry. Optical data is
+    split into `optical_step_days` sub-windows so multi-month initial syncs produce a full
+    time-series curve instead of collapsing into a single dry-season mosaic pixel. Errors
+    from the external provider are logged and swallowed so plot creation/editing never fails.
     """
     active_plots = [
         plot
@@ -403,10 +428,30 @@ def trigger_initial_plot_collection(
     end_date = reference_date or timezone.localdate()
     start_date = end_date - timedelta(days=max(1, window_days))
     window = SatelliteDateRange(start_date=start_date, end_date=end_date)
+    optical_windows = _build_initial_optical_windows(
+        start_date,
+        end_date,
+        step_days=optical_step_days,
+    )
 
     active_provider = provider or get_default_satellite_provider()
     try:
-        optical_saved = sync_plots_optical(active_plots, window, provider=active_provider)
+        optical_saved = 0
+        for opt_window in optical_windows:
+            try:
+                optical_saved += sync_plots_optical(
+                    active_plots,
+                    opt_window,
+                    provider=active_provider,
+                )
+            except SatelliteIntegrationError as exc:
+                logger.warning(
+                    "Initial optical window %s..%s failed for plots %s: %s",
+                    opt_window.start_date,
+                    opt_window.end_date,
+                    [plot.pk for plot in active_plots],
+                    exc,
+                )
         sar_saved = sync_plots_sar(active_plots, window, provider=active_provider)
         land_use_saved = (
             sync_plots_land_use(active_plots, provider=active_provider)
@@ -418,9 +463,11 @@ def trigger_initial_plot_collection(
         skipped = 0
         if include_climate:
             farms_by_id: dict[int, FarmProperty] = {}
+            
             for plot in active_plots:
                 if plot.farm_property is not None and plot.farm_property.pk is not None:
                     farms_by_id[plot.farm_property.pk] = plot.farm_property
+            
             if farms_by_id:
                 climate_saved, skipped = sync_farms_climate(
                     list(farms_by_id.values()),
@@ -435,6 +482,7 @@ def trigger_initial_plot_collection(
             climate_saved=climate_saved,
             skipped_farms_without_coords=skipped,
         )
+        
     except SatelliteIntegrationError as exc:
         logger.warning(
             "Initial satellite collection skipped/failed for plots %s: %s",

@@ -327,6 +327,13 @@ def get_erp_plot_detail(
     ndvi_count = plot.optical_observations.filter(ndvi_mean__isnull=False).count()
     latest_optical = optical_observations[-1] if optical_observations else None
     latest_sar = sar_observations[-1] if sar_observations else None
+    cloudy_qs = plot.optical_observations.filter(
+        observed_at__gte=recent_cutoff,
+        ndvi_mean__isnull=True,
+    )
+    if latest_optical is not None:
+        cloudy_qs = cloudy_qs.filter(observed_at__gt=latest_optical.observed_at)
+    optical_cloud_since = cloudy_qs.order_by("window_start").values_list("window_start", flat=True).first()
     heterogeneity_alert = bool(
         latest_optical is not None
         and latest_optical.ndvi_std_dev is not None
@@ -358,6 +365,7 @@ def get_erp_plot_detail(
         overlaps_geojson=build_compliance_overlaps_geojson(plot, latest_check),
         latest_optical=latest_optical,
         latest_sar=latest_sar,
+        optical_cloud_since=optical_cloud_since,
         optical_observations=optical_observations,
         sar_observations=sar_observations,
         land_use_history=land_use_history,
@@ -532,6 +540,8 @@ def _build_optical_chart_payload(
     """Serialize chronological optical indices and valid-pixel coverage for Chart.js."""
     labels: list[str] = []
     dates: list[str] = []
+    window_ranges: list[str] = []
+    stages: list[str] = []
     valid_pixel_pct: list[float | None] = []
     ndvi: list[float | None] = []
     ndre: list[float | None] = []
@@ -544,6 +554,13 @@ def _build_optical_chart_payload(
     for obs in observations:
         labels.append(obs.observed_at.strftime("%d/%m/%y"))
         dates.append(obs.observed_at.isoformat())
+        if obs.window_start and obs.window_end:
+            window_ranges.append(
+                f"{obs.window_start.strftime('%d/%m')} a {obs.window_end.strftime('%d/%m')}"
+            )
+        else:
+            window_ranges.append("")
+        stages.append(_classify_vigor_stage(obs))
         valid_pixel_pct.append(_float_or_none(obs.valid_pixel_pct))
         ndvi.append(_float_or_none(obs.ndvi_mean))
         ndre.append(_float_or_none(obs.ndre_mean))
@@ -556,6 +573,8 @@ def _build_optical_chart_payload(
     return {
         "labels": labels,
         "dates": dates,
+        "window_ranges": window_ranges,
+        "stages": stages,
         "valid_pixel_pct": valid_pixel_pct,
         "ndvi": ndvi,
         "ndre": ndre,

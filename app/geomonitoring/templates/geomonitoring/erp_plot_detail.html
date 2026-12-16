@@ -482,6 +482,32 @@
                     <span>{% translate "Monitoramento óptico e radar (Sentinel-2 + Sentinel-1)" %}</span>
                 </h2>
                 <p class="mt-0.5 text-[12px] text-[#78837A]">{% translate "Acompanhe vigor vegetativo, umidade do dossel, solo exposto e radar através das nuvens." %}</p>
+                {% if detail.latest_optical or detail.optical_cloud_since or detail.latest_sar %}
+                    <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] font-medium text-[#556157]">
+                        <span>
+                            {% translate "Óptico:" %}
+                            {% if detail.latest_optical %}
+                                <span class="tabular-nums text-[#17211A]">{{ detail.latest_optical.observed_at|date:"d/m/y" }}</span>
+                                {% if detail.optical_cloud_since %}
+                                    <span class="text-[#B45309]">({% translate "nublado desde" %} {{ detail.optical_cloud_since|date:"d/m" }})</span>
+                                {% endif %}
+                            {% elif detail.optical_cloud_since %}
+                                <span class="text-[#B45309]">{% translate "nublado desde" %} {{ detail.optical_cloud_since|date:"d/m" }}</span>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </span>
+                        <span class="text-[#CBD2C7]" aria-hidden="true">·</span>
+                        <span>
+                            {% translate "Radar:" %}
+                            {% if detail.latest_sar %}
+                                <span class="tabular-nums text-[#17211A]">{{ detail.latest_sar.observed_at|date:"d/m/y" }}</span>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </span>
+                    </p>
+                {% endif %}
             </div>
             <div class="inline-flex shrink-0 items-center rounded-[9px] border border-[#E2E5DE] bg-[#F6F7F4] p-0.5" role="tablist" aria-label="{% translate 'Séries de satélite' %}">
                 <button type="button" role="tab" aria-selected="true" data-sat-tab="vigor" class="cursor-pointer rounded-[7px] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#17211A] shadow-sm transition">
@@ -495,6 +521,8 @@
                 </button>
             </div>
         </div>
+
+        <p id="plot-chart-note" class="mt-3 hidden rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] px-3 py-2 text-[11.5px] text-[#556157]"></p>
 
         {% if detail.heterogeneity_alert and detail.latest_optical %}
             <div class="mt-4 flex items-center gap-2.5 rounded-[8px] border border-[#EAD8A6] bg-[#FFFDF4] px-3.5 py-2.5 text-[12px] text-[#75520A]">

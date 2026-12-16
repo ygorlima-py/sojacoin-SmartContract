@@ -3,6 +3,7 @@
 from datetime import date
 from decimal import Decimal
 import json
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -140,6 +141,27 @@ class ErpSatelliteUiTests(TestCase):
         self.assertContains(response, "optical-chart-payload")
         self.assertContains(response, "sar-chart-payload")
         self.assertContains(response, "Comparar safras anteriores")
+        self.assertContains(response, "03/12 a 10/12")
+        self.assertContains(response, "Óptico:")
+        self.assertContains(response, "Radar:")
+
+    def test_erp_plot_detail_shows_cloudy_since_date_when_newer_windows_fail(self) -> None:
+        PlotOpticalObservation.objects.create(
+            field_plot=self.plot,
+            observed_at=date(2026, 12, 15),
+            window_start=date(2026, 12, 11),
+            window_end=date(2026, 12, 15),
+            satellite="Sentinel-2",
+            valid_pixel_pct=Decimal("0.00"),
+            ndvi_mean=None,
+        )
+        url = reverse(
+            "geomonitoring:erp_plot_detail",
+            kwargs={"company_id": self.company.pk, "plot_id": self.plot.pk},
+        )
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "nublado desde 11/12")
 
     def test_erp_farm_detail_renders_climate_and_plot_ndvi(self) -> None:
         url = reverse(
@@ -175,19 +197,87 @@ class ErpSatelliteUiTests(TestCase):
                 )
             ],
         )
-        with patch(
-            "geomonitoring.views.erp_plots.compare_previous_seasons",
-            return_value=fake_result,
+        with (
+            patch(
+                "geomonitoring.views.erp_plots.has_missing_season_windows",
+                return_value=False,
+            ),
+            patch(
+                "geomonitoring.views.erp_plots.compare_previous_seasons",
+                return_value=fake_result,
+            ),
         ):
             response = self.client.get(url, {"seasons_back": "3", "season_start": "09-01", "season_end": "04-30"})
         self.assertEqual(response.status_code, 200)
         payload = response.json()
+        self.assertEqual(payload["status"], "SUCCESS")
         self.assertEqual(payload["plot_id"], self.plot.pk)
         self.assertEqual(len(payload["seasons"]), 1)
         self.assertEqual(payload["seasons"][0]["label"], "2026/2027")
 
+        with (
+            patch(
+                "geomonitoring.views.erp_plots.has_missing_season_windows",
+                return_value=True,
+            ),
+            patch(
+                "geomonitoring.views.erp_plots.compare_previous_seasons_task.delay",
+                return_value=SimpleNamespace(id="task-seasons-123"),
+            ) as mocked_delay,
+        ):
+            queued_resp = self.client.get(
+                url,
+                {"seasons_back": "3", "season_start": "09-01", "season_end": "04-30"},
+            )
+        self.assertEqual(queued_resp.status_code, 202)
+        queued_payload = queued_resp.json()
+        self.assertEqual(queued_payload["status"], "PENDING")
+        self.assertEqual(queued_payload["task_id"], "task-seasons-123")
+        self.assertTrue(queued_payload["status_url"].endswith("/tasks/task-seasons-123/"))
+        mocked_delay.assert_called_once()
+
         bad_resp = self.client.get(url, {"season_start": "99-99", "season_end": "04-30"})
         self.assertEqual(bad_resp.status_code, 400)
+
+    def test_task_status_endpoint_handles_states_and_company_isolation(self) -> None:
+        url = reverse(
+            "geomonitoring:erp_task_status",
+            kwargs={"company_id": self.company.pk, "task_id": "task-abc-1"},
+        )
+
+        with patch("geomonitoring.views.erp_plots.AsyncResult") as async_cls:
+            async_cls.return_value = SimpleNamespace(state="STARTED", result=None)
+            resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "STARTED")
+
+        with patch("geomonitoring.views.erp_plots.AsyncResult") as async_cls:
+            async_cls.return_value = SimpleNamespace(
+                state="FAILURE",
+                result=RuntimeError("GEE timeout"),
+            )
+            resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "FAILURE")
+        self.assertIn("GEE timeout", resp.json()["error"])
+
+        with patch("geomonitoring.views.erp_plots.AsyncResult") as async_cls:
+            async_cls.return_value = SimpleNamespace(
+                state="SUCCESS",
+                result={"company_id": self.company.pk + 999, "plot_id": self.plot.pk},
+            )
+            resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 404)
+
+        with patch("geomonitoring.views.erp_plots.AsyncResult") as async_cls:
+            async_cls.return_value = SimpleNamespace(
+                state="SUCCESS",
+                result={"company_id": self.company.pk, "plot_id": self.plot.pk, "seasons": []},
+            )
+            resp = self.client.get(url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.json()["status"], "SUCCESS")
+        self.assertEqual(resp.json()["result"]["plot_id"], self.plot.pk)
 
     def test_farm_climate_refresh_endpoint_redirects(self) -> None:
         url = reverse(

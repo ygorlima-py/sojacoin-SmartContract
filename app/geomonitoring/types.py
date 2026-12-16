@@ -231,6 +231,7 @@ class ErpPlotDetailData:
     )
     latest_optical: "PlotOpticalObservation | None" = None
     latest_sar: "PlotSarObservation | None" = None
+    optical_cloud_since: date | None = None
     optical_observations: tuple["PlotOpticalObservation", ...] = ()
     sar_observations: tuple["PlotSarObservation", ...] = ()
     land_use_history: tuple["PlotLandUseHistory", ...] = ()
