@@ -184,6 +184,15 @@ def upsert_farm_climate_observation(
     payload: FarmClimatePayload,
 ) -> tuple[FarmClimateObservation, bool]:
     """Idempotently persist one `FarmClimatePayload` into `FarmClimateObservation`."""
+    is_weekly = (payload.period_end - payload.period_start) <= timedelta(days=6)
+    if is_weekly:
+        # Replace an earlier partial-week snapshot for the same Monday start date.
+        FarmClimateObservation.objects.filter(
+            farm_property=farm,
+            period_start=payload.period_start,
+            source=payload.source,
+        ).exclude(period_end=payload.period_end).delete()
+
     return FarmClimateObservation.objects.update_or_create(
         farm_property=farm,
         period_start=payload.period_start,
@@ -292,14 +301,32 @@ def sync_plots_land_use(
     return saved
 
 
+def build_calendar_week_windows(
+    start_date: date,
+    end_date: date,
+) -> list[SatelliteDateRange]:
+    """Split a range into Monday-to-Sunday calendar weeks clipped at `end_date`."""
+    monday = start_date - timedelta(days=start_date.weekday())
+    windows: list[SatelliteDateRange] = []
+    cursor = monday
+    while cursor <= end_date:
+        week_end = min(cursor + timedelta(days=6), end_date)
+        windows.append(SatelliteDateRange(start_date=cursor, end_date=week_end))
+        cursor = cursor + timedelta(days=7)
+    return windows
+
+
 def sync_farms_climate(
     farms: Sequence[FarmProperty],
     window: SatelliteDateRange,
     *,
+    split_weekly: bool = False,
     provider: SatelliteProvider | None = None,
 ) -> tuple[int, int]:
     """Fetch and upsert weekly climate observations for `farms` over `window`.
 
+    When `split_weekly=True`, partitions the range into Monday-to-Sunday weeks so
+    repeated refreshes update the same week buckets without overlapping bars.
     Returns `(saved_count, skipped_farms_without_coords)`.
     """
     by_id: dict[str, FarmProperty] = {}
@@ -323,15 +350,21 @@ def sync_farms_climate(
         return 0, skipped
 
     active_provider = provider or get_default_satellite_provider()
-    payloads = active_provider.fetch_farm_climate(targets, window)
+    climate_windows = (
+        build_calendar_week_windows(window.start_date, window.end_date)
+        if split_weekly
+        else [window]
+    )
     saved = 0
-    with transaction.atomic():
-        for payload in payloads:
-            farm = by_id.get(payload.farm_id)
-            if farm is None:
-                continue
-            upsert_farm_climate_observation(farm, payload)
-            saved += 1
+    for climate_win in climate_windows:
+        payloads = active_provider.fetch_farm_climate(targets, climate_win)
+        with transaction.atomic():
+            for payload in payloads:
+                farm = by_id.get(payload.farm_id)
+                if farm is None:
+                    continue
+                upsert_farm_climate_observation(farm, payload)
+                saved += 1
     return saved, skipped
 
 
@@ -473,11 +506,23 @@ def trigger_initial_plot_collection(
                     farms_by_id[plot.farm_property.pk] = plot.farm_property
             
             if farms_by_id:
-                climate_saved, skipped = sync_farms_climate(
-                    list(farms_by_id.values()),
-                    window,
-                    provider=active_provider,
-                )
+                if window_days > 14:
+                    climate_window = SatelliteDateRange(
+                        start_date=max(start_date, end_date - timedelta(days=28)),
+                        end_date=end_date,
+                    )
+                    climate_saved, skipped = sync_farms_climate(
+                        list(farms_by_id.values()),
+                        climate_window,
+                        split_weekly=True,
+                        provider=active_provider,
+                    )
+                else:
+                    climate_saved, skipped = sync_farms_climate(
+                        list(farms_by_id.values()),
+                        window,
+                        provider=active_provider,
+                    )
 
         return SatelliteSyncSummary(
             optical_saved=optical_saved,
@@ -592,6 +637,7 @@ def run_scheduled_satellite_collection(
             saved_count, skipped_count = sync_farms_climate(
                 farm_batch,
                 window,
+                split_weekly=(window.end_date - window.start_date).days > 7,
                 provider=active_provider,
             )
             climate_saved += saved_count

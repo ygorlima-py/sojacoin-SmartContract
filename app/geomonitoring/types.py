@@ -214,6 +214,8 @@ class ErpFarmDetailData:
     recent_rain_mm: Decimal | None = None
     recent_temp_max_c: Decimal | None = None
     recent_et_mm: Decimal | None = None
+    climate_period_label: str = ""
+    climate_weeks_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)

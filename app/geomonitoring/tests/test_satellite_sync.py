@@ -266,6 +266,36 @@ class SatelliteSyncServiceTests(TestCase):
         self.assertEqual(saved, 1)
         self.assertEqual(skipped, 1)
 
+    def test_sync_farms_climate_weekly_split_replaces_partial_current_week(self):
+        provider = FakeSatelliteProvider()
+        # First sync through Tuesday 2026-12-15 covers partial week Dec 14-15.
+        sync_farms_climate(
+            [self.farm_with_point],
+            SatelliteDateRange(start_date=date(2026, 12, 14), end_date=date(2026, 12, 15)),
+            split_weekly=True,
+            provider=provider,
+        )
+        # Re-syncing through Wednesday 2026-12-16 replaces the earlier partial week snapshot.
+        saved, _ = sync_farms_climate(
+            [self.farm_with_point],
+            SatelliteDateRange(start_date=date(2026, 12, 7), end_date=date(2026, 12, 16)),
+            split_weekly=True,
+            provider=provider,
+        )
+        self.assertEqual(saved, 2)
+        rows = list(
+            FarmClimateObservation.objects.filter(farm_property=self.farm_with_point)
+            .order_by("period_start")
+            .values_list("period_start", "period_end")
+        )
+        self.assertEqual(
+            rows,
+            [
+                (date(2026, 12, 7), date(2026, 12, 13)),
+                (date(2026, 12, 14), date(2026, 12, 16)),
+            ],
+        )
+
     def test_create_and_update_plot_trigger_initial_satellite_collection(self):
         provider = FakeSatelliteProvider()
         geojson = {

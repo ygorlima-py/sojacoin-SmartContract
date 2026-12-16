@@ -191,32 +191,40 @@
         <div class="flex flex-col gap-3 border-b border-[#ECEFEA] pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Clima da propriedade (CHIRPS + ERA5-Land)" %}</h2>
-                <p class="mt-0.5 text-[12px] text-[#78837A]">{% translate "Contexto hídrico e térmico da fazenda para cruzamento com vigor e janela de colheita." %}</p>
+                <p class="mt-0.5 text-[12px] text-[#78837A]">
+                    {% translate "Série semanal (segunda a domingo) para cruzamento com vigor e janela de colheita." %}
+                </p>
             </div>
             <form method="post" action="{% url 'geomonitoring:erp_farm_climate_refresh' company_id=company.pk farm_id=farm.pk %}" data-geo-loading-form>
                 {% csrf_token %}
                 <button type="submit" data-loading-text="{% translate 'Atualizando...' %}" class="inline-flex h-[36px] cursor-pointer items-center gap-2 rounded-[8px] border border-[#D8DED6] bg-white px-3.5 text-[12px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
                     <i class="fa-solid fa-cloud-rain text-[11px] text-[#647166]" aria-hidden="true"></i>
-                    <span data-submit-label>{% translate "Atualizar últimos 14 dias" %}</span>
+                    <span data-submit-label>{% translate "Atualizar clima" %}</span>
                 </button>
             </form>
         </div>
 
         <div class="mt-4 grid gap-3 sm:grid-cols-3">
             <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3">
-                <p class="text-[11px] font-medium text-[#78837A]">{% translate "Chuva acumulada (últimos períodos)" %}</p>
+                <p class="text-[11px] font-medium text-[#78837A]">
+                    {% translate "Chuva acumulada" %}{% if detail.climate_period_label %} <span class="text-[#99A49A]">({{ detail.climate_period_label }})</span>{% endif %}
+                </p>
                 <p class="mt-1 text-[19px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">
                     {% if detail.recent_rain_mm is not None %}{{ detail.recent_rain_mm|floatformat:1 }} <span class="text-[12.5px] font-medium text-[#78837A]">mm</span>{% else %}—{% endif %}
                 </p>
             </div>
             <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3">
-                <p class="text-[11px] font-medium text-[#78837A]">{% translate "Temperatura máxima média" %}</p>
+                <p class="text-[11px] font-medium text-[#78837A]">
+                    {% translate "Temperatura máxima média" %}{% if detail.climate_period_label %} <span class="text-[#99A49A]">({{ detail.climate_period_label }})</span>{% endif %}
+                </p>
                 <p class="mt-1 text-[19px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">
                     {% if detail.recent_temp_max_c is not None %}{{ detail.recent_temp_max_c|floatformat:1 }} <span class="text-[12.5px] font-medium text-[#78837A]">°C</span>{% else %}—{% endif %}
                 </p>
             </div>
             <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3">
-                <p class="text-[11px] font-medium text-[#78837A]">{% translate "Evapotranspiração acumulada" %}</p>
+                <p class="text-[11px] font-medium text-[#78837A]">
+                    {% translate "Evapotranspiração acumulada" %}{% if detail.climate_period_label %} <span class="text-[#99A49A]">({{ detail.climate_period_label }})</span>{% endif %}
+                </p>
                 <p class="mt-1 text-[19px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">
                     {% if detail.recent_et_mm is not None %}{{ detail.recent_et_mm|floatformat:1 }} <span class="text-[12.5px] font-medium text-[#78837A]">mm</span>{% else %}—{% endif %}
                 </p>
@@ -230,7 +238,7 @@
             {{ detail.climate_chart_payload|json_script:"farm-climate-chart-payload" }}
         {% else %}
             <div class="mt-4 rounded-[10px] border border-dashed border-[#D8DED6] bg-[#FAFBF9] p-5 text-center text-[12px] text-[#647166]">
-                {% translate "Nenhum registro climático armazenado ainda. Clique em \"Atualizar últimos 14 dias\" ou execute a coleta semanal." %}
+                {% translate "Nenhum registro climático semanal armazenado ainda. Clique em \"Atualizar clima\" ou aguarde a coleta semanal." %}
             </div>
         {% endif %}
     </section>

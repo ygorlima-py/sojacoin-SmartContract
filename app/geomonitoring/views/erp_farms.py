@@ -204,11 +204,12 @@ class ErpFarmClimateRefreshView(ErpGeomonitoringContextMixin, View):
     def post(self, request: HttpRequest, company_id: int, farm_id: int) -> HttpResponse:
         detail = get_erp_farm_detail(request.user, self.company, farm_id)
         end_date = timezone.localdate()
-        start_date = end_date - timedelta(days=14)
+        start_date = end_date - timedelta(days=21)
         try:
             saved_count, skipped_count = sync_farms_climate(
                 [detail.farm],
                 SatelliteDateRange(start_date=start_date, end_date=end_date),
+                split_weekly=True,
             )
         except (SatelliteIntegrationError, GeomonitoringError) as exc:
             messages.error(
@@ -225,7 +226,7 @@ class ErpFarmClimateRefreshView(ErpGeomonitoringContextMixin, View):
             elif saved_count > 0:
                 messages.success(
                     request,
-                    _("Dados climáticos dos últimos 14 dias atualizados."),
+                    _("Série climática semanal atualizada até hoje."),
                 )
             else:
                 messages.info(

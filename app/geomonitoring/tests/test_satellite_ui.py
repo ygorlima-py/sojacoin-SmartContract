@@ -213,6 +213,28 @@ class ErpSatelliteUiTests(TestCase):
         self.assertContains(response, "48,5")
         self.assertContains(response, "32,4")
         self.assertContains(response, "farm-climate-chart-payload")
+        self.assertContains(response, "Sem 01/12")
+        self.assertContains(response, "(01/12 a 08/12)")
+
+    def test_erp_farm_detail_drops_overlapping_wide_climate_blocks(self) -> None:
+        FarmClimateObservation.objects.create(
+            farm_property=self.farm,
+            period_start=date(2026, 9, 17),
+            period_end=date(2026, 12, 16),
+            source=FarmClimateObservation.Source.GEE,
+            rain_chirps_mm=Decimal("300.00"),
+            temp_max_c=Decimal("36.0"),
+            evaporation_era5_mm=Decimal("400.00"),
+        )
+        url = reverse(
+            "geomonitoring:erp_farm_detail",
+            kwargs={"company_id": self.company.pk, "farm_id": self.farm.pk},
+        )
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["detail"].recent_rain_mm, Decimal("48.50"))
+        self.assertEqual(len(response.context["detail"].climate_observations), 1)
+        self.assertNotContains(response, "17/09")
 
     def test_season_comparison_endpoint_returns_json_and_validates_params(self) -> None:
         url = reverse(

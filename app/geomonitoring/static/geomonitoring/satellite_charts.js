@@ -902,11 +902,26 @@
         if (!payload || !payload.labels || !payload.labels.length) return;
 
         var opts = baseChartOptions("Chuva (mm)", 0, undefined);
+        opts.plugins.tooltip.callbacks = {
+            title: function (items) {
+                if (!items.length) return "";
+                var idx = items[0].dataIndex;
+                return (payload.period_ranges && payload.period_ranges[idx]) || items[0].label;
+            },
+            afterBody: function (items) {
+                if (!items.length) return "";
+                var idx = items[0].dataIndex;
+                var et = payload.et_mm && payload.et_mm[idx];
+                return et !== null && et !== undefined
+                    ? "Evapotranspiração: " + et.toFixed(1).replace(".", ",") + " mm"
+                    : "";
+            },
+        };
         opts.scales.yTemp = {
             position: "right",
             grid: { display: false },
-            title: { display: true, text: "Temp. máx (°C)", color: "#64748B", font: { size: 11 } },
-            ticks: { color: "#64748B", font: { size: 11 } },
+            title: { display: true, text: "Temp. máx (°C)", color: "#78837A", font: { size: 11 } },
+            ticks: { color: "#78837A", font: { size: 11 } },
         };
 
         new window.Chart(canvas.getContext("2d"), {
