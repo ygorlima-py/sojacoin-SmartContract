@@ -262,6 +262,28 @@ class FieldPlot(models.Model):
             "coletar novas leituras de NDVI para este talhão."
         ),
     )
+    season_comparison_cycles = models.PositiveSmallIntegerField(
+        _("Ciclos da última comparação"),
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        help_text=_(
+            "Quantidade de safras da última comparação concluída para reabrir "
+            "automaticamente o gráfico a partir do cache local."
+        ),
+    )
+    season_comparison_start = models.CharField(
+        _("Início da última janela comparada (MM-DD)"),
+        max_length=5,
+        blank=True,
+        default="",
+    )
+    season_comparison_end = models.CharField(
+        _("Fim da última janela comparada (MM-DD)"),
+        max_length=5,
+        blank=True,
+        default="",
+    )
     created_at = models.DateTimeField(
         _("Criado em"),
         auto_now_add=True,

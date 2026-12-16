@@ -155,6 +155,9 @@ def update_field_plot(
         field_plot.geom = parsed_plot.geom
         field_plot.area_ha = parsed_plot.area_ha
         field_plot.source_format = FieldPlot.SourceFormat.DRAWN
+        field_plot.season_comparison_cycles = None
+        field_plot.season_comparison_start = ""
+        field_plot.season_comparison_end = ""
 
     with transaction.atomic():
         _clean_and_save_plot(field_plot)

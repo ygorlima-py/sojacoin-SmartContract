@@ -23,6 +23,7 @@ from geomonitoring.services import (
     get_erp_plot_detail,
     has_missing_season_windows,
     import_field_plots_from_file,
+    record_season_comparison_preference,
     resolve_live_season_job,
     run_plot_compliance_check,
     serialize_season_comparison,
@@ -452,6 +453,12 @@ class ErpPlotSeasonComparisonView(ErpGeomonitoringContextMixin, View):
                 return JsonResponse({"error": str(exc)}, status=502)
 
             payload = serialize_season_comparison(comparison, window)
+            record_season_comparison_preference(
+                plot.pk,
+                seasons_back=seasons_back,
+                season_start=f"{window.start_month:02d}-{window.start_day:02d}",
+                season_end=f"{window.end_month:02d}-{window.end_day:02d}",
+            )
             payload["status"] = "SUCCESS"
             return JsonResponse(payload)
 

@@ -741,6 +741,21 @@
                 });
         });
 
+        applySelectDefaults(
+            triggerBtn.getAttribute("data-saved-seasons"),
+            triggerBtn.getAttribute("data-saved-start"),
+            triggerBtn.getAttribute("data-saved-end")
+        );
+
+        var initialComparisonPayload = readJsonScript("initial-season-comparison-payload");
+        if (
+            initialComparisonPayload &&
+            initialComparisonPayload.seasons &&
+            initialComparisonPayload.seasons.length
+        ) {
+            renderComparison(initialComparisonPayload);
+        }
+
         var activeStatus = triggerBtn.getAttribute("data-active-status");
         var activeTaskUrl = triggerBtn.getAttribute("data-active-task-url");
         applySelectDefaults(

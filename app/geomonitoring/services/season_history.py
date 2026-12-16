@@ -317,6 +317,20 @@ def compare_previous_seasons(
                 exc,
             )
 
+    result.seasons.extend(
+        _collect_season_curves(plot, seasons, min_valid_pixel_pct=min_valid_pixel_pct)
+    )
+    return result
+
+
+def _collect_season_curves(
+    plot: FieldPlot,
+    seasons: Sequence[SeasonRange],
+    *,
+    min_valid_pixel_pct: Decimal = Decimal("50"),
+) -> list[SeasonCurve]:
+    """Load persisted optical observations per season from Postgres without remote calls."""
+    curves: list[SeasonCurve] = []
     for season in seasons:
         observations = list(
             PlotOpticalObservation.objects.filter(
@@ -325,10 +339,51 @@ def compare_previous_seasons(
                 observed_at__lte=season.end_date,
             ).order_by("observed_at")
         )
-        result.seasons.append(
+        curves.append(
             _summarize_season(season, observations, min_valid_pixel_pct=min_valid_pixel_pct)
         )
+    return curves
+
+
+def get_cached_season_comparison(
+    plot: FieldPlot,
+    *,
+    seasons_back: int = 5,
+    window: SeasonWindowConfig | None = None,
+    reference_date: date | None = None,
+    min_valid_pixel_pct: Decimal = Decimal("50"),
+) -> SeasonComparisonResult:
+    """Build season comparison curves purely from cached Postgres observations."""
+    if not 1 <= seasons_back <= MAX_SEASONS_BACK:
+        raise ValueError(f"seasons_back must be between 1 and {MAX_SEASONS_BACK}.")
+    if plot.pk is None or plot.geom is None:
+        raise ValueError("The plot must be saved and have a geometry.")
+
+    config = window or SeasonWindowConfig.from_settings()
+    today = reference_date or timezone.localdate()
+    seasons = build_season_ranges(config, reference_date=today, seasons_back=seasons_back)
+    result = SeasonComparisonResult(plot_id=plot.pk)
+    if seasons:
+        result.seasons.extend(
+            _collect_season_curves(plot, seasons, min_valid_pixel_pct=min_valid_pixel_pct)
+        )
     return result
+
+
+def record_season_comparison_preference(
+    plot_id: int,
+    *,
+    seasons_back: int,
+    season_start: str,
+    season_end: str,
+) -> None:
+    """Persist the signature of the most recent completed season comparison on `FieldPlot`."""
+    clamped_cycles = max(1, min(MAX_SEASONS_BACK, int(seasons_back)))
+    FieldPlot.objects.filter(pk=plot_id).update(
+        season_comparison_cycles=clamped_cycles,
+        season_comparison_start=season_start[:5],
+        season_comparison_end=season_end[:5],
+    )
 
 
 def _summarize_season(

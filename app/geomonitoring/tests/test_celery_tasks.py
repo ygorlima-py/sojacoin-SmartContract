@@ -230,6 +230,22 @@ class GeomonitoringCeleryTasksTests(TestCase):
         self.assertEqual(payload["plot_id"], plot.pk)
         self.assertEqual(payload["company_id"], self.company.pk)
         self.assertEqual(payload["seasons"][0]["label"], "2025/2026")
+        plot.refresh_from_db()
+        self.assertEqual(plot.season_comparison_cycles, 2)
+        self.assertEqual(plot.season_comparison_start, "09-01")
+        self.assertEqual(plot.season_comparison_end, "04-30")
+
+        with patch("geomonitoring.tasks.compare_previous_seasons", return_value=fake):
+            compare_previous_seasons_task(
+                plot.pk,
+                seasons_back=5,
+                season_start="10-01",
+                season_end="05-31",
+            )
+        plot.refresh_from_db()
+        self.assertEqual(plot.season_comparison_cycles, 5)
+        self.assertEqual(plot.season_comparison_start, "10-01")
+        self.assertEqual(plot.season_comparison_end, "05-31")
 
     def test_compare_previous_seasons_task_clears_lock_on_error_and_mismatch(self) -> None:
         cache.clear()

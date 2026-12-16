@@ -256,6 +256,10 @@ class ErpPlotDetailData:
     sar_chart_payload: dict[str, Any] = field(default_factory=dict)
     land_use_rows: tuple[dict[str, Any], ...] = ()
     active_season_job: ActiveSeasonJob | None = None
+    saved_season_cycles: int | None = None
+    saved_season_start: str = "09-01"
+    saved_season_end: str = "04-30"
+    initial_season_comparison_payload: dict[str, Any] | None = None
 
 
 # ---------------------------------------------------------------------------

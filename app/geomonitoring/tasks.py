@@ -14,6 +14,7 @@ from geomonitoring.services.satellite_sync import (
 from geomonitoring.services.season_history import (
     clear_active_season_job,
     compare_previous_seasons,
+    record_season_comparison_preference,
     serialize_season_comparison,
 )
 from geomonitoring.types import SeasonWindowConfig
@@ -133,6 +134,12 @@ def compare_previous_seasons_task(
             force_refresh=force_refresh,
         )
         payload = serialize_season_comparison(comparison, window)
+        record_season_comparison_preference(
+            plot.pk,
+            seasons_back=seasons_back,
+            season_start=f"{window.start_month:02d}-{window.start_day:02d}",
+            season_end=f"{window.end_month:02d}-{window.end_day:02d}",
+        )
         resolved_company_id = company_id
         if resolved_company_id is None and plot.farm_property is not None:
             resolved_company_id = plot.farm_property.company_id

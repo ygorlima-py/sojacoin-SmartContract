@@ -23,7 +23,9 @@ from geomonitoring.services import (
     create_farm_property,
     create_field_plots_from_geojson,
     get_active_season_job,
+    record_season_comparison_preference,
     set_active_season_job,
+    update_field_plot,
 )
 from geomonitoring.types import (
     ActiveSeasonJob,
@@ -314,6 +316,66 @@ class ErpSatelliteUiTests(TestCase):
             html=True,
         )
         self.assertIsNone(get_active_season_job(self.plot.pk))
+
+    def test_erp_plot_detail_preloads_saved_comparison_and_resets_on_geometry_edit(self) -> None:
+        url = reverse(
+            "geomonitoring:erp_plot_detail",
+            kwargs={"company_id": self.company.pk, "plot_id": self.plot.pk},
+        )
+        initial_resp = self.client.get(url)
+        self.assertEqual(initial_resp.status_code, 200)
+        self.assertNotContains(initial_resp, "initial-season-comparison-payload")
+
+        record_season_comparison_preference(
+            self.plot.pk,
+            seasons_back=3,
+            season_start="08-01",
+            season_end="03-31",
+        )
+        with patch(
+            "geomonitoring.services.season_history.get_default_satellite_provider"
+        ) as mocked_provider:
+            saved_resp = self.client.get(url)
+        mocked_provider.assert_not_called()
+        self.assertEqual(saved_resp.status_code, 200)
+        self.assertContains(saved_resp, 'data-saved-seasons="3"')
+        self.assertContains(saved_resp, 'data-saved-start="08-01"')
+        self.assertContains(saved_resp, 'data-saved-end="03-31"')
+        self.assertContains(saved_resp, "initial-season-comparison-payload")
+
+        # Switching back from 8 to 3 stores the latest user query cleanly.
+        record_season_comparison_preference(
+            self.plot.pk,
+            seasons_back=8,
+            season_start="09-01",
+            season_end="04-30",
+        )
+        record_season_comparison_preference(
+            self.plot.pk,
+            seasons_back=3,
+            season_start="09-01",
+            season_end="04-30",
+        )
+        self.plot.refresh_from_db()
+        self.assertEqual(self.plot.season_comparison_cycles, 3)
+
+        # Redrawing plot geometry clears stale saved season comparison preference.
+        new_ring = [
+            [-55.5000, -11.8000],
+            [-55.4920, -11.8000],
+            [-55.4920, -11.8120],
+            [-55.5000, -11.8120],
+            [-55.5000, -11.8000],
+        ]
+        updated = update_field_plot(
+            self.user,
+            self.plot,
+            geojson_payload={"type": "Polygon", "coordinates": [new_ring]},
+            collect_initial_satellite=False,
+        )
+        self.assertIsNone(updated.season_comparison_cycles)
+        self.assertEqual(updated.season_comparison_start, "")
+        self.assertEqual(updated.season_comparison_end, "")
 
     def test_task_status_endpoint_handles_states_and_company_isolation(self) -> None:
         url = reverse(
