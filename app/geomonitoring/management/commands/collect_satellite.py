@@ -10,9 +10,9 @@ from integrations.satellite_types import SatelliteDateRange, SatelliteIntegratio
 
 
 class Command(BaseCommand):
-    """Collect weekly optical, SAR, climate, and optional MapBiomas observations."""
+    """Collect weekly optical, SAR, and optional MapBiomas observations."""
 
-    help = "Collect satellite (Sentinel-2, Sentinel-1 SAR, MapBiomas) and farm climate observations."
+    help = "Collect satellite (Sentinel-2, Sentinel-1 SAR, MapBiomas) observations."
 
     def add_arguments(self, parser: CommandParser) -> None:
         parser.add_argument(
@@ -60,12 +60,6 @@ class Command(BaseCommand):
             help="Skip Sentinel-1 SAR radar collection.",
         )
         parser.add_argument(
-            "--skip-climate",
-            action="store_true",
-            dest="skip_climate",
-            help="Skip farm-level CHIRPS/ERA5 climate collection.",
-        )
-        parser.add_argument(
             "--include-land-use",
             action="store_true",
             dest="include_land_use",
@@ -98,7 +92,6 @@ class Command(BaseCommand):
                 batch_size=int(options.get("batch_size") or 20),
                 include_optical=not bool(options.get("skip_optical")),
                 include_sar=not bool(options.get("skip_sar")),
-                include_climate=not bool(options.get("skip_climate")),
                 include_land_use=bool(options.get("include_land_use")),
             )
         except SatelliteIntegrationError as exc:
@@ -110,11 +103,8 @@ class Command(BaseCommand):
 
         summary_msg = (
             f"Satellite sync finished: plots={result.plots_processed}, "
-            f"farms={result.farms_processed}, optical={result.optical_saved}, "
-            f"sar={result.sar_saved}, land_use={result.land_use_saved}, "
-            f"climate={result.climate_saved}, "
-            f"skipped_farms_without_coords={result.skipped_farms_without_coords}, "
-            f"failed_batches={result.failed_batches}."
+            f"optical={result.optical_saved}, sar={result.sar_saved}, "
+            f"land_use={result.land_use_saved}, failed_batches={result.failed_batches}."
         )
         if result.failed_batches > 0:
             self.stdout.write(self.style.WARNING(summary_msg))

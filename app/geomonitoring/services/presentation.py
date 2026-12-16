@@ -22,7 +22,6 @@ from django.utils.translation import gettext as _
 from companies.models import Company
 from geomonitoring.models import (
     ComplianceCheck,
-    FarmClimateObservation,
     FarmProperty,
     FieldPlot,
     PlotLandUseHistory,
@@ -236,32 +235,6 @@ def get_erp_farm_detail(
     total_area_ha = sum((plot.area_ha for plot in plots), start=Decimal("0.0000"))
     active_monitoring_plots = sum(1 for plot in plots if plot.is_monitoring_active)
 
-    raw_climate = list(
-        farm.climate_observations.order_by("-period_end", "-period_start", "-pk")[:48]
-    )
-    climate_observations = _select_weekly_climate_observations(raw_climate, max_items=12)
-    recent_window = climate_observations[-4:]
-    climate_weeks_count = len(recent_window)
-    climate_period_label = (
-        f"{recent_window[0].period_start.strftime('%d/%m')} a "
-        f"{recent_window[-1].period_end.strftime('%d/%m')}"
-        if recent_window
-        else ""
-    )
-    recent_rain_values = [
-        obs.rain_chirps_mm if obs.rain_chirps_mm is not None else obs.rain_era5_mm
-        for obs in recent_window
-        if obs.rain_chirps_mm is not None or obs.rain_era5_mm is not None
-    ]
-    recent_temp_values = [
-        obs.temp_max_c for obs in recent_window if obs.temp_max_c is not None
-    ]
-    recent_et_values = [
-        obs.evaporation_era5_mm
-        for obs in recent_window
-        if obs.evaporation_era5_mm is not None
-    ]
-
     return ErpFarmDetailData(
         actor_context=context,
         farm=farm,
@@ -279,17 +252,6 @@ def get_erp_farm_detail(
             else None
         ),
         plot_rows=plot_rows,
-        climate_observations=climate_observations,
-        climate_chart_payload=_build_climate_chart_payload(climate_observations),
-        recent_rain_mm=sum(recent_rain_values, start=Decimal("0.00")) if recent_rain_values else None,
-        recent_temp_max_c=(
-            (sum(recent_temp_values, start=Decimal("0.00")) / Decimal(len(recent_temp_values))).quantize(Decimal("0.1"))
-            if recent_temp_values
-            else None
-        ),
-        recent_et_mm=sum(recent_et_values, start=Decimal("0.00")) if recent_et_values else None,
-        climate_period_label=climate_period_label,
-        climate_weeks_count=climate_weeks_count,
     )
 
 
@@ -680,67 +642,3 @@ def _build_land_use_rows(
             }
         )
     return tuple(rows)
-
-
-def _select_weekly_climate_observations(
-    observations: Iterable[FarmClimateObservation],
-    *,
-    max_items: int = 12,
-    max_span_days: int = 14,
-) -> tuple[FarmClimateObservation, ...]:
-    """Select chronological non-overlapping climate windows, dropping oversized catch-alls."""
-    weekly_only = [
-        obs
-        for obs in observations
-        if (obs.period_end - obs.period_start).days <= max_span_days
-    ]
-    # Prefer tighter (<=7d) and newer snapshots when resolving legacy overlaps.
-    prioritized = sorted(
-        weekly_only,
-        key=lambda obs: (
-            (obs.period_end - obs.period_start).days,
-            -obs.period_end.toordinal(),
-            -obs.pk,
-        ),
-    )
-    chosen: list[FarmClimateObservation] = []
-    for candidate in prioritized:
-        overlaps = any(
-            candidate.period_start <= existing.period_end
-            and candidate.period_end >= existing.period_start
-            for existing in chosen
-        )
-        if not overlaps:
-            chosen.append(candidate)
-
-    chosen.sort(key=lambda obs: (obs.period_start, obs.period_end, obs.pk))
-    return tuple(chosen[-max_items:])
-
-
-def _build_climate_chart_payload(
-    observations: Iterable[FarmClimateObservation],
-) -> dict[str, Any]:
-    """Serialize weekly farm rainfall and temperature series for Chart.js."""
-    labels: list[str] = []
-    period_ranges: list[str] = []
-    rain_mm: list[float | None] = []
-    temp_max_c: list[float | None] = []
-    et_mm: list[float | None] = []
-
-    for obs in observations:
-        labels.append(f"Sem {obs.period_start.strftime('%d/%m')}")
-        period_ranges.append(
-            f"Semana {obs.period_start.strftime('%d/%m')} a {obs.period_end.strftime('%d/%m')}"
-        )
-        rain = obs.rain_chirps_mm if obs.rain_chirps_mm is not None else obs.rain_era5_mm
-        rain_mm.append(_float_or_none(rain))
-        temp_max_c.append(_float_or_none(obs.temp_max_c))
-        et_mm.append(_float_or_none(obs.evaporation_era5_mm))
-
-    return {
-        "labels": labels,
-        "period_ranges": period_ranges,
-        "rain_mm": rain_mm,
-        "temp_max_c": temp_max_c,
-        "et_mm": et_mm,
-    }

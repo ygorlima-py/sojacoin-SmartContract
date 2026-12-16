@@ -3,7 +3,6 @@ from django.contrib.gis.admin import GISModelAdmin
 
 from geomonitoring.models import (
     ComplianceCheck,
-    FarmClimateObservation,
     FarmProperty,
     FieldPlot,
     PlotLandUseHistory,
@@ -160,23 +159,3 @@ class PlotLandUseHistoryAdmin(admin.ModelAdmin):
     search_fields = ("field_plot__name",)
     readonly_fields = ("created_at", "updated_at")
     raw_id_fields = ("field_plot",)
-
-
-@admin.register(FarmClimateObservation)
-class FarmClimateObservationAdmin(admin.ModelAdmin):
-    """Admin interface for farm-level weekly climate observations."""
-
-    list_display = (
-        "farm_property",
-        "period_start",
-        "period_end",
-        "source",
-        "rain_chirps_mm",
-        "rain_era5_mm",
-        "temp_mean_c",
-        "evaporation_era5_mm",
-    )
-    list_filter = ("source", "period_end")
-    search_fields = ("farm_property__name",)
-    readonly_fields = ("created_at", "updated_at")
-    raw_id_fields = ("farm_property",)

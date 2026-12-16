@@ -895,65 +895,6 @@
         }
     }
 
-    function initFarmClimateChart() {
-        var canvas = document.getElementById("farm-climate-chart");
-        if (!canvas || typeof window.Chart === "undefined") return;
-        var payload = readJsonScript("farm-climate-chart-payload");
-        if (!payload || !payload.labels || !payload.labels.length) return;
-
-        var opts = baseChartOptions("Chuva (mm)", 0, undefined);
-        opts.plugins.tooltip.callbacks = {
-            title: function (items) {
-                if (!items.length) return "";
-                var idx = items[0].dataIndex;
-                return (payload.period_ranges && payload.period_ranges[idx]) || items[0].label;
-            },
-            afterBody: function (items) {
-                if (!items.length) return "";
-                var idx = items[0].dataIndex;
-                var et = payload.et_mm && payload.et_mm[idx];
-                return et !== null && et !== undefined
-                    ? "Evapotranspiração: " + et.toFixed(1).replace(".", ",") + " mm"
-                    : "";
-            },
-        };
-        opts.scales.yTemp = {
-            position: "right",
-            grid: { display: false },
-            title: { display: true, text: "Temp. máx (°C)", color: "#78837A", font: { size: 11 } },
-            ticks: { color: "#78837A", font: { size: 11 } },
-        };
-
-        new window.Chart(canvas.getContext("2d"), {
-            type: "bar",
-            data: {
-                labels: payload.labels,
-                datasets: [
-                    {
-                        label: "Chuva (mm)",
-                        data: payload.rain_mm || [],
-                        backgroundColor: "rgba(37, 99, 235, 0.78)",
-                        borderRadius: 4,
-                        maxBarThickness: 26,
-                        yAxisID: "y",
-                    },
-                    {
-                        type: "line",
-                        label: "Temp. máx (°C)",
-                        data: payload.temp_max_c || [],
-                        borderColor: "#D97706",
-                        borderWidth: 2,
-                        tension: 0.25,
-                        pointRadius: 2.5,
-                        yAxisID: "yTemp",
-                        spanGaps: true,
-                    },
-                ],
-            },
-            options: opts,
-        });
-    }
-
     function initIndicesHelpWidget() {
         var titleEl = document.getElementById("index-help-modal-title");
         var subtitleEl = document.getElementById("index-help-modal-subtitle");
@@ -1022,7 +963,6 @@
     document.addEventListener("DOMContentLoaded", function () {
         initPlotSatelliteCharts();
         initSeasonComparison();
-        initFarmClimateChart();
         initIndicesHelpWidget();
     });
 })();

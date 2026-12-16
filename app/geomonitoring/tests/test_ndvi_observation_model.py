@@ -8,7 +8,6 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from geomonitoring.models import (
-    FarmClimateObservation,
     FarmProperty,
     FieldPlot,
     PlotLandUseHistory,
@@ -22,7 +21,7 @@ User = get_user_model()
 
 
 class SatelliteObservationModelsTests(TestCase):
-    """Tests for PlotOpticalObservation, PlotSarObservation, PlotLandUseHistory, and FarmClimateObservation."""
+    """Tests for PlotOpticalObservation, PlotSarObservation, and PlotLandUseHistory."""
 
     @classmethod
     def setUpTestData(cls):
@@ -162,32 +161,3 @@ class SatelliteObservationModelsTests(TestCase):
                     year=2023,
                     total_area_ha=Decimal("100.5000"),
                 )
-
-    def test_farm_climate_observation_and_validations(self):
-        climate = FarmClimateObservation.objects.create(
-            farm_property=self.farm,
-            period_start=date(2026, 11, 25),
-            period_end=date(2026, 12, 12),
-            source=FarmClimateObservation.Source.GEE,
-            rain_chirps_mm=None,
-            rain_era5_mm=Decimal("178.74"),
-            temp_mean_c=Decimal("27.00"),
-            temp_min_c=Decimal("22.50"),
-            temp_max_c=Decimal("32.10"),
-            evaporation_era5_mm=Decimal("48.84"),
-        )
-        climate.full_clean()
-        self.assertEqual(
-            str(climate),
-            "Fazenda Modelo Satélite — 2026-11-25 a 2026-12-12 (gee)",
-        )
-
-        bad_dates = FarmClimateObservation(
-            farm_property=self.farm,
-            period_start=date(2026, 12, 12),
-            period_end=date(2026, 12, 1),
-            source=FarmClimateObservation.Source.CHIRPS,
-        )
-        with self.assertRaises(ValidationError) as ctx:
-            bad_dates.full_clean()
-        self.assertIn("period_end", ctx.exception.message_dict)

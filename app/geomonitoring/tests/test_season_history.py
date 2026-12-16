@@ -54,9 +54,6 @@ class WindowEchoProvider:
     def fetch_land_use_history(self, targets, *, years=None):
         return []
 
-    def fetch_farm_climate(self, targets, window):
-        return []
-
 
 class SeasonRangeTests(TestCase):
     def test_season_config_validation_and_year_crossing(self):

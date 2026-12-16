@@ -9,7 +9,6 @@ from django.core.management import CommandError, call_command
 from django.test import TestCase
 
 from geomonitoring.models import (
-    FarmClimateObservation,
     FarmProperty,
     FieldPlot,
     PlotLandUseHistory,
@@ -21,15 +20,12 @@ from geomonitoring.services.plots import (
     update_field_plot,
 )
 from geomonitoring.services.satellite_sync import (
-    resolve_farm_climate_target,
     run_scheduled_satellite_collection,
-    sync_farms_climate,
     sync_plot_bundle,
     trigger_initial_plot_collection,
 )
 from geomonitoring.utils.geometry import normalize_to_multipolygon
 from integrations.satellite_types import (
-    FarmClimatePayload,
     IndexSummaryStats,
     LandUseYearPayload,
     OpticalObservationPayload,
@@ -51,7 +47,6 @@ class FakeSatelliteProvider:
         self.optical_calls = 0
         self.sar_calls = 0
         self.land_use_calls = 0
-        self.climate_calls = 0
         self.ndvi_value = Decimal("0.7500")
 
     def fetch_optical_observations(self, targets, window, *, cloud_score_threshold=None):
@@ -136,24 +131,6 @@ class FakeSatelliteProvider:
             for target in targets
         ]
 
-    def fetch_farm_climate(self, targets, window):
-        self.climate_calls += 1
-        return [
-            FarmClimatePayload(
-                farm_id=target.farm_id,
-                period_start=window.start_date,
-                period_end=window.end_date,
-                source="gee",
-                rain_chirps_mm=Decimal("42.50"),
-                rain_era5_mm=Decimal("45.10"),
-                temp_mean_c=Decimal("26.40"),
-                temp_min_c=Decimal("21.10"),
-                temp_max_c=Decimal("31.90"),
-                evaporation_era5_mm=Decimal("19.80"),
-            )
-            for target in targets
-        ]
-
 
 class SatelliteSyncServiceTests(TestCase):
     """Tests for idempotent upserts, standalone/ERP compatibility, and centroid fallback."""
@@ -201,19 +178,6 @@ class SatelliteSyncServiceTests(TestCase):
             geom=cls.plot_polygon,
         )
 
-    def test_resolve_farm_climate_target_uses_location_or_plot_centroid_fallback(self):
-        exact = resolve_farm_climate_target(self.farm_with_point)
-        self.assertIsNotNone(exact)
-        self.assertAlmostEqual(exact.latitude, -9.2467, places=4)
-        self.assertAlmostEqual(exact.longitude, -63.1679, places=4)
-
-        fallback = resolve_farm_climate_target(self.farm_without_point)
-        self.assertIsNotNone(fallback)
-        self.assertAlmostEqual(fallback.latitude, -9.2475, places=4)
-        self.assertAlmostEqual(fallback.longitude, -63.1675, places=4)
-
-        self.assertIsNone(resolve_farm_climate_target(self.farm_empty))
-
     def test_sync_plot_bundle_idempotent_upsert_and_eudr_latest_year_only(self):
         provider = FakeSatelliteProvider()
         window = SatelliteDateRange(start_date=date(2026, 8, 5), end_date=date(2026, 8, 12))
@@ -222,8 +186,6 @@ class SatelliteSyncServiceTests(TestCase):
         self.assertEqual(first.optical_saved, 1)
         self.assertEqual(first.sar_saved, 1)
         self.assertEqual(first.land_use_saved, 2)
-        self.assertEqual(first.climate_saved, 1)
-        self.assertEqual(first.skipped_farms_without_coords, 0)
 
         # Second run with updated NDVI should update existing rows instead of duplicating
         provider.ndvi_value = Decimal("0.8123")
@@ -235,7 +197,6 @@ class SatelliteSyncServiceTests(TestCase):
             Decimal("0.8123"),
         )
         self.assertEqual(PlotSarObservation.objects.filter(field_plot=self.plot_with_farm).count(), 1)
-        self.assertEqual(FarmClimateObservation.objects.filter(farm_property=self.farm_without_point).count(), 1)
 
         hist_2020 = PlotLandUseHistory.objects.get(field_plot=self.plot_with_farm, year=2020)
         hist_2023 = PlotLandUseHistory.objects.get(field_plot=self.plot_with_farm, year=2023)
@@ -243,7 +204,7 @@ class SatelliteSyncServiceTests(TestCase):
         self.assertTrue(hist_2023.eudr_conversion_alert)
         self.assertEqual(hist_2023.post_2020_native_veg_loss_pct, Decimal("8.00"))
 
-    def test_standalone_plot_without_farm_syncs_without_climate(self):
+    def test_standalone_plot_without_farm_syncs(self):
         provider = FakeSatelliteProvider()
         window = SatelliteDateRange(start_date=date(2026, 8, 5), end_date=date(2026, 8, 12))
 
@@ -251,50 +212,6 @@ class SatelliteSyncServiceTests(TestCase):
         self.assertEqual(summary.optical_saved, 1)
         self.assertEqual(summary.sar_saved, 1)
         self.assertEqual(summary.land_use_saved, 2)
-        self.assertEqual(summary.climate_saved, 0)
-        self.assertEqual(provider.climate_calls, 0)
-
-    def test_sync_farms_climate_reports_skipped_farms_without_coords(self):
-        provider = FakeSatelliteProvider()
-        window = SatelliteDateRange(start_date=date(2026, 8, 5), end_date=date(2026, 8, 12))
-
-        saved, skipped = sync_farms_climate(
-            [self.farm_with_point, self.farm_empty],
-            window,
-            provider=provider,
-        )
-        self.assertEqual(saved, 1)
-        self.assertEqual(skipped, 1)
-
-    def test_sync_farms_climate_weekly_split_replaces_partial_current_week(self):
-        provider = FakeSatelliteProvider()
-        # First sync through Tuesday 2026-12-15 covers partial week Dec 14-15.
-        sync_farms_climate(
-            [self.farm_with_point],
-            SatelliteDateRange(start_date=date(2026, 12, 14), end_date=date(2026, 12, 15)),
-            split_weekly=True,
-            provider=provider,
-        )
-        # Re-syncing through Wednesday 2026-12-16 replaces the earlier partial week snapshot.
-        saved, _ = sync_farms_climate(
-            [self.farm_with_point],
-            SatelliteDateRange(start_date=date(2026, 12, 7), end_date=date(2026, 12, 16)),
-            split_weekly=True,
-            provider=provider,
-        )
-        self.assertEqual(saved, 2)
-        rows = list(
-            FarmClimateObservation.objects.filter(farm_property=self.farm_with_point)
-            .order_by("period_start")
-            .values_list("period_start", "period_end")
-        )
-        self.assertEqual(
-            rows,
-            [
-                (date(2026, 12, 7), date(2026, 12, 13)),
-                (date(2026, 12, 14), date(2026, 12, 16)),
-            ],
-        )
 
     def test_create_and_update_plot_trigger_initial_satellite_collection(self):
         provider = FakeSatelliteProvider()
@@ -322,7 +239,6 @@ class SatelliteSyncServiceTests(TestCase):
         self.assertEqual(provider.optical_calls, 1)
         self.assertEqual(provider.sar_calls, 1)
         self.assertEqual(provider.land_use_calls, 1)
-        self.assertEqual(provider.climate_calls, 1)
         self.assertEqual(PlotOpticalObservation.objects.filter(field_plot=plot).count(), 1)
         self.assertEqual(PlotSarObservation.objects.filter(field_plot=plot).count(), 1)
         self.assertEqual(PlotLandUseHistory.objects.filter(field_plot=plot).count(), 2)
@@ -445,15 +361,12 @@ class SatelliteSyncServiceTests(TestCase):
         )
         # Active plots: plot_with_farm, standalone_plot, and sibling plot = 3 plots
         self.assertEqual(result.plots_processed, 3)
-        self.assertEqual(result.farms_processed, 1)
         self.assertEqual(result.optical_saved, 3)
         self.assertEqual(result.sar_saved, 3)
         self.assertEqual(result.land_use_saved, 6)
-        self.assertEqual(result.climate_saved, 1)
         self.assertEqual(result.failed_batches, 0)
-        # 3 plots with batch_size=2 -> 2 optical calls; 1 farm -> 1 climate call
+        # 3 plots with batch_size=2 -> 2 optical calls
         self.assertEqual(provider.optical_calls, 2)
-        self.assertEqual(provider.climate_calls, 1)
 
     def test_collect_satellite_management_command(self):
         provider = FakeSatelliteProvider()

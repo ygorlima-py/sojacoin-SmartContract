@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from companies.models import Company, CompanyMembership
     from geomonitoring.models import (
         ComplianceCheck,
-        FarmClimateObservation,
         FarmProperty,
         FieldPlot,
         PlotLandUseHistory,
@@ -199,7 +198,7 @@ class ErpMonitoringDashboardData:
 
 @dataclass(frozen=True, slots=True)
 class ErpFarmDetailData:
-    """Read model for one company `FarmProperty`, its `FieldPlot`s, and climate summary."""
+    """Read model for one company `FarmProperty` and its `FieldPlot`s."""
 
     actor_context: MonitoringActorContext
     farm: "FarmProperty"
@@ -209,13 +208,6 @@ class ErpFarmDetailData:
     plots_geojson: dict[str, Any]
     farm_point_geojson: dict[str, Any] | None
     plot_rows: tuple[FarmPlotSummaryRow, ...] = ()
-    climate_observations: tuple["FarmClimateObservation", ...] = ()
-    climate_chart_payload: dict[str, Any] = field(default_factory=dict)
-    recent_rain_mm: Decimal | None = None
-    recent_temp_max_c: Decimal | None = None
-    recent_et_mm: Decimal | None = None
-    climate_period_label: str = ""
-    climate_weeks_count: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -471,8 +463,6 @@ class SatelliteSyncSummary:
     optical_saved: int = 0
     sar_saved: int = 0
     land_use_saved: int = 0
-    climate_saved: int = 0
-    skipped_farms_without_coords: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -480,12 +470,9 @@ class ScheduledCollectionResult:
     """Aggregated counters returned by `run_scheduled_satellite_collection`."""
 
     plots_processed: int = 0
-    farms_processed: int = 0
     optical_saved: int = 0
     sar_saved: int = 0
     land_use_saved: int = 0
-    climate_saved: int = 0
-    skipped_farms_without_coords: int = 0
     failed_batches: int = 0
 
 
@@ -587,14 +574,12 @@ class SeasonComparisonResult:
 # ---------------------------------------------------------------------------
 
 from integrations.satellite_types import (  # noqa: E402, F401
-    FarmClimatePayload,
     IndexSummaryStats,
     LandUseYearPayload,
     OpticalObservationPayload,
     PlotLandUseHistoryPayload,
     SarObservationPayload,
     SatelliteDateRange,
-    SatelliteFarmPointTarget,
     SatellitePlotTarget,
     SatelliteProvider,
     SatelliteProviderConfig,

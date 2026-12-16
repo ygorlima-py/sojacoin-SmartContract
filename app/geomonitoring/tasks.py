@@ -28,15 +28,13 @@ logger = logging.getLogger(__name__)
     ignore_result=True,
 )
 def collect_weekly_satellite_task() -> dict[str, int]:
-    """Run weekly Sentinel-2/1 optical, SAR, and farm climate sync for active plots."""
+    """Run weekly Sentinel-2/1 optical and SAR sync for active plots."""
     result = run_scheduled_satellite_collection()
     summary = {
         "plots_processed": result.plots_processed,
-        "farms_processed": result.farms_processed,
         "optical_saved": result.optical_saved,
         "sar_saved": result.sar_saved,
         "land_use_saved": result.land_use_saved,
-        "climate_saved": result.climate_saved,
         "failed_batches": result.failed_batches,
     }
     logger.info("Weekly satellite collection completed: %s", summary)
@@ -74,11 +72,10 @@ def collect_initial_plot_satellite_task(
     window_days: int = 90,
     optical_step_days: int = 7,
     include_land_use: bool = True,
-    include_climate: bool = True,
 ) -> dict[str, int]:
-    """Collect initial Sentinel, MapBiomas, and climate history for newly saved plots."""
+    """Collect initial Sentinel and MapBiomas history for newly saved plots."""
     if not plot_ids:
-        return {"plots_found": 0, "optical_saved": 0, "sar_saved": 0, "land_use_saved": 0, "climate_saved": 0}
+        return {"plots_found": 0, "optical_saved": 0, "sar_saved": 0, "land_use_saved": 0}
 
     plots = list(
         FieldPlot.objects.select_related("farm_property").filter(pk__in=plot_ids)
@@ -88,14 +85,12 @@ def collect_initial_plot_satellite_task(
         window_days=window_days,
         optical_step_days=optical_step_days,
         include_land_use=include_land_use,
-        include_climate=include_climate,
     )
     payload = {
         "plots_found": len(plots),
         "optical_saved": summary.optical_saved,
         "sar_saved": summary.sar_saved,
         "land_use_saved": summary.land_use_saved,
-        "climate_saved": summary.climate_saved,
     }
     logger.info("Initial plot satellite task finished for plots=%s: %s", plot_ids, payload)
     return payload

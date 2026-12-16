@@ -94,11 +94,9 @@ class GeomonitoringCeleryTasksTests(TestCase):
     def test_collect_weekly_satellite_task_delegates_and_summarizes(self) -> None:
         fake = ScheduledCollectionResult(
             plots_processed=4,
-            farms_processed=2,
             optical_saved=4,
             sar_saved=8,
             land_use_saved=0,
-            climate_saved=2,
             failed_batches=0,
         )
         with patch(
@@ -110,7 +108,6 @@ class GeomonitoringCeleryTasksTests(TestCase):
         mocked_run.assert_called_once_with()
         self.assertEqual(summary["plots_processed"], 4)
         self.assertEqual(summary["optical_saved"], 4)
-        self.assertEqual(summary["climate_saved"], 2)
 
     def test_sync_geo_layers_task_delegates_and_summarizes(self) -> None:
         fake = GeoLayerBatchSyncResult(
@@ -165,7 +162,6 @@ class GeomonitoringCeleryTasksTests(TestCase):
                 optical_saved=3,
                 sar_saved=2,
                 land_use_saved=5,
-                climate_saved=1,
             ),
         ) as mocked_trigger:
             summary = collect_initial_plot_satellite_task([plot.pk], window_days=90)

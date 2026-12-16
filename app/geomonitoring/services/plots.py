@@ -300,7 +300,7 @@ def _should_trigger_initial_collection(
 
 
 def _enqueue_initial_plot_collection(plot_ids: list[int]) -> None:
-    """Dispatch initial satellite/climate collection to the Celery worker."""
+    """Dispatch initial satellite collection to the Celery worker."""
     from geomonitoring.tasks import collect_initial_plot_satellite_task
 
     try:
