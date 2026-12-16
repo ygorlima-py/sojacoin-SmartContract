@@ -629,7 +629,9 @@ def _build_climate_chart_payload(
     et_mm: list[float | None] = []
 
     for obs in observations:
-        labels.append(obs.period_end.strftime("%d/%m"))
+        labels.append(
+            f"{obs.period_start.strftime('%d/%m')}–{obs.period_end.strftime('%d/%m')}"
+        )
         rain = obs.rain_chirps_mm if obs.rain_chirps_mm is not None else obs.rain_era5_mm
         rain_mm.append(_float_or_none(rain))
         temp_max_c.append(_float_or_none(obs.temp_max_c))
