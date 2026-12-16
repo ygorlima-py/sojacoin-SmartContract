@@ -16,14 +16,18 @@ from decimal import Decimal
 import logging
 from typing import Any
 
+from celery.result import AsyncResult
+from django.core.cache import cache
 from django.utils import timezone
 
+from config.celery import app as celery_app
 from geomonitoring.models import FieldPlot, PlotOpticalObservation
 from geomonitoring.services.satellite_sync import (
     get_default_satellite_provider,
     sync_plots_optical,
 )
 from geomonitoring.types import (
+    ActiveSeasonJob,
     SeasonComparisonResult,
     SeasonCurve,
     SeasonRange,
@@ -41,6 +45,122 @@ logger = logging.getLogger(__name__)
 MAX_SEASONS_BACK = 10
 MIN_STEP_DAYS = 5
 MAX_STEP_DAYS = 60
+SEASON_JOB_CACHE_TTL_SECONDS = 900
+ACTIVE_CELERY_STATES: frozenset[str] = frozenset({"PENDING", "RECEIVED", "STARTED", "RETRY"})
+
+
+def season_job_cache_key(plot_id: int) -> str:
+    """Return the shared Redis cache key storing active season job metadata for a plot."""
+    return f"geomonitoring:season_job:plot:{plot_id}"
+
+
+def get_active_season_job(plot_id: int) -> ActiveSeasonJob | None:
+    """Read stored active season comparison job metadata for `plot_id`, if present."""
+    try:
+        raw = cache.get(season_job_cache_key(plot_id))
+    except Exception as exc:
+        logger.warning("Failed reading active season job cache for plot %s: %s", plot_id, exc)
+        return None
+    if not isinstance(raw, dict) or not raw.get("task_id"):
+        return None
+    return ActiveSeasonJob(
+        task_id=str(raw["task_id"]),
+        company_id=raw.get("company_id"),
+        seasons_back=int(raw.get("seasons_back", 5)),
+        season_start=str(raw.get("season_start", "09-01")),
+        season_end=str(raw.get("season_end", "04-30")),
+        status=str(raw.get("status", "PENDING")),
+        error=str(raw.get("error", "")),
+    )
+
+
+def set_active_season_job(
+    plot_id: int,
+    job: ActiveSeasonJob,
+    *,
+    timeout: int = SEASON_JOB_CACHE_TTL_SECONDS,
+) -> None:
+    """Persist active season comparison job metadata in shared cache with safety TTL."""
+    payload = {
+        "task_id": job.task_id,
+        "company_id": job.company_id,
+        "seasons_back": job.seasons_back,
+        "season_start": job.season_start,
+        "season_end": job.season_end,
+        "status": job.status,
+    }
+    try:
+        cache.set(season_job_cache_key(plot_id), payload, timeout=timeout)
+    except Exception as exc:
+        logger.warning("Failed writing active season job cache for plot %s: %s", plot_id, exc)
+
+
+def clear_active_season_job(plot_id: int, *, task_id: str | None = None) -> None:
+    """Delete the active season job pointer for `plot_id` unless owned by another task."""
+    key = season_job_cache_key(plot_id)
+    try:
+        if task_id is not None:
+            current = cache.get(key)
+            if isinstance(current, dict) and current.get("task_id") not in (None, task_id):
+                return
+        cache.delete(key)
+    except Exception as exc:
+        logger.warning("Failed clearing active season job cache for plot %s: %s", plot_id, exc)
+
+
+def resolve_live_season_job(plot_id: int) -> ActiveSeasonJob | None:
+    """Inspect the live Celery state for a plot's cached job and release stale terminal locks."""
+    stored = get_active_season_job(plot_id)
+    if stored is None:
+        return None
+
+    try:
+        async_result = AsyncResult(stored.task_id, app=celery_app)
+        state = async_result.state
+        result_value = async_result.result if state in {"FAILURE", "REVOKED"} else None
+    except Exception as exc:
+        logger.warning("Failed querying Celery state for task %s: %s", stored.task_id, exc)
+        return stored
+
+    if state in ACTIVE_CELERY_STATES:
+        return ActiveSeasonJob(
+            task_id=stored.task_id,
+            company_id=stored.company_id,
+            seasons_back=stored.seasons_back,
+            season_start=stored.season_start,
+            season_end=stored.season_end,
+            status=state,
+        )
+
+    clear_active_season_job(plot_id, task_id=stored.task_id)
+
+    if state == "SUCCESS":
+        return ActiveSeasonJob(
+            task_id=stored.task_id,
+            company_id=stored.company_id,
+            seasons_back=stored.seasons_back,
+            season_start=stored.season_start,
+            season_end=stored.season_end,
+            status="SUCCESS",
+        )
+
+    if state in {"FAILURE", "REVOKED"}:
+        error_text = (
+            str(result_value)
+            if result_value is not None
+            else "Erro ao processar comparação de safras em segundo plano."
+        )
+        return ActiveSeasonJob(
+            task_id=stored.task_id,
+            company_id=stored.company_id,
+            seasons_back=stored.seasons_back,
+            season_start=stored.season_start,
+            season_end=stored.season_end,
+            status="FAILURE",
+            error=error_text,
+        )
+
+    return None
 
 
 def _clamp_day(year: int, month: int, day: int) -> date:

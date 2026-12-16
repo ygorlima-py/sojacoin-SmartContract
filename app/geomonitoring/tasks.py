@@ -12,6 +12,7 @@ from geomonitoring.services.satellite_sync import (
     trigger_initial_plot_collection,
 )
 from geomonitoring.services.season_history import (
+    clear_active_season_job,
     compare_previous_seasons,
     serialize_season_comparison,
 )
@@ -98,12 +99,14 @@ def collect_initial_plot_satellite_task(
 
 
 @shared_task(
+    bind=True,
     name="geomonitoring.tasks.compare_previous_seasons_task",
     autoretry_for=(SatelliteUnavailableError,),
     retry_backoff=True,
     max_retries=2,
 )
 def compare_previous_seasons_task(
+    self: Any,
     plot_id: int,
     *,
     seasons_back: int = 5,
@@ -114,22 +117,31 @@ def compare_previous_seasons_task(
     company_id: int | None = None,
 ) -> dict[str, Any]:
     """Fetch uncached historical season observations for a plot and serialize curves."""
-    plot = FieldPlot.objects.select_related("farm_property").get(pk=plot_id)
-    window = (
-        SeasonWindowConfig.from_strings(season_start, season_end)
-        if season_start and season_end
-        else SeasonWindowConfig.from_settings()
-    )
-    comparison = compare_previous_seasons(
-        plot,
-        seasons_back=seasons_back,
-        window=window,
-        step_days=step_days,
-        force_refresh=force_refresh,
-    )
-    payload = serialize_season_comparison(comparison, window)
-    resolved_company_id = company_id
-    if resolved_company_id is None and plot.farm_property is not None:
-        resolved_company_id = plot.farm_property.company_id
-    payload["company_id"] = resolved_company_id
-    return payload
+    retrying = False
+    try:
+        plot = FieldPlot.objects.select_related("farm_property").get(pk=plot_id)
+        window = (
+            SeasonWindowConfig.from_strings(season_start, season_end)
+            if season_start and season_end
+            else SeasonWindowConfig.from_settings()
+        )
+        comparison = compare_previous_seasons(
+            plot,
+            seasons_back=seasons_back,
+            window=window,
+            step_days=step_days,
+            force_refresh=force_refresh,
+        )
+        payload = serialize_season_comparison(comparison, window)
+        resolved_company_id = company_id
+        if resolved_company_id is None and plot.farm_property is not None:
+            resolved_company_id = plot.farm_property.company_id
+        payload["company_id"] = resolved_company_id
+        return payload
+    except SatelliteUnavailableError:
+        if self.request.retries < self.max_retries:
+            retrying = True
+        raise
+    finally:
+        if not retrying:
+            clear_active_season_job(plot_id, task_id=self.request.id)

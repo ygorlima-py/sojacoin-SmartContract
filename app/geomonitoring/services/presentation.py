@@ -37,6 +37,7 @@ from geomonitoring.rules import (
     visible_plots_for_user,
 )
 from geomonitoring.services.compliance import build_compliance_overlaps_geojson
+from geomonitoring.services.season_history import resolve_live_season_job
 from geomonitoring.types import (
     ErpFarmDetailData,
     ErpMonitoringDashboardData,
@@ -350,6 +351,7 @@ def get_erp_plot_detail(
     )
 
     status_map = {plot.pk: latest_check.status} if latest_check is not None else None
+    active_season_job = resolve_live_season_job(plot.pk)
 
     return ErpPlotDetailData(
         actor_context=context,
@@ -376,6 +378,7 @@ def get_erp_plot_detail(
         optical_chart_payload=_build_optical_chart_payload(optical_observations),
         sar_chart_payload=_build_sar_chart_payload(sar_observations),
         land_use_rows=_build_land_use_rows(land_use_history),
+        active_season_job=active_season_job,
     )
 
 

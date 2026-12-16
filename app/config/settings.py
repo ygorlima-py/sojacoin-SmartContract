@@ -246,6 +246,19 @@ GEE_PRIVATE_KEY_PATH = os.environ.get("GEE_PRIVATE_KEY_PATH", "").strip()
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
 
+# Cache (Redis DB 2 shared across web and Celery workers for active task coordination)
+CACHES = {
+    "default": {
+        "BACKEND": (
+            "django.core.cache.backends.locmem.LocMemCache"
+            if "test" in sys.argv and not os.environ.get("REDIS_CACHE_URL")
+            else "django.core.cache.backends.redis.RedisCache"
+        ),
+        "LOCATION": os.environ.get("REDIS_CACHE_URL", "redis://redis:6379/2"),
+    }
+}
+
+
 # Celery & Celery Beat
 CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://redis:6379/0")
 CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://redis:6379/1")

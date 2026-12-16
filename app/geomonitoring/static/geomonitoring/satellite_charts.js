@@ -472,6 +472,11 @@
         if (!triggerBtn) return;
 
         var url = triggerBtn.getAttribute("data-url");
+        var defaultLabel = triggerBtn.getAttribute("data-default-label") || "Comparar safras anteriores";
+        var loadingLabel = triggerBtn.getAttribute("data-loading-label") || "Processando safras...";
+        var btnIcon = document.getElementById("compare-seasons-icon");
+        var btnLabel = document.getElementById("compare-seasons-label");
+        var bannerBox = document.getElementById("season-comparison-banner");
         var seasonsSelect = document.getElementById("compare-seasons-count");
         var startInput = document.getElementById("compare-season-start");
         var endInput = document.getElementById("compare-season-end");
@@ -494,6 +499,42 @@
             if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val.slice(5, 10);
             if (/^\d{2}-\d{2}$/.test(val)) return val;
             return fallback;
+        }
+
+        function setLoadingState(isLoading) {
+            triggerBtn.disabled = Boolean(isLoading);
+            if (seasonsSelect) seasonsSelect.disabled = Boolean(isLoading);
+            if (startInput) startInput.disabled = Boolean(isLoading);
+            if (endInput) endInput.disabled = Boolean(isLoading);
+            if (btnLabel) {
+                btnLabel.textContent = isLoading ? loadingLabel : defaultLabel;
+            }
+            if (btnIcon) {
+                btnIcon.className = isLoading
+                    ? "fa-solid fa-spinner fa-spin text-[11px]"
+                    : "fa-solid fa-layer-group text-[11px]";
+            }
+        }
+
+        function setBanner(message, kind) {
+            if (!bannerBox) return;
+            if (!message) {
+                bannerBox.className = "mt-4 hidden";
+                bannerBox.innerHTML = "";
+                return;
+            }
+            var iconHtml =
+                kind === "error"
+                    ? '<i class="fa-solid fa-circle-exclamation shrink-0 text-[12px] text-rose-600" aria-hidden="true"></i>'
+                    : '<i class="fa-solid fa-circle-notch fa-spin shrink-0 text-[12px] text-[#B45309]" aria-hidden="true"></i>';
+            bannerBox.className =
+                kind === "error"
+                    ? "mt-4 flex items-center gap-2.5 rounded-[8px] border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] text-rose-800"
+                    : "mt-4 flex items-center gap-2.5 rounded-[8px] border border-[#EAD8A6] bg-[#FFFDF4] px-3.5 py-2.5 text-[12px] text-[#75520A]";
+            var span = document.createElement("span");
+            span.textContent = message;
+            bannerBox.innerHTML = iconHtml;
+            bannerBox.appendChild(span);
         }
 
         function setStatus(message, isError) {
@@ -582,8 +623,12 @@
 
         function pollTaskStatus(statusUrl, attempt) {
             if (attempt >= 240) {
-                triggerBtn.disabled = false;
-                setStatus("Tempo limite excedido ao aguardar o processamento em segundo plano.", true);
+                setLoadingState(false);
+                setBanner(
+                    "Tempo limite excedido ao aguardar o processamento em segundo plano. Você pode tentar novamente.",
+                    "error"
+                );
+                setStatus("", false);
                 return;
             }
 
@@ -602,21 +647,29 @@
                     }
                     var body = res.body || {};
                     if (body.status === "SUCCESS") {
-                        triggerBtn.disabled = false;
+                        setLoadingState(false);
+                        setBanner("", "");
                         renderComparison(body.result || {});
                         return;
                     }
                     if (body.status === "FAILURE") {
                         throw new Error(body.error || "Falha ao comparar safras anteriores.");
                     }
-                    setStatus("Processando séries históricas em segundo plano (Earth Engine)...", false);
+                    setLoadingState(true);
+                    setBanner(
+                        "Processando séries históricas em segundo plano (Earth Engine). Você pode recarregar ou navegar sem perder o andamento.",
+                        "running"
+                    );
+                    setStatus("", false);
                     pollTimerId = window.setTimeout(function () {
                         pollTaskStatus(statusUrl, attempt + 1);
                     }, 2500);
                 })
                 .catch(function (err) {
-                    triggerBtn.disabled = false;
-                    setStatus(err.message || "Falha ao carregar safras anteriores.", true);
+                    setLoadingState(false);
+                    var msg = err.message || "Falha ao carregar safras anteriores.";
+                    setBanner(msg, "error");
+                    setStatus("", false);
                 });
         }
 
@@ -626,6 +679,12 @@
                 pollTimerId = null;
             }
         });
+
+        function applySelectDefaults(seasonsVal, startVal, endVal) {
+            if (seasonsSelect && seasonsVal) seasonsSelect.value = seasonsVal;
+            if (startInput && startVal) startInput.value = startVal;
+            if (endInput && endVal) endInput.value = endVal;
+        }
 
         triggerBtn.addEventListener("click", function () {
             if (!url) return;
@@ -639,8 +698,9 @@
                 season_end: toMonthDay(endInput ? endInput.value : "", "04-30"),
             });
 
-            triggerBtn.disabled = true;
-            setStatus("Consultando séries históricas...", false);
+            setLoadingState(true);
+            setBanner("Consultando séries históricas...", "running");
+            setStatus("", false);
 
             fetch(url + "?" + params.toString(), {
                 headers: { Accept: "application/json" },
@@ -656,19 +716,56 @@
                         throw new Error(res.body && res.body.error ? res.body.error : "Erro ao comparar safras.");
                     }
                     var body = res.body || {};
-                    if (res.status === 202 || (body.status === "PENDING" && body.status_url)) {
-                        setStatus("Solicitação enfileirada no servidor. Aguardando retorno do Earth Engine...", false);
+                    if (res.status === 202 || (body.status_url && body.status !== "SUCCESS")) {
+                        applySelectDefaults(
+                            body.seasons_back ? String(body.seasons_back) : null,
+                            body.season_start || null,
+                            body.season_end || null
+                        );
+                        setBanner(
+                            "Solicitação em andamento no servidor (Earth Engine). Você pode recarregar ou navegar sem perder o andamento.",
+                            "running"
+                        );
                         pollTaskStatus(body.status_url, 0);
                         return;
                     }
-                    triggerBtn.disabled = false;
+                    setLoadingState(false);
+                    setBanner("", "");
                     renderComparison(body);
                 })
                 .catch(function (err) {
-                    triggerBtn.disabled = false;
-                    setStatus(err.message || "Falha ao carregar safras anteriores.", true);
+                    setLoadingState(false);
+                    var msg = err.message || "Falha ao carregar safras anteriores.";
+                    setBanner(msg, "error");
+                    setStatus("", false);
                 });
         });
+
+        var activeStatus = triggerBtn.getAttribute("data-active-status");
+        var activeTaskUrl = triggerBtn.getAttribute("data-active-task-url");
+        applySelectDefaults(
+            triggerBtn.getAttribute("data-active-seasons"),
+            triggerBtn.getAttribute("data-active-start"),
+            triggerBtn.getAttribute("data-active-end")
+        );
+        if (activeStatus === "FAILURE") {
+            setLoadingState(false);
+            setBanner(
+                triggerBtn.getAttribute("data-active-error") || "Falha ao comparar safras anteriores.",
+                "error"
+            );
+        } else if (activeTaskUrl) {
+            if (activeStatus === "SUCCESS") {
+                pollTaskStatus(activeTaskUrl, 0);
+            } else {
+                setLoadingState(true);
+                setBanner(
+                    "Processando séries históricas em segundo plano (Earth Engine). Você pode recarregar ou navegar sem perder o andamento.",
+                    "running"
+                );
+                pollTaskStatus(activeTaskUrl, 0);
+            }
+        }
     }
 
     function initFarmClimateChart() {

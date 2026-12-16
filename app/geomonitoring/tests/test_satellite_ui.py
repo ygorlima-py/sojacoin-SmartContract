@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase
 from django.urls import reverse
 
@@ -17,8 +18,20 @@ from geomonitoring.models import (
     PlotOpticalObservation,
     PlotSarObservation,
 )
-from geomonitoring.services import create_farm_property, create_field_plots_from_geojson
-from geomonitoring.types import FarmPropertyInput, SeasonCurve, SeasonComparisonResult, SeasonRange
+from geomonitoring.services import (
+    clear_active_season_job,
+    create_farm_property,
+    create_field_plots_from_geojson,
+    get_active_season_job,
+    set_active_season_job,
+)
+from geomonitoring.types import (
+    ActiveSeasonJob,
+    FarmPropertyInput,
+    SeasonComparisonResult,
+    SeasonCurve,
+    SeasonRange,
+)
 
 User = get_user_model()
 
@@ -236,8 +249,71 @@ class ErpSatelliteUiTests(TestCase):
         self.assertTrue(queued_payload["status_url"].endswith("/tasks/task-seasons-123/"))
         mocked_delay.assert_called_once()
 
+        # Second click while job is still running reuses the active task_id without duplicate delay.
+        with (
+            patch(
+                "geomonitoring.services.season_history.AsyncResult",
+                return_value=SimpleNamespace(state="STARTED", result=None),
+            ),
+            patch(
+                "geomonitoring.views.erp_plots.compare_previous_seasons_task.delay",
+            ) as mocked_second_delay,
+        ):
+            deduped_resp = self.client.get(
+                url,
+                {"seasons_back": "3", "season_start": "09-01", "season_end": "04-30"},
+            )
+        self.assertEqual(deduped_resp.status_code, 202)
+        self.assertEqual(deduped_resp.json()["task_id"], "task-seasons-123")
+        mocked_second_delay.assert_not_called()
+        clear_active_season_job(self.plot.pk)
+
         bad_resp = self.client.get(url, {"season_start": "99-99", "season_end": "04-30"})
         self.assertEqual(bad_resp.status_code, 400)
+
+    def test_erp_plot_detail_recovers_active_job_and_clears_failed_job_on_reload(self) -> None:
+        cache.clear()
+        url = reverse(
+            "geomonitoring:erp_plot_detail",
+            kwargs={"company_id": self.company.pk, "plot_id": self.plot.pk},
+        )
+        set_active_season_job(
+            self.plot.pk,
+            ActiveSeasonJob(
+                task_id="task-running-f5",
+                company_id=self.company.pk,
+                seasons_back=5,
+                season_start="09-01",
+                season_end="04-30",
+            ),
+        )
+        with patch(
+            "geomonitoring.services.season_history.AsyncResult",
+            return_value=SimpleNamespace(state="STARTED", result=None),
+        ):
+            running_resp = self.client.get(url)
+        self.assertEqual(running_resp.status_code, 200)
+        self.assertContains(
+            running_resp,
+            '<span id="compare-seasons-label">Processando safras...</span>',
+            html=True,
+        )
+        self.assertContains(running_resp, 'data-active-status="STARTED"')
+        self.assertContains(running_resp, "/tasks/task-running-f5/")
+
+        with patch(
+            "geomonitoring.services.season_history.AsyncResult",
+            return_value=SimpleNamespace(state="FAILURE", result=RuntimeError("GEE indisponível")),
+        ):
+            failed_resp = self.client.get(url)
+        self.assertEqual(failed_resp.status_code, 200)
+        self.assertContains(failed_resp, "GEE indisponível")
+        self.assertContains(
+            failed_resp,
+            '<span id="compare-seasons-label">Comparar safras anteriores</span>',
+            html=True,
+        )
+        self.assertIsNone(get_active_season_job(self.plot.pk))
 
     def test_task_status_endpoint_handles_states_and_company_isolation(self) -> None:
         url = reverse(

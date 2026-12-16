@@ -15,6 +15,7 @@ from geomonitoring.exceptions import GeomonitoringError
 from geomonitoring.forms import FieldPlotDrawForm, FieldPlotEditForm, FieldPlotUploadForm
 from geomonitoring.models import ComplianceCheck
 from geomonitoring.services import (
+    clear_active_season_job,
     compare_previous_seasons,
     create_field_plots_from_geojson,
     delete_field_plot,
@@ -22,13 +23,16 @@ from geomonitoring.services import (
     get_erp_plot_detail,
     has_missing_season_windows,
     import_field_plots_from_file,
+    resolve_live_season_job,
     run_plot_compliance_check,
     serialize_season_comparison,
+    set_active_season_job,
     set_plot_monitoring_active,
     update_field_plot,
 )
+from geomonitoring.services.season_history import ACTIVE_CELERY_STATES
 from geomonitoring.tasks import compare_previous_seasons_task
-from geomonitoring.types import SeasonWindowConfig
+from geomonitoring.types import ActiveSeasonJob, SeasonWindowConfig
 from geomonitoring.views.mixins import ErpGeomonitoringContextMixin
 from integrations.satellite_types import SatelliteIntegrationError
 
@@ -407,6 +411,24 @@ class ErpPlotSeasonComparisonView(ErpGeomonitoringContextMixin, View):
             "true",
             "yes",
         }
+        live_job = resolve_live_season_job(plot.pk)
+        if live_job is not None and live_job.status in ACTIVE_CELERY_STATES:
+            status_url = reverse(
+                "geomonitoring:erp_task_status",
+                kwargs={"company_id": self.company.pk, "task_id": live_job.task_id},
+            )
+            return JsonResponse(
+                {
+                    "status": live_job.status,
+                    "task_id": live_job.task_id,
+                    "status_url": status_url,
+                    "seasons_back": live_job.seasons_back,
+                    "season_start": live_job.season_start,
+                    "season_end": live_job.season_end,
+                },
+                status=202,
+            )
+
         has_missing = has_missing_season_windows(
             plot,
             seasons_back=seasons_back,
@@ -444,6 +466,17 @@ class ErpPlotSeasonComparisonView(ErpGeomonitoringContextMixin, View):
             force_refresh=force_refresh,
             company_id=self.company.pk,
         )
+        set_active_season_job(
+            plot.pk,
+            ActiveSeasonJob(
+                task_id=async_result.id,
+                company_id=self.company.pk,
+                seasons_back=seasons_back,
+                season_start=start_str,
+                season_end=end_str,
+                status="PENDING",
+            ),
+        )
         status_url = reverse(
             "geomonitoring:erp_task_status",
             kwargs={"company_id": self.company.pk, "task_id": async_result.id},
@@ -476,6 +509,8 @@ class ErpCeleryTaskStatusView(ErpGeomonitoringContextMixin, View):
                         {"error": _("Tarefa não encontrada para esta empresa.")},
                         status=404,
                     )
+                if result.get("plot_id"):
+                    clear_active_season_job(int(result["plot_id"]), task_id=task_id)
             return JsonResponse(
                 {
                     "status": "SUCCESS",

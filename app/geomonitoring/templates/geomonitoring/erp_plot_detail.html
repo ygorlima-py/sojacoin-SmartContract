@@ -666,13 +666,45 @@
                     id="compare-seasons-btn"
                     type="button"
                     data-url="{% url 'geomonitoring:erp_plot_season_comparison' company_id=company.pk plot_id=plot.pk %}"
+                    data-default-label="{% translate 'Comparar safras anteriores' %}"
+                    data-loading-label="{% translate 'Processando safras...' %}"
+                    {% if detail.active_season_job %}
+                        data-active-status="{{ detail.active_season_job.status }}"
+                        data-active-task-url="{% url 'geomonitoring:erp_task_status' company_id=company.pk task_id=detail.active_season_job.task_id %}"
+                        data-active-seasons="{{ detail.active_season_job.seasons_back }}"
+                        data-active-start="{{ detail.active_season_job.season_start }}"
+                        data-active-end="{{ detail.active_season_job.season_end }}"
+                        data-active-error="{{ detail.active_season_job.error }}"
+                        {% if detail.active_season_job.status == 'PENDING' or detail.active_season_job.status == 'RECEIVED' or detail.active_season_job.status == 'STARTED' or detail.active_season_job.status == 'RETRY' %}
+                            disabled
+                        {% endif %}
+                    {% endif %}
                     class="inline-flex h-[38px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185A32] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                    <i class="fa-solid fa-layer-group text-[11px]" aria-hidden="true"></i>
-                    {% translate "Comparar safras anteriores" %}
+                    {% if detail.active_season_job and detail.active_season_job.status in 'PENDING RECEIVED STARTED RETRY' %}
+                        <i id="compare-seasons-icon" class="fa-solid fa-spinner fa-spin text-[11px]" aria-hidden="true"></i>
+                        <span id="compare-seasons-label">{% translate "Processando safras..." %}</span>
+                    {% else %}
+                        <i id="compare-seasons-icon" class="fa-solid fa-layer-group text-[11px]" aria-hidden="true"></i>
+                        <span id="compare-seasons-label">{% translate "Comparar safras anteriores" %}</span>
+                    {% endif %}
                 </button>
             </div>
         </div>
+
+        {% if detail.active_season_job and detail.active_season_job.status in 'PENDING RECEIVED STARTED RETRY' %}
+            <div id="season-comparison-banner" class="mt-4 flex items-center gap-2.5 rounded-[8px] border border-[#EAD8A6] bg-[#FFFDF4] px-3.5 py-2.5 text-[12px] text-[#75520A]">
+                <i class="fa-solid fa-circle-notch fa-spin shrink-0 text-[12px] text-[#B45309]" aria-hidden="true"></i>
+                <span>{% translate "Processando séries históricas em segundo plano (Earth Engine). Você pode recarregar ou navegar sem perder o andamento." %}</span>
+            </div>
+        {% elif detail.active_season_job and detail.active_season_job.status == 'FAILURE' %}
+            <div id="season-comparison-banner" class="mt-4 flex items-center gap-2.5 rounded-[8px] border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] text-rose-800">
+                <i class="fa-solid fa-circle-exclamation shrink-0 text-[12px] text-rose-600" aria-hidden="true"></i>
+                <span>{{ detail.active_season_job.error|default:_("Falha ao comparar safras anteriores.") }}</span>
+            </div>
+        {% else %}
+            <div id="season-comparison-banner" class="mt-4 hidden"></div>
+        {% endif %}
 
         <p id="season-comparison-status" class="mt-3.5 text-[12px] text-[#78837A]">
             {% translate "Clique em \"Comparar safras anteriores\" para cruzar a safra atual com os ciclos anteriores deste talhão." %}

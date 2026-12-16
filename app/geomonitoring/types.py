@@ -217,6 +217,19 @@ class ErpFarmDetailData:
 
 
 @dataclass(frozen=True, slots=True)
+class ActiveSeasonJob:
+    """Tracks an in-flight or recently completed multi-season Celery job for a plot."""
+
+    task_id: str
+    company_id: int | None
+    seasons_back: int
+    season_start: str
+    season_end: str
+    status: str = "PENDING"
+    error: str = ""
+
+
+@dataclass(frozen=True, slots=True)
 class ErpPlotDetailData:
     """Read model for one company `FieldPlot` detail screen."""
 
@@ -242,6 +255,7 @@ class ErpPlotDetailData:
     optical_chart_payload: dict[str, Any] = field(default_factory=dict)
     sar_chart_payload: dict[str, Any] = field(default_factory=dict)
     land_use_rows: tuple[dict[str, Any], ...] = ()
+    active_season_job: ActiveSeasonJob | None = None
 
 
 # ---------------------------------------------------------------------------

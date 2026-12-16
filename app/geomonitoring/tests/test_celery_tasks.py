@@ -8,12 +8,16 @@ from unittest.mock import patch
 from celery.schedules import crontab
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 
 from companies.models import Company, CompanyMembership, MembershipRole
 from geomonitoring.services import (
+    clear_active_season_job,
     create_farm_property,
     create_field_plots_from_geojson,
+    get_active_season_job,
+    set_active_season_job,
     update_field_plot,
 )
 from geomonitoring.tasks import (
@@ -23,6 +27,7 @@ from geomonitoring.tasks import (
     sync_geo_layers_task,
 )
 from geomonitoring.types import (
+    ActiveSeasonJob,
     FarmPropertyInput,
     GeoLayerBatchSyncResult,
     GeoLayerSyncResult,
@@ -225,6 +230,66 @@ class GeomonitoringCeleryTasksTests(TestCase):
         self.assertEqual(payload["plot_id"], plot.pk)
         self.assertEqual(payload["company_id"], self.company.pk)
         self.assertEqual(payload["seasons"][0]["label"], "2025/2026")
+
+    def test_compare_previous_seasons_task_clears_lock_on_error_and_mismatch(self) -> None:
+        cache.clear()
+        geojson = json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"name": "Talhão Lock"},
+                        "geometry": {"type": "Polygon", "coordinates": [RING_A]},
+                    }
+                ],
+            }
+        )
+        plot = create_field_plots_from_geojson(
+            self.user,
+            geojson,
+            farm_property=self.farm,
+            collect_initial_satellite=False,
+        ).plots[0]
+
+        set_active_season_job(
+            plot.pk,
+            ActiveSeasonJob(
+                task_id="other-task-id",
+                company_id=self.company.pk,
+                seasons_back=5,
+                season_start="09-01",
+                season_end="04-30",
+            ),
+        )
+        # Mismatched task_id must not clear a newer active job.
+        clear_active_season_job(plot.pk, task_id="stale-task-id")
+        self.assertIsNotNone(get_active_season_job(plot.pk))
+
+        set_active_season_job(
+            plot.pk,
+            ActiveSeasonJob(
+                task_id="failing-task-id",
+                company_id=self.company.pk,
+                seasons_back=3,
+                season_start="09-01",
+                season_end="04-30",
+            ),
+        )
+        with patch.object(
+            compare_previous_seasons_task.request,
+            "id",
+            "failing-task-id",
+            create=True,
+        ):
+            with patch(
+                "geomonitoring.tasks.compare_previous_seasons",
+                side_effect=RuntimeError("boom"),
+            ):
+                with self.assertRaises(RuntimeError):
+                    compare_previous_seasons_task(plot.pk, seasons_back=3)
+
+        self.assertIsNone(get_active_season_job(plot.pk))
 
     @override_settings(GEOMONITORING_AUTO_COLLECT_ON_SAVE=True)
     def test_plot_save_and_update_queue_initial_celery_task_on_commit(self) -> None:
