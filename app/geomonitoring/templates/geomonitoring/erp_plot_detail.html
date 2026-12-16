@@ -365,16 +365,23 @@
                     </p>
                 {% endif %}
             </div>
-            <div class="inline-flex shrink-0 items-center rounded-[9px] border border-[#E2E5DE] bg-[#F6F7F4] p-0.5" role="tablist" aria-label="{% translate 'Séries de satélite' %}">
-                <button type="button" role="tab" aria-selected="true" data-sat-tab="vigor" class="cursor-pointer rounded-[7px] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#17211A] shadow-sm transition">
-                    {% translate "Vigor (NDVI · NDRE · EVI)" %}
-                </button>
-                <button type="button" role="tab" aria-selected="false" data-sat-tab="moisture" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
-                    {% translate "Umidade & Solo" %}
-                </button>
-                <button type="button" role="tab" aria-selected="false" data-sat-tab="sar" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
-                    {% translate "Radar SAR" %}
-                </button>
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex shrink-0 items-center rounded-[9px] border border-[#E2E5DE] bg-[#F6F7F4] p-0.5" role="group" aria-label="{% translate 'Período de monitoramento' %}">
+                    <button type="button" aria-pressed="false" data-sat-range="30" class="cursor-pointer rounded-[7px] px-2.5 py-1.5 text-[11.5px] font-medium text-[#647166] transition hover:text-[#17211A]">30d</button>
+                    <button type="button" aria-pressed="false" data-sat-range="90" class="cursor-pointer rounded-[7px] px-2.5 py-1.5 text-[11.5px] font-medium text-[#647166] transition hover:text-[#17211A]">90d</button>
+                    <button type="button" aria-pressed="true" data-sat-range="180" class="cursor-pointer rounded-[7px] bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-[#17211A] shadow-sm transition">180d</button>
+                </div>
+                <div class="inline-flex shrink-0 items-center rounded-[9px] border border-[#E2E5DE] bg-[#F6F7F4] p-0.5" role="tablist" aria-label="{% translate 'Séries de satélite' %}">
+                    <button type="button" role="tab" aria-selected="true" data-sat-tab="vigor" class="cursor-pointer rounded-[7px] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#17211A] shadow-sm transition">
+                        {% translate "Vigor (NDVI · NDRE · EVI)" %}
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" data-sat-tab="moisture" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
+                        {% translate "Umidade & Solo" %}
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" data-sat-tab="sar" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
+                        {% translate "Radar SAR" %}
+                    </button>
+                </div>
             </div>
         </div>
 

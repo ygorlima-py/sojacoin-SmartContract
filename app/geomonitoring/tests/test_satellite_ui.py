@@ -159,6 +159,30 @@ class ErpSatelliteUiTests(TestCase):
         self.assertContains(response, "03/12 a 10/12")
         self.assertContains(response, "Óptico:")
         self.assertContains(response, "Radar:")
+        self.assertContains(response, 'data-sat-range="30"')
+        self.assertContains(response, 'data-sat-range="90"')
+        self.assertContains(response, 'data-sat-range="180"')
+
+    def test_season_history_rows_never_contaminate_monitoring_chart(self) -> None:
+        PlotOpticalObservation.objects.create(
+            field_plot=self.plot,
+            series_kind=PlotOpticalObservation.SeriesKind.SEASON_HISTORY,
+            observed_at=date(2026, 12, 13),
+            window_start=date(2026, 11, 24),
+            window_end=date(2026, 12, 14),
+            satellite="Sentinel-2",
+            valid_pixel_pct=Decimal("95.00"),
+            ndvi_mean=Decimal("0.11"),
+        )
+        url = reverse(
+            "geomonitoring:erp_plot_detail",
+            kwargs={"company_id": self.company.pk, "plot_id": self.plot.pk},
+        )
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "0,78")
+        self.assertNotContains(response, "13/12/26")
+        self.assertEqual(response.context["detail"].ndvi_observation_count, 1)
 
     def test_erp_plot_detail_shows_cloudy_since_date_when_newer_windows_fail(self) -> None:
         PlotOpticalObservation.objects.create(
@@ -331,6 +355,21 @@ class ErpSatelliteUiTests(TestCase):
             seasons_back=3,
             season_start="08-01",
             season_end="03-31",
+        )
+        # Saved preference without cached season_history rows must not emit an empty chart payload.
+        empty_cache_resp = self.client.get(url)
+        self.assertEqual(empty_cache_resp.status_code, 200)
+        self.assertNotContains(empty_cache_resp, "initial-season-comparison-payload")
+
+        PlotOpticalObservation.objects.create(
+            field_plot=self.plot,
+            series_kind=PlotOpticalObservation.SeriesKind.SEASON_HISTORY,
+            observed_at=date(2026, 12, 10),
+            window_start=date(2026, 11, 20),
+            window_end=date(2026, 12, 10),
+            satellite="Sentinel-2",
+            valid_pixel_pct=Decimal("92.00"),
+            ndvi_mean=Decimal("0.74"),
         )
         with patch(
             "geomonitoring.services.season_history.get_default_satellite_provider"

@@ -232,6 +232,7 @@ def _resolve_season_windows(
         cached_keys = set(
             PlotOpticalObservation.objects.filter(
                 field_plot=plot,
+                series_kind=PlotOpticalObservation.SeriesKind.SEASON_HISTORY,
                 window_start__gte=seasons[0].start_date,
                 window_end__lte=seasons[-1].end_date,
             ).values_list("window_start", "window_end")
@@ -303,7 +304,12 @@ def compare_previous_seasons(
         if active_provider is None:
             active_provider = get_default_satellite_provider()
         try:
-            sync_plots_optical([plot], win, provider=active_provider)
+            sync_plots_optical(
+                [plot],
+                win,
+                provider=active_provider,
+                series_kind=PlotOpticalObservation.SeriesKind.SEASON_HISTORY,
+            )
             result.windows_fetched += 1
         except SatelliteConfigurationError:
             raise
@@ -335,6 +341,7 @@ def _collect_season_curves(
         observations = list(
             PlotOpticalObservation.objects.filter(
                 field_plot=plot,
+                series_kind=PlotOpticalObservation.SeriesKind.SEASON_HISTORY,
                 observed_at__gte=season.start_date,
                 observed_at__lte=season.end_date,
             ).order_by("observed_at")

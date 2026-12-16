@@ -65,8 +65,63 @@
         var optical = readJsonScript("optical-chart-payload") || { labels: [] };
         var sar = readJsonScript("sar-chart-payload") || { ascending: [], descending: [] };
         var emptyState = document.getElementById("plot-chart-empty");
+        var defaultEmptyText = emptyState ? emptyState.textContent : "";
         var chartNote = document.getElementById("plot-chart-note");
         var chartInstance = null;
+        var currentMode = "vigor";
+        var currentRangeDays = 180;
+
+        function computeCutoffIso(days) {
+            var baseStr = optical.today;
+            var baseDate;
+            if (baseStr && /^\d{4}-\d{2}-\d{2}$/.test(baseStr)) {
+                var parts = baseStr.split("-");
+                baseDate = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+            } else {
+                var now = new Date();
+                baseDate = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+            }
+            baseDate.setUTCDate(baseDate.getUTCDate() - Number(days));
+            return baseDate.toISOString().slice(0, 10);
+        }
+
+        function filterOptical(days) {
+            var dates = optical.dates || [];
+            if (!dates.length) return optical;
+            var cutoff = computeCutoffIso(days);
+            var indices = [];
+            for (var i = 0; i < dates.length; i += 1) {
+                if (dates[i] >= cutoff) indices.push(i);
+            }
+            var pick = function (arr) {
+                if (!arr) return [];
+                return indices.map(function (idx) { return arr[idx]; });
+            };
+            return {
+                today: optical.today,
+                labels: pick(optical.labels),
+                dates: pick(optical.dates),
+                window_ranges: pick(optical.window_ranges),
+                stages: pick(optical.stages),
+                valid_pixel_pct: pick(optical.valid_pixel_pct),
+                ndvi: pick(optical.ndvi),
+                ndre: pick(optical.ndre),
+                evi: pick(optical.evi),
+                ndmi: pick(optical.ndmi),
+                bsi: pick(optical.bsi),
+                ndvi_p10: pick(optical.ndvi_p10),
+                ndvi_p90: pick(optical.ndvi_p90),
+            };
+        }
+
+        function filterSar(days) {
+            var cutoff = computeCutoffIso(days);
+            var byDate = function (pt) { return pt && pt.date && pt.date >= cutoff; };
+            return {
+                ascending: (sar.ascending || []).filter(byDate),
+                descending: (sar.descending || []).filter(byDate),
+            };
+        }
 
         function setChartNote(text) {
             if (!chartNote) return;
@@ -127,19 +182,19 @@
             };
         }
 
-        function opticalTooltipCallbacks(singlePointIndex) {
+        function opticalTooltipCallbacks(sourceOptical, singlePointIndex) {
             return {
                 afterBody: function (items) {
                     if (!items.length) return [];
                     var idx = singlePointIndex !== undefined ? singlePointIndex : items[0].dataIndex;
                     var lines = [];
-                    var stage = optical.stages && optical.stages[idx];
+                    var stage = sourceOptical.stages && sourceOptical.stages[idx];
                     if (stage) lines.push("Estágio: " + stage);
-                    var pct = optical.valid_pixel_pct && optical.valid_pixel_pct[idx];
+                    var pct = sourceOptical.valid_pixel_pct && sourceOptical.valid_pixel_pct[idx];
                     if (pct !== null && pct !== undefined) {
                         lines.push("Céu: " + Math.round(pct) + "% limpo");
                     }
-                    var range = optical.window_ranges && optical.window_ranges[idx];
+                    var range = sourceOptical.window_ranges && sourceOptical.window_ranges[idx];
                     if (range) lines.push("Período analisado: " + range);
                     return lines;
                 },
@@ -147,9 +202,10 @@
         }
 
         function buildOpticalConfig(mode) {
-            var labels = optical.labels || [];
+            var scoped = filterOptical(currentRangeDays);
+            var labels = scoped.labels || [];
             if (!labels.length) {
-                return { config: null, note: "" };
+                return { config: null, note: "", hasAnyData: Boolean((optical.labels || []).length) };
             }
 
             var isSingle = labels.length === 1;
@@ -159,11 +215,14 @@
                 isMoisture ? -0.5 : 0,
                 isMoisture ? 0.8 : 1
             );
-            options.plugins.tooltip.callbacks = opticalTooltipCallbacks(isSingle ? 0 : undefined);
+            options.plugins.tooltip.callbacks = opticalTooltipCallbacks(
+                scoped,
+                isSingle ? 0 : undefined
+            );
 
             if (isSingle) {
                 var singleDate = labels[0];
-                var singleRange = optical.window_ranges && optical.window_ranges[0];
+                var singleRange = scoped.window_ranges && scoped.window_ranges[0];
                 var note =
                     "Apenas 1 leitura óptica limpa no período (" +
                     singleDate +
@@ -181,8 +240,8 @@
                                     {
                                         label: "Leitura em " + singleDate,
                                         data: [
-                                            optical.ndmi ? optical.ndmi[0] : null,
-                                            optical.bsi ? optical.bsi[0] : null,
+                                            scoped.ndmi ? scoped.ndmi[0] : null,
+                                            scoped.bsi ? scoped.bsi[0] : null,
                                         ],
                                         backgroundColor: ["#0284C7", "#D97706"],
                                         borderRadius: 6,
@@ -212,9 +271,9 @@
                                 {
                                     label: "Leitura em " + singleDate,
                                     data: [
-                                        optical.ndvi ? optical.ndvi[0] : null,
-                                        optical.ndre ? optical.ndre[0] : null,
-                                        optical.evi ? optical.evi[0] : null,
+                                        scoped.ndvi ? scoped.ndvi[0] : null,
+                                        scoped.ndre ? scoped.ndre[0] : null,
+                                        scoped.evi ? scoped.evi[0] : null,
                                     ],
                                     backgroundColor: ["#15803D", "#0F766E", "#2563EB"],
                                     borderRadius: 6,
@@ -245,7 +304,7 @@
                             datasets: [
                                 {
                                     label: "NDMI (Umidade)",
-                                    data: optical.ndmi || [],
+                                    data: scoped.ndmi || [],
                                     borderColor: "#0284C7",
                                     backgroundColor: "rgba(2, 132, 199, 0.08)",
                                     borderWidth: 2,
@@ -257,7 +316,7 @@
                                 },
                                 {
                                     label: "BSI (Solo exposto)",
-                                    data: optical.bsi || [],
+                                    data: scoped.bsi || [],
                                     borderColor: "#D97706",
                                     borderDash: [5, 4],
                                     borderWidth: 2,
@@ -290,7 +349,7 @@
                         datasets: [
                             {
                                 label: "NDVI",
-                                data: optical.ndvi || [],
+                                data: scoped.ndvi || [],
                                 borderColor: "#15803D",
                                 backgroundColor: "rgba(21, 128, 61, 0.08)",
                                 borderWidth: 2.2,
@@ -302,7 +361,7 @@
                             },
                             {
                                 label: "NDRE",
-                                data: optical.ndre || [],
+                                data: scoped.ndre || [],
                                 borderColor: "#0F766E",
                                 borderDash: [5, 4],
                                 borderWidth: 1.8,
@@ -313,7 +372,7 @@
                             },
                             {
                                 label: "EVI",
-                                data: optical.evi || [],
+                                data: scoped.evi || [],
                                 borderColor: "#2563EB",
                                 borderDash: [2, 3],
                                 borderWidth: 1.8,
@@ -338,9 +397,13 @@
         }
 
         function buildSarConfig() {
-            var asc = sar.ascending || [];
-            var desc = sar.descending || [];
-            if (!asc.length && !desc.length) return { config: null, note: "" };
+            var scopedSar = filterSar(currentRangeDays);
+            var asc = scopedSar.ascending || [];
+            var desc = scopedSar.descending || [];
+            if (!asc.length && !desc.length) {
+                var totalSar = (sar.ascending || []).length + (sar.descending || []).length;
+                return { config: null, note: "", hasAnyData: totalSar > 0 };
+            }
 
             var dateMap = {};
             asc.forEach(function (pt) {
@@ -428,15 +491,22 @@
             };
         }
 
-        function renderMode(mode) {
-            var built = mode === "sar" ? buildSarConfig() : buildOpticalConfig(mode);
+        function renderCurrent() {
+            var built = currentMode === "sar" ? buildSarConfig() : buildOpticalConfig(currentMode);
             if (chartInstance) {
                 chartInstance.destroy();
                 chartInstance = null;
             }
             if (!built || !built.config) {
                 canvas.classList.add("hidden");
-                if (emptyState) emptyState.classList.remove("hidden");
+                if (emptyState) {
+                    emptyState.textContent = built && built.hasAnyData
+                        ? "Nenhuma leitura nos últimos " +
+                          currentRangeDays +
+                          " dias. Amplie o período para 90d ou 180d."
+                        : defaultEmptyText;
+                    emptyState.classList.remove("hidden");
+                }
                 setChartNote("");
                 return;
             }
@@ -449,7 +519,7 @@
         var tabButtons = document.querySelectorAll("[data-sat-tab]");
         tabButtons.forEach(function (btn) {
             btn.addEventListener("click", function () {
-                var targetMode = btn.getAttribute("data-sat-tab");
+                currentMode = btn.getAttribute("data-sat-tab") || "vigor";
                 tabButtons.forEach(function (other) {
                     var active = other === btn;
                     other.setAttribute("aria-selected", active ? "true" : "false");
@@ -460,11 +530,29 @@
                     other.classList.toggle("text-[#647166]", !active);
                     other.classList.toggle("font-medium", !active);
                 });
-                renderMode(targetMode);
+                renderCurrent();
             });
         });
 
-        renderMode("vigor");
+        var rangeButtons = document.querySelectorAll("[data-sat-range]");
+        rangeButtons.forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                currentRangeDays = Number(btn.getAttribute("data-sat-range") || 180);
+                rangeButtons.forEach(function (other) {
+                    var active = other === btn;
+                    other.setAttribute("aria-pressed", active ? "true" : "false");
+                    other.classList.toggle("bg-white", active);
+                    other.classList.toggle("text-[#17211A]", active);
+                    other.classList.toggle("font-semibold", active);
+                    other.classList.toggle("shadow-sm", active);
+                    other.classList.toggle("text-[#647166]", !active);
+                    other.classList.toggle("font-medium", !active);
+                });
+                renderCurrent();
+            });
+        });
+
+        renderCurrent();
     }
 
     function initSeasonComparison() {
@@ -487,11 +575,14 @@
         var chart = null;
 
         var palette = [
-            { color: "#15803D", dash: [], width: 2.6 },
+            { color: "#15803D", dash: [5, 4], width: 2.4 },
             { color: "#2563EB", dash: [6, 4], width: 1.8 },
             { color: "#D97706", dash: [4, 3], width: 1.8 },
             { color: "#64748B", dash: [2, 3], width: 1.6 },
             { color: "#7C3AED", dash: [8, 3, 2, 3], width: 1.6 },
+            { color: "#0F766E", dash: [5, 3], width: 1.8 },
+            { color: "#DC2626", dash: [3, 3], width: 1.6 },
+            { color: "#0284C7", dash: [7, 4], width: 1.8 },
         ];
 
         function toMonthDay(raw, fallback) {
@@ -545,9 +636,21 @@
                 : "mt-3 text-[12px] text-[#647166]";
         }
 
+        function hasUsableSeasonPoints(seasons) {
+            return (seasons || []).some(function (season) {
+                return (season.points || []).some(function (pt) {
+                    return pt && pt.ndvi !== null && pt.ndvi !== undefined;
+                });
+            });
+        }
+
         function renderComparison(data) {
             var seasons = (data && data.seasons) || [];
-            if (!seasons.length) {
+            if (!seasons.length || !hasUsableSeasonPoints(seasons)) {
+                if (chart) {
+                    chart.destroy();
+                    chart = null;
+                }
                 setStatus("Nenhuma observação disponível para a janela selecionada.", false);
                 if (resultsBox) resultsBox.classList.add("hidden");
                 return;
@@ -586,14 +689,18 @@
                     var style = palette[idx % palette.length];
                     return {
                         label: season.label,
-                        data: (season.points || []).map(function (pt) {
-                            return { x: pt.day_of_season, y: pt.ndvi };
-                        }),
+                        data: (season.points || [])
+                            .filter(function (pt) {
+                                return pt && pt.ndvi !== null && pt.ndvi !== undefined;
+                            })
+                            .map(function (pt) {
+                                return { x: pt.day_of_season, y: pt.ndvi };
+                            }),
                         borderColor: style.color,
                         borderDash: style.dash,
                         borderWidth: style.width,
                         tension: 0.25,
-                        pointRadius: 2,
+                        pointRadius: 2.5,
                         spanGaps: true,
                     };
                 });
@@ -602,6 +709,7 @@
                 var opts = baseChartOptions("NDVI médio", 0, 1);
                 opts.scales.x = {
                     type: "linear",
+                    min: 0,
                     title: {
                         display: true,
                         text: "Dias desde o início da janela",
@@ -609,7 +717,11 @@
                         font: { size: 11 },
                     },
                     grid: { color: "#EEF0EB" },
-                    ticks: { color: "#78837A", font: { size: 11 } },
+                    ticks: {
+                        color: "#78837A",
+                        font: { size: 11 },
+                        precision: 0,
+                    },
                 };
                 chart = new window.Chart(canvas.getContext("2d"), {
                     type: "line",
@@ -751,7 +863,7 @@
         if (
             initialComparisonPayload &&
             initialComparisonPayload.seasons &&
-            initialComparisonPayload.seasons.length
+            hasUsableSeasonPoints(initialComparisonPayload.seasons)
         ) {
             renderComparison(initialComparisonPayload);
         }
@@ -856,8 +968,8 @@
             bsi: {
                 title: "BSI",
                 subtitle: "Bare Soil Index · Solo exposto",
-                body: "Identifica solo descoberto antes da emergência ou logo após a colheita. Ajuda a confirmar preparo de plantio, dessecação ou corte completo da lavoura.",
-                range: "Dossel denso (pico): -0,40 a -0,10 · Solo exposto / preparo / pós-colheita: +0,05 a +0,35",
+                body: "Mostra quanto chão sem vegetação está aparecendo. Funciona ao contrário do NDVI: quanto mais alto (positivo), mais terra nua visível (pré-plantio, falha ou pós-colheita); quanto mais negativo, mais coberto pela lavoura.",
+                range: "Terra aparecendo (pré-plantio / pós-colheita / falha): +0,05 a +0,35 · Solo coberto pela lavoura: -0,40 a -0,10",
             },
             sar_vh: {
                 title: "SAR VH",

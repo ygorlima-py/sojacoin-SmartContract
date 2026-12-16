@@ -313,6 +313,7 @@ def get_erp_plot_detail(
         reversed(
             list(
                 plot.optical_observations.filter(
+                    series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
                     observed_at__gte=recent_cutoff,
                     ndvi_mean__isnull=False,
                 ).order_by("-observed_at", "-pk")[:48]
@@ -330,10 +331,14 @@ def get_erp_plot_detail(
     )
     land_use_history = tuple(plot.land_use_histories.order_by("-year", "-pk")[:10])
 
-    ndvi_count = plot.optical_observations.filter(ndvi_mean__isnull=False).count()
+    ndvi_count = plot.optical_observations.filter(
+        series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
+        ndvi_mean__isnull=False,
+    ).count()
     latest_optical = optical_observations[-1] if optical_observations else None
     latest_sar = sar_observations[-1] if sar_observations else None
     cloudy_qs = plot.optical_observations.filter(
+        series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
         observed_at__gte=recent_cutoff,
         ndvi_mean__isnull=True,
     )
@@ -372,10 +377,11 @@ def get_erp_plot_detail(
             seasons_back=saved_season_cycles,
             window=saved_window,
         )
-        initial_season_comparison_payload = serialize_season_comparison(
-            cached_comparison,
-            saved_window,
-        )
+        if any(curve.observations for curve in cached_comparison.seasons):
+            initial_season_comparison_payload = serialize_season_comparison(
+                cached_comparison,
+                saved_window,
+            )
 
     return ErpPlotDetailData(
         actor_context=context,
@@ -602,6 +608,7 @@ def _build_optical_chart_payload(
         ndvi_p90.append(_float_or_none(obs.ndvi_p90))
 
     return {
+        "today": timezone.localdate().isoformat(),
         "labels": labels,
         "dates": dates,
         "window_ranges": window_ranges,

@@ -90,6 +90,8 @@ def resolve_farm_climate_target(farm: FarmProperty) -> SatelliteFarmPointTarget 
 def upsert_optical_observation(
     plot: FieldPlot,
     payload: OpticalObservationPayload,
+    *,
+    series_kind: str = PlotOpticalObservation.SeriesKind.MONITORING,
 ) -> tuple[PlotOpticalObservation, bool]:
     """Idempotently persist one `OpticalObservationPayload` into `PlotOpticalObservation`."""
     observed_at = payload.acquired_date or payload.window_end
@@ -114,6 +116,7 @@ def upsert_optical_observation(
         field_plot=plot,
         observed_at=observed_at,
         satellite=payload.satellite,
+        series_kind=series_kind,
         defaults=defaults,
     )
 
@@ -218,6 +221,7 @@ def sync_plots_optical(
     *,
     provider: SatelliteProvider | None = None,
     cloud_score_threshold: float | None = None,
+    series_kind: str = PlotOpticalObservation.SeriesKind.MONITORING,
 ) -> int:
     """Fetch and upsert optical Sentinel-2 observations for `plots` over `window`."""
     by_id, targets = _index_plots_by_id(plots)
@@ -236,7 +240,7 @@ def sync_plots_optical(
             plot = by_id.get(payload.plot_id)
             if plot is None:
                 continue
-            upsert_optical_observation(plot, payload)
+            upsert_optical_observation(plot, payload, series_kind=series_kind)
             saved += 1
     return saved
 

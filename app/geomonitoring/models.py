@@ -636,12 +636,27 @@ class PlotOpticalObservation(models.Model):
         STAC = "stac", "STAC / Copernicus"
         MANUAL = "manual", _("Manual / Teste")
 
+    class SeriesKind(models.TextChoices):
+        MONITORING = "monitoring", _("Monitoramento contínuo")
+        SEASON_HISTORY = "season_history", _("Histórico de safras")
+
     field_plot = models.ForeignKey(
         FieldPlot,
         on_delete=models.CASCADE,
         related_name="optical_observations",
         verbose_name=_("Talhão"),
         help_text=_("Talhão monitorado ao qual pertence esta leitura óptica multiespectral."),
+    )
+    series_kind = models.CharField(
+        _("Tipo de série"),
+        max_length=20,
+        choices=SeriesKind.choices,
+        default=SeriesKind.MONITORING,
+        db_index=True,
+        help_text=_(
+            "Separa leituras contínuas de monitoramento (7 em 7 dias) das "
+            "janelas históricas usadas na comparação entre safras."
+        ),
     )
     observed_at = models.DateField(
         _("Data da observação"),
@@ -823,12 +838,16 @@ class PlotOpticalObservation(models.Model):
         ordering = ["-observed_at", "-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["field_plot", "observed_at", "satellite"],
+                fields=["field_plot", "observed_at", "satellite", "series_kind"],
                 name="uniq_optical_plot_date_satellite",
             )
         ]
         indexes = [
             models.Index(fields=["field_plot", "-observed_at"], name="geo_opt_plot_date_idx"),
+            models.Index(
+                fields=["field_plot", "series_kind", "-observed_at"],
+                name="geo_opt_plot_kind_date_idx",
+            ),
         ]
 
     def __str__(self) -> str:

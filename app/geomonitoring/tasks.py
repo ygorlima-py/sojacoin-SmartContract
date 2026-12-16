@@ -72,6 +72,7 @@ def collect_initial_plot_satellite_task(
     plot_ids: list[int],
     *,
     window_days: int = 90,
+    optical_step_days: int = 7,
     include_land_use: bool = True,
     include_climate: bool = True,
 ) -> dict[str, int]:
@@ -85,6 +86,7 @@ def collect_initial_plot_satellite_task(
     summary = trigger_initial_plot_collection(
         plots,
         window_days=window_days,
+        optical_step_days=optical_step_days,
         include_land_use=include_land_use,
         include_climate=include_climate,
     )

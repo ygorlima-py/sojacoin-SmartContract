@@ -147,7 +147,20 @@ class CompareSeasonsServiceTests(TestCase):
         self.assertEqual(len(first.seasons), 2)
         self.assertEqual(first.seasons[-1].peak_ndvi, Decimal("0.7000"))
         self.assertEqual(first.seasons[-1].usable_observations, 2)
-        self.assertEqual(PlotOpticalObservation.objects.filter(field_plot=self.plot).count(), 4)
+        self.assertEqual(
+            PlotOpticalObservation.objects.filter(
+                field_plot=self.plot,
+                series_kind=PlotOpticalObservation.SeriesKind.SEASON_HISTORY,
+            ).count(),
+            4,
+        )
+        self.assertEqual(
+            PlotOpticalObservation.objects.filter(
+                field_plot=self.plot,
+                series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
+            ).count(),
+            0,
+        )
 
         provider.calls.clear()
         second = compare_previous_seasons(self.plot, **kwargs)
