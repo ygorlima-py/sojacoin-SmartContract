@@ -1,3 +1,687 @@
-from django.shortcuts import render
+"""Company-scoped views for Barter Orders, Trading Contracts, and CPRs."""
 
-# Create your views here.
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import Any
+
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.db.models import Count, Q, Sum
+from django.http import HttpRequest, HttpResponse
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.utils.translation import gettext as _
+from django.views.generic import CreateView, DetailView, ListView
+
+from barter.forms import (
+    AttachDeliveryNFeForm,
+    BarterOrderForm,
+    CPRForm,
+    TradingContractAllocationForm,
+    TradingContractForm,
+    TradingDeliveryForm,
+    TradingSettlementForm,
+)
+from barter.models import (
+    CPR,
+    BarterOrder,
+    TradingContract,
+    TradingDelivery,
+    TradingSettlement,
+    kg_to_bags,
+)
+from barter.services import (
+    attach_delivery_nfe,
+    link_receipt_to_barter_order,
+    record_trading_delivery,
+    record_trading_settlement,
+)
+from companies.rules.company_access import ActiveCompanyRequiredMixin
+from receipts.models import Receipt
+
+
+def _pct(part: int, total: int) -> int:
+    """Return bounded 0..100 integer percentage for progress bars."""
+
+    if not total or total <= 0:
+        return 0
+    return min(100, max(0, round((part * 100) / total)))
+
+
+def _attach_validation_errors(form: Any, exc: ValidationError) -> None:
+    """Map Django ValidationError messages onto form fields or non-field errors."""
+
+    if hasattr(exc, "message_dict"):
+        for field, msgs in exc.message_dict.items():
+            target = None if field == "__all__" or field not in form.fields else field
+            for msg in msgs:
+                form.add_error(target, msg)
+    else:
+        for msg in exc.messages:
+            form.add_error(None, msg)
+
+
+class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
+    """List commercial barter orders with physical vs. financial KPIs."""
+
+    model = BarterOrder
+    template_name = "barter/orders_list.html"
+    context_object_name = "orders"
+
+    def get_queryset(self):
+        qs = (
+            BarterOrder.objects.filter(company=self.company)
+            .select_related("participant", "farm_property", "delivery_unit")
+            .order_by("-created_at", "-pk")
+        )
+        q = (self.request.GET.get("q") or "").strip()
+        status = (self.request.GET.get("status") or "").strip()
+        mode = (self.request.GET.get("delivery_mode") or "").strip()
+        crop_year = (self.request.GET.get("crop_year") or "").strip()
+        if q:
+            qs = qs.filter(
+                Q(order_number__icontains=q)
+                | Q(participant__name__icontains=q)
+                | Q(crop_year__icontains=q)
+            )
+        if status:
+            qs = qs.filter(status=status)
+        if mode:
+            qs = qs.filter(delivery_mode=mode)
+        if crop_year:
+            qs = qs.filter(crop_year=crop_year)
+        return qs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        all_orders = BarterOrder.objects.filter(company=self.company).exclude(
+            status=BarterOrder.Status.CANCELED
+        )
+        agg = all_orders.aggregate(
+            total_locked_kg=Sum("locked_kg"),
+            total_physical_kg=Sum("delivered_physical_kg"),
+            total_settled_kg=Sum("settled_financial_kg"),
+            total_brl=Sum("package_value_brl"),
+        )
+        locked_kg = agg["total_locked_kg"] or 0
+        physical_kg = agg["total_physical_kg"] or 0
+        settled_kg = agg["total_settled_kg"] or 0
+        defaulted_count = all_orders.filter(status=BarterOrder.Status.DEFAULTED).count()
+
+        orders = list(ctx["orders"])
+        for order in orders:
+            order.physical_pct = _pct(order.delivered_physical_kg, order.locked_kg)
+            order.financial_pct = _pct(order.settled_financial_kg, order.locked_kg)
+
+        ctx.update(
+            {
+                "orders": orders,
+                "status_choices": BarterOrder.Status.choices,
+                "mode_choices": BarterOrder.DeliveryMode.choices,
+                "crop_years": list(
+                    BarterOrder.objects.filter(company=self.company)
+                    .values_list("crop_year", flat=True)
+                    .distinct()
+                    .order_by("-crop_year")
+                ),
+                "filters": {
+                    "q": self.request.GET.get("q", ""),
+                    "status": self.request.GET.get("status", ""),
+                    "delivery_mode": self.request.GET.get("delivery_mode", ""),
+                    "crop_year": self.request.GET.get("crop_year", ""),
+                },
+                "kpis": {
+                    "count": all_orders.count(),
+                    "locked_bags": kg_to_bags(locked_kg),
+                    "physical_bags": kg_to_bags(physical_kg),
+                    "settled_bags": kg_to_bags(settled_kg),
+                    "physical_pct": _pct(physical_kg, locked_kg),
+                    "settled_pct": _pct(settled_kg, locked_kg),
+                    "total_brl": agg["total_brl"] or 0,
+                    "defaulted_count": defaulted_count,
+                },
+            }
+        )
+        return ctx
+
+
+class BarterOrderCreateView(ActiveCompanyRequiredMixin, CreateView):
+    """Create a new BarterOrder for the active company."""
+
+    model = BarterOrder
+    form_class = BarterOrderForm
+    template_name = "barter/order_form.html"
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["company"] = self.company
+        return kwargs
+
+    def form_valid(self, form: BarterOrderForm) -> HttpResponse:
+        form.instance.company = self.company
+        form.instance.created_by = self.request.user
+        response = super().form_valid(form)
+        messages.success(self.request, _("Pedido em barter cadastrado com sucesso."))
+        return response
+
+    def get_success_url(self) -> str:
+        return reverse(
+            "barter:order_detail",
+            kwargs={"company_id": self.company.pk, "order_id": self.object.pk},
+        )
+
+
+class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
+    """Inspect a BarterOrder, linked contracts, CPRs, and own-unit deliveries."""
+
+    model = BarterOrder
+    template_name = "barter/order_detail.html"
+    context_object_name = "order"
+    pk_url_kwarg = "order_id"
+
+    def get_queryset(self):
+        return (
+            BarterOrder.objects.filter(company=self.company)
+            .select_related("participant", "farm_property", "delivery_unit", "created_by")
+            .prefetch_related(
+                "cprs",
+                "trading_allocations__trading_contract",
+                "own_unit_deliveries__receipt__weighing_ticket",
+                "own_unit_deliveries__issuance_batch",
+                "settlement_allocations__settlement__trading_contract",
+            )
+        )
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        self.object = self.get_object()
+        action = request.POST.get("action")
+        if action == "link_receipt":
+            receipt_id = request.POST.get("receipt_id")
+            if not receipt_id:
+                messages.error(request, _("Selecione um recebimento para vincular."))
+            else:
+                receipt = get_object_or_404(
+                    Receipt, pk=receipt_id, company=self.company
+                )
+                try:
+                    link_receipt_to_barter_order(
+                        barter_order=self.object,
+                        receipt=receipt,
+                    )
+                    messages.success(
+                        request, _("Recebimento vinculado ao pedido com sucesso.")
+                    )
+                except ValidationError as exc:
+                    messages.error(request, "; ".join(exc.messages))
+        return redirect(
+            "barter:order_detail",
+            company_id=self.company.pk,
+            order_id=self.object.pk,
+        )
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        order = self.object
+        available_receipts = Receipt.objects.none()
+        if order.delivery_mode == BarterOrder.DeliveryMode.OWN_UNIT and order.delivery_unit_id:
+            linked_ids = order.own_unit_deliveries.values_list("receipt_id", flat=True)
+            available_receipts = (
+                Receipt.objects.filter(
+                    company=self.company,
+                    participant=order.participant,
+                    unit=order.delivery_unit,
+                    crop_year=order.crop_year,
+                )
+                .exclude(pk__in=linked_ids)
+                .exclude(status=Receipt.Status.CANCELLED)
+                .select_related("weighing_ticket")
+                .order_by("-created_at")
+            )
+        ctx.update(
+            {
+                "physical_pct": _pct(order.delivered_physical_kg, order.locked_kg),
+                "financial_pct": _pct(order.settled_financial_kg, order.locked_kg),
+                "available_receipts": available_receipts,
+            }
+        )
+        return ctx
+
+
+class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
+    """List external Trading contracts (CCV + assignment) with fiscal alert counts."""
+
+    model = TradingContract
+    template_name = "barter/contracts_list.html"
+    context_object_name = "contracts"
+
+    def get_queryset(self):
+        qs = (
+            TradingContract.objects.filter(company=self.company)
+            .select_related("participant")
+            .annotate(
+                deliveries_count=Count("deliveries", distinct=True),
+                pending_nfe_count=Count(
+                    "deliveries",
+                    filter=Q(
+                        deliveries__fiscal_status=TradingDelivery.FiscalStatus.PENDING_NFE
+                    ),
+                    distinct=True,
+                ),
+                mismatch_nfe_count=Count(
+                    "deliveries",
+                    filter=Q(
+                        deliveries__fiscal_status=TradingDelivery.FiscalStatus.CONTRACT_MISMATCH
+                    ),
+                    distinct=True,
+                ),
+            )
+            .order_by("-created_at", "-pk")
+        )
+        q = (self.request.GET.get("q") or "").strip()
+        status = (self.request.GET.get("status") or "").strip()
+        crop_year = (self.request.GET.get("crop_year") or "").strip()
+        if q:
+            qs = qs.filter(
+                Q(contract_number__icontains=q)
+                | Q(trading_name__icontains=q)
+                | Q(participant__name__icontains=q)
+            )
+        if status:
+            qs = qs.filter(status=status)
+        if crop_year:
+            qs = qs.filter(crop_year=crop_year)
+        return qs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        all_contracts = TradingContract.objects.filter(company=self.company).exclude(
+            status=TradingContract.Status.CANCELED
+        )
+        agg = all_contracts.aggregate(
+            assigned_kg=Sum("assigned_to_revenda_kg"),
+            delivered_kg=Sum("delivered_physical_kg"),
+            settled_kg=Sum("settled_financial_kg"),
+        )
+        assigned_kg = agg["assigned_kg"] or 0
+        delivered_kg = agg["delivered_kg"] or 0
+        settled_kg = agg["settled_kg"] or 0
+        assigned_brl = sum(
+            (c.assigned_to_revenda_kg / Decimal("60")) * c.price_per_bag_brl
+            for c in all_contracts.only("assigned_to_revenda_kg", "price_per_bag_brl")
+        )
+        settled_brl = (
+            TradingSettlement.objects.filter(
+                trading_contract__company=self.company
+            ).aggregate(total=Sum("net_received_brl"))["total"]
+            or Decimal("0.00")
+        )
+        fiscal_alerts = TradingDelivery.objects.filter(
+            trading_contract__company=self.company,
+            fiscal_status__in=(
+                TradingDelivery.FiscalStatus.PENDING_NFE,
+                TradingDelivery.FiscalStatus.CONTRACT_MISMATCH,
+            ),
+        ).count()
+
+        contracts = list(ctx["contracts"])
+        for contract in contracts:
+            contract.physical_pct = _pct(
+                contract.delivered_physical_kg, contract.assigned_to_revenda_kg
+            )
+            contract.financial_pct = _pct(
+                contract.settled_financial_kg, contract.assigned_to_revenda_kg
+            )
+
+        ctx.update(
+            {
+                "contracts": contracts,
+                "status_choices": TradingContract.Status.choices,
+                "crop_years": list(
+                    TradingContract.objects.filter(company=self.company)
+                    .values_list("crop_year", flat=True)
+                    .distinct()
+                    .order_by("-crop_year")
+                ),
+                "filters": {
+                    "q": self.request.GET.get("q", ""),
+                    "status": self.request.GET.get("status", ""),
+                    "crop_year": self.request.GET.get("crop_year", ""),
+                },
+                "kpis": {
+                    "count": all_contracts.count(),
+                    "assigned_bags": kg_to_bags(assigned_kg),
+                    "delivered_bags": kg_to_bags(delivered_kg),
+                    "settled_bags": kg_to_bags(settled_kg),
+                    "pending_financial_bags": kg_to_bags(max(0, assigned_kg - settled_kg)),
+                    "assigned_brl": assigned_brl,
+                    "settled_brl": settled_brl,
+                    "fiscal_alerts": fiscal_alerts,
+                },
+            }
+        )
+        return ctx
+
+
+class TradingContractCreateView(ActiveCompanyRequiredMixin, CreateView):
+    """Create a new TradingContract (CCV + assignment) for the active company."""
+
+    model = TradingContract
+    form_class = TradingContractForm
+    template_name = "barter/contract_form.html"
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["company"] = self.company
+        return kwargs
+
+    def form_valid(self, form: TradingContractForm) -> HttpResponse:
+        form.instance.company = self.company
+        form.instance.created_by = self.request.user
+        response = super().form_valid(form)
+        messages.success(self.request, _("Contrato na Trading cadastrado com sucesso."))
+        return response
+
+    def get_success_url(self) -> str:
+        return reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": self.object.pk},
+        )
+
+
+class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
+    """Grain-desk command center for one TradingContract (allocations, romaneios, NF-e, settlements)."""
+
+    model = TradingContract
+    template_name = "barter/contract_detail.html"
+    context_object_name = "contract"
+    pk_url_kwarg = "contract_id"
+
+    def get_queryset(self):
+        return (
+            TradingContract.objects.filter(company=self.company)
+            .select_related("participant", "created_by")
+            .prefetch_related(
+                "allocations__barter_order",
+                "deliveries",
+                "settlements__deliveries",
+                "settlements__order_allocations__barter_order",
+                "settlements__cpr_allocations__cpr",
+            )
+        )
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        self.object = self.get_object()
+        action = request.POST.get("action")
+
+        if action == "allocate_order":
+            alloc_form = TradingContractAllocationForm(
+                request.POST, trading_contract=self.object
+            )
+            if alloc_form.is_valid():
+                alloc_form.save()
+                messages.success(request, _("Pedido alocado ao contrato com sucesso."))
+                return redirect(
+                    "barter:contract_detail",
+                    company_id=self.company.pk,
+                    contract_id=self.object.pk,
+                )
+            return self.render_to_response(self.get_context_data(alloc_form=alloc_form))
+
+        if action == "record_delivery":
+            delivery_form = TradingDeliveryForm(
+                request.POST, request.FILES, trading_contract=self.object
+            )
+            if delivery_form.is_valid():
+                cd = delivery_form.cleaned_data
+                try:
+                    record_trading_delivery(
+                        trading_contract=self.object,
+                        romaneio_number=cd["romaneio_number"],
+                        delivered_at=cd["delivered_at"],
+                        truck_plate=cd.get("truck_plate", ""),
+                        gross_weight_kg=cd["gross_weight_kg"],
+                        tare_kg=cd["tare_kg"],
+                        moisture_deduction_kg=cd.get("moisture_deduction_kg") or 0,
+                        impurity_deduction_kg=cd.get("impurity_deduction_kg") or 0,
+                        damaged_deduction_kg=cd.get("damaged_deduction_kg") or 0,
+                        other_deductions_kg=cd.get("other_deductions_kg") or 0,
+                        romaneio_document=cd.get("romaneio_document"),
+                        nfe_access_key=cd.get("nfe_access_key", ""),
+                        nfe_number=cd.get("nfe_number", ""),
+                        nfe_contract_ref=cd.get("nfe_contract_ref", ""),
+                        nfe_document=cd.get("nfe_document"),
+                        created_by=request.user,
+                    )
+                    messages.success(request, _("Romaneio registrado com sucesso."))
+                    return redirect(
+                        "barter:contract_detail",
+                        company_id=self.company.pk,
+                        contract_id=self.object.pk,
+                    )
+                except ValidationError as exc:
+                    _attach_validation_errors(delivery_form, exc)
+            return self.render_to_response(
+                self.get_context_data(delivery_form=delivery_form)
+            )
+
+        if action == "attach_nfe":
+            delivery_id = request.POST.get("delivery_id")
+            delivery = get_object_or_404(
+                TradingDelivery, pk=delivery_id, trading_contract=self.object
+            )
+            nfe_form = AttachDeliveryNFeForm(request.POST, request.FILES)
+            if nfe_form.is_valid():
+                cd = nfe_form.cleaned_data
+                try:
+                    attach_delivery_nfe(
+                        delivery=delivery,
+                        nfe_access_key=cd["nfe_access_key"],
+                        nfe_number=cd.get("nfe_number", ""),
+                        nfe_contract_ref=cd["nfe_contract_ref"],
+                        nfe_document=cd.get("nfe_document"),
+                    )
+                    messages.success(request, _("NF-e vinculada ao romaneio."))
+                    return redirect(
+                        "barter:contract_detail",
+                        company_id=self.company.pk,
+                        contract_id=self.object.pk,
+                    )
+                except ValidationError as exc:
+                    _attach_validation_errors(nfe_form, exc)
+            return self.render_to_response(
+                self.get_context_data(
+                    nfe_form=nfe_form, nfe_delivery_id=delivery.pk
+                )
+            )
+
+        if action == "record_settlement":
+            settlement_form = TradingSettlementForm(
+                request.POST, request.FILES, trading_contract=self.object
+            )
+            if settlement_form.is_valid():
+                cd = settlement_form.cleaned_data
+                try:
+                    record_trading_settlement(
+                        trading_contract=self.object,
+                        settled_at=cd["settled_at"],
+                        settled_kg=cd["settled_kg"],
+                        gross_amount_brl=cd["gross_amount_brl"],
+                        withholdings_brl=cd.get("withholdings_brl") or 0,
+                        deliveries=cd.get("deliveries") or (),
+                        payment_reference=cd.get("payment_reference", ""),
+                        payment_proof=cd.get("payment_proof"),
+                        notes=cd.get("notes", ""),
+                        created_by=request.user,
+                    )
+                    messages.success(
+                        request,
+                        _("Liquidação financeira registrada e abatida nos pedidos/CPRs."),
+                    )
+                    return redirect(
+                        "barter:contract_detail",
+                        company_id=self.company.pk,
+                        contract_id=self.object.pk,
+                    )
+                except ValidationError as exc:
+                    _attach_validation_errors(settlement_form, exc)
+            return self.render_to_response(
+                self.get_context_data(settlement_form=settlement_form)
+            )
+
+        return redirect(
+            "barter:contract_detail",
+            company_id=self.company.pk,
+            contract_id=self.object.pk,
+        )
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        contract = self.object
+        ctx.setdefault(
+            "alloc_form",
+            TradingContractAllocationForm(trading_contract=contract),
+        )
+        ctx.setdefault(
+            "delivery_form",
+            TradingDeliveryForm(trading_contract=contract),
+        )
+        ctx.setdefault("nfe_form", AttachDeliveryNFeForm())
+        ctx.setdefault(
+            "settlement_form",
+            TradingSettlementForm(trading_contract=contract),
+        )
+        ctx.update(
+            {
+                "physical_pct": _pct(
+                    contract.delivered_physical_kg, contract.assigned_to_revenda_kg
+                ),
+                "financial_pct": _pct(
+                    contract.settled_financial_kg, contract.assigned_to_revenda_kg
+                ),
+            }
+        )
+        return ctx
+
+
+class CPRListView(ActiveCompanyRequiredMixin, ListView):
+    """List physical CPR guarantees with priority and settlement progress."""
+
+    model = CPR
+    template_name = "barter/cprs_list.html"
+    context_object_name = "cprs"
+
+    def get_queryset(self):
+        qs = (
+            CPR.objects.filter(company=self.company)
+            .select_related("participant", "delivery_unit")
+            .prefetch_related("orders")
+            .order_by("priority", "due_date", "pk")
+        )
+        q = (self.request.GET.get("q") or "").strip()
+        status = (self.request.GET.get("status") or "").strip()
+        crop_year = (self.request.GET.get("crop_year") or "").strip()
+        if q:
+            qs = qs.filter(
+                Q(cpr_number__icontains=q)
+                | Q(participant__name__icontains=q)
+                | Q(crop_year__icontains=q)
+            )
+        if status:
+            qs = qs.filter(status=status)
+        if crop_year:
+            qs = qs.filter(crop_year=crop_year)
+        return qs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        all_cprs = CPR.objects.filter(company=self.company).exclude(
+            status=CPR.Status.CANCELED
+        )
+        agg = all_cprs.aggregate(
+            initial_kg=Sum("initial_kg"),
+            settled_kg=Sum("settled_kg"),
+        )
+        initial_kg = agg["initial_kg"] or 0
+        settled_kg = agg["settled_kg"] or 0
+
+        cprs = list(ctx["cprs"])
+        for cpr in cprs:
+            cpr.settled_pct = _pct(cpr.settled_kg, cpr.initial_kg)
+
+        ctx.update(
+            {
+                "cprs": cprs,
+                "status_choices": CPR.Status.choices,
+                "crop_years": list(
+                    CPR.objects.filter(company=self.company)
+                    .values_list("crop_year", flat=True)
+                    .distinct()
+                    .order_by("-crop_year")
+                ),
+                "filters": {
+                    "q": self.request.GET.get("q", ""),
+                    "status": self.request.GET.get("status", ""),
+                    "crop_year": self.request.GET.get("crop_year", ""),
+                },
+                "kpis": {
+                    "count": all_cprs.count(),
+                    "initial_bags": kg_to_bags(initial_kg),
+                    "settled_bags": kg_to_bags(settled_kg),
+                    "outstanding_bags": kg_to_bags(max(0, initial_kg - settled_kg)),
+                    "overdue_count": all_cprs.filter(status=CPR.Status.OVERDUE).count(),
+                },
+            }
+        )
+        return ctx
+
+
+class CPRCreateView(ActiveCompanyRequiredMixin, CreateView):
+    """Create a new CPR guarantee for the active company."""
+
+    model = CPR
+    form_class = CPRForm
+    template_name = "barter/cpr_form.html"
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["company"] = self.company
+        return kwargs
+
+    def form_valid(self, form: CPRForm) -> HttpResponse:
+        form.instance.company = self.company
+        form.instance.created_by = self.request.user
+        response = super().form_valid(form)
+        messages.success(self.request, _("CPR cadastrada com sucesso."))
+        return response
+
+    def get_success_url(self) -> str:
+        return reverse(
+            "barter:cpr_detail",
+            kwargs={"company_id": self.company.pk, "cpr_id": self.object.pk},
+        )
+
+
+class CPRDetailView(ActiveCompanyRequiredMixin, DetailView):
+    """Inspect a CPR guarantee, linked orders, and settlement history."""
+
+    model = CPR
+    template_name = "barter/cpr_detail.html"
+    context_object_name = "cpr"
+    pk_url_kwarg = "cpr_id"
+
+    def get_queryset(self):
+        return (
+            CPR.objects.filter(company=self.company)
+            .select_related("participant", "delivery_unit", "created_by")
+            .prefetch_related(
+                "orders",
+                "settlement_allocations__settlement__trading_contract",
+            )
+        )
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        cpr = self.object
+        ctx["settled_pct"] = _pct(cpr.settled_kg, cpr.initial_kg)
+        return ctx

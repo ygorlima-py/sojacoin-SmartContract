@@ -32,7 +32,8 @@ from barter.services import (
     sync_completed_batch_to_barter,
     sync_confirmed_receipt_to_barter,
 )
-from companies.models import Company, Unit
+from django.urls import reverse
+from companies.models import Company, CompanyMembership, Unit
 from issuance_batches.models import IssuanceBatch
 from participants.models import Participant
 from receipts.models import Receipt, ReceiptDocument, WeighingTicket
@@ -473,3 +474,163 @@ class BarterWorkflowTests(TestCase):
         self.assertEqual(order.status, BarterOrder.Status.SETTLED)
         self.assertEqual(cpr.settled_kg, 30_000)
         self.assertEqual(cpr.status, CPR.Status.SETTLED)
+
+
+
+class BarterViewTests(TestCase):
+    """Verify company-scoped views and sidebar links without requiring warehouse units."""
+
+    def setUp(self) -> None:
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(
+            username="barter-ui-user",
+            password="test-password",
+        )
+        # Company intentionally has NO Units to verify triangular barter access.
+        self.company = Company.objects.create(
+            legal_name="Revenda Sem Armazem Ltda",
+            cnpj="11444777000323",
+            active=True,
+        )
+        CompanyMembership.objects.create(
+            company=self.company,
+            user=self.user,
+            active=True,
+        )
+        self.other_company = Company.objects.create(
+            legal_name="Empresa Terceira Ltda",
+            cnpj="11444777000404",
+            active=True,
+        )
+        self.participant = Participant.objects.create(
+            company=self.company,
+            name="Produtor Triangular",
+            wallet_address="0x" + "55" * 20,
+            created_by=self.user,
+        )
+        self.client.force_login(self.user)
+
+    def test_views_work_without_units_and_block_unrelated_company(self) -> None:
+        orders_url = reverse("barter:orders_list", kwargs={"company_id": self.company.pk})
+        contracts_url = reverse("barter:contracts_list", kwargs={"company_id": self.company.pk})
+        cprs_url = reverse("barter:cprs_list", kwargs={"company_id": self.company.pk})
+
+        resp = self.client.get(orders_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, contracts_url)
+        self.assertContains(resp, cprs_url)
+
+        # Cross-company access must be blocked.
+        other_url = reverse("barter:orders_list", kwargs={"company_id": self.other_company.pk})
+        self.assertIn(self.client.get(other_url).status_code, (403, 404))
+
+        # Create order via POST.
+        create_order_url = reverse("barter:order_create", kwargs={"company_id": self.company.pk})
+        resp = self.client.post(
+            create_order_url,
+            {
+                "order_number": "PED-UI-01",
+                "participant": self.participant.pk,
+                "crop_year": "2025/2026",
+                "delivery_mode": BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+                "locked_price_per_bag_brl": "120.00",
+                "locked_bags": "1000",
+                "due_date": (timezone.localdate() + timedelta(days=60)).isoformat(),
+                "package_description": "Pacote soja",
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        order = BarterOrder.objects.get(company=self.company, order_number="PED-UI-01")
+        self.assertEqual(order.locked_kg, 60_000)
+        self.assertEqual(order.package_value_brl, Decimal("120000.00"))
+        self.assertEqual(self.client.get(resp["Location"]).status_code, 200)
+
+        # Create TradingContract and manage delivery + settlement via POST.
+        create_contract_url = reverse(
+            "barter:contract_create", kwargs={"company_id": self.company.pk}
+        )
+        resp = self.client.post(
+            create_contract_url,
+            {
+                "participant": self.participant.pk,
+                "trading_name": "Cargill",
+                "trading_cnpj": "60498706000157",
+                "contract_number": "CCV-UI-99",
+                "delivery_location": "Porto Velho - RO",
+                "crop_year": "2025/2026",
+                "total_contract_kg": "60000",
+                "assigned_to_revenda_kg": "60000",
+                "price_per_bag_brl": "120.00",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        contract_detail_url = resp["Location"]
+        self.assertEqual(self.client.get(contract_detail_url).status_code, 200)
+
+        # Allocate order + record delivery + record settlement.
+        self.assertEqual(
+            self.client.post(
+                contract_detail_url,
+                {
+                    "action": "allocate_order",
+                    "barter_order": order.pk,
+                    "allocated_kg": "60000",
+                },
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post(
+                contract_detail_url,
+                {
+                    "action": "record_delivery",
+                    "romaneio_number": "ROM-UI-1",
+                    "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                    "gross_weight_kg": "70000",
+                    "tare_kg": "10000",
+                    "moisture_deduction_kg": "0",
+                    "impurity_deduction_kg": "0",
+                    "damaged_deduction_kg": "0",
+                    "other_deductions_kg": "0",
+                    "nfe_access_key": "7" * 44,
+                    "nfe_number": "9001",
+                    "nfe_contract_ref": "CCV-UI-99",
+                },
+            ).status_code,
+            302,
+        )
+        self.assertEqual(
+            self.client.post(
+                contract_detail_url,
+                {
+                    "action": "record_settlement",
+                    "settled_at": timezone.localdate().isoformat(),
+                    "settled_kg": "60000",
+                    "gross_amount_brl": "120000.00",
+                    "withholdings_brl": "3600.00",
+                    "payment_reference": "TED-UI-1",
+                },
+            ).status_code,
+            302,
+        )
+        order.refresh_from_db()
+        self.assertEqual(order.status, BarterOrder.Status.SETTLED)
+
+        # Create CPR via POST.
+        resp = self.client.post(
+            reverse("barter:cpr_create", kwargs={"company_id": self.company.pk}),
+            {
+                "cpr_number": "CPR-UI-1",
+                "participant": self.participant.pk,
+                "crop_year": "2025/2026",
+                "initial_kg": "60000",
+                "due_date": (timezone.localdate() + timedelta(days=60)).isoformat(),
+                "priority": "1",
+                "orders": [order.pk],
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        self.assertEqual(self.client.get(resp["Location"]).status_code, 200)
+        self.assertEqual(self.client.get(contracts_url).status_code, 200)
+        self.assertEqual(self.client.get(cprs_url).status_code, 200)

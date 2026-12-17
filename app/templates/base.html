@@ -84,18 +84,24 @@
                             <span>{% translate "BARTER" %}</span>
                         </h2>
                         <div class="ml-3 mt-1 pl-2">
-                            <span class="flex min-h-[34px] cursor-not-allowed items-center gap-[9px] rounded-[6px] px-2.5 py-1 text-[12.5px] font-medium text-[#8A948B]" aria-disabled="true" title="{% translate 'Em implementação' %}">
-                                <i class="fa-solid fa-boxes-packing w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
-                                <span>{% translate "Pedidos" %}</span>
-                            </span>
-                            <span class="flex min-h-[34px] cursor-not-allowed items-center gap-[9px] rounded-[6px] px-2.5 py-1 text-[12.5px] font-medium text-[#8A948B]" aria-disabled="true" title="{% translate 'Em implementação' %}">
-                                <i class="fa-solid fa-file-signature w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
-                                <span>{% translate "Contratos Trading" %}</span>
-                            </span>
-                            <span class="flex min-h-[34px] cursor-not-allowed items-center gap-[9px] rounded-[6px] px-2.5 py-1 text-[12.5px] font-medium text-[#8A948B]" aria-disabled="true" title="{% translate 'Em implementação' %}">
-                                <i class="fa-solid fa-file-lines w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
-                                <span>{% translate "CPRs" %}</span>
-                            </span>
+                            {% if nav_company_id %}
+                                <a href="{% url 'barter:orders_list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'barter' and 'order' in request.resolver_match.url_name %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
+                                    <i class="fa-solid fa-boxes-packing w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
+                                    <span>{% translate "Pedidos" %}</span>
+                                </a>
+                                <a href="{% url 'barter:contracts_list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'barter' and 'contract' in request.resolver_match.url_name %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
+                                    <i class="fa-solid fa-file-signature w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
+                                    <span>{% translate "Contratos Trading" %}</span>
+                                </a>
+                                <a href="{% url 'barter:cprs_list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'barter' and 'cpr' in request.resolver_match.url_name %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
+                                    <i class="fa-solid fa-file-lines w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
+                                    <span>{% translate "CPRs" %}</span>
+                                </a>
+                            {% else %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-boxes-packing w-[15px] shrink-0 text-center text-[12px]" label="Pedidos" %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-file-signature w-[15px] shrink-0 text-center text-[12px]" label="Contratos Trading" %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-file-lines w-[15px] shrink-0 text-center text-[12px]" label="CPRs" %}
+                            {% endif %}
                         </div>
                     </section>
 

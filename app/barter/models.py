@@ -89,6 +89,11 @@ class BarterOrder(TimestampedModel):
     order_number = models.CharField(_("Número do pedido"), max_length=64)
     crop_year = models.CharField(_("Safra"), max_length=32)
     package_description = models.TextField(_("Descrição do pacote de insumos"), blank=True)
+    order_document = models.FileField(
+        _("Documento do pedido (PDF ou foto)"),
+        upload_to=barter_document_upload_path,
+        blank=True,
+    )
     package_value_brl = models.DecimalField(
         _("Valor do pacote (R$)"), max_digits=14, decimal_places=2
     )
