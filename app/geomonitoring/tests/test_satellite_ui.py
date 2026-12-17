@@ -200,6 +200,14 @@ class ErpSatelliteUiTests(TestCase):
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "NDVI 0,78")
+        self.assertContains(response, "max-h-[420px]")
+        self.assertContains(response, "Talhões que pedem atenção")
+        self.assertContains(response, "Cobertura atual (ha)")
+        self.assertContains(response, "Compliance da propriedade")
+        self.assertContains(response, "Histórico do uso do solo")
+        self.assertContains(response, "farm-vigor-chart-payload")
+        self.assertContains(response, "index-help-modal")
+        self.assertContains(response, 'data-index-help="farm_vigor_chart"')
         self.assertNotContains(response, "farm-climate-chart-payload")
 
     def test_season_comparison_endpoint_returns_json_and_validates_params(self) -> None:

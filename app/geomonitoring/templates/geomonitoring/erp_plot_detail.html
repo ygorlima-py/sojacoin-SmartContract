@@ -603,53 +603,7 @@
     </section>
 </div>
 
-<div
-    id="index-help-modal"
-    data-geo-modal
-    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="index-help-modal-title"
->
-    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
-        <div class="flex items-start justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#F3D8B6] bg-[#FFFDF8] text-[16px] text-[#D97706]" aria-hidden="true">
-                    <i class="fa-solid fa-circle-question"></i>
-                </span>
-                <div>
-                    <h3 id="index-help-modal-title" class="text-[15px] font-semibold text-[#17211A]">NDRE</h3>
-                    <p id="index-help-modal-subtitle" class="mt-0.5 text-[12px] text-[#657268]"></p>
-                </div>
-            </div>
-            <button
-                type="button"
-                data-geo-close-modal
-                aria-label="{% translate 'Fechar explicação' %}"
-                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-            </button>
-        </div>
-
-        <p id="index-help-modal-body" class="mt-4 text-[13px] leading-relaxed text-[#344238]"></p>
-
-        <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px]">
-            <p class="font-semibold text-[#17211A]">{% translate "Faixa de referência" %}</p>
-            <p id="index-help-modal-range" class="mt-0.5 text-[#5C685E]"></p>
-        </div>
-
-        <div class="mt-5 flex justify-end">
-            <button
-                type="button"
-                data-geo-close-modal
-                class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                {% translate "Fechar" %}
-            </button>
-        </div>
-    </div>
-</div>
+{% include "geomonitoring/partials/_index_help_modal.html" %}
 
 {% if can_manage_geomonitoring %}
 <div

@@ -10,6 +10,7 @@ from geomonitoring.services.farms import (
     delete_farm_property,
     update_farm_property,
 )
+from geomonitoring.services.insights import recompute_plot_insights
 from geomonitoring.services.geo_import import (
     iter_geo_file_batches,
     parse_geo_file,
@@ -105,6 +106,7 @@ __all__ = [
     "iter_geo_file_batches",
     "parse_geo_file",
     "parse_geojson_payload",
+    "recompute_plot_insights",
     "resolve_sync_target_ufs",
     "run_plot_compliance_check",
     "run_scheduled_satellite_collection",

@@ -6,8 +6,8 @@ GeoJSON FeatureCollection serialization inside services rather than Django views
 
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import timedelta
-from decimal import Decimal
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 import json
 from typing import Any
 
@@ -24,6 +24,7 @@ from geomonitoring.models import (
     ComplianceCheck,
     FarmProperty,
     FieldPlot,
+    PlotInsight,
     PlotLandUseHistory,
     PlotOpticalObservation,
     PlotSarObservation,
@@ -36,7 +37,7 @@ from geomonitoring.rules import (
     visible_plots_for_user,
 )
 from geomonitoring.services.compliance import build_compliance_overlaps_geojson
-from geomonitoring.services.insights import classify_coverage_stage
+from geomonitoring.services.insights import classify_coverage_stage, recompute_plot_insights
 from geomonitoring.services.season_history import (
     get_cached_season_comparison,
     resolve_live_season_job,
@@ -46,6 +47,9 @@ from geomonitoring.types import (
     ErpFarmDetailData,
     ErpMonitoringDashboardData,
     ErpPlotDetailData,
+    FarmAttentionRow,
+    FarmCoverageBucket,
+    FarmInsightSummary,
     FarmPlotSummaryRow,
     FarmSummaryRow,
     SeasonWindowConfig,
@@ -161,6 +165,8 @@ def get_erp_farm_detail(
     user: AbstractBaseUser | None,
     company: Company,
     farm_id: int,
+    *,
+    compare_plot_id: int | None = None,
 ) -> ErpFarmDetailData:
     """Load one company `FarmProperty` and its plots with Leaflet GeoJSON payloads."""
     farm = get_object_or_404(
@@ -235,6 +241,26 @@ def get_erp_farm_detail(
     }
     total_area_ha = sum((plot.area_ha for plot in plots), start=Decimal("0.0000"))
     active_monitoring_plots = sum(1 for plot in plots if plot.is_monitoring_active)
+    insights_by_plot = (
+        {
+            insight.field_plot_id: insight
+            for insight in PlotInsight.objects.filter(field_plot__in=plots)
+        }
+        if plots
+        else {}
+    )
+    if plots and len(insights_by_plot) < len(plots):
+        recompute_plot_insights(plots)
+        insights_by_plot = {
+            insight.field_plot_id: insight
+            for insight in PlotInsight.objects.filter(field_plot__in=plots)
+        }
+    valid_compare_id = compare_plot_id if any(p.pk == compare_plot_id for p in plots) else None
+    insight_summary = _build_farm_insight_summary(plots, insights_by_plot, total_area_ha)
+    farm_vigor_chart_payload = _build_farm_vigor_chart_payload(
+        plots,
+        compare_plot_id=valid_compare_id,
+    )
 
     return ErpFarmDetailData(
         actor_context=context,
@@ -253,6 +279,9 @@ def get_erp_farm_detail(
             else None
         ),
         plot_rows=plot_rows,
+        insight_summary=insight_summary,
+        farm_vigor_chart_payload=farm_vigor_chart_payload,
+        compare_plot_id=valid_compare_id,
     )
 
 
@@ -637,3 +666,220 @@ def _build_land_use_rows(
             }
         )
     return tuple(rows)
+
+
+_INSIGHT_SEVERITY_ORDER: dict[str, int] = {
+    PlotInsight.AlertLevel.CRITICAL: 3,
+    PlotInsight.AlertLevel.WARNING: 2,
+    PlotInsight.AlertLevel.INFO: 1,
+    PlotInsight.AlertLevel.NONE: 0,
+}
+
+_COVERAGE_STAGE_ORDER: tuple[tuple[str, str], ...] = (
+    (PlotInsight.CoverageStage.DENSE_CANOPY, str(_("Dossel fechado / Pico vegetativo"))),
+    (PlotInsight.CoverageStage.VEGETATIVE, str(_("Crescimento vegetativo"))),
+    (PlotInsight.CoverageStage.EMERGENCE, str(_("Emergência / Desenvolvimento inicial"))),
+    (PlotInsight.CoverageStage.BARE_SOIL, str(_("Solo exposto / Pré-plantio"))),
+    (PlotInsight.CoverageStage.NO_READING, str(_("Sem leitura"))),
+)
+
+
+def _weighted_pct(
+    insights: Iterable[PlotInsight],
+    area_by_plot: dict[int, Decimal],
+    attr: str,
+) -> Decimal | None:
+    """Compute area-weighted average percentage for `attr` across plots that have it."""
+    weighted_sum = Decimal("0")
+    weight_total = Decimal("0")
+    for item in insights:
+        val = getattr(item, attr)
+        area = area_by_plot.get(item.field_plot_id, Decimal("0"))
+        if val is not None and area > 0:
+            weighted_sum += val * area
+            weight_total += area
+    if weight_total <= 0:
+        return None
+    return (weighted_sum / weight_total).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+
+
+def _build_farm_insight_summary(
+    plots: Sequence[FieldPlot],
+    insights_by_plot: dict[int, PlotInsight],
+    total_area_ha: Decimal,
+) -> FarmInsightSummary:
+    """Aggregate precomputed `PlotInsight` rows into farm-level totals and attention queue."""
+    area_by_plot = {p.pk: (p.area_ha or Decimal("0")) for p in plots}
+    stage_counts: dict[str, int] = defaultdict(int)
+    stage_areas: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+    compliance_areas: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+    attention_candidates: list[FarmAttentionRow] = []
+    latest_optical_date: date | None = None
+    eudr_alert_plots = 0
+
+    for plot in plots:
+        area = plot.area_ha or Decimal("0")
+        insight = insights_by_plot.get(plot.pk)
+        if insight is None:
+            stage_counts[PlotInsight.CoverageStage.NO_READING] += 1
+            stage_areas[PlotInsight.CoverageStage.NO_READING] += area
+            compliance_areas["unchecked"] += area
+            continue
+
+        stage_counts[insight.coverage_stage] += 1
+        stage_areas[insight.coverage_stage] += area
+
+        comp_key = insight.compliance_status or "unchecked"
+        compliance_areas[comp_key] += area
+        if insight.eudr_alert:
+            eudr_alert_plots += 1
+
+        if insight.latest_observed_at is not None and (
+            latest_optical_date is None or insight.latest_observed_at > latest_optical_date
+        ):
+            latest_optical_date = insight.latest_observed_at
+
+        if insight.alert_level != PlotInsight.AlertLevel.NONE:
+            reasons = tuple(
+                str(r.get("message", ""))
+                for r in (insight.alert_reasons or [])
+                if isinstance(r, dict) and r.get("message")
+            )
+            attention_candidates.append(
+                FarmAttentionRow(
+                    plot_id=plot.pk,
+                    plot_name=plot.name,
+                    area_ha=area,
+                    alert_level=insight.alert_level,
+                    reasons=reasons,
+                )
+            )
+
+    attention_candidates.sort(
+        key=lambda row: (-_INSIGHT_SEVERITY_ORDER.get(row.alert_level, 0), -row.area_ha, row.plot_name)
+    )
+
+    coverage_buckets: list[FarmCoverageBucket] = []
+    for stage_key, stage_label in _COVERAGE_STAGE_ORDER:
+        area_val = stage_areas[stage_key].quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        pct = (
+            ((area_val / total_area_ha) * Decimal("100")).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+            if total_area_ha > 0
+            else Decimal("0.0")
+        )
+        coverage_buckets.append(
+            FarmCoverageBucket(
+                stage=stage_key,
+                label=stage_label,
+                plot_count=stage_counts[stage_key],
+                area_ha=area_val,
+                pct_of_total=pct,
+            )
+        )
+
+    lu_insights = [i for i in insights_by_plot.values() if i.land_use_year is not None]
+    lu_years = [i.land_use_year for i in lu_insights if i.land_use_year is not None]
+    latest_lu_year = max(lu_years) if lu_years else None
+
+    return FarmInsightSummary(
+        insights_ready_count=len(insights_by_plot),
+        total_plots_count=len(plots),
+        latest_optical_date=latest_optical_date,
+        attention_rows=tuple(attention_candidates[:8]),
+        attention_total_count=len(attention_candidates),
+        coverage_buckets=tuple(coverage_buckets),
+        compliance_clean_ha=compliance_areas[ComplianceCheck.Status.CLEAN].quantize(Decimal("0.01")),
+        compliance_warning_ha=compliance_areas[ComplianceCheck.Status.WARNING].quantize(Decimal("0.01")),
+        compliance_blocked_ha=compliance_areas[ComplianceCheck.Status.BLOCKED].quantize(Decimal("0.01")),
+        compliance_unchecked_ha=compliance_areas["unchecked"].quantize(Decimal("0.01")),
+        land_use_year=latest_lu_year,
+        land_use_soy_pct=_weighted_pct(lu_insights, area_by_plot, "soy_pct"),
+        land_use_other_crops_pct=_weighted_pct(lu_insights, area_by_plot, "other_crops_pct"),
+        land_use_pasture_pct=_weighted_pct(lu_insights, area_by_plot, "pasture_pct"),
+        land_use_native_veg_pct=_weighted_pct(lu_insights, area_by_plot, "native_veg_pct"),
+        eudr_alert_plots=eudr_alert_plots,
+    )
+
+
+def _build_farm_vigor_chart_payload(
+    plots: Sequence[FieldPlot],
+    *,
+    compare_plot_id: int | None = None,
+    lookback_days: int = 180,
+) -> dict[str, Any]:
+    """Build area-weighted weekly farm NDVI series (only weeks with >=50% area coverage)."""
+    if not plots:
+        return {
+            "labels": [],
+            "dates": [],
+            "farm_ndvi": [],
+            "covered_pct": [],
+            "compare_ndvi": [],
+            "has_points": False,
+        }
+
+    raw_cutoff = timezone.localdate() - timedelta(days=lookback_days)
+    cutoff = raw_cutoff - timedelta(days=raw_cutoff.weekday())
+    area_by_plot = {p.pk: (p.area_ha or Decimal("0")) for p in plots}
+    monitored_area = sum(
+        (p.area_ha or Decimal("0") for p in plots if p.is_monitoring_active),
+        start=Decimal("0"),
+    )
+    if monitored_area <= 0:
+        monitored_area = sum(area_by_plot.values(), start=Decimal("0"))
+
+    obs_qs = (
+        PlotOpticalObservation.objects.filter(
+            field_plot__in=plots,
+            series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
+            observed_at__gte=cutoff,
+            ndvi_mean__isnull=False,
+        )
+        .order_by("observed_at", "created_at")
+        .values_list("field_plot_id", "observed_at", "ndvi_mean")
+    )
+
+    weekly_by_plot: dict[date, dict[int, Decimal]] = defaultdict(dict)
+    for plot_id, observed_at, ndvi_val in obs_qs:
+        week_monday = observed_at - timedelta(days=observed_at.weekday())
+        weekly_by_plot[week_monday][plot_id] = ndvi_val
+
+    labels: list[str] = []
+    dates: list[str] = []
+    farm_ndvi: list[float | None] = []
+    covered_pct: list[float] = []
+    compare_ndvi: list[float | None] = []
+
+    for week_monday in sorted(weekly_by_plot):
+        plot_map = weekly_by_plot[week_monday]
+        covered_area = sum((area_by_plot.get(pid, Decimal("0")) for pid in plot_map), start=Decimal("0"))
+        cov_ratio = float(covered_area / monitored_area) if monitored_area > 0 else 0.0
+        labels.append(week_monday.strftime("%d/%m"))
+        dates.append(week_monday.isoformat())
+        covered_pct.append(round(cov_ratio * 100.0, 1))
+
+        if cov_ratio >= 0.5 and covered_area > 0:
+            weighted_val = sum(
+                (val * area_by_plot.get(pid, Decimal("0")) for pid, val in plot_map.items()),
+                start=Decimal("0"),
+            ) / covered_area
+            farm_ndvi.append(round(float(weighted_val), 4))
+        else:
+            farm_ndvi.append(None)
+
+        if compare_plot_id is not None:
+            comp_val = plot_map.get(compare_plot_id)
+            compare_ndvi.append(round(float(comp_val), 4) if comp_val is not None else None)
+
+    compare_name = next((p.name for p in plots if p.pk == compare_plot_id), "")
+    has_points = any(v is not None for v in farm_ndvi) or any(v is not None for v in compare_ndvi)
+    return {
+        "labels": labels,
+        "dates": dates,
+        "farm_ndvi": farm_ndvi,
+        "covered_pct": covered_pct,
+        "compare_plot_id": compare_plot_id,
+        "compare_plot_name": compare_name,
+        "compare_ndvi": compare_ndvi,
+        "has_points": has_points,
+    }

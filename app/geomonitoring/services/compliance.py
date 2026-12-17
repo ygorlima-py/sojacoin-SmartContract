@@ -49,13 +49,18 @@ def run_plot_compliance_check(
 ) -> ComplianceCheckResult:
     """Authorize `actor` for `field_plot` and run a PostGIS socio-environmental check."""
     context = require_plot_access(actor, field_plot, manage=False)
-    return check_polygon_compliance(
+    result = check_polygon_compliance(
         field_plot.geom,
         actor=context.user,
         field_plot=field_plot,
         origin=origin,
         save=save,
     )
+    if save:
+        from geomonitoring.services.insights import recompute_plot_insights
+
+        recompute_plot_insights([field_plot])
+    return result
 
 
 def check_polygon_compliance(

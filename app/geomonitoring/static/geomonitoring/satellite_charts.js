@@ -895,6 +895,61 @@
         }
     }
 
+    function initFarmVigorChart() {
+        var canvas = document.getElementById("farm-vigor-chart");
+        if (!canvas || typeof window.Chart === "undefined") return;
+        var payload = readJsonScript("farm-vigor-chart-payload");
+        if (!payload || !payload.labels || !payload.labels.length) return;
+
+        var datasets = [
+            {
+                label: "Média da fazenda (NDVI)",
+                data: payload.farm_ndvi || [],
+                borderColor: "#1E6B3C",
+                backgroundColor: "rgba(30, 107, 60, 0.12)",
+                borderWidth: 2.5,
+                tension: 0.25,
+                pointRadius: 3,
+                spanGaps: true,
+            },
+        ];
+
+        if (payload.compare_plot_id && Array.isArray(payload.compare_ndvi)) {
+            datasets.push({
+                label: payload.compare_plot_name || "Talhão selecionado",
+                data: payload.compare_ndvi,
+                borderColor: "#D97706",
+                borderDash: [5, 4],
+                borderWidth: 2,
+                tension: 0.25,
+                pointRadius: 2.5,
+                spanGaps: true,
+            });
+        }
+
+        var opts = baseChartOptions("NDVI", 0, 1);
+        opts.plugins.tooltip.callbacks = {
+            title: function (items) {
+                if (!items.length) return "";
+                return "Semana de " + items[0].label;
+            },
+            afterBody: function (items) {
+                if (!items.length) return "";
+                var idx = items[0].dataIndex;
+                var cov = payload.covered_pct && payload.covered_pct[idx];
+                return cov !== null && cov !== undefined
+                    ? "Cobertura da área na semana: " + cov.toFixed(1).replace(".", ",") + "%"
+                    : "";
+            },
+        };
+
+        new window.Chart(canvas.getContext("2d"), {
+            type: "line",
+            data: { labels: payload.labels, datasets: datasets },
+            options: opts,
+        });
+    }
+
     function initIndicesHelpWidget() {
         var titleEl = document.getElementById("index-help-modal-title");
         var subtitleEl = document.getElementById("index-help-modal-subtitle");
@@ -945,6 +1000,36 @@
                 body: "Compara a vegetação nativa registrada no MapBiomas em 2020 com o ano mais recente do talhão. Se houver redução de vegetação nativa após 2020, exibe Alerta pós-2020 — que pode indicar abertura irregular ou apenas variação de borda perto de mata ciliar (resolução de 30 m), servindo como sinal para auditoria.",
                 range: "Lavoura consolidada: 0% de perda nativa pós-2020 · Alerta pós-2020: redução detectada após 2020",
             },
+            farm_attention: {
+                title: "Talhões que pedem atenção",
+                subtitle: "Priorização automática entre os talhões da fazenda",
+                body: "Destaca somente talhões com risco factual: bloqueio ou alerta socioambiental/EUDR, umidade foliar (NDMI) bem abaixo dos demais talhões já fechados, manchas internas com lavoura ativa (NDVI ≥ 0,35) ou mais de 30 dias sem imagem óptica limpa por nuvens.",
+                range: "Crítico: embargo ou EUDR · Atenção: estresse hídrico / lavoura manchada · Info: > 30 dias sem leitura",
+            },
+            farm_coverage: {
+                title: "Cobertura atual (ha)",
+                subtitle: "Foto do estágio vegetativo via Sentinel-2 (10 m)",
+                body: "Agrupa a área de cada talhão pela faixa de NDVI da última leitura óptica válida. Não tenta adivinhar se a planta está crescendo ou secando — mostra objetivamente quanto da fazenda está coberto vs. solo exposto hoje.",
+                range: "Dossel fechado: NDVI ≥ 0,70 · Vegetativo: 0,45–0,69 · Emergência: 0,25–0,44 · Solo exposto: < 0,25",
+            },
+            farm_compliance: {
+                title: "Compliance da propriedade",
+                subtitle: "Soma em hectares dos cruzamentos PostGIS",
+                body: "Consolida a área dos talhões conforme a checagem socioambiental mais recente contra embargos do IBAMA, alertas PRODES, Terras Indígenas (FUNAI) e Unidades de Conservação (ICMBio).",
+                range: "Conforme: 0 sobreposição · Atenção: alerta PRODES · Bloqueado: embargo IBAMA, FUNAI ou ICMBio",
+            },
+            farm_land_use: {
+                title: "Histórico do uso do solo (MapBiomas)",
+                subtitle: "Vocação consolidada da fazenda (ano fechado)",
+                body: "Mostra a composição média ponderada pela área do último ano consolidado do MapBiomas Coleção 9, separando Soja (código 39) de outras lavouras, pastagem e vegetação nativa. Por ser dado anual do último ano publicado, representa o histórico da área e não o plantio em tempo real desta semana.",
+                range: "Ideal para originação/crédito: confirmar histórico agrícola consolidado e ausência de conversão pós-2020",
+            },
+            farm_vigor_chart: {
+                title: "Vigor semanal médio da fazenda (NDVI)",
+                subtitle: "Curva ponderada pela área em hectares",
+                body: "Calcula o NDVI médio semanal da fazenda ponderado pela área de cada talhão. Para evitar que apenas 1 ou 2 talhões sem nuvem distorçam a curva inteira, os pontos da fazenda só aparecem nas semanas em que pelo menos 50% da área monitorada teve leitura limpa. Use \"Comparar talhão\" para enxergar um talhão específico sobre a média da propriedade.",
+                range: "Linha verde: média da fazenda (≥ 50% da área) · Linha laranja tracejada: talhão comparado",
+            },
         };
 
         document.querySelectorAll("[data-index-help]").forEach(function (btn) {
@@ -963,6 +1048,7 @@
     document.addEventListener("DOMContentLoaded", function () {
         initPlotSatelliteCharts();
         initSeasonComparison();
+        initFarmVigorChart();
         initIndicesHelpWidget();
     });
 })();

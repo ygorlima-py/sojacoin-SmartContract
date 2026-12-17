@@ -102,7 +102,14 @@ class ErpFarmDetailView(ErpGeomonitoringContextMixin, View):
     require_manage_access = False
 
     def get(self, request: HttpRequest, company_id: int, farm_id: int) -> HttpResponse:
-        detail = get_erp_farm_detail(request.user, self.company, farm_id)
+        raw_compare = request.GET.get("compare_plot", "").strip()
+        compare_plot_id = int(raw_compare) if raw_compare.isdigit() else None
+        detail = get_erp_farm_detail(
+            request.user,
+            self.company,
+            farm_id,
+            compare_plot_id=compare_plot_id,
+        )
         context = self.get_context_data(detail=detail, farm=detail.farm)
         return render(request, self.template_name, context)
 

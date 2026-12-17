@@ -21,6 +21,7 @@ from geomonitoring.models import (
     PlotOpticalObservation,
     PlotSarObservation,
 )
+from geomonitoring.services.insights import recompute_plot_insights
 from geomonitoring.types import SatelliteSyncSummary, ScheduledCollectionResult
 from integrations.satellite import GoogleEarthEngineConnector
 from integrations.satellite_types import (
@@ -265,6 +266,7 @@ def sync_plot_bundle(
         if include_land_use
         else 0
     )
+    recompute_plot_insights([plot])
 
     return SatelliteSyncSummary(
         optical_saved=optical_saved,
@@ -356,6 +358,7 @@ def trigger_initial_plot_collection(
             if include_land_use
             else 0
         )
+        recompute_plot_insights(active_plots)
 
         return SatelliteSyncSummary(
             optical_saved=optical_saved,
@@ -451,6 +454,8 @@ def run_scheduled_satellite_collection(
                 [p.pk for p in plot_batch],
                 exc,
             )
+
+    recompute_plot_insights(plots)
 
     return ScheduledCollectionResult(
         plots_processed=len(plots),

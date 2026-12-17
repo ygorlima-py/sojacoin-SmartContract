@@ -197,6 +197,50 @@ class ErpMonitoringDashboardData:
 
 
 @dataclass(frozen=True, slots=True)
+class FarmAttentionRow:
+    """One prioritized plot entry displayed in the farm attention queue."""
+
+    plot_id: int
+    plot_name: str
+    area_ha: Decimal
+    alert_level: str
+    reasons: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class FarmCoverageBucket:
+    """Area and plot count aggregated into one canonical coverage stage."""
+
+    stage: str
+    label: str
+    plot_count: int
+    area_ha: Decimal
+    pct_of_total: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class FarmInsightSummary:
+    """Farm-level totals aggregated from precomputed `PlotInsight` rows."""
+
+    insights_ready_count: int
+    total_plots_count: int
+    latest_optical_date: date | None = None
+    attention_rows: tuple[FarmAttentionRow, ...] = ()
+    attention_total_count: int = 0
+    coverage_buckets: tuple[FarmCoverageBucket, ...] = ()
+    compliance_clean_ha: Decimal = Decimal("0.00")
+    compliance_warning_ha: Decimal = Decimal("0.00")
+    compliance_blocked_ha: Decimal = Decimal("0.00")
+    compliance_unchecked_ha: Decimal = Decimal("0.00")
+    land_use_year: int | None = None
+    land_use_soy_pct: Decimal | None = None
+    land_use_other_crops_pct: Decimal | None = None
+    land_use_pasture_pct: Decimal | None = None
+    land_use_native_veg_pct: Decimal | None = None
+    eudr_alert_plots: int = 0
+
+
+@dataclass(frozen=True, slots=True)
 class ErpFarmDetailData:
     """Read model for one company `FarmProperty` and its `FieldPlot`s."""
 
@@ -208,6 +252,9 @@ class ErpFarmDetailData:
     plots_geojson: dict[str, Any]
     farm_point_geojson: dict[str, Any] | None
     plot_rows: tuple[FarmPlotSummaryRow, ...] = ()
+    insight_summary: FarmInsightSummary | None = None
+    farm_vigor_chart_payload: dict[str, Any] = field(default_factory=dict)
+    compare_plot_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

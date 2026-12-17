@@ -34,6 +34,7 @@ Este módulo **não grava transações na blockchain** e foi desenhado para aten
 - **`PlotOpticalObservation`** *(evolution of `NdviObservation`)* — weekly optical time-series (Sentinel-2 + Cloud Score+ + `-15 m` interior buffer) per plot (`field_plot`, `observed_at`, `window_start`, `window_end`, `valid_pixel_pct`, `cloud_score_threshold`, mean/std_dev/p10/p50/p90 for `ndvi`, `ndre`, `evi`, `ndmi`, `bsi`, `nbr`).
 - **`PlotSarObservation`** — Sentinel-1 SAR radar readings separated by orbit (`field_plot`, `observed_at`, `orbit_pass`, `relative_orbit_number`, `vv_db`, `vh_db`, `vh_vv_diff_db`, `dp_rvi`) to detect harvest and structural changes even under cloud cover.
 - **`PlotLandUseHistory`** — annual MapBiomas land-use history (`field_plot`, `mapbiomas_collection`, `year`, `total_area_ha`, `native_veg_ha`, `native_veg_pct`, `agriculture_pct`, `pasture_pct`, `class_breakdown_json`, `native_veg_pct_2020`, `post_2020_native_veg_loss_pct`, `eudr_conversion_alert`).
+- **`PlotInsight`** — precomputed agronomic, compliance, and MapBiomas summary per plot (`field_plot`, `coverage_stage`, `latest_observed_at`, `days_since_optical`, `latest_ndvi`, `latest_ndre`, `latest_ndmi`, `latest_bsi`, `compliance_status`, `eudr_alert`, `soy_pct`, `other_crops_pct`, `pasture_pct`, `native_veg_pct`, `alert_level`, `alert_codes`, `alert_reasons`, `computed_at`).
 
 ---
 

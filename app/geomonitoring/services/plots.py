@@ -170,6 +170,10 @@ def update_field_plot(
                 save=True,
             )
 
+    from geomonitoring.services.insights import recompute_plot_insights
+
+    recompute_plot_insights([field_plot])
+
     should_collect = _should_trigger_initial_collection(
         collect_initial_satellite=collect_initial_satellite,
         satellite_provider=satellite_provider,
@@ -199,8 +203,15 @@ def delete_field_plot(actor: AbstractBaseUser | None, field_plot: FieldPlot) -> 
     """Delete an existing `FieldPlot` after verifying management access, returning its ID."""
     require_plot_access(actor, field_plot, manage=True)
     plot_id = field_plot.pk
+    farm_id = field_plot.farm_property_id
     with transaction.atomic():
         field_plot.delete()
+    if farm_id is not None:
+        remaining = list(FieldPlot.objects.filter(farm_property_id=farm_id).order_by("pk"))
+        if remaining:
+            from geomonitoring.services.insights import recompute_plot_insights
+
+            recompute_plot_insights(remaining)
     return plot_id
 
 
@@ -267,6 +278,10 @@ def _persist_parsed_plots(
             created_plots.append(plot)
 
     total_area_ha = sum((plot.area_ha for plot in created_plots), start=Decimal("0.0000"))
+
+    from geomonitoring.services.insights import recompute_plot_insights
+
+    recompute_plot_insights(created_plots)
     
     if _should_trigger_initial_collection(
         collect_initial_satellite=collect_initial_satellite,
