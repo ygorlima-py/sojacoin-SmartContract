@@ -10,7 +10,7 @@ Convention:
 """
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -567,6 +567,145 @@ class SeasonComparisonResult:
     windows_fetched: int = 0
     windows_cached: int = 0
     windows_failed: int = 0
+
+
+# ---------------------------------------------------------------------------
+# PlotInsight pure calculation contracts
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class InsightThresholds:
+    """Configurable thresholds guarding farm/plot alerts against false positives."""
+
+    bare_soil_max_ndvi: Decimal = Decimal("0.25")
+    emergence_max_ndvi: Decimal = Decimal("0.45")
+    vegetative_max_ndvi: Decimal = Decimal("0.70")
+    canopy_min_ndvi_for_ndmi: Decimal = Decimal("0.55")
+    active_min_ndvi_for_uniformity: Decimal = Decimal("0.35")
+    ndvi_std_dev_alert: Decimal = Decimal("0.12")
+    ndvi_spread_alert: Decimal = Decimal("0.28")
+    ndmi_min_peers: int = 3
+    ndmi_min_delta: Decimal = Decimal("0.10")
+    ndmi_z_threshold: Decimal = Decimal("2.0")
+    stale_optical_days: int = 30
+    missing_optical_grace_days: int = 14
+
+    @classmethod
+    def from_settings(cls) -> "InsightThresholds":
+        """Build thresholds using Django settings overrides when configured."""
+        from django.conf import settings
+
+        return cls(
+            stale_optical_days=int(getattr(settings, "GEOMONITORING_INSIGHT_STALE_DAYS", 30)),
+            ndmi_min_peers=int(getattr(settings, "GEOMONITORING_INSIGHT_NDMI_MIN_PEERS", 3)),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class OpticalSummaryInput:
+    """Pure value representation of a plot's latest valid Sentinel-2 reading."""
+
+    observed_at: date | None = None
+    ndvi_mean: Decimal | None = None
+    ndre_mean: Decimal | None = None
+    ndmi_mean: Decimal | None = None
+    bsi_mean: Decimal | None = None
+    ndvi_std_dev: Decimal | None = None
+    ndvi_p10: Decimal | None = None
+    ndvi_p90: Decimal | None = None
+    valid_pixel_pct: Decimal | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LandUseSummaryInput:
+    """Pure value representation of the latest MapBiomas annual record for a plot."""
+
+    year: int | None = None
+    native_veg_pct: Decimal | None = None
+    agriculture_pct: Decimal | None = None
+    pasture_pct: Decimal | None = None
+    other_pct: Decimal | None = None
+    class_breakdown_json: dict[str, Any] = field(default_factory=dict)
+    post_2020_native_veg_loss_pct: Decimal | None = None
+    eudr_conversion_alert: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class LandUseBreakdown:
+    """Normalized land-use percentages separating Soy (code 39) from other crops."""
+
+    year: int | None = None
+    soy_pct: Decimal | None = None
+    other_crops_pct: Decimal | None = None
+    pasture_pct: Decimal | None = None
+    native_veg_pct: Decimal | None = None
+    other_pct: Decimal | None = None
+    post_2020_loss_pct: Decimal | None = None
+    eudr_alert: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class NdmiPeerBaseline:
+    """Robust farm-level NDMI reference computed across dense-canopy peer plots."""
+
+    peer_count: int
+    median_ndmi: Decimal
+    mad_sigma: Decimal
+    threshold: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class PlotAlertReason:
+    """Structured alert explanation displayed to farm managers and technicians."""
+
+    code: str
+    level: str
+    message: str
+
+    def to_dict(self) -> dict[str, str]:
+        """Serialize alert reason into a JSON-compatible dictionary."""
+        return {"code": self.code, "level": self.level, "message": self.message}
+
+
+@dataclass(frozen=True, slots=True)
+class PlotInsightComputationInput:
+    """All raw per-plot inputs required to compute a `PlotInsight` snapshot."""
+
+    plot_id: int
+    is_monitoring_active: bool = True
+    created_date: date | None = None
+    optical: OpticalSummaryInput | None = None
+    compliance_status: str = ""
+    land_use: LandUseSummaryInput | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class PlotInsightValues:
+    """Computed snapshot ready to persist on `PlotInsight`."""
+
+    plot_id: int
+    coverage_stage: str
+    latest_observed_at: date | None
+    days_since_optical: int | None
+    latest_ndvi: Decimal | None
+    latest_ndre: Decimal | None
+    latest_ndmi: Decimal | None
+    latest_bsi: Decimal | None
+    ndvi_std_dev: Decimal | None
+    ndvi_spread: Decimal | None
+    compliance_status: str
+    eudr_alert: bool
+    land_use_year: int | None
+    soy_pct: Decimal | None
+    other_crops_pct: Decimal | None
+    pasture_pct: Decimal | None
+    native_veg_pct: Decimal | None
+    other_land_use_pct: Decimal | None
+    alert_level: str
+    alert_codes: tuple[str, ...]
+    alert_reasons: tuple[PlotAlertReason, ...]
+    computed_at: datetime
 
 
 # ---------------------------------------------------------------------------

@@ -36,6 +36,7 @@ from geomonitoring.rules import (
     visible_plots_for_user,
 )
 from geomonitoring.services.compliance import build_compliance_overlaps_geojson
+from geomonitoring.services.insights import classify_coverage_stage
 from geomonitoring.services.season_history import (
     get_cached_season_comparison,
     resolve_live_season_job,
@@ -529,14 +530,8 @@ def _classify_vigor_stage(obs: PlotOpticalObservation | None) -> str:
     """Return a plain-language vigor stage label from the latest optical reading."""
     if obs is None or obs.ndvi_mean is None:
         return ""
-    ndvi = obs.ndvi_mean
-    if ndvi < Decimal("0.25"):
-        return _("Solo exposto / Pré-plantio")
-    if ndvi < Decimal("0.45"):
-        return _("Emergência / Desenvolvimento inicial")
-    if ndvi < Decimal("0.70"):
-        return _("Crescimento vegetativo")
-    return _("Dossel fechado / Pico vegetativo")
+    _stage, label = classify_coverage_stage(obs.ndvi_mean)
+    return label
 
 
 def _build_optical_chart_payload(

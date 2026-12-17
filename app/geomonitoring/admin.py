@@ -5,6 +5,7 @@ from geomonitoring.models import (
     ComplianceCheck,
     FarmProperty,
     FieldPlot,
+    PlotInsight,
     PlotLandUseHistory,
     PlotOpticalObservation,
     PlotSarObservation,
@@ -156,6 +157,27 @@ class PlotLandUseHistoryAdmin(admin.ModelAdmin):
         "eudr_conversion_alert",
     )
     list_filter = ("mapbiomas_collection", "year", "eudr_conversion_alert")
+    search_fields = ("field_plot__name",)
+    readonly_fields = ("created_at", "updated_at")
+    raw_id_fields = ("field_plot",)
+
+
+@admin.register(PlotInsight)
+class PlotInsightAdmin(admin.ModelAdmin):
+    """Admin interface for precomputed per-plot agronomic and compliance insights."""
+
+    list_display = (
+        "field_plot",
+        "coverage_stage",
+        "alert_level",
+        "latest_observed_at",
+        "latest_ndvi",
+        "latest_ndmi",
+        "compliance_status",
+        "eudr_alert",
+        "computed_at",
+    )
+    list_filter = ("coverage_stage", "alert_level", "compliance_status", "eudr_alert")
     search_fields = ("field_plot__name",)
     readonly_fields = ("created_at", "updated_at")
     raw_id_fields = ("field_plot",)

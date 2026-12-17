@@ -1127,3 +1127,178 @@ class PlotLandUseHistory(models.Model):
 
     def __str__(self) -> str:
         return f"{self.field_plot.name} — {self.year} ({self.mapbiomas_collection})"
+
+
+def _pct_field(verbose_name: str, help_text: str) -> models.DecimalField:
+    """Create a nullable 2-decimal percentage field in [0, 100]."""
+    return models.DecimalField(
+        verbose_name,
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=help_text,
+    )
+
+
+class PlotInsight(models.Model):
+    """Precomputed agronomic, compliance, and land-use summary row per FieldPlot.
+
+    Populated asynchronously after satellite/compliance updates so farm dashboards
+    with 50+ plots can filter, rank attention items, and sum hectares directly from
+    PostgreSQL without recomputing time-series metrics on page load.
+    """
+
+    class CoverageStage(models.TextChoices):
+        NO_READING = "no_reading", _("Sem leitura")
+        BARE_SOIL = "bare_soil", _("Solo exposto / Pré-plantio")
+        EMERGENCE = "emergence", _("Emergência / Desenvolvimento inicial")
+        VEGETATIVE = "vegetative", _("Crescimento vegetativo")
+        DENSE_CANOPY = "dense_canopy", _("Dossel fechado / Pico vegetativo")
+
+    class AlertLevel(models.TextChoices):
+        NONE = "none", _("Sem alerta")
+        INFO = "info", _("Informativo")
+        WARNING = "warning", _("Atenção")
+        CRITICAL = "critical", _("Crítico")
+
+    field_plot = models.OneToOneField(
+        FieldPlot,
+        on_delete=models.CASCADE,
+        related_name="insight",
+        verbose_name=_("Talhão"),
+        help_text=_("Talhão ao qual este resumo pré-calculado pertence."),
+    )
+    coverage_stage = models.CharField(
+        _("Faixa de cobertura"),
+        max_length=24,
+        choices=CoverageStage.choices,
+        default=CoverageStage.NO_READING,
+        db_index=True,
+        help_text=_("Classificação espectral atual do talhão conforme último NDVI válido."),
+    )
+    latest_observed_at = models.DateField(
+        _("Data da última leitura óptica"),
+        null=True,
+        blank=True,
+        help_text=_("Data da observação Sentinel-2 válida mais recente considerada."),
+    )
+    days_since_optical = models.PositiveIntegerField(
+        _("Dias sem leitura óptica"),
+        null=True,
+        blank=True,
+        help_text=_("Dias entre a leitura óptica válida mais recente e o cálculo do resumo."),
+    )
+    latest_ndvi = _optical_stat_field(
+        _("NDVI mais recente"),
+        _("Média de NDVI na última leitura válida."),
+        min_val=Decimal("-1"),
+        max_val=Decimal("1"),
+    )
+    latest_ndre = _optical_stat_field(
+        _("NDRE mais recente"),
+        _("Média de NDRE na última leitura válida."),
+        min_val=Decimal("-1"),
+        max_val=Decimal("1"),
+    )
+    latest_ndmi = _optical_stat_field(
+        _("NDMI mais recente"),
+        _("Média de NDMI na última leitura válida."),
+        min_val=Decimal("-1"),
+        max_val=Decimal("1"),
+    )
+    latest_bsi = _optical_stat_field(
+        _("BSI mais recente"),
+        _("Média de BSI na última leitura válida."),
+        min_val=Decimal("-1"),
+        max_val=Decimal("1"),
+    )
+    ndvi_std_dev = _optical_stat_field(
+        _("NDVI desvio padrão"), _("Desvio padrão espacial de NDVI na última leitura."), min_val=Decimal("0")
+    )
+    ndvi_spread = _optical_stat_field(
+        _("Amplitude espacial NDVI (p90 - p10)"),
+        _("Diferença entre p90 e p10 de NDVI na última leitura válida."),
+        min_val=Decimal("0"),
+    )
+    compliance_status = models.CharField(
+        _("Status de conformidade"),
+        max_length=16,
+        choices=ComplianceCheck.Status.choices,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=_("Status da checagem socioambiental mais recente do talhão."),
+    )
+    eudr_alert = models.BooleanField(
+        _("Alerta EUDR pós-2020"),
+        default=False,
+        db_index=True,
+        help_text=_("Indica perda relevante de vegetação nativa após 31/12/2020."),
+    )
+    land_use_year = models.PositiveSmallIntegerField(
+        _("Ano base MapBiomas"),
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1985), MaxValueValidator(2100)],
+        help_text=_("Ano mais recente do histórico MapBiomas considerado."),
+    )
+    soy_pct = _pct_field(
+        _("Soja MapBiomas (%)"),
+        _("Percentual do talhão classificado como Soja (código 39) no ano base."),
+    )
+    other_crops_pct = _pct_field(
+        _("Outras lavouras MapBiomas (%)"),
+        _("Percentual de outras classes agrícolas no histórico MapBiomas."),
+    )
+    pasture_pct = _pct_field(
+        _("Pastagem MapBiomas (%)"),
+        _("Percentual do talhão em pastagem no ano base do MapBiomas."),
+    )
+    native_veg_pct = _pct_field(
+        _("Vegetação nativa MapBiomas (%)"),
+        _("Percentual do talhão com vegetação nativa no ano base do MapBiomas."),
+    )
+    other_land_use_pct = _pct_field(
+        _("Outros usos MapBiomas (%)"),
+        _("Percentual das demais classes (água, urbano, infraestrutura etc.)."),
+    )
+    alert_level = models.CharField(
+        _("Nível de alerta"),
+        max_length=16,
+        choices=AlertLevel.choices,
+        default=AlertLevel.NONE,
+        db_index=True,
+        help_text=_("Severidade consolidada para priorização na tela da fazenda."),
+    )
+    alert_codes = models.JSONField(
+        _("Códigos de alerta"),
+        default=list,
+        blank=True,
+        help_text=_("Lista ordenada de códigos objetivos de atenção ativos no talhão."),
+    )
+    alert_reasons = models.JSONField(
+        _("Motivos de alerta"),
+        default=list,
+        blank=True,
+        help_text=_("Lista estruturada com código, nível e explicação legível de cada alerta."),
+    )
+    computed_at = models.DateTimeField(
+        _("Calculado em"),
+        db_index=True,
+        help_text=_("Data e hora em que este resumo foi recalculado."),
+    )
+    created_at = models.DateTimeField(_("Criado em"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("Atualizado em"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("Resumo analítico do talhão")
+        verbose_name_plural = _("Resumos analíticos dos talhões")
+        ordering = ["-computed_at", "-created_at"]
+        indexes = [
+            models.Index(fields=["alert_level", "-computed_at"], name="geo_insight_alert_time_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.field_plot.name} — {self.get_coverage_stage_display()} ({self.get_alert_level_display()})"
