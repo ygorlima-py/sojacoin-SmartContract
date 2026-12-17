@@ -1,3 +1,345 @@
-from django.test import TestCase
+"""Unit tests for barter orders, CPR guarantees, trading deliveries, and settlements."""
 
-# Create your tests here.
+from __future__ import annotations
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.utils import timezone
+
+from barter.models import (
+    CPR,
+    BarterOrder,
+    TradingContract,
+    TradingContractAllocation,
+    TradingDelivery,
+    kg_to_bags,
+)
+from barter.services import (
+    attach_delivery_nfe,
+    recalculate_overdue_statuses,
+    record_trading_delivery,
+    record_trading_settlement,
+)
+from companies.models import Company, Unit
+from participants.models import Participant
+
+
+class BarterWorkflowTests(TestCase):
+    """Verify domain invariants and two-stage abatement across direct and triangular barter."""
+
+    def setUp(self) -> None:
+        user_model = get_user_model()
+        self.user = user_model.objects.create_user(
+            username="barter-operator",
+            password="test-password",
+        )
+        self.company = Company.objects.create(
+            legal_name="Revenda Agro MT Ltda",
+            cnpj="11444777000323",
+        )
+        self.other_company = Company.objects.create(
+            legal_name="Outra Revenda RO Ltda",
+            cnpj="11444777000404",
+        )
+        self.unit = Unit.objects.create(
+            company=self.company,
+            name="Armazém Sorriso",
+            code="SOR-01",
+            cnpj="11444777000595",
+        )
+        self.participant = Participant.objects.create(
+            company=self.company,
+            name="Fazenda Boa Esperança",
+            wallet_address="0x" + "22" * 20,
+            created_by=self.user,
+        )
+        self.other_participant = Participant.objects.create(
+            company=self.other_company,
+            name="Outro Produtor",
+            wallet_address="0x" + "33" * 20,
+            created_by=self.user,
+        )
+
+    def _create_order(
+        self,
+        *,
+        order_number: str = "PED-001",
+        locked_kg: int = 60_000,
+        delivery_mode: str = BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+        delivery_unit: Unit | None = None,
+        due_date: date | None = None,
+    ) -> BarterOrder:
+        return BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number=order_number,
+            crop_year="2025/2026",
+            package_description="Pacote defensivos + fertilizantes",
+            package_value_brl=Decimal("120000.00"),
+            locked_price_per_bag_brl=Decimal("120.00"),
+            locked_kg=locked_kg,
+            delivery_mode=delivery_mode,
+            delivery_unit=delivery_unit,
+            due_date=due_date or (timezone.localdate() + timedelta(days=90)),
+            created_by=self.user,
+        )
+
+    def test_own_unit_order_requires_delivery_unit_and_rejects_cross_company(self) -> None:
+        with self.assertRaises(ValidationError):
+            self._create_order(delivery_mode=BarterOrder.DeliveryMode.OWN_UNIT, delivery_unit=None)
+
+        with self.assertRaises(ValidationError):
+            BarterOrder.objects.create(
+                company=self.company,
+                participant=self.other_participant,
+                order_number="PED-ERR",
+                crop_year="2025/2026",
+                package_value_brl=Decimal("50000.00"),
+                locked_price_per_bag_brl=Decimal("120.00"),
+                locked_kg=30_000,
+                delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+                due_date=timezone.localdate() + timedelta(days=30),
+                created_by=self.user,
+            )
+
+        own_order = self._create_order(
+            order_number="PED-OWN",
+            delivery_mode=BarterOrder.DeliveryMode.OWN_UNIT,
+            delivery_unit=self.unit,
+        )
+        self.assertEqual(own_order.locked_bags, Decimal("1000.00"))
+        self.assertEqual(kg_to_bags(60_000), Decimal("1000.00"))
+
+    def test_trading_contract_allocation_limits(self) -> None:
+        order = self._create_order(locked_kg=60_000)
+        with self.assertRaises(ValidationError):
+            TradingContract.objects.create(
+                company=self.company,
+                participant=self.participant,
+                trading_name="Amaggi",
+                trading_cnpj="77294254000194",
+                contract_number="CCV-BAD",
+                delivery_location="Sorriso - MT",
+                crop_year="2025/2026",
+                total_contract_kg=50_000,
+                assigned_to_revenda_kg=60_000,
+                price_per_bag_brl=Decimal("120.00"),
+                created_by=self.user,
+            )
+
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-100",
+            delivery_location="Sorriso - MT",
+            crop_year="2025/2026",
+            total_contract_kg=90_000,
+            assigned_to_revenda_kg=60_000,
+            price_per_bag_brl=Decimal("120.00"),
+            created_by=self.user,
+        )
+        with self.assertRaises(ValidationError):
+            TradingContractAllocation.objects.create(
+                trading_contract=contract,
+                barter_order=order,
+                allocated_kg=61_000,
+            )
+
+    def test_two_stage_triangular_delivery_nfe_and_settlement_with_cpr_priority(self) -> None:
+        order = self._create_order(order_number="PED-TRI", locked_kg=60_000)
+        cpr_high = CPR.objects.create(
+            company=self.company,
+            participant=self.participant,
+            cpr_number="CPR-01",
+            crop_year="2025/2026",
+            initial_kg=30_000,
+            due_date=timezone.localdate() + timedelta(days=90),
+            priority=1,
+            created_by=self.user,
+        )
+        cpr_low = CPR.objects.create(
+            company=self.company,
+            participant=self.participant,
+            cpr_number="CPR-02",
+            crop_year="2025/2026",
+            initial_kg=30_000,
+            due_date=timezone.localdate() + timedelta(days=90),
+            priority=2,
+            created_by=self.user,
+        )
+        cpr_high.orders.add(order)
+        cpr_low.orders.add(order)
+
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Bunge Alimentos",
+            trading_cnpj="84046101000193",
+            contract_number="CCV-45090",
+            delivery_location="Vilhena - RO",
+            crop_year="2025/2026",
+            total_contract_kg=75_000,
+            assigned_to_revenda_kg=60_000,
+            price_per_bag_brl=Decimal("120.00"),
+            withholding_notes="Funrural + FITHA/RO",
+            created_by=self.user,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=60_000,
+        )
+
+        # Truck 1: 42,000 gross - 10,500 tare - 1,500 deductions = 30,000 net (500 bags), no NF-e yet.
+        delivery_1 = record_trading_delivery(
+            trading_contract=contract,
+            romaneio_number="ROM-001",
+            delivered_at=timezone.now(),
+            truck_plate="ABC1D23",
+            gross_weight_kg=42_000,
+            tare_kg=10_500,
+            moisture_deduction_kg=1_000,
+            impurity_deduction_kg=300,
+            damaged_deduction_kg=200,
+            created_by=self.user,
+        )
+        self.assertEqual(delivery_1.net_weight_kg, 30_000)
+        self.assertEqual(delivery_1.fiscal_status, TradingDelivery.FiscalStatus.PENDING_NFE)
+
+        order.refresh_from_db()
+        cpr_high.refresh_from_db()
+        contract.refresh_from_db()
+        self.assertEqual(order.delivered_physical_kg, 30_000)
+        # Physical delivery must NOT settle financial debt or CPR yet.
+        self.assertEqual(order.settled_financial_kg, 0)
+        self.assertEqual(order.status, BarterOrder.Status.PARTIAL_DELIVERY)
+        self.assertEqual(cpr_high.settled_kg, 0)
+        self.assertEqual(cpr_high.status, CPR.Status.OPEN)
+        self.assertEqual(contract.status, TradingContract.Status.PARTIAL_DELIVERY)
+
+        # Duplicate romaneio must fail.
+        with self.assertRaises(ValidationError):
+            record_trading_delivery(
+                trading_contract=contract,
+                romaneio_number="ROM-001",
+                delivered_at=timezone.now(),
+                gross_weight_kg=20_000,
+                tare_kg=5_000,
+                created_by=self.user,
+            )
+
+        # Attach mismatched NF-e first, then correct contract ref.
+        attach_delivery_nfe(
+            delivery=delivery_1,
+            nfe_access_key="5" * 44,
+            nfe_number="1001",
+            nfe_contract_ref="CCV-ERRADO",
+        )
+        delivery_1.refresh_from_db()
+        self.assertEqual(delivery_1.fiscal_status, TradingDelivery.FiscalStatus.CONTRACT_MISMATCH)
+
+        attach_delivery_nfe(
+            delivery=delivery_1,
+            nfe_access_key="5" * 44,
+            nfe_number="1001",
+            nfe_contract_ref="CCV-45090",
+        )
+        delivery_1.refresh_from_db()
+        self.assertEqual(delivery_1.fiscal_status, TradingDelivery.FiscalStatus.MATCHED)
+
+        # Truck 2: delivers 40,000 net kg (exceeds assigned 60,000 -> 10,000 kg producer surplus).
+        delivery_2 = record_trading_delivery(
+            trading_contract=contract,
+            romaneio_number="ROM-002",
+            delivered_at=timezone.now(),
+            gross_weight_kg=50_000,
+            tare_kg=10_000,
+            nfe_access_key="6" * 44,
+            nfe_number="1002",
+            nfe_contract_ref="CCV-45090",
+            created_by=self.user,
+        )
+        self.assertEqual(delivery_2.fiscal_status, TradingDelivery.FiscalStatus.MATCHED)
+        contract.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(contract.delivered_physical_kg, 70_000)
+        self.assertEqual(contract.producer_surplus_kg, 10_000)
+        self.assertEqual(contract.status, TradingContract.Status.DELIVERED)
+        self.assertEqual(order.delivered_physical_kg, 60_000)
+
+        # Partial settlement of 40,000 kg: closes CPR-01 (30,000) and partially abates CPR-02 (10,000).
+        settlement_1 = record_trading_settlement(
+            trading_contract=contract,
+            settled_at=timezone.localdate(),
+            settled_kg=40_000,
+            gross_amount_brl=Decimal("80000.00"),
+            withholdings_brl=Decimal("2400.00"),
+            deliveries=[delivery_1, delivery_2],
+            payment_reference="TED-99881",
+            created_by=self.user,
+        )
+        self.assertEqual(settlement_1.net_received_brl, Decimal("77600.00"))
+        cpr_high.refresh_from_db()
+        cpr_low.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(cpr_high.settled_kg, 30_000)
+        self.assertEqual(cpr_high.status, CPR.Status.SETTLED)
+        self.assertEqual(cpr_low.settled_kg, 10_000)
+        self.assertEqual(cpr_low.status, CPR.Status.PARTIAL)
+        self.assertEqual(order.settled_financial_kg, 40_000)
+        self.assertEqual(order.status, BarterOrder.Status.PARTIAL_DELIVERY)
+
+        # Over-settlement beyond assigned_to_revenda_kg must be rejected.
+        with self.assertRaises(ValidationError):
+            record_trading_settlement(
+                trading_contract=contract,
+                settled_at=timezone.localdate(),
+                settled_kg=25_000,
+                gross_amount_brl=Decimal("50000.00"),
+                created_by=self.user,
+            )
+
+        # Final settlement of remaining 20,000 kg closes order, CPR-02, and TradingContract.
+        record_trading_settlement(
+            trading_contract=contract,
+            settled_at=timezone.localdate(),
+            settled_kg=20_000,
+            gross_amount_brl=Decimal("40000.00"),
+            withholdings_brl=Decimal("1200.00"),
+            payment_reference="TED-99882",
+            created_by=self.user,
+        )
+        contract.refresh_from_db()
+        order.refresh_from_db()
+        cpr_low.refresh_from_db()
+        self.assertEqual(contract.status, TradingContract.Status.SETTLED)
+        self.assertEqual(order.status, BarterOrder.Status.SETTLED)
+        self.assertEqual(cpr_low.status, CPR.Status.SETTLED)
+        self.assertEqual(cpr_low.outstanding_kg, 0)
+
+    def test_overdue_recalculation_marks_shortfall_defaulted_and_overdue(self) -> None:
+        past_due = timezone.localdate() - timedelta(days=5)
+        order = self._create_order(order_number="PED-DUE", locked_kg=30_000, due_date=past_due)
+        cpr = CPR.objects.create(
+            company=self.company,
+            participant=self.participant,
+            cpr_number="CPR-DUE",
+            crop_year="2025/2026",
+            initial_kg=30_000,
+            due_date=past_due,
+            created_by=self.user,
+        )
+        cpr.orders.add(order)
+
+        result = recalculate_overdue_statuses(company_id=self.company.pk)
+        self.assertEqual(result, {"orders_defaulted": 1, "cprs_overdue": 1})
+        order.refresh_from_db()
+        cpr.refresh_from_db()
+        self.assertEqual(order.status, BarterOrder.Status.DEFAULTED)
+        self.assertEqual(cpr.status, CPR.Status.OVERDUE)

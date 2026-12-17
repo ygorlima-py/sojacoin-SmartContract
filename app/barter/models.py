@@ -1,3 +1,872 @@
-from django.db import models
+"""Models for commercial barter orders, CPR guarantees, and external trading settlements."""
 
-# Create your models here.
+from __future__ import annotations
+
+from decimal import Decimal, ROUND_HALF_UP
+from typing import Any
+from uuid import uuid4
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.db import models
+from django.db.models import Q
+from django.utils.translation import gettext_lazy as _
+
+from companies.models import Company, Unit
+from geomonitoring.models import FarmProperty
+from participants.models import Participant
+
+KG_PER_BAG = 60
+
+
+def kg_to_bags(kg: int) -> Decimal:
+    """Convert integer kilograms to soybean bags (60 kg/bag) rounded to 2 decimals."""
+
+    return (Decimal(kg) / Decimal(KG_PER_BAG)).quantize(
+        Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+
+def barter_document_upload_path(instance: Any, filename: str) -> str:
+    """Store barter PDFs/XMLs under non-guessable company-scoped private media paths."""
+
+    ext = ""
+    if "." in filename:
+        ext = "." + filename.rsplit(".", 1)[-1].lower()[:10]
+    company_id = getattr(instance, "company_id", None)
+    if company_id is None and hasattr(instance, "trading_contract"):
+        company_id = instance.trading_contract.company_id
+    return f"barter/company_{company_id or shared}/{uuid4().hex}{ext}"
+
+
+class TimestampedModel(models.Model):
+    """Abstract base providing creation and update timestamps."""
+
+    created_at = models.DateTimeField(_("Criado em"), auto_now_add=True)
+    updated_at = models.DateTimeField(_("Atualizado em"), auto_now=True)
+
+    class Meta:
+        abstract = True
+
+
+class BarterOrder(TimestampedModel):
+    """Commercial input package order locked in soybean bags between Revenda and Producer."""
+
+    class DeliveryMode(models.TextChoices):
+        OWN_UNIT = "own_unit", _("Armazém próprio (gera SJC)")
+        EXTERNAL_TRADING = "external_trading", _("Trading externa (triangular)")
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", _("Rascunho")
+        ACTIVE = "active", _("Ativo")
+        PARTIAL_DELIVERY = "partial_delivery", _("Entrega parcial")
+        SETTLED = "settled", _("Liquidado")
+        DEFAULTED = "defaulted", _("Inadimplente")
+        CANCELED = "canceled", _("Cancelado")
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.PROTECT,
+        related_name="barter_orders",
+        verbose_name=_("Empresa"),
+    )
+    participant = models.ForeignKey(
+        Participant,
+        on_delete=models.PROTECT,
+        related_name="barter_orders",
+        verbose_name=_("Produtor"),
+    )
+    farm_property = models.ForeignKey(
+        FarmProperty,
+        on_delete=models.PROTECT,
+        related_name="barter_orders",
+        null=True,
+        blank=True,
+        verbose_name=_("Fazenda"),
+    )
+    order_number = models.CharField(_("Número do pedido"), max_length=64)
+    crop_year = models.CharField(_("Safra"), max_length=32)
+    package_description = models.TextField(_("Descrição do pacote de insumos"), blank=True)
+    package_value_brl = models.DecimalField(
+        _("Valor do pacote (R$)"), max_digits=14, decimal_places=2
+    )
+    locked_price_per_bag_brl = models.DecimalField(
+        _("Preço travado por saca (R$)"), max_digits=12, decimal_places=2
+    )
+    locked_kg = models.PositiveBigIntegerField(_("Volume travado (kg)"))
+    delivery_mode = models.CharField(
+        _("Modalidade de entrega"),
+        max_length=24,
+        choices=DeliveryMode.choices,
+        default=DeliveryMode.EXTERNAL_TRADING,
+    )
+    delivery_unit = models.ForeignKey(
+        Unit,
+        on_delete=models.PROTECT,
+        related_name="barter_orders",
+        null=True,
+        blank=True,
+        verbose_name=_("Unidade de entrega"),
+    )
+    due_date = models.DateField(_("Vencimento"))
+    delivered_physical_kg = models.PositiveBigIntegerField(
+        _("Entregue físico (kg)"), default=0
+    )
+    settled_financial_kg = models.PositiveBigIntegerField(
+        _("Liquidado financeiro (kg)"), default=0
+    )
+    status = models.CharField(
+        _("Situação"),
+        max_length=24,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_barter_orders",
+        verbose_name=_("Criado por"),
+    )
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        verbose_name = _("pedido em barter")
+        verbose_name_plural = _("pedidos em barter")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "order_number"),
+                name="uniq_barter_order_number_per_company",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("company", "status", "crop_year")),
+            models.Index(fields=("company", "participant")),
+        ]
+
+    @property
+    def locked_bags(self) -> Decimal:
+        return kg_to_bags(self.locked_kg)
+
+    @property
+    def delivered_physical_bags(self) -> Decimal:
+        return kg_to_bags(self.delivered_physical_kg)
+
+    @property
+    def settled_financial_bags(self) -> Decimal:
+        return kg_to_bags(self.settled_financial_kg)
+
+    @property
+    def pending_physical_kg(self) -> int:
+        return max(0, self.locked_kg - self.delivered_physical_kg)
+
+    @property
+    def pending_financial_kg(self) -> int:
+        return max(0, self.locked_kg - self.settled_financial_kg)
+
+    def clean(self) -> None:
+        super().clean()
+        self.order_number = (self.order_number or "").strip()
+        self.crop_year = (self.crop_year or "").strip()
+        if not self.order_number:
+            raise ValidationError({"order_number": _("Informe o número do pedido.")})
+        if not self.crop_year:
+            raise ValidationError({"crop_year": _("Informe a safra.")})
+        if self.package_value_brl is None or self.package_value_brl <= 0:
+            raise ValidationError(
+                {"package_value_brl": _("O valor do pacote deve ser maior que zero.")}
+            )
+        if self.locked_price_per_bag_brl is None or self.locked_price_per_bag_brl <= 0:
+            raise ValidationError(
+                {"locked_price_per_bag_brl": _("O preço por saca deve ser maior que zero.")}
+            )
+        if not self.locked_kg or self.locked_kg <= 0:
+            raise ValidationError({"locked_kg": _("O volume travado em kg deve ser positivo.")})
+        if self.participant_id and self.participant.company_id != self.company_id:
+            raise ValidationError(
+                {"participant": _("O produtor deve pertencer à mesma empresa.")}
+            )
+        if self.farm_property_id and self.farm_property.company_id != self.company_id:
+            raise ValidationError(
+                {"farm_property": _("A fazenda deve pertencer à mesma empresa.")}
+            )
+        if self.delivery_unit_id and self.delivery_unit.company_id != self.company_id:
+            raise ValidationError(
+                {"delivery_unit": _("A unidade de entrega deve pertencer à mesma empresa.")}
+            )
+        if self.delivery_mode == self.DeliveryMode.OWN_UNIT and not self.delivery_unit_id:
+            raise ValidationError(
+                {
+                    "delivery_unit": _(
+                        "Selecione o armazém próprio para pedidos na modalidade armazém próprio."
+                    )
+                }
+            )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"Pedido {self.order_number} ({self.participant.name})"
+
+
+class CPR(TimestampedModel):
+    """Physical CPR guarantee backing one or more barter orders."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", _("Em aberto")
+        PARTIAL = "partial", _("Parcialmente baixada")
+        SETTLED = "settled", _("Quitada")
+        OVERDUE = "overdue", _("Vencida")
+        CANCELED = "canceled", _("Cancelada")
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.PROTECT,
+        related_name="cprs",
+        verbose_name=_("Empresa"),
+    )
+    participant = models.ForeignKey(
+        Participant,
+        on_delete=models.PROTECT,
+        related_name="cprs",
+        verbose_name=_("Emitente (Produtor)"),
+    )
+    orders = models.ManyToManyField(
+        BarterOrder,
+        related_name="cprs",
+        blank=True,
+        verbose_name=_("Pedidos vinculados"),
+    )
+    cpr_number = models.CharField(_("Número da CPR"), max_length=64)
+    crop_year = models.CharField(_("Safra"), max_length=32)
+    delivery_unit = models.ForeignKey(
+        Unit,
+        on_delete=models.PROTECT,
+        related_name="cprs",
+        null=True,
+        blank=True,
+        verbose_name=_("Unidade de entrega"),
+    )
+    initial_kg = models.PositiveBigIntegerField(_("Quantidade inicial (kg)"))
+    settled_kg = models.PositiveBigIntegerField(_("Quantidade baixada (kg)"), default=0)
+    due_date = models.DateField(_("Vencimento"))
+    priority = models.PositiveIntegerField(_("Prioridade"), default=1)
+    signed_document = models.FileField(
+        _("Documento assinado (PDF)"),
+        upload_to=barter_document_upload_path,
+        blank=True,
+    )
+    document_hash = models.CharField(_("Hash do documento"), max_length=66, blank=True)
+    status = models.CharField(
+        _("Situação"),
+        max_length=24,
+        choices=Status.choices,
+        default=Status.OPEN,
+    )
+    onchain_cpr_id = models.PositiveBigIntegerField(
+        _("ID on-chain da CPR"), null=True, blank=True
+    )
+    tx_hash = models.CharField(_("Hash da transação"), max_length=66, blank=True)
+    onchain_status = models.CharField(_("Status on-chain"), max_length=32, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_cprs",
+        verbose_name=_("Criado por"),
+    )
+
+    class Meta:
+        ordering = ("priority", "due_date", "pk")
+        verbose_name = _("CPR")
+        verbose_name_plural = _("CPRs")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "cpr_number"),
+                name="uniq_cpr_number_per_company",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("company", "status", "crop_year")),
+            models.Index(fields=("company", "participant")),
+        ]
+
+    @property
+    def outstanding_kg(self) -> int:
+        return max(0, self.initial_kg - self.settled_kg)
+
+    @property
+    def initial_bags(self) -> Decimal:
+        return kg_to_bags(self.initial_kg)
+
+    @property
+    def outstanding_bags(self) -> Decimal:
+        return kg_to_bags(self.outstanding_kg)
+
+    def clean(self) -> None:
+        super().clean()
+        self.cpr_number = (self.cpr_number or "").strip()
+        self.crop_year = (self.crop_year or "").strip()
+        if not self.cpr_number:
+            raise ValidationError({"cpr_number": _("Informe o número da CPR.")})
+        if not self.crop_year:
+            raise ValidationError({"crop_year": _("Informe a safra.")})
+        if not self.initial_kg or self.initial_kg <= 0:
+            raise ValidationError({"initial_kg": _("A quantidade inicial em kg deve ser positiva.")})
+        if self.settled_kg > self.initial_kg:
+            raise ValidationError(
+                {"settled_kg": _("O volume baixado não pode exceder o volume inicial da CPR.")}
+            )
+        if self.participant_id and self.participant.company_id != self.company_id:
+            raise ValidationError(
+                {"participant": _("O emitente deve pertencer à mesma empresa.")}
+            )
+        if self.delivery_unit_id and self.delivery_unit.company_id != self.company_id:
+            raise ValidationError(
+                {"delivery_unit": _("A unidade de entrega deve pertencer à mesma empresa.")}
+            )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"CPR {self.cpr_number} ({self.participant.name})"
+
+
+class TradingContract(TimestampedModel):
+    """Grain purchase/sale contract (CCV) at an external Trading assigned to the Revenda."""
+
+    class AssignmentType(models.TextChoices):
+        IRREVOCABLE_PAYMENT_ORDER = (
+            "irrevocable_payment_order",
+            _("Cessão de crédito / Ordem irrevogável de pagamento"),
+        )
+        CPR_ENDORSEMENT = "cpr_endorsement", _("Endosso de CPR")
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", _("Ativo")
+        PARTIAL_DELIVERY = "partial_delivery", _("Entrega parcial")
+        DELIVERED = "delivered", _("Entregue físico")
+        SETTLED = "settled", _("Liquidado financeiro")
+        CANCELED = "canceled", _("Cancelado")
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.PROTECT,
+        related_name="trading_contracts",
+        verbose_name=_("Empresa"),
+    )
+    participant = models.ForeignKey(
+        Participant,
+        on_delete=models.PROTECT,
+        related_name="trading_contracts",
+        verbose_name=_("Titular do contrato (Produtor)"),
+    )
+    orders = models.ManyToManyField(
+        BarterOrder,
+        through="TradingContractAllocation",
+        related_name="trading_contracts",
+        verbose_name=_("Pedidos alocados"),
+    )
+    trading_name = models.CharField(_("Trading"), max_length=200)
+    trading_cnpj = models.CharField(_("CNPJ da Trading"), max_length=18)
+    contract_number = models.CharField(_("Número do contrato (CCV)"), max_length=64)
+    delivery_location = models.CharField(_("Praça / Armazém de entrega"), max_length=200)
+    crop_year = models.CharField(_("Safra"), max_length=32)
+    total_contract_kg = models.PositiveBigIntegerField(_("Volume total do contrato (kg)"))
+    assigned_to_revenda_kg = models.PositiveBigIntegerField(
+        _("Volume cedido à revenda (kg)")
+    )
+    delivered_physical_kg = models.PositiveBigIntegerField(
+        _("Entregue físico na trading (kg)"), default=0
+    )
+    settled_financial_kg = models.PositiveBigIntegerField(
+        _("Liquidado financeiro pela trading (kg)"), default=0
+    )
+    price_per_bag_brl = models.DecimalField(
+        _("Preço travado por saca (R$)"), max_digits=12, decimal_places=2
+    )
+    assignment_type = models.CharField(
+        _("Instrumento de cessão"),
+        max_length=32,
+        choices=AssignmentType.choices,
+        default=AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+    )
+    withholding_notes = models.TextField(
+        _("Retenções contratuais (Funrural, FETHAB/MT, FITHA/RO)"), blank=True
+    )
+    assignment_document = models.FileField(
+        _("Termo de cessão / CCV (PDF)"),
+        upload_to=barter_document_upload_path,
+        blank=True,
+    )
+    status = models.CharField(
+        _("Situação"),
+        max_length=24,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_trading_contracts",
+        verbose_name=_("Criado por"),
+    )
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        verbose_name = _("contrato na trading")
+        verbose_name_plural = _("contratos na trading")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "trading_cnpj", "contract_number"),
+                name="uniq_trading_contract_per_company",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=("company", "status", "crop_year")),
+            models.Index(fields=("company", "participant")),
+        ]
+
+    @property
+    def total_contract_bags(self) -> Decimal:
+        return kg_to_bags(self.total_contract_kg)
+
+    @property
+    def assigned_to_revenda_bags(self) -> Decimal:
+        return kg_to_bags(self.assigned_to_revenda_kg)
+
+    @property
+    def pending_physical_kg(self) -> int:
+        return max(0, self.assigned_to_revenda_kg - self.delivered_physical_kg)
+
+    @property
+    def pending_financial_kg(self) -> int:
+        return max(0, self.assigned_to_revenda_kg - self.settled_financial_kg)
+
+    @property
+    def producer_surplus_kg(self) -> int:
+        """Kilograms delivered beyond the volume assigned to the Revenda."""
+        return max(0, self.delivered_physical_kg - self.assigned_to_revenda_kg)
+
+    def clean(self) -> None:
+        super().clean()
+        self.trading_name = (self.trading_name or "").strip()
+        self.trading_cnpj = (self.trading_cnpj or "").strip()
+        self.contract_number = (self.contract_number or "").strip()
+        self.delivery_location = (self.delivery_location or "").strip()
+        self.crop_year = (self.crop_year or "").strip()
+        if not self.trading_name:
+            raise ValidationError({"trading_name": _("Informe o nome da Trading.")})
+        if not self.trading_cnpj:
+            raise ValidationError({"trading_cnpj": _("Informe o CNPJ da Trading.")})
+        if not self.contract_number:
+            raise ValidationError({"contract_number": _("Informe o número do contrato (CCV).")})
+        if not self.total_contract_kg or self.total_contract_kg <= 0:
+            raise ValidationError(
+                {"total_contract_kg": _("O volume total do contrato deve ser positivo.")}
+            )
+        if not self.assigned_to_revenda_kg or self.assigned_to_revenda_kg <= 0:
+            raise ValidationError(
+                {"assigned_to_revenda_kg": _("O volume cedido à revenda deve ser positivo.")}
+            )
+        if self.assigned_to_revenda_kg > self.total_contract_kg:
+            raise ValidationError(
+                {
+                    "assigned_to_revenda_kg": _(
+                        "O volume cedido não pode ser maior que o volume total do contrato."
+                    )
+                }
+            )
+        if self.price_per_bag_brl is None or self.price_per_bag_brl <= 0:
+            raise ValidationError(
+                {"price_per_bag_brl": _("O preço por saca deve ser maior que zero.")}
+            )
+        if self.participant_id and self.participant.company_id != self.company_id:
+            raise ValidationError(
+                {"participant": _("O titular do contrato deve pertencer à mesma empresa.")}
+            )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"CCV {self.contract_number} — {self.trading_name}"
+
+
+class TradingContractAllocation(TimestampedModel):
+    """Links a specific BarterOrder bag/kg quota to an assigned TradingContract."""
+
+    trading_contract = models.ForeignKey(
+        TradingContract,
+        on_delete=models.CASCADE,
+        related_name="allocations",
+        verbose_name=_("Contrato na trading"),
+    )
+    barter_order = models.ForeignKey(
+        BarterOrder,
+        on_delete=models.PROTECT,
+        related_name="trading_allocations",
+        verbose_name=_("Pedido em barter"),
+    )
+    allocated_kg = models.PositiveBigIntegerField(_("Volume alocado (kg)"))
+
+    class Meta:
+        verbose_name = _("alocação de contrato na trading")
+        verbose_name_plural = _("alocações de contratos na trading")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("trading_contract", "barter_order"),
+                name="uniq_trading_contract_barter_order_allocation",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        if not self.allocated_kg or self.allocated_kg <= 0:
+            raise ValidationError({"allocated_kg": _("O volume alocado deve ser positivo.")})
+        if self.trading_contract_id and self.barter_order_id:
+            if self.trading_contract.company_id != self.barter_order.company_id:
+                raise ValidationError(
+                    _("Contrato na trading e pedido devem pertencer à mesma empresa.")
+                )
+            if self.trading_contract.participant_id != self.barter_order.participant_id:
+                raise ValidationError(
+                    _("Contrato na trading e pedido devem pertencer ao mesmo produtor.")
+                )
+            other_allocated = (
+                TradingContractAllocation.objects.filter(
+                    trading_contract_id=self.trading_contract_id
+                )
+                .exclude(pk=self.pk)
+                .aggregate(total=models.Sum("allocated_kg"))["total"]
+                or 0
+            )
+            if other_allocated + self.allocated_kg > self.trading_contract.assigned_to_revenda_kg:
+                raise ValidationError(
+                    {
+                        "allocated_kg": _(
+                            "A soma alocada nos pedidos não pode ultrapassar o volume cedido no contrato."
+                        )
+                    }
+                )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.trading_contract.contract_number} -> {self.barter_order.order_number} ({self.allocated_kg} kg)"
+
+
+class TradingDelivery(TimestampedModel):
+    """Physical truck delivery (romaneio) and NF-e matching at an external Trading."""
+
+    class FiscalStatus(models.TextChoices):
+        PENDING_NFE = "pending_nfe", _("NF-e pendente")
+        MATCHED = "matched", _("NF-e vinculada ao contrato")
+        CONTRACT_MISMATCH = "contract_mismatch", _("Divergência de contrato na NF-e")
+
+    trading_contract = models.ForeignKey(
+        TradingContract,
+        on_delete=models.PROTECT,
+        related_name="deliveries",
+        verbose_name=_("Contrato na trading"),
+    )
+    romaneio_number = models.CharField(_("Número do romaneio"), max_length=64)
+    delivered_at = models.DateTimeField(_("Data da entrega"))
+    truck_plate = models.CharField(_("Placa do caminhão"), max_length=16, blank=True)
+    gross_weight_kg = models.PositiveBigIntegerField(_("Peso bruto (kg)"))
+    tare_kg = models.PositiveBigIntegerField(_("Tara (kg)"))
+    moisture_deduction_kg = models.PositiveBigIntegerField(
+        _("Desconto de umidade (kg)"), default=0
+    )
+    impurity_deduction_kg = models.PositiveBigIntegerField(
+        _("Desconto de impurezas (kg)"), default=0
+    )
+    damaged_deduction_kg = models.PositiveBigIntegerField(
+        _("Desconto de avariados (kg)"), default=0
+    )
+    other_deductions_kg = models.PositiveBigIntegerField(_("Outros descontos (kg)"), default=0)
+    net_weight_kg = models.PositiveBigIntegerField(
+        _("Peso líquido limpo e seco (kg)"), editable=False
+    )
+    romaneio_document = models.FileField(
+        _("Romaneio (PDF/Imagem)"),
+        upload_to=barter_document_upload_path,
+        blank=True,
+    )
+    nfe_access_key = models.CharField(
+        _("Chave de acesso da NF-e"), max_length=44, blank=True
+    )
+    nfe_number = models.CharField(_("Número da NF-e"), max_length=32, blank=True)
+    nfe_contract_ref = models.CharField(
+        _("Contrato informado na NF-e"), max_length=64, blank=True
+    )
+    nfe_document = models.FileField(
+        _("DANFE (PDF)"),
+        upload_to=barter_document_upload_path,
+        blank=True,
+    )
+    xml_document = models.FileField(
+        _("XML da NF-e"),
+        upload_to=barter_document_upload_path,
+        blank=True,
+    )
+    fiscal_status = models.CharField(
+        _("Situação fiscal"),
+        max_length=24,
+        choices=FiscalStatus.choices,
+        default=FiscalStatus.PENDING_NFE,
+        editable=False,
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_trading_deliveries",
+        verbose_name=_("Criado por"),
+    )
+
+    class Meta:
+        ordering = ("-delivered_at", "-pk")
+        verbose_name = _("entrega na trading (romaneio)")
+        verbose_name_plural = _("entregas na trading (romaneios)")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("trading_contract", "romaneio_number"),
+                name="uniq_romaneio_per_trading_contract",
+            ),
+            models.UniqueConstraint(
+                fields=("nfe_access_key",),
+                condition=~Q(nfe_access_key=""),
+                name="uniq_non_empty_trading_nfe_access_key",
+            ),
+        ]
+
+    @property
+    def total_deductions_kg(self) -> int:
+        return (
+            self.moisture_deduction_kg
+            + self.impurity_deduction_kg
+            + self.damaged_deduction_kg
+            + self.other_deductions_kg
+        )
+
+    @property
+    def net_bags(self) -> Decimal:
+        return kg_to_bags(self.net_weight_kg)
+
+    def clean(self) -> None:
+        super().clean()
+        self.romaneio_number = (self.romaneio_number or "").strip()
+        self.truck_plate = (self.truck_plate or "").strip().upper()
+        self.nfe_access_key = (self.nfe_access_key or "").strip()
+        self.nfe_number = (self.nfe_number or "").strip()
+        self.nfe_contract_ref = (self.nfe_contract_ref or "").strip()
+
+        if not self.romaneio_number:
+            raise ValidationError({"romaneio_number": _("Informe o número do romaneio.")})
+        if self.gross_weight_kg <= self.tare_kg:
+            raise ValidationError({"gross_weight_kg": _("O peso bruto deve ser maior que a tara.")})
+        gross_net_of_tare = self.gross_weight_kg - self.tare_kg
+        if gross_net_of_tare <= self.total_deductions_kg:
+            raise ValidationError(
+                _("Os descontos devem ser menores que o peso líquido da tara.")
+            )
+        self.net_weight_kg = gross_net_of_tare - self.total_deductions_kg
+
+        if self.nfe_access_key:
+            if len(self.nfe_access_key) != 44 or not self.nfe_access_key.isdigit():
+                raise ValidationError(
+                    {"nfe_access_key": _("A chave de acesso da NF-e deve ter 44 dígitos.")}
+                )
+            if (
+                self.nfe_contract_ref
+                and self.trading_contract_id
+                and self.nfe_contract_ref != self.trading_contract.contract_number
+            ):
+                self.fiscal_status = self.FiscalStatus.CONTRACT_MISMATCH
+            elif self.nfe_contract_ref:
+                self.fiscal_status = self.FiscalStatus.MATCHED
+            else:
+                self.fiscal_status = self.FiscalStatus.CONTRACT_MISMATCH
+        else:
+            self.fiscal_status = self.FiscalStatus.PENDING_NFE
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"Romaneio {self.romaneio_number} ({self.net_weight_kg} kg)"
+
+
+class TradingSettlement(TimestampedModel):
+    """Financial TED/PIX settlement received by the Revenda from an external Trading."""
+
+    trading_contract = models.ForeignKey(
+        TradingContract,
+        on_delete=models.PROTECT,
+        related_name="settlements",
+        verbose_name=_("Contrato na trading"),
+    )
+    deliveries = models.ManyToManyField(
+        TradingDelivery,
+        related_name="settlements",
+        blank=True,
+        verbose_name=_("Romaneios liquidados"),
+    )
+    barter_orders = models.ManyToManyField(
+        BarterOrder,
+        through="SettlementOrderAllocation",
+        related_name="trading_settlements",
+        verbose_name=_("Pedidos abatidos"),
+    )
+    cprs = models.ManyToManyField(
+        CPR,
+        through="SettlementCPRAllocation",
+        related_name="trading_settlements",
+        verbose_name=_("CPRs baixadas"),
+    )
+    settled_at = models.DateField(_("Data da liquidação"))
+    settled_kg = models.PositiveBigIntegerField(_("Volume liquidado (kg)"))
+    gross_amount_brl = models.DecimalField(
+        _("Valor bruto (R$)"), max_digits=14, decimal_places=2
+    )
+    withholdings_brl = models.DecimalField(
+        _("Retenções descontadas (R$)"),
+        max_digits=14,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    net_received_brl = models.DecimalField(
+        _("Valor líquido recebido (R$)"),
+        max_digits=14,
+        decimal_places=2,
+        editable=False,
+    )
+    payment_reference = models.CharField(
+        _("Comprovante / ID TED/PIX"), max_length=128, blank=True
+    )
+    payment_proof = models.FileField(
+        _("Comprovante de pagamento (PDF)"),
+        upload_to=barter_document_upload_path,
+        blank=True,
+    )
+    notes = models.TextField(_("Observações"), blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_trading_settlements",
+        verbose_name=_("Criado por"),
+    )
+
+    class Meta:
+        ordering = ("-settled_at", "-pk")
+        verbose_name = _("liquidação da trading")
+        verbose_name_plural = _("liquidações da trading")
+
+    @property
+    def settled_bags(self) -> Decimal:
+        return kg_to_bags(self.settled_kg)
+
+    def clean(self) -> None:
+        super().clean()
+        if not self.settled_kg or self.settled_kg <= 0:
+            raise ValidationError({"settled_kg": _("O volume liquidado em kg deve ser positivo.")})
+        if self.gross_amount_brl is None or self.gross_amount_brl <= 0:
+            raise ValidationError(
+                {"gross_amount_brl": _("O valor bruto deve ser maior que zero.")}
+            )
+        if self.withholdings_brl is None or self.withholdings_brl < 0:
+            raise ValidationError(
+                {"withholdings_brl": _("As retenções não podem ser negativas.")}
+            )
+        if self.withholdings_brl > self.gross_amount_brl:
+            raise ValidationError(
+                {"withholdings_brl": _("As retenções não podem exceder o valor bruto.")}
+            )
+        self.net_received_brl = self.gross_amount_brl - self.withholdings_brl
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"Liquidação {self.trading_contract.contract_number} — R$ {self.net_received_brl}"
+
+
+class SettlementOrderAllocation(TimestampedModel):
+    """Tracks how much of a TradingSettlement is applied to each BarterOrder."""
+
+    settlement = models.ForeignKey(
+        TradingSettlement,
+        on_delete=models.CASCADE,
+        related_name="order_allocations",
+        verbose_name=_("Liquidação"),
+    )
+    barter_order = models.ForeignKey(
+        BarterOrder,
+        on_delete=models.PROTECT,
+        related_name="settlement_allocations",
+        verbose_name=_("Pedido em barter"),
+    )
+    settled_kg = models.PositiveBigIntegerField(_("Volume abatido (kg)"))
+
+    class Meta:
+        verbose_name = _("abatimento de pedido na liquidação")
+        verbose_name_plural = _("abatimentos de pedidos nas liquidações")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("settlement", "barter_order"),
+                name="uniq_settlement_barter_order",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        if not self.settled_kg or self.settled_kg <= 0:
+            raise ValidationError({"settled_kg": _("O volume abatido deve ser positivo.")})
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+
+class SettlementCPRAllocation(TimestampedModel):
+    """Tracks how much of a TradingSettlement is applied to each CPR."""
+
+    settlement = models.ForeignKey(
+        TradingSettlement,
+        on_delete=models.CASCADE,
+        related_name="cpr_allocations",
+        verbose_name=_("Liquidação"),
+    )
+    cpr = models.ForeignKey(
+        CPR,
+        on_delete=models.PROTECT,
+        related_name="settlement_allocations",
+        verbose_name=_("CPR"),
+    )
+    settled_kg = models.PositiveBigIntegerField(_("Volume baixado (kg)"))
+
+    class Meta:
+        verbose_name = _("baixa de CPR na liquidação")
+        verbose_name_plural = _("baixas de CPRs nas liquidações")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("settlement", "cpr"),
+                name="uniq_settlement_cpr",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        if not self.settled_kg or self.settled_kg <= 0:
+            raise ValidationError({"settled_kg": _("O volume baixado deve ser positivo.")})
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
