@@ -756,6 +756,73 @@
     </div>
 </div>
 {% endif %}
+
+<div
+    id="vigor-map-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-[#17211A]/60 p-4 backdrop-blur-[2px]"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="vigor-modal-title"
+    data-vigor-modal
+    data-optical-tiles-url="{% url 'geomonitoring:erp_plot_optical_tiles' company_id=company.pk plot_id=plot.pk %}"
+    data-plots-id="erp-plot-detail-geojson"
+>
+    <div class="w-full max-w-3xl overflow-hidden rounded-[14px] border border-[#E2E5DE] bg-white shadow-xl">
+        <div class="flex items-start justify-between gap-3 border-b border-[#E2E5DE] px-5 py-3.5">
+            <div>
+                <h2 id="vigor-modal-title" class="flex items-center gap-2 text-[15px] font-semibold text-[#17211A]">
+                    <i class="fa-solid fa-layer-group text-[13px] text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "Mapa de Vigor" %} — {{ plot.name }}</span>
+                </h2>
+                <p class="mt-0.5 text-[12px] text-[#5B665D]" data-vigor-modal-subtitle></p>
+            </div>
+            <button
+                type="button"
+                data-vigor-modal-close
+                aria-label="{% translate 'Fechar modal' %}"
+                class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[8px] border border-[#D8DED6] bg-white text-[#4E5B51] transition hover:bg-[#F5F7F4] hover:text-[#17211A]"
+            >
+                <i class="fa-solid fa-xmark text-[13px]" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#E2E5DE] bg-[#FAFBF9] px-5 py-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+                <label class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#4E5B51]">
+                    <span>{% translate "Índice" %}</span>
+                    <select data-vigor-modal-index class="h-[30px] rounded-[6px] border border-[#D8DED6] bg-white px-2 text-[11.5px] font-medium text-[#17211A] focus:border-[#1E6B3C] focus:outline-none">
+                        <option value="ndvi">NDVI ({% translate "Vigor" %})</option>
+                        <option value="ndmi">NDMI ({% translate "Umidade" %})</option>
+                        <option value="ndre">NDRE ({% translate "Clorofila" %})</option>
+                        <option value="evi">EVI ({% translate "Biomassa" %})</option>
+                        <option value="bsi">BSI ({% translate "Solo exposto" %})</option>
+                        <option value="nbr">NBR ({% translate "Resíduo" %})</option>
+                    </select>
+                </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex items-center gap-2 text-[11.5px] font-medium text-[#4E5B51]">
+                    <span>{% translate "Opacidade" %}</span>
+                    <input type="range" min="20" max="100" value="85" data-vigor-modal-opacity class="h-1.5 w-20 cursor-pointer accent-[#1E6B3C]">
+                    <span data-vigor-modal-opacity-label class="w-8 text-right tabular-nums text-[#17211A]">85%</span>
+                </label>
+                <span data-vigor-modal-status class="text-[11.5px] font-medium text-[#5B665D]"></span>
+            </div>
+        </div>
+
+        <div class="h-[380px] w-full bg-[#F5F7F4]" data-vigor-modal-map></div>
+
+        <div class="hidden flex-wrap items-center justify-between gap-3 border-t border-[#E2E5DE] bg-[#FAFBF9] px-5 py-2.5 text-[11px] text-[#4E5B51]" data-vigor-modal-legend>
+            <div class="flex items-center gap-2">
+                <span class="font-semibold text-[#17211A]" data-vigor-modal-index-label>NDVI</span>
+                <span class="tabular-nums text-[#78837A]" data-vigor-modal-min>-0.10</span>
+                <span class="inline-block h-2.5 w-32 rounded-full border border-[#D8DED6]" data-vigor-modal-gradient aria-hidden="true"></span>
+                <span class="tabular-nums text-[#78837A]" data-vigor-modal-max>0.90</span>
+            </div>
+            <span class="text-[#78837A]" data-vigor-modal-scene></span>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}

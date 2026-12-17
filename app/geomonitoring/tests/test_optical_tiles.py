@@ -196,6 +196,9 @@ class OpticalTileServiceTests(TestCase):
         self.assertContains(detail_resp, "data-plot-map-panel")
         self.assertContains(detail_resp, 'data-map-tab="compliance"')
         self.assertContains(detail_resp, 'data-map-tab="vigor"')
+        self.assertContains(detail_resp, "data-vigor-modal")
+        self.assertContains(detail_resp, "data-vigor-modal-map")
+        self.assertContains(detail_resp, "data-vigor-modal-index")
         self.assertContains(detail_resp, "2026-12-08")
 
         tiles_url = reverse(

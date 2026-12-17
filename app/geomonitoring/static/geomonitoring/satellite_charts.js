@@ -219,6 +219,42 @@
                 scoped,
                 isSingle ? 0 : undefined
             );
+            options.onHover = function (event, elements) {
+                var target = event && event.native ? event.native.target : null;
+                if (target) {
+                    target.style.cursor = elements && elements.length ? "pointer" : "default";
+                }
+            };
+            options.onClick = function (_event, elements, chart) {
+                if (!elements || !elements.length) return;
+                var el = elements[0];
+                var idx = isSingle ? 0 : el.index;
+                var clickedDate = scoped.dates && scoped.dates[idx];
+                if (!clickedDate) return;
+
+                var indexName = isMoisture ? "ndmi" : "ndvi";
+                if (isSingle && isMoisture) {
+                    indexName = el.index === 1 ? "bsi" : "ndmi";
+                } else if (chart && chart.data && chart.data.datasets && chart.data.datasets[el.datasetIndex]) {
+                    var dsLabel = String(chart.data.datasets[el.datasetIndex].label || "").toLowerCase();
+                    if (dsLabel.indexOf("ndmi") !== -1) indexName = "ndmi";
+                    else if (dsLabel.indexOf("bsi") !== -1) indexName = "bsi";
+                    else if (dsLabel.indexOf("ndre") !== -1) indexName = "ndre";
+                    else if (dsLabel.indexOf("evi") !== -1) indexName = "evi";
+                }
+
+                document.dispatchEvent(
+                    new CustomEvent("geomonitoring:open-vigor-modal", {
+                        detail: {
+                            date: clickedDate,
+                            label: (scoped.labels && scoped.labels[idx]) || clickedDate,
+                            index: indexName,
+                            ndvi: scoped.ndvi ? scoped.ndvi[idx] : null,
+                            valid_pixel_pct: scoped.valid_pixel_pct ? scoped.valid_pixel_pct[idx] : null,
+                        },
+                    })
+                );
+            };
 
             if (isSingle) {
                 var singleDate = labels[0];
