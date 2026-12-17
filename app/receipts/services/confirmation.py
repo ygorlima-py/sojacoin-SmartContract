@@ -159,6 +159,9 @@ def _validate_receipt_events(
     receipt = operation.receipt
     receipt.status = Receipt.Status.BLOCKCHAIN_CONFIRMED
     receipt.save(update_fields=("status", "updated_at"))
+    from barter.services.own_unit import sync_confirmed_receipt_to_barter
+
+    sync_confirmed_receipt_to_barter(receipt)
 
 
 def _receipt_event_handler(

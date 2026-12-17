@@ -1,4 +1,4 @@
-"""Domain services for commercial barter orders, CPRs, and trading settlements."""
+"""Domain services for commercial barter orders, CPRs, own-unit sync, and trading settlements."""
 
 from .operations import (
     attach_delivery_nfe,
@@ -6,10 +6,18 @@ from .operations import (
     record_trading_delivery,
     record_trading_settlement,
 )
+from .own_unit import (
+    link_receipt_to_barter_order,
+    sync_completed_batch_to_barter,
+    sync_confirmed_receipt_to_barter,
+)
 
 __all__ = [
     "attach_delivery_nfe",
+    "link_receipt_to_barter_order",
     "recalculate_overdue_statuses",
     "record_trading_delivery",
     "record_trading_settlement",
+    "sync_completed_batch_to_barter",
+    "sync_confirmed_receipt_to_barter",
 ]

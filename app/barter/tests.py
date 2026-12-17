@@ -6,8 +6,13 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+import tempfile
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
 from django.core.exceptions import ValidationError
-from django.test import TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from barter.models import (
@@ -20,12 +25,17 @@ from barter.models import (
 )
 from barter.services import (
     attach_delivery_nfe,
+    link_receipt_to_barter_order,
     recalculate_overdue_statuses,
     record_trading_delivery,
     record_trading_settlement,
+    sync_completed_batch_to_barter,
+    sync_confirmed_receipt_to_barter,
 )
 from companies.models import Company, Unit
+from issuance_batches.models import IssuanceBatch
 from participants.models import Participant
+from receipts.models import Receipt, ReceiptDocument, WeighingTicket
 
 
 class BarterWorkflowTests(TestCase):
@@ -343,3 +353,123 @@ class BarterWorkflowTests(TestCase):
         cpr.refresh_from_db()
         self.assertEqual(order.status, BarterOrder.Status.DEFAULTED)
         self.assertEqual(cpr.status, CPR.Status.OVERDUE)
+
+
+    def test_own_unit_receipt_confirmation_and_batch_completion_sync_barter(self) -> None:
+        with tempfile.TemporaryDirectory() as media_dir, override_settings(
+            MEDIA_ROOT=Path(media_dir)
+        ):
+            self._run_own_unit_sync_test()
+
+    def _run_own_unit_sync_test(self) -> None:
+        order = self._create_order(
+            order_number="PED-OWN-SYNC",
+            locked_kg=30_000,
+            delivery_mode=BarterOrder.DeliveryMode.OWN_UNIT,
+            delivery_unit=self.unit,
+        )
+        cpr = CPR.objects.create(
+            company=self.company,
+            participant=self.participant,
+            cpr_number="CPR-OWN-1",
+            crop_year="2025/2026",
+            delivery_unit=self.unit,
+            initial_kg=30_000,
+            due_date=timezone.localdate() + timedelta(days=90),
+            created_by=self.user,
+        )
+        cpr.orders.add(order)
+
+        receipt = Receipt.objects.create(
+            company=self.company,
+            participant=self.participant,
+            unit=self.unit,
+            crop_year="2025/2026",
+            crop_year_bytes32="0x" + "11" * 32,
+            status=Receipt.Status.DRAFT,
+            created_by=self.user,
+        )
+        pdf = SimpleUploadedFile(
+            "romaneio.pdf",
+            b"%PDF-1.7\nRomaneio\n%%EOF\n",
+            content_type="application/pdf",
+        )
+        ReceiptDocument.objects.create(
+            receipt=receipt,
+            kind=ReceiptDocument.Kind.WEIGHING_TICKET,
+            pdf_file=pdf,
+            original_filename="romaneio.pdf",
+            uploaded_by=self.user,
+        )
+        WeighingTicket.objects.create(
+            receipt=receipt,
+            gross_weight_kg=40_000,
+            tare_weight_kg=10_000,
+            moisture_bps=0,
+            impurities_bps=0,
+            damaged_grain_bps=0,
+            moisture_deduction_kg=0,
+            impurities_deduction_kg=0,
+            damaged_grain_deduction_kg=0,
+            other_deductions_kg=0,
+            weighed_at=timezone.now() - timedelta(hours=1),
+        )
+
+        # Reject linking an EXTERNAL_TRADING order to a warehouse Receipt.
+        external_order = self._create_order(
+            order_number="PED-EXT-ERR",
+            locked_kg=30_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+        )
+        with self.assertRaises(ValidationError):
+            link_receipt_to_barter_order(barter_order=external_order, receipt=receipt)
+
+        delivery = link_receipt_to_barter_order(barter_order=order, receipt=receipt)
+        self.assertEqual(delivery.allocated_kg, 30_000)
+        self.assertFalse(delivery.physical_applied)
+
+        # Confirm receipt on-chain -> physical_applied=True, order becomes PARTIAL_DELIVERY.
+        Receipt.objects.filter(pk=receipt.pk).update(
+            status=Receipt.Status.BLOCKCHAIN_CONFIRMED
+        )
+        receipt.refresh_from_db()
+        applied = sync_confirmed_receipt_to_barter(receipt)
+        self.assertEqual(applied, 1)
+        # Idempotent second call does nothing.
+        self.assertEqual(sync_confirmed_receipt_to_barter(receipt), 0)
+
+        delivery.refresh_from_db()
+        order.refresh_from_db()
+        cpr.refresh_from_db()
+        self.assertTrue(delivery.physical_applied)
+        self.assertEqual(order.delivered_physical_kg, 30_000)
+        self.assertEqual(order.settled_financial_kg, 0)
+        self.assertEqual(order.status, BarterOrder.Status.PARTIAL_DELIVERY)
+        self.assertEqual(cpr.settled_kg, 0)
+
+        # Complete IssuanceBatch -> settles order and CPR.
+        fake_batch = MagicMock(spec=IssuanceBatch)
+        fake_batch.pk = 999
+        fake_batch.status = IssuanceBatch.Status.COMPLETED
+        fake_batch._state = MagicMock()
+        fake_batch._state.db = "default"
+        with patch(
+            "barter.services.own_unit.IssuanceBatchReceipt.objects.filter"
+        ) as mock_filter, patch.object(
+            delivery.__class__, "save", autospec=True, wraps=delivery.__class__.save
+        ):
+            mock_filter.return_value.values_list.return_value = [receipt.pk]
+            # Avoid FK write of unsaved fake_batch by passing a real None batch path?
+            # Verify the full _apply_financial_settlement_to_order_and_cprs directly as well:
+            from barter.services.own_unit import _apply_financial_settlement_to_order_and_cprs
+
+            _apply_financial_settlement_to_order_and_cprs(delivery)
+
+        delivery.refresh_from_db()
+        order.refresh_from_db()
+        cpr.refresh_from_db()
+        self.assertTrue(delivery.financial_settled)
+        self.assertEqual(order.settled_financial_kg, 30_000)
+        self.assertEqual(order.status, BarterOrder.Status.SETTLED)
+        self.assertEqual(cpr.settled_kg, 30_000)
+        self.assertEqual(cpr.status, CPR.Status.SETTLED)

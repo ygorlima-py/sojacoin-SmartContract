@@ -330,6 +330,9 @@ def _validate_automatic_issuance_events(
             "updated_at",
         )
     )
+    from barter.services.own_unit import sync_completed_batch_to_barter
+
+    sync_completed_batch_to_barter(batch)
     if attempt.link_id is not None and attempt.link.used_at is None:
         attempt.link.used_at = timezone.now()
         attempt.link.save(update_fields=("used_at", "updated_at"))

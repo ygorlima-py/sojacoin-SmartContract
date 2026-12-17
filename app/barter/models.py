@@ -15,6 +15,8 @@ from django.utils.translation import gettext_lazy as _
 from companies.models import Company, Unit
 from geomonitoring.models import FarmProperty
 from participants.models import Participant
+from receipts.models import Receipt
+from issuance_batches.models import IssuanceBatch
 
 KG_PER_BAG = 60
 
@@ -870,3 +872,91 @@ class SettlementCPRAllocation(TimestampedModel):
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.full_clean()
         super().save(*args, **kwargs)
+
+
+class OwnUnitOrderDelivery(TimestampedModel):
+    """Links a physical Receipt (and optional IssuanceBatch) at an own Unit to a BarterOrder."""
+
+    barter_order = models.ForeignKey(
+        BarterOrder,
+        on_delete=models.PROTECT,
+        related_name="own_unit_deliveries",
+        verbose_name=_("Pedido em barter"),
+    )
+    receipt = models.ForeignKey(
+        Receipt,
+        on_delete=models.PROTECT,
+        related_name="barter_deliveries",
+        verbose_name=_("Recebimento"),
+    )
+    issuance_batch = models.ForeignKey(
+        IssuanceBatch,
+        on_delete=models.PROTECT,
+        related_name="barter_deliveries",
+        null=True,
+        blank=True,
+        verbose_name=_("Lote de emissão"),
+    )
+    allocated_kg = models.PositiveBigIntegerField(_("Volume alocado (kg)"))
+    physical_applied = models.BooleanField(
+        _("Entrega física aplicada"), default=False, editable=False
+    )
+    financial_settled = models.BooleanField(
+        _("Liquidação por SJC aplicada"), default=False, editable=False
+    )
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        verbose_name = _("entrega em armazém próprio")
+        verbose_name_plural = _("entregas em armazém próprio")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("barter_order", "receipt"),
+                name="uniq_own_unit_order_receipt",
+            ),
+        ]
+
+    def clean(self) -> None:
+        super().clean()
+        if not self.allocated_kg or self.allocated_kg <= 0:
+            raise ValidationError({"allocated_kg": _("O volume alocado deve ser positivo.")})
+        if self.barter_order_id and self.receipt_id:
+            if self.barter_order.delivery_mode != BarterOrder.DeliveryMode.OWN_UNIT:
+                raise ValidationError(
+                    _("Apenas pedidos na modalidade armazém próprio aceitam vínculo com recebimento.")
+                )
+            if self.receipt.company_id != self.barter_order.company_id:
+                raise ValidationError(_("Recebimento e pedido devem pertencer à mesma empresa."))
+            if self.receipt.participant_id != self.barter_order.participant_id:
+                raise ValidationError(_("Recebimento e pedido devem pertencer ao mesmo produtor."))
+            if self.receipt.unit_id != self.barter_order.delivery_unit_id:
+                raise ValidationError(
+                    {"receipt": _("O recebimento deve ser na mesma unidade de entrega do pedido.")}
+                )
+            if self.receipt.crop_year != self.barter_order.crop_year:
+                raise ValidationError(
+                    {"receipt": _("O recebimento deve pertencer à mesma safra do pedido.")}
+                )
+            ticket = getattr(self.receipt, "weighing_ticket", None)
+            if ticket is not None:
+                other_allocated = (
+                    OwnUnitOrderDelivery.objects.filter(receipt_id=self.receipt_id)
+                    .exclude(pk=self.pk)
+                    .aggregate(total=models.Sum("allocated_kg"))["total"]
+                    or 0
+                )
+                if other_allocated + self.allocated_kg > ticket.net_weight_kg:
+                    raise ValidationError(
+                        {
+                            "allocated_kg": _(
+                                "A soma alocada nos pedidos não pode exceder o peso líquido do romaneio."
+                            )
+                        }
+                    )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.barter_order.order_number} <- Recebimento #{self.receipt_id} ({self.allocated_kg} kg)"

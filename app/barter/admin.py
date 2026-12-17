@@ -10,6 +10,7 @@ from barter.models import (
     TradingContract,
     TradingContractAllocation,
     TradingDelivery,
+    OwnUnitOrderDelivery,
     TradingSettlement,
 )
 
@@ -112,3 +113,17 @@ class TradingSettlementAdmin(admin.ModelAdmin):
     search_fields = ("trading_contract__contract_number", "payment_reference")
     readonly_fields = ("net_received_brl",)
     inlines = (SettlementOrderAllocationInline, SettlementCPRAllocationInline)
+
+
+@admin.register(OwnUnitOrderDelivery)
+class OwnUnitOrderDeliveryAdmin(admin.ModelAdmin):
+    list_display = (
+        "barter_order",
+        "receipt",
+        "issuance_batch",
+        "allocated_kg",
+        "physical_applied",
+        "financial_settled",
+    )
+    list_filter = ("physical_applied", "financial_settled", "barter_order__company")
+    readonly_fields = ("physical_applied", "financial_settled")
