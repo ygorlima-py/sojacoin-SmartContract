@@ -54,9 +54,6 @@ class WindowEchoProvider:
     def fetch_land_use_history(self, targets, *, years=None):
         return []
 
-    def fetch_farm_climate(self, targets, window):
-        return []
-
 
 class SeasonRangeTests(TestCase):
     def test_season_config_validation_and_year_crossing(self):
@@ -147,7 +144,20 @@ class CompareSeasonsServiceTests(TestCase):
         self.assertEqual(len(first.seasons), 2)
         self.assertEqual(first.seasons[-1].peak_ndvi, Decimal("0.7000"))
         self.assertEqual(first.seasons[-1].usable_observations, 2)
-        self.assertEqual(PlotOpticalObservation.objects.filter(field_plot=self.plot).count(), 4)
+        self.assertEqual(
+            PlotOpticalObservation.objects.filter(
+                field_plot=self.plot,
+                series_kind=PlotOpticalObservation.SeriesKind.SEASON_HISTORY,
+            ).count(),
+            4,
+        )
+        self.assertEqual(
+            PlotOpticalObservation.objects.filter(
+                field_plot=self.plot,
+                series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
+            ).count(),
+            0,
+        )
 
         provider.calls.clear()
         second = compare_previous_seasons(self.plot, **kwargs)

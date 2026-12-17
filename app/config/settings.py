@@ -14,6 +14,8 @@ import os
 from pathlib import Path
 import sys
 
+from celery.schedules import crontab
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -242,3 +244,37 @@ GEE_PRIVATE_KEY_PATH = os.environ.get("GEE_PRIVATE_KEY_PATH", "").strip()
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+
+
+# Cache (Redis DB 2 shared across web and Celery workers for active task coordination)
+CACHES = {
+    "default": {
+        "BACKEND": (
+            "django.core.cache.backends.locmem.LocMemCache"
+            if "test" in sys.argv and not os.environ.get("REDIS_CACHE_URL")
+            else "django.core.cache.backends.redis.RedisCache"
+        ),
+        "LOCATION": os.environ.get("REDIS_CACHE_URL", "redis://redis:6379/2"),
+    }
+}
+
+
+# Celery & Celery Beat
+CELERY_BROKER_URL = os.environ.get("CELERY_BROKER_URL", "redis://redis:6379/0")
+CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://redis:6379/1")
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_TASK_TRACK_STARTED = True
+CELERY_RESULT_EXPIRES = int(os.environ.get("CELERY_RESULT_EXPIRES", "86400"))
+CELERY_BEAT_SCHEDULE = {
+    "geomonitoring-weekly-satellite": {
+        "task": "geomonitoring.tasks.collect_weekly_satellite_task",
+        "schedule": crontab(day_of_week="sun", hour=3, minute=0),
+    },
+    "geomonitoring-sync-geo-layers": {
+        "task": "geomonitoring.tasks.sync_geo_layers_task",
+        "schedule": crontab(day_of_week="mon", hour=4, minute=0),
+    },
+}

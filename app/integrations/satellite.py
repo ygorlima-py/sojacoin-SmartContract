@@ -2,7 +2,7 @@
 
 Implements the `SatelliteProvider` Protocol defined in `integrations.satellite_types`
 using Google Earth Engine (Sentinel-2 + Cloud Score+, Sentinel-1 SAR linear power,
-MapBiomas annual land use, and CHIRPS + ERA5-Land farm climate).
+and MapBiomas annual land use).
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -16,7 +16,6 @@ from typing import Any
 from django.conf import settings
 
 from integrations.satellite_types import (
-    FarmClimatePayload,
     IndexSummaryStats,
     LandUseYearPayload,
     OpticalObservationPayload,
@@ -26,7 +25,6 @@ from integrations.satellite_types import (
     SarObservationPayload,
     SatelliteConfigurationError,
     SatelliteDateRange,
-    SatelliteFarmPointTarget,
     SatelliteIntegrationError,
     SatellitePayloadError,
     SatellitePlotTarget,
@@ -38,8 +36,6 @@ from integrations.satellite_types import (
 S2_COLLECTION_ID = "COPERNICUS/S2_SR_HARMONIZED"
 CLOUD_SCORE_PLUS_COLLECTION_ID = "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED"
 S1_FLOAT_COLLECTION_ID = "COPERNICUS/S1_GRD_FLOAT"
-CHIRPS_COLLECTION_ID = "UCSB-CHG/CHIRPS/DAILY"
-ERA5_LAND_COLLECTION_ID = "ECMWF/ERA5_LAND/DAILY_AGGR"
 
 OPTICAL_INDEX_NAMES: tuple[str, ...] = ("ndvi", "ndre", "evi", "ndmi", "bsi", "nbr")
 
@@ -459,7 +455,7 @@ class GoogleEarthEngineConnector:
                             window_start=window.start_date,
                             window_end=window.end_date,
                             valid_pixel_pct=Decimal("0.00"),
-                            cloud_score_threshold=quantize_decimal(threshold, QUANT_2) or Decimal("0.65"),
+                            cloud_score_threshold=quantize_decimal(threshold, QUANT_2) or Decimal("0.60"),
                             scale_m=self.config.optical_scale_m,
                             buffer_applied_m=quantize_decimal(requested_buf, QUANT_2) or Decimal("0.00"),
                         )
@@ -714,133 +710,6 @@ class GoogleEarthEngineConnector:
 
         return results
 
-    def fetch_farm_climate(
-        self,
-        targets: Sequence[SatelliteFarmPointTarget],
-        window: SatelliteDateRange,
-    ) -> list[FarmClimatePayload]:
-        """Extract farm-level CHIRPS rainfall and ERA5-Land temperature/evaporation."""
-        if not targets:
-            return []
-
-        ee = self._ensure_initialized()
-        start_iso = window.start_date.isoformat()
-        end_exclusive = (window.end_date + timedelta(days=1)).isoformat()
-
-        results: list[FarmClimatePayload] = []
-        for chunk in _iter_chunks(targets, self.config.batch_size):
-            features = [
-                ee.Feature(
-                    ee.Geometry.Point([target.longitude, target.latitude]).buffer(
-                        target.buffer_radius_m
-                    ),
-                    {"farm_id": str(target.farm_id)},
-                )
-                for target in chunk
-            ]
-            fc = ee.FeatureCollection(features)
-            batch_bounds = fc.geometry().bounds()
-
-            chirps_col = (
-                ee.ImageCollection(CHIRPS_COLLECTION_ID)
-                .filterBounds(batch_bounds)
-                .filterDate(start_iso, end_exclusive)
-                .select("precipitation")
-            )
-            chirps_count = _safe_int(
-                self._execute_ee(lambda: chirps_col.size().getInfo(), "chirps_count")
-            )
-            chirps_by_farm: dict[str, dict[str, Any]] = {}
-            if chirps_count > 0:
-                chirps_img = chirps_col.sum().rename("rain_chirps_mm")
-                chirps_fc = self._execute_ee(
-                    lambda: chirps_img.reduceRegions(
-                        collection=fc,
-                        reducer=ee.Reducer.mean(),
-                        scale=self.config.climate_scale_m,
-                    ).getInfo(),
-                    "chirps_reduce_regions",
-                )
-                for feat in (chirps_fc or {}).get("features", []):
-                    props = feat.get("properties") or {}
-                    chirps_by_farm[str(props.get("farm_id", ""))] = props
-
-            era5_col = (
-                ee.ImageCollection(ERA5_LAND_COLLECTION_ID)
-                .filterBounds(batch_bounds)
-                .filterDate(start_iso, end_exclusive)
-            )
-            era5_count = _safe_int(
-                self._execute_ee(lambda: era5_col.size().getInfo(), "era5_count")
-            )
-            era5_by_farm: dict[str, dict[str, Any]] = {}
-            if era5_count > 0:
-                era5_img = ee.Image.cat(
-                    [
-                        era5_col.select("total_precipitation_sum")
-                        .sum()
-                        .multiply(1_000.0)
-                        .rename("rain_era5_mm"),
-                        era5_col.select("temperature_2m")
-                        .mean()
-                        .subtract(273.15)
-                        .rename("temp_mean_c"),
-                        era5_col.select("temperature_2m_min")
-                        .min()
-                        .subtract(273.15)
-                        .rename("temp_min_c"),
-                        era5_col.select("temperature_2m_max")
-                        .max()
-                        .subtract(273.15)
-                        .rename("temp_max_c"),
-                        era5_col.select("total_evaporation_sum")
-                        .sum()
-                        .multiply(-1_000.0)
-                        .rename("evaporation_era5_mm"),
-                    ]
-                )
-                era5_fc = self._execute_ee(
-                    lambda: era5_img.reduceRegions(
-                        collection=fc,
-                        reducer=ee.Reducer.mean(),
-                        scale=self.config.climate_scale_m,
-                    ).getInfo(),
-                    "era5_reduce_regions",
-                )
-                for feat in (era5_fc or {}).get("features", []):
-                    props = feat.get("properties") or {}
-                    era5_by_farm[str(props.get("farm_id", ""))] = props
-
-            for target in chunk:
-                fid = str(target.farm_id)
-                c_props = chirps_by_farm.get(fid, {})
-                e_props = era5_by_farm.get(fid, {})
-                results.append(
-                    FarmClimatePayload.model_validate(
-                        {
-                            "farm_id": fid,
-                            "period_start": window.start_date,
-                            "period_end": window.end_date,
-                            "source": self.provider_name,
-                            "rain_chirps_mm": quantize_decimal(
-                                c_props.get("mean")
-                                if "mean" in c_props
-                                else c_props.get("rain_chirps_mm"),
-                                QUANT_2,
-                            ),
-                            "rain_era5_mm": quantize_decimal(e_props.get("rain_era5_mm"), QUANT_2),
-                            "temp_mean_c": quantize_decimal(e_props.get("temp_mean_c"), QUANT_2),
-                            "temp_min_c": quantize_decimal(e_props.get("temp_min_c"), QUANT_2),
-                            "temp_max_c": quantize_decimal(e_props.get("temp_max_c"), QUANT_2),
-                            "evaporation_era5_mm": quantize_decimal(
-                                e_props.get("evaporation_era5_mm"), QUANT_2
-                            ),
-                        }
-                    )
-                )
-
-        return results
-
 
 def get_satellite_provider(
     config: SatelliteProviderConfig | None = None,
@@ -850,10 +719,7 @@ def get_satellite_provider(
 
 
 __all__ = [
-    "CHIRPS_COLLECTION_ID",
     "CLOUD_SCORE_PLUS_COLLECTION_ID",
-    "ERA5_LAND_COLLECTION_ID",
-    "FarmClimatePayload",
     "GoogleEarthEngineConnector",
     "IndexSummaryStats",
     "LandUseYearPayload",
@@ -864,7 +730,6 @@ __all__ = [
     "SarObservationPayload",
     "SatelliteConfigurationError",
     "SatelliteDateRange",
-    "SatelliteFarmPointTarget",
     "SatelliteIntegrationError",
     "SatellitePayloadError",
     "SatellitePlotTarget",

@@ -1,13 +1,11 @@
 """Thin Django views for ERP farm (`FarmProperty`) management inside a `Company`."""
 
-from datetime import timedelta
 from typing import Any
 
 from django.contrib import messages
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.translation import gettext as _
 from django.views import View
 
@@ -18,11 +16,9 @@ from geomonitoring.services import (
     delete_farm_property,
     get_erp_farm_detail,
     get_erp_monitoring_dashboard,
-    sync_farms_climate,
     update_farm_property,
 )
 from geomonitoring.views.mixins import ErpGeomonitoringContextMixin
-from integrations.satellite_types import SatelliteDateRange, SatelliteIntegrationError
 from participants.models import Participant
 
 
@@ -106,7 +102,14 @@ class ErpFarmDetailView(ErpGeomonitoringContextMixin, View):
     require_manage_access = False
 
     def get(self, request: HttpRequest, company_id: int, farm_id: int) -> HttpResponse:
-        detail = get_erp_farm_detail(request.user, self.company, farm_id)
+        raw_compare = request.GET.get("compare_plot", "").strip()
+        compare_plot_id = int(raw_compare) if raw_compare.isdigit() else None
+        detail = get_erp_farm_detail(
+            request.user,
+            self.company,
+            farm_id,
+            compare_plot_id=compare_plot_id,
+        )
         context = self.get_context_data(detail=detail, farm=detail.farm)
         return render(request, self.template_name, context)
 
@@ -194,46 +197,3 @@ class ErpFarmDeleteView(ErpGeomonitoringContextMixin, View):
             _("Fazenda \"%(name)s\" excluída com sucesso.") % {"name": result.farm_name},
         )
         return redirect("geomonitoring:erp_dashboard", company_id=self.company.pk)
-
-
-class ErpFarmClimateRefreshView(ErpGeomonitoringContextMixin, View):
-    """Fetch recent farm-level rainfall and temperature observations on demand."""
-
-    require_manage_access = False
-
-    def post(self, request: HttpRequest, company_id: int, farm_id: int) -> HttpResponse:
-        detail = get_erp_farm_detail(request.user, self.company, farm_id)
-        end_date = timezone.localdate()
-        start_date = end_date - timedelta(days=14)
-        try:
-            saved_count, skipped_count = sync_farms_climate(
-                [detail.farm],
-                SatelliteDateRange(start_date=start_date, end_date=end_date),
-            )
-        except (SatelliteIntegrationError, GeomonitoringError) as exc:
-            messages.error(
-                request,
-                _("Não foi possível atualizar os dados climáticos agora: %(error)s")
-                % {"error": str(exc)},
-            )
-        else:
-            if skipped_count > 0:
-                messages.warning(
-                    request,
-                    _("Cadastre a coordenada da fazenda ou ao menos um talhão para consultar o clima."),
-                )
-            elif saved_count > 0:
-                messages.success(
-                    request,
-                    _("Dados climáticos dos últimos 14 dias atualizados."),
-                )
-            else:
-                messages.info(
-                    request,
-                    _("Nenhum novo registro climático disponível para o período recente."),
-                )
-        return redirect(
-            "geomonitoring:erp_farm_detail",
-            company_id=self.company.pk,
-            farm_id=farm_id,
-        )

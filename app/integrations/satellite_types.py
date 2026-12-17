@@ -72,7 +72,7 @@ class SatellitePayloadError(SatelliteIntegrationError):
 
 @dataclass(frozen=True, slots=True)
 class SatelliteProviderConfig:
-    """Runtime configuration for satellite and climate data extraction."""
+    """Runtime configuration for satellite data extraction."""
 
     key_path: str = ""
     service_account_email: str = ""
@@ -80,10 +80,9 @@ class SatelliteProviderConfig:
     ee_deadline_ms: int = 45_000
     optical_scale_m: int = 20
     sar_scale_m: int = 20
-    climate_scale_m: int = 5_500
     land_use_scale_m: int = 30
-    cloud_score_band: str = "cs"
-    cloud_score_threshold: float = 0.65
+    cloud_score_band: str = "cs_cdf"
+    cloud_score_threshold: float = 0.60
     edge_buffer_m: float = -15.0
     min_buffered_area_ratio: float = 0.25
     mapbiomas_asset_id: str = (
@@ -118,20 +117,6 @@ class SatellitePlotTarget:
         geom_type = self.geojson_geometry.get("type") if isinstance(self.geojson_geometry, dict) else None
         if geom_type not in {"Polygon", "MultiPolygon"}:
             raise ValueError("geojson_geometry must be a GeoJSON Polygon or MultiPolygon.")
-
-
-@dataclass(frozen=True, slots=True)
-class SatelliteFarmPointTarget:
-    """Farm-level geographic point target used to fetch regional climate observations."""
-
-    farm_id: str
-    latitude: float
-    longitude: float
-    buffer_radius_m: float = 1_000.0
-
-    def __post_init__(self) -> None:
-        if not (-90.0 <= self.latitude <= 90.0) or not (-180.0 <= self.longitude <= 180.0):
-            raise ValueError("latitude/longitude must be valid WGS84 coordinates.")
 
 
 # ---------------------------------------------------------------------------
@@ -233,21 +218,6 @@ class PlotLandUseHistoryPayload(SatelliteExternalSchema):
     eudr_conversion_alert: bool = False
 
 
-class FarmClimatePayload(SatelliteExternalSchema):
-    """Aggregated farm-level rainfall, temperature, and evaporation summary."""
-
-    farm_id: str = Field(min_length=1)
-    period_start: date
-    period_end: date
-    source: str = "gee"
-    rain_chirps_mm: Decimal | None = None
-    rain_era5_mm: Decimal | None = None
-    temp_mean_c: Decimal | None = None
-    temp_min_c: Decimal | None = None
-    temp_max_c: Decimal | None = None
-    evaporation_era5_mm: Decimal | None = None
-
-
 # ---------------------------------------------------------------------------
 # Provider Protocol
 # ---------------------------------------------------------------------------
@@ -282,10 +252,3 @@ class SatelliteProvider(Protocol):
         years: Sequence[int] | None = None,
     ) -> list[PlotLandUseHistoryPayload]:
         """Fetch annual land-use history and post-2020 EUDR conversion assessment."""
-
-    def fetch_farm_climate(
-        self,
-        targets: Sequence[SatelliteFarmPointTarget],
-        window: SatelliteDateRange,
-    ) -> list[FarmClimatePayload]:
-        """Fetch regional rainfall, temperature, and evaporation for farm point targets."""

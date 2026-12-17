@@ -3,9 +3,9 @@ from django.contrib.gis.admin import GISModelAdmin
 
 from geomonitoring.models import (
     ComplianceCheck,
-    FarmClimateObservation,
     FarmProperty,
     FieldPlot,
+    PlotInsight,
     PlotLandUseHistory,
     PlotOpticalObservation,
     PlotSarObservation,
@@ -162,21 +162,22 @@ class PlotLandUseHistoryAdmin(admin.ModelAdmin):
     raw_id_fields = ("field_plot",)
 
 
-@admin.register(FarmClimateObservation)
-class FarmClimateObservationAdmin(admin.ModelAdmin):
-    """Admin interface for farm-level weekly climate observations."""
+@admin.register(PlotInsight)
+class PlotInsightAdmin(admin.ModelAdmin):
+    """Admin interface for precomputed per-plot agronomic and compliance insights."""
 
     list_display = (
-        "farm_property",
-        "period_start",
-        "period_end",
-        "source",
-        "rain_chirps_mm",
-        "rain_era5_mm",
-        "temp_mean_c",
-        "evaporation_era5_mm",
+        "field_plot",
+        "coverage_stage",
+        "alert_level",
+        "latest_observed_at",
+        "latest_ndvi",
+        "latest_ndmi",
+        "compliance_status",
+        "eudr_alert",
+        "computed_at",
     )
-    list_filter = ("source", "period_end")
-    search_fields = ("farm_property__name",)
+    list_filter = ("coverage_stage", "alert_level", "compliance_status", "eudr_alert")
+    search_fields = ("field_plot__name",)
     readonly_fields = ("created_at", "updated_at")
-    raw_id_fields = ("farm_property",)
+    raw_id_fields = ("field_plot",)

@@ -1,27 +1,39 @@
 """Thin Django views for ERP plot (`FieldPlot`) upload, drawing, editing, and download."""
 
+from celery.result import AsyncResult
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
+from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views import View
 
+from config.celery import app as celery_app
 from geomonitoring.exceptions import GeomonitoringError
 from geomonitoring.forms import FieldPlotDrawForm, FieldPlotEditForm, FieldPlotUploadForm
 from geomonitoring.models import ComplianceCheck
 from geomonitoring.services import (
+    clear_active_season_job,
     compare_previous_seasons,
     create_field_plots_from_geojson,
     delete_field_plot,
     get_erp_farm_detail,
     get_erp_plot_detail,
+    has_missing_season_windows,
     import_field_plots_from_file,
+    record_season_comparison_preference,
+    resolve_live_season_job,
     run_plot_compliance_check,
+    serialize_season_comparison,
+    set_active_season_job,
     set_plot_monitoring_active,
     update_field_plot,
 )
-from geomonitoring.types import SeasonWindowConfig
+from geomonitoring.services.season_history import ACTIVE_CELERY_STATES
+from geomonitoring.tasks import compare_previous_seasons_task
+from geomonitoring.types import ActiveSeasonJob, SeasonWindowConfig
 from geomonitoring.views.mixins import ErpGeomonitoringContextMixin
 from integrations.satellite_types import SatelliteIntegrationError
 
@@ -57,6 +69,7 @@ class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
         farm_detail = get_erp_farm_detail(request.user, self.company, farm_id)
         farm = farm_detail.farm
         mode = request.POST.get("mode", "upload")
+        
         if mode not in ("upload", "draw"):
             mode = "upload"
 
@@ -81,10 +94,13 @@ class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
                     custom_name=upload_form.cleaned_data.get("custom_name", ""),
                     is_monitoring_active=bool(upload_form.cleaned_data.get("is_monitoring_active")),
                 )
+            
             except GeomonitoringError as exc:
                 upload_form.add_error(None, exc.message)
+            
             except ValidationError as exc:
                 _add_validation_errors(upload_form, exc)
+            
             else:
                 return self._redirect_after_create(request, farm.pk, result)
 
@@ -100,8 +116,10 @@ class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
                 )
             except GeomonitoringError as exc:
                 draw_form.add_error(None, exc.message)
+            
             except ValidationError as exc:
                 _add_validation_errors(draw_form, exc)
+            
             else:
                 return self._redirect_after_create(request, farm.pk, result)
 
@@ -112,6 +130,7 @@ class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
             draw_form=draw_form,
             active_mode=mode,
         )
+        
         return render(request, self.template_name, context, status=400)
 
     def _redirect_after_create(
@@ -165,100 +184,6 @@ class ErpPlotCreateView(ErpGeomonitoringContextMixin, View):
             "geomonitoring:erp_farm_detail",
             company_id=self.company.pk,
             farm_id=farm_id,
-        )
-
-
-class ErpPlotSeasonComparisonView(ErpGeomonitoringContextMixin, View):
-    """Return JSON multi-season optical comparison curves on demand for one `FieldPlot`."""
-
-    require_manage_access = False
-
-    def get(self, request: HttpRequest, company_id: int, plot_id: int) -> JsonResponse:
-        detail = get_erp_plot_detail(request.user, self.company, plot_id)
-        plot = detail.plot
-
-        raw_seasons = (request.GET.get("seasons_back") or "5").strip()
-        try:
-            seasons_back = max(1, min(10, int(raw_seasons)))
-        except ValueError:
-            return JsonResponse(
-                {"error": _("Quantidade de safras inválida.")},
-                status=400,
-            )
-
-        season_start = (request.GET.get("season_start") or "").strip()
-        season_end = (request.GET.get("season_end") or "").strip()
-        try:
-            window = (
-                SeasonWindowConfig.from_strings(season_start, season_end)
-                if season_start and season_end
-                else SeasonWindowConfig.from_settings()
-            )
-        except ValueError:
-            return JsonResponse(
-                {"error": _("Janela de safra inválida. Use o formato MM-DD.")},
-                status=400,
-            )
-
-        force_refresh = request.GET.get("force_refresh", "").strip().lower() in {
-            "1",
-            "true",
-            "yes",
-        }
-        try:
-            comparison = compare_previous_seasons(
-                plot,
-                seasons_back=seasons_back,
-                window=window,
-                force_refresh=force_refresh,
-            )
-        except (SatelliteIntegrationError, GeomonitoringError) as exc:
-            return JsonResponse({"error": str(exc)}, status=502)
-
-        seasons_payload = []
-        for curve in comparison.seasons:
-            start_date = curve.season.start_date
-            points = []
-            for obs in curve.observations:
-                points.append(
-                    {
-                        "day_of_season": (obs.observed_at - start_date).days,
-                        "date": obs.observed_at.isoformat(),
-                        "label": obs.observed_at.strftime("%d/%m/%Y"),
-                        "ndvi": float(obs.ndvi_mean) if obs.ndvi_mean is not None else None,
-                        "ndre": float(obs.ndre_mean) if obs.ndre_mean is not None else None,
-                        "evi": float(obs.evi_mean) if obs.evi_mean is not None else None,
-                        "valid_pixel_pct": (
-                            float(obs.valid_pixel_pct)
-                            if obs.valid_pixel_pct is not None
-                            else None
-                        ),
-                    }
-                )
-            seasons_payload.append(
-                {
-                    "label": curve.season.label,
-                    "start_date": curve.season.start_date.isoformat(),
-                    "end_date": curve.season.end_date.isoformat(),
-                    "peak_ndvi": float(curve.peak_ndvi) if curve.peak_ndvi is not None else None,
-                    "peak_ndvi_date": (
-                        curve.peak_ndvi_date.isoformat() if curve.peak_ndvi_date else None
-                    ),
-                    "mean_ndvi": float(curve.mean_ndvi) if curve.mean_ndvi is not None else None,
-                    "usable_observations": curve.usable_observations,
-                    "points": points,
-                }
-            )
-
-        return JsonResponse(
-            {
-                "plot_id": plot.pk,
-                "window": {
-                    "start": f"{window.start_month:02d}-{window.start_day:02d}",
-                    "end": f"{window.end_month:02d}-{window.end_day:02d}",
-                },
-                "seasons": seasons_payload,
-            }
         )
 
 
@@ -450,9 +375,10 @@ class ErpPlotDeleteView(ErpGeomonitoringContextMixin, View):
 
 
 class ErpPlotSeasonComparisonView(ErpGeomonitoringContextMixin, View):
-    """Return JSON multi-season optical comparison curves on demand for one `FieldPlot`."""
+    """Return cached multi-season curves immediately or queue an async Celery fetch."""
 
     require_manage_access = False
+    SEASON_STEP_DAYS = 21
 
     def get(self, request: HttpRequest, company_id: int, plot_id: int) -> JsonResponse:
         detail = get_erp_plot_detail(request.user, self.company, plot_id)
@@ -486,58 +412,137 @@ class ErpPlotSeasonComparisonView(ErpGeomonitoringContextMixin, View):
             "true",
             "yes",
         }
-        try:
-            comparison = compare_previous_seasons(
-                plot,
-                seasons_back=seasons_back,
-                window=window,
-                force_refresh=force_refresh,
+        live_job = resolve_live_season_job(plot.pk)
+        if live_job is not None and live_job.status in ACTIVE_CELERY_STATES:
+            status_url = reverse(
+                "geomonitoring:erp_task_status",
+                kwargs={"company_id": self.company.pk, "task_id": live_job.task_id},
             )
-        except (SatelliteIntegrationError, GeomonitoringError) as exc:
-            return JsonResponse({"error": str(exc)}, status=502)
-
-        seasons_payload = []
-        for curve in comparison.seasons:
-            start_date = curve.season.start_date
-            points = []
-            for obs in curve.observations:
-                points.append(
-                    {
-                        "day_of_season": (obs.observed_at - start_date).days,
-                        "date": obs.observed_at.isoformat(),
-                        "label": obs.observed_at.strftime("%d/%m/%Y"),
-                        "ndvi": float(obs.ndvi_mean) if obs.ndvi_mean is not None else None,
-                        "ndre": float(obs.ndre_mean) if obs.ndre_mean is not None else None,
-                        "evi": float(obs.evi_mean) if obs.evi_mean is not None else None,
-                        "valid_pixel_pct": (
-                            float(obs.valid_pixel_pct)
-                            if obs.valid_pixel_pct is not None
-                            else None
-                        ),
-                    }
-                )
-            seasons_payload.append(
+            return JsonResponse(
                 {
-                    "label": curve.season.label,
-                    "start_date": curve.season.start_date.isoformat(),
-                    "end_date": curve.season.end_date.isoformat(),
-                    "peak_ndvi": float(curve.peak_ndvi) if curve.peak_ndvi is not None else None,
-                    "peak_ndvi_date": (
-                        curve.peak_ndvi_date.isoformat() if curve.peak_ndvi_date else None
-                    ),
-                    "mean_ndvi": float(curve.mean_ndvi) if curve.mean_ndvi is not None else None,
-                    "usable_observations": curve.usable_observations,
-                    "points": points,
+                    "status": live_job.status,
+                    "task_id": live_job.task_id,
+                    "status_url": status_url,
+                    "seasons_back": live_job.seasons_back,
+                    "season_start": live_job.season_start,
+                    "season_end": live_job.season_end,
+                },
+                status=202,
+            )
+
+        has_missing = has_missing_season_windows(
+            plot,
+            seasons_back=seasons_back,
+            window=window,
+            step_days=self.SEASON_STEP_DAYS,
+        )
+        run_sync = (not force_refresh and not has_missing) or bool(
+            getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False)
+        )
+
+        if run_sync:
+            try:
+                comparison = compare_previous_seasons(
+                    plot,
+                    seasons_back=seasons_back,
+                    window=window,
+                    step_days=self.SEASON_STEP_DAYS,
+                    force_refresh=force_refresh,
+                )
+            except (SatelliteIntegrationError, GeomonitoringError) as exc:
+                return JsonResponse({"error": str(exc)}, status=502)
+
+            payload = serialize_season_comparison(comparison, window)
+            record_season_comparison_preference(
+                plot.pk,
+                seasons_back=seasons_back,
+                season_start=f"{window.start_month:02d}-{window.start_day:02d}",
+                season_end=f"{window.end_month:02d}-{window.end_day:02d}",
+            )
+            payload["status"] = "SUCCESS"
+            return JsonResponse(payload)
+
+        start_str = f"{window.start_month:02d}-{window.start_day:02d}"
+        end_str = f"{window.end_month:02d}-{window.end_day:02d}"
+        async_result = compare_previous_seasons_task.delay(
+            plot.pk,
+            seasons_back=seasons_back,
+            season_start=start_str,
+            season_end=end_str,
+            step_days=self.SEASON_STEP_DAYS,
+            force_refresh=force_refresh,
+            company_id=self.company.pk,
+        )
+        set_active_season_job(
+            plot.pk,
+            ActiveSeasonJob(
+                task_id=async_result.id,
+                company_id=self.company.pk,
+                seasons_back=seasons_back,
+                season_start=start_str,
+                season_end=end_str,
+                status="PENDING",
+            ),
+        )
+        status_url = reverse(
+            "geomonitoring:erp_task_status",
+            kwargs={"company_id": self.company.pk, "task_id": async_result.id},
+        )
+        return JsonResponse(
+            {
+                "status": "PENDING",
+                "task_id": async_result.id,
+                "status_url": status_url,
+            },
+            status=202,
+        )
+
+
+class ErpCeleryTaskStatusView(ErpGeomonitoringContextMixin, View):
+    """Lightweight polling endpoint returning status and serialized result for a Celery task."""
+
+    require_manage_access = False
+
+    def get(self, request: HttpRequest, company_id: int, task_id: str) -> JsonResponse:
+        async_result = AsyncResult(task_id, app=celery_app)
+        state = async_result.state
+
+        if state == "SUCCESS":
+            result = async_result.result
+            if isinstance(result, dict):
+                result_company_id = result.get("company_id")
+                if result_company_id is not None and result_company_id != self.company.pk:
+                    return JsonResponse(
+                        {"error": _("Tarefa não encontrada para esta empresa.")},
+                        status=404,
+                    )
+                if result.get("plot_id"):
+                    clear_active_season_job(int(result["plot_id"]), task_id=task_id)
+            return JsonResponse(
+                {
+                    "status": "SUCCESS",
+                    "task_id": task_id,
+                    "result": result,
+                }
+            )
+
+        if state in {"FAILURE", "REVOKED"}:
+            error_message = (
+                str(async_result.result)
+                if async_result.result is not None
+                else _("Erro ao processar tarefa em segundo plano.")
+            )
+            return JsonResponse(
+                {
+                    "status": "FAILURE",
+                    "task_id": task_id,
+                    "error": error_message,
                 }
             )
 
         return JsonResponse(
             {
-                "plot_id": plot.pk,
-                "window": {
-                    "start": f"{window.start_month:02d}-{window.start_day:02d}",
-                    "end": f"{window.end_month:02d}-{window.end_day:02d}",
-                },
-                "seasons": seasons_payload,
+                "status": state,
+                "task_id": task_id,
             }
         )

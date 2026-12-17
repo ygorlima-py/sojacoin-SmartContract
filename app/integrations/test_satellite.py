@@ -11,12 +11,10 @@ from unittest.mock import MagicMock
 from django.test import SimpleTestCase
 
 from geomonitoring.types import (
-    FarmClimatePayload,
     OpticalObservationPayload,
     PlotLandUseHistoryPayload,
     SarObservationPayload,
     SatelliteDateRange,
-    SatelliteFarmPointTarget,
     SatellitePlotTarget,
     SatelliteProvider,
     SatelliteProviderConfig,
@@ -64,10 +62,6 @@ def _make_fake_ee(
     s1_fc: dict | None = None,
     mb_bands: list[str] | None = None,
     mb_fc: dict | None = None,
-    chirps_size: int = 1,
-    chirps_fc: dict | None = None,
-    era5_size: int = 1,
-    era5_fc: dict | None = None,
 ) -> MagicMock:
     """Build a lightweight chainable fake `ee` module for offline unit tests."""
     ee = MagicMock()
@@ -107,8 +101,6 @@ def _make_fake_ee(
     s2_col = _query_obj(s2_size, s2_fc or {"features": []})
     cs_col = _query_obj(s2_size)
     s1_col = _query_obj(s1_size, s1_fc or {"features": []})
-    chirps_col = _query_obj(chirps_size, chirps_fc or {"features": []})
-    era5_col = _query_obj(era5_size, era5_fc or {"features": []})
 
     mb_img = MagicMock()
     mb_img.bandNames.return_value = _leaf_query(mb_bands or ["classification_2020", "classification_2023"])
@@ -119,14 +111,11 @@ def _make_fake_ee(
             "COPERNICUS/S2_SR_HARMONIZED": s2_col,
             "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED": cs_col,
             "COPERNICUS/S1_GRD_FLOAT": s1_col,
-            "UCSB-CHG/CHIRPS/DAILY": chirps_col,
-            "ECMWF/ERA5_LAND/DAILY_AGGR": era5_col,
         }
         return mapping[collection_id]
 
     ee.ImageCollection.side_effect = _image_collection
     ee.Image.return_value = mb_img
-    ee.Image.cat.return_value.reduceRegions.return_value = _leaf_query(era5_fc or {"features": []})
 
     geom = MagicMock()
     geom.buffer.return_value = geom
@@ -158,9 +147,6 @@ class SatelliteHelperTests(SimpleTestCase):
 
         with self.assertRaises(ValueError):
             SatellitePlotTarget(plot_id="1", geojson_geometry={"type": "Point", "coordinates": [0, 0]})
-
-        with self.assertRaises(ValueError):
-            SatelliteFarmPointTarget(farm_id="1", latitude=95.0, longitude=-60.0)
 
     def test_sar_linear_conversions(self):
         self.assertEqual(_linear_to_db(0.1), Decimal("-10.0000"))
@@ -332,9 +318,8 @@ class GoogleEarthEngineConnectorTests(SimpleTestCase):
         self.assertEqual(rows[0].vh_vv_diff_db, rows[0].vh_db - rows[0].vv_db)
         self.assertEqual(rows[1].orbit_pass, "ASCENDING")
 
-    def test_fetch_land_use_and_farm_climate_and_ee_error_mapping(self):
+    def test_fetch_land_use_and_ee_error_mapping(self):
         plot_target = SatellitePlotTarget(plot_id="42", geojson_geometry=SAMPLE_POLYGON)
-        farm_target = SatelliteFarmPointTarget(farm_id="7", latitude=-10.8, longitude=-62.1)
         window = SatelliteDateRange(date(2025, 12, 1), date(2025, 12, 7))
 
         fake_ee = _make_fake_ee(
@@ -350,23 +335,6 @@ class GoogleEarthEngineConnectorTests(SimpleTestCase):
                     }
                 ]
             },
-            chirps_size=5,
-            chirps_fc={"features": [{"properties": {"farm_id": "7", "mean": 84.5}}]},
-            era5_size=5,
-            era5_fc={
-                "features": [
-                    {
-                        "properties": {
-                            "farm_id": "7",
-                            "rain_era5_mm": 79.2,
-                            "temp_mean_c": 26.4,
-                            "temp_min_c": 21.1,
-                            "temp_max_c": 32.8,
-                            "evaporation_era5_mm": 24.3,
-                        }
-                    }
-                ]
-            },
         )
         conn = GoogleEarthEngineConnector(ee_module=fake_ee)
 
@@ -375,12 +343,6 @@ class GoogleEarthEngineConnectorTests(SimpleTestCase):
         self.assertIsInstance(land_use[0], PlotLandUseHistoryPayload)
         self.assertTrue(land_use[0].eudr_conversion_alert)
         self.assertEqual(land_use[0].post_2020_native_veg_loss_pct, Decimal("50.00"))
-
-        climate = conn.fetch_farm_climate([farm_target], window)
-        self.assertEqual(len(climate), 1)
-        self.assertIsInstance(climate[0], FarmClimatePayload)
-        self.assertEqual(climate[0].rain_chirps_mm, Decimal("84.50"))
-        self.assertEqual(climate[0].temp_max_c, Decimal("32.80"))
 
         failing_ee = _make_fake_ee()
         failing_ee.ImageCollection.side_effect = RuntimeError("quota exceeded")

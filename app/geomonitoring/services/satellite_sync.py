@@ -1,10 +1,9 @@
-"""Decoupled domain services for syncing satellite and climate observations.
+"""Decoupled domain services for syncing satellite observations.
 
 Works identically for standalone authenticated users (`company=None`) and ERP
 workspaces (`company!=None`). Persists normalized payloads from any
 `SatelliteProvider` implementation into `PlotOpticalObservation`,
-`PlotSarObservation`, `PlotLandUseHistory`, and `FarmClimateObservation`
-using idempotent upserts.
+`PlotSarObservation`, and `PlotLandUseHistory` using idempotent upserts.
 """
 
 from collections.abc import Sequence
@@ -13,27 +12,23 @@ import json
 import logging
 
 from django.conf import settings
-from django.contrib.gis.geos import GeometryCollection, Point
 from django.db import transaction
 from django.utils import timezone
 
 from geomonitoring.models import (
-    FarmClimateObservation,
-    FarmProperty,
     FieldPlot,
     PlotLandUseHistory,
     PlotOpticalObservation,
     PlotSarObservation,
 )
+from geomonitoring.services.insights import recompute_plot_insights
 from geomonitoring.types import SatelliteSyncSummary, ScheduledCollectionResult
 from integrations.satellite import GoogleEarthEngineConnector
 from integrations.satellite_types import (
-    FarmClimatePayload,
     OpticalObservationPayload,
     PlotLandUseHistoryPayload,
     SarObservationPayload,
     SatelliteDateRange,
-    SatelliteFarmPointTarget,
     SatelliteIntegrationError,
     SatellitePayloadError,
     SatellitePlotTarget,
@@ -64,32 +59,11 @@ def build_plot_target(plot: FieldPlot) -> SatellitePlotTarget:
     )
 
 
-def resolve_farm_climate_target(farm: FarmProperty) -> SatelliteFarmPointTarget | None:
-    """Resolve a WGS84 point target for `farm` using `location` or plot centroid fallback."""
-    point: Point | None = farm.location
-    if point is None:
-        geoms = [
-            geom
-            for geom in farm.field_plots.exclude(geom__isnull=True).values_list("geom", flat=True)
-            if geom is not None
-        ]
-        if not geoms:
-            return None
-        if len(geoms) == 1:
-            point = geoms[0].centroid
-        else:
-            point = GeometryCollection(geoms, srid=4326).unary_union.centroid
-
-    return SatelliteFarmPointTarget(
-        farm_id=str(farm.pk),
-        latitude=float(point.y),
-        longitude=float(point.x),
-    )
-
-
 def upsert_optical_observation(
     plot: FieldPlot,
     payload: OpticalObservationPayload,
+    *,
+    series_kind: str = PlotOpticalObservation.SeriesKind.MONITORING,
 ) -> tuple[PlotOpticalObservation, bool]:
     """Idempotently persist one `OpticalObservationPayload` into `PlotOpticalObservation`."""
     observed_at = payload.acquired_date or payload.window_end
@@ -114,6 +88,7 @@ def upsert_optical_observation(
         field_plot=plot,
         observed_at=observed_at,
         satellite=payload.satellite,
+        series_kind=series_kind,
         defaults=defaults,
     )
 
@@ -176,27 +151,6 @@ def upsert_land_use_history(
     return results
 
 
-def upsert_farm_climate_observation(
-    farm: FarmProperty,
-    payload: FarmClimatePayload,
-) -> tuple[FarmClimateObservation, bool]:
-    """Idempotently persist one `FarmClimatePayload` into `FarmClimateObservation`."""
-    return FarmClimateObservation.objects.update_or_create(
-        farm_property=farm,
-        period_start=payload.period_start,
-        period_end=payload.period_end,
-        source=payload.source,
-        defaults={
-            "rain_chirps_mm": payload.rain_chirps_mm,
-            "rain_era5_mm": payload.rain_era5_mm,
-            "temp_mean_c": payload.temp_mean_c,
-            "temp_min_c": payload.temp_min_c,
-            "temp_max_c": payload.temp_max_c,
-            "evaporation_era5_mm": payload.evaporation_era5_mm,
-        },
-    )
-
-
 def _index_plots_by_id(plots: Sequence[FieldPlot]) -> tuple[dict[str, FieldPlot], list[SatellitePlotTarget]]:
     """Build a `{plot_id: FieldPlot}` map and corresponding `SatellitePlotTarget` list."""
     by_id: dict[str, FieldPlot] = {}
@@ -218,6 +172,7 @@ def sync_plots_optical(
     *,
     provider: SatelliteProvider | None = None,
     cloud_score_threshold: float | None = None,
+    series_kind: str = PlotOpticalObservation.SeriesKind.MONITORING,
 ) -> int:
     """Fetch and upsert optical Sentinel-2 observations for `plots` over `window`."""
     by_id, targets = _index_plots_by_id(plots)
@@ -236,7 +191,7 @@ def sync_plots_optical(
             plot = by_id.get(payload.plot_id)
             if plot is None:
                 continue
-            upsert_optical_observation(plot, payload)
+            upsert_optical_observation(plot, payload, series_kind=series_kind)
             saved += 1
     return saved
 
@@ -288,60 +243,16 @@ def sync_plots_land_use(
     return saved
 
 
-def sync_farms_climate(
-    farms: Sequence[FarmProperty],
-    window: SatelliteDateRange,
-    *,
-    provider: SatelliteProvider | None = None,
-) -> tuple[int, int]:
-    """Fetch and upsert weekly climate observations for `farms` over `window`.
-
-    Returns `(saved_count, skipped_farms_without_coords)`.
-    """
-    by_id: dict[str, FarmProperty] = {}
-    targets: list[SatelliteFarmPointTarget] = []
-    skipped = 0
-
-    for farm in farms:
-        if farm.pk is None:
-            continue
-        farm_key = str(farm.pk)
-        if farm_key in by_id:
-            continue
-        target = resolve_farm_climate_target(farm)
-        if target is None:
-            skipped += 1
-            continue
-        by_id[farm_key] = farm
-        targets.append(target)
-
-    if not targets:
-        return 0, skipped
-
-    active_provider = provider or get_default_satellite_provider()
-    payloads = active_provider.fetch_farm_climate(targets, window)
-    saved = 0
-    with transaction.atomic():
-        for payload in payloads:
-            farm = by_id.get(payload.farm_id)
-            if farm is None:
-                continue
-            upsert_farm_climate_observation(farm, payload)
-            saved += 1
-    return saved, skipped
-
-
 def sync_plot_bundle(
     plot: FieldPlot,
     window: SatelliteDateRange,
     *,
     include_land_use: bool = True,
-    include_climate: bool = True,
     land_use_years: Sequence[int] | None = None,
     cloud_score_threshold: float | None = None,
     provider: SatelliteProvider | None = None,
 ) -> SatelliteSyncSummary:
-    """Sync optical, SAR, optional MapBiomas land-use, and optional farm climate for one plot."""
+    """Sync optical, SAR, and optional MapBiomas land-use observations for one plot."""
     active_provider = provider or get_default_satellite_provider()
     optical_saved = sync_plots_optical(
         [plot],
@@ -355,23 +266,36 @@ def sync_plot_bundle(
         if include_land_use
         else 0
     )
-
-    climate_saved = 0
-    skipped = 0
-    if include_climate and plot.farm_property is not None:
-        climate_saved, skipped = sync_farms_climate(
-            [plot.farm_property],
-            window,
-            provider=active_provider,
-        )
+    recompute_plot_insights([plot])
 
     return SatelliteSyncSummary(
         optical_saved=optical_saved,
         sar_saved=sar_saved,
         land_use_saved=land_use_saved,
-        climate_saved=climate_saved,
-        skipped_farms_without_coords=skipped,
     )
+
+
+def _build_initial_optical_windows(
+    start_date: date,
+    end_date: date,
+    *,
+    step_days: int = 15,
+) -> list[SatelliteDateRange]:
+    """Split an initial collection range into bounded composite windows for multi-point curves."""
+    step = max(1, step_days)
+    windows: list[SatelliteDateRange] = []
+    cursor = start_date
+    while cursor <= end_date:
+        win_end = min(cursor + timedelta(days=step - 1), end_date)
+        windows.append(SatelliteDateRange(start_date=cursor, end_date=win_end))
+        cursor = win_end + timedelta(days=1)
+
+    if len(windows) >= 2 and (windows[-1].end_date - windows[-1].start_date).days < 4:
+        tail_end = windows.pop().end_date
+        prev = windows[-1]
+        windows[-1] = SatelliteDateRange(start_date=prev.start_date, end_date=tail_end)
+
+    return windows
 
 
 def trigger_initial_plot_collection(
@@ -379,15 +303,16 @@ def trigger_initial_plot_collection(
     *,
     reference_date: date | None = None,
     window_days: int = 14,
+    optical_step_days: int = 15,
     include_land_use: bool = True,
-    include_climate: bool = True,
     provider: SatelliteProvider | None = None,
 ) -> SatelliteSyncSummary:
     """Run an immediate, best-effort initial satellite collection for newly saved plots.
 
-    Filters to plots with `is_monitoring_active=True` and valid geometry. Errors from
-    the external provider are logged and swallowed so plot creation/editing never fails
-    when Earth Engine is unconfigured, rate-limited, or temporarily unavailable.
+    Filters to plots with `is_monitoring_active=True` and valid geometry. Optical data is
+    split into `optical_step_days` sub-windows so multi-month initial syncs produce a full
+    time-series curve instead of collapsing into a single dry-season mosaic pixel. Errors
+    from the external provider are logged and swallowed so plot creation/editing never fails.
     """
     active_plots = [
         plot
@@ -403,38 +328,44 @@ def trigger_initial_plot_collection(
     end_date = reference_date or timezone.localdate()
     start_date = end_date - timedelta(days=max(1, window_days))
     window = SatelliteDateRange(start_date=start_date, end_date=end_date)
+    optical_windows = _build_initial_optical_windows(
+        start_date,
+        end_date,
+        step_days=optical_step_days,
+    )
 
     active_provider = provider or get_default_satellite_provider()
     try:
-        optical_saved = sync_plots_optical(active_plots, window, provider=active_provider)
+        optical_saved = 0
+        for opt_window in optical_windows:
+            try:
+                optical_saved += sync_plots_optical(
+                    active_plots,
+                    opt_window,
+                    provider=active_provider,
+                )
+            except SatelliteIntegrationError as exc:
+                logger.warning(
+                    "Initial optical window %s..%s failed for plots %s: %s",
+                    opt_window.start_date,
+                    opt_window.end_date,
+                    [plot.pk for plot in active_plots],
+                    exc,
+                )
         sar_saved = sync_plots_sar(active_plots, window, provider=active_provider)
         land_use_saved = (
             sync_plots_land_use(active_plots, provider=active_provider)
             if include_land_use
             else 0
         )
-
-        climate_saved = 0
-        skipped = 0
-        if include_climate:
-            farms_by_id: dict[int, FarmProperty] = {}
-            for plot in active_plots:
-                if plot.farm_property is not None and plot.farm_property.pk is not None:
-                    farms_by_id[plot.farm_property.pk] = plot.farm_property
-            if farms_by_id:
-                climate_saved, skipped = sync_farms_climate(
-                    list(farms_by_id.values()),
-                    window,
-                    provider=active_provider,
-                )
+        recompute_plot_insights(active_plots)
 
         return SatelliteSyncSummary(
             optical_saved=optical_saved,
             sar_saved=sar_saved,
             land_use_saved=land_use_saved,
-            climate_saved=climate_saved,
-            skipped_farms_without_coords=skipped,
         )
+        
     except SatelliteIntegrationError as exc:
         logger.warning(
             "Initial satellite collection skipped/failed for plots %s: %s",
@@ -458,16 +389,14 @@ def run_scheduled_satellite_collection(
     batch_size: int = 20,
     include_optical: bool = True,
     include_sar: bool = True,
-    include_climate: bool = True,
     include_land_use: bool = False,
     land_use_years: Sequence[int] | None = None,
     provider: SatelliteProvider | None = None,
 ) -> ScheduledCollectionResult:
-    """Run batch satellite & climate collection for all active monitored `FieldPlot`s.
+    """Run batch satellite collection for all active monitored `FieldPlot`s.
 
     Processes plots in chunks of `batch_size` (default 20) so GEE `reduceRegions`
-    calls stay within Community tier memory/EECU budgets, and deduplicates farms so
-    weekly climate (CHIRPS/ERA5-Land) is queried once per `FarmProperty`.
+    calls stay within Community tier memory/EECU budgets.
     """
     if window is None:
         lookback_days = max(
@@ -496,8 +425,6 @@ def run_scheduled_satellite_collection(
     optical_saved = 0
     sar_saved = 0
     land_use_saved = 0
-    climate_saved = 0
-    skipped_farms = 0
     failed_batches = 0
 
     for plot_batch in _iter_batches(plots, batch_size):
@@ -528,37 +455,12 @@ def run_scheduled_satellite_collection(
                 exc,
             )
 
-    farms_by_id: dict[int, FarmProperty] = {}
-    if include_climate:
-        for plot in plots:
-            if plot.farm_property is not None and plot.farm_property.pk is not None:
-                farms_by_id[plot.farm_property.pk] = plot.farm_property
-
-    farms = list(farms_by_id.values())
-    for farm_batch in _iter_batches(farms, batch_size):
-        try:
-            saved_count, skipped_count = sync_farms_climate(
-                farm_batch,
-                window,
-                provider=active_provider,
-            )
-            climate_saved += saved_count
-            skipped_farms += skipped_count
-        except SatelliteIntegrationError as exc:
-            failed_batches += 1
-            logger.warning(
-                "Scheduled climate batch failed for farms %s: %s",
-                [f.pk for f in farm_batch],
-                exc,
-            )
+    recompute_plot_insights(plots)
 
     return ScheduledCollectionResult(
         plots_processed=len(plots),
-        farms_processed=len(farms),
         optical_saved=optical_saved,
         sar_saved=sar_saved,
         land_use_saved=land_use_saved,
-        climate_saved=climate_saved,
-        skipped_farms_without_coords=skipped_farms,
         failed_batches=failed_batches,
     )

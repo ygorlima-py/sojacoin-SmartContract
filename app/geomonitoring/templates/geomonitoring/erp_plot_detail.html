@@ -11,55 +11,7 @@
             <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
             {% translate "Voltar à fazenda" %}
         </a>
-        <div
-    id="index-help-modal"
-    data-geo-modal
-    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="index-help-modal-title"
->
-    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
-        <div class="flex items-start justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#F3D8B6] bg-[#FFFDF8] text-[16px] text-[#D97706]" aria-hidden="true">
-                    <i class="fa-solid fa-circle-question"></i>
-                </span>
-                <div>
-                    <h3 id="index-help-modal-title" class="text-[15px] font-semibold text-[#17211A]">NDRE</h3>
-                    <p id="index-help-modal-subtitle" class="mt-0.5 text-[12px] text-[#657268]"></p>
-                </div>
-            </div>
-            <button
-                type="button"
-                data-geo-close-modal
-                aria-label="{% translate 'Fechar explicação' %}"
-                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-            </button>
-        </div>
-
-        <p id="index-help-modal-body" class="mt-4 text-[13px] leading-relaxed text-[#344238]"></p>
-
-        <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px]">
-            <p class="font-semibold text-[#17211A]">{% translate "Faixa de referência" %}</p>
-            <p id="index-help-modal-range" class="mt-0.5 text-[#5C685E]"></p>
-        </div>
-
-        <div class="mt-5 flex justify-end">
-            <button
-                type="button"
-                data-geo-close-modal
-                class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                {% translate "Fechar" %}
-            </button>
-        </div>
-    </div>
-</div>
-
-{% if can_manage_geomonitoring %}
+        {% if can_manage_geomonitoring %}
             <a href="{% url 'geomonitoring:erp_plot_edit' company_id=company.pk plot_id=plot.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#185A32]">
                 <i class="fa-solid fa-pen-to-square text-[11px]" aria-hidden="true"></i>
                 {% translate "Editar talhão" %}
@@ -100,55 +52,7 @@
         <article class="flex flex-col justify-between rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4">
             <div class="flex items-center justify-between gap-2">
                 <p class="text-[11.5px] font-medium text-[#78837A]">{% translate "Monitoramento (7 dias)" %}</p>
-                <div
-    id="index-help-modal"
-    data-geo-modal
-    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="index-help-modal-title"
->
-    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
-        <div class="flex items-start justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#F3D8B6] bg-[#FFFDF8] text-[16px] text-[#D97706]" aria-hidden="true">
-                    <i class="fa-solid fa-circle-question"></i>
-                </span>
-                <div>
-                    <h3 id="index-help-modal-title" class="text-[15px] font-semibold text-[#17211A]">NDRE</h3>
-                    <p id="index-help-modal-subtitle" class="mt-0.5 text-[12px] text-[#657268]"></p>
-                </div>
-            </div>
-            <button
-                type="button"
-                data-geo-close-modal
-                aria-label="{% translate 'Fechar explicação' %}"
-                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-            </button>
-        </div>
-
-        <p id="index-help-modal-body" class="mt-4 text-[13px] leading-relaxed text-[#344238]"></p>
-
-        <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px]">
-            <p class="font-semibold text-[#17211A]">{% translate "Faixa de referência" %}</p>
-            <p id="index-help-modal-range" class="mt-0.5 text-[#5C685E]"></p>
-        </div>
-
-        <div class="mt-5 flex justify-end">
-            <button
-                type="button"
-                data-geo-close-modal
-                class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                {% translate "Fechar" %}
-            </button>
-        </div>
-    </div>
-</div>
-
-{% if can_manage_geomonitoring %}
+                {% if can_manage_geomonitoring %}
                     <form method="post" action="{% url 'geomonitoring:erp_plot_toggle_monitoring' company_id=company.pk plot_id=plot.pk %}">
                         {% csrf_token %}
                         <button type="submit" class="cursor-pointer text-[11.5px] font-medium text-[#1E6B3C] transition hover:text-[#185A32] hover:underline">
@@ -278,55 +182,7 @@
                     </div>
                 </dl>
 
-                <div
-    id="index-help-modal"
-    data-geo-modal
-    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="index-help-modal-title"
->
-    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
-        <div class="flex items-start justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#F3D8B6] bg-[#FFFDF8] text-[16px] text-[#D97706]" aria-hidden="true">
-                    <i class="fa-solid fa-circle-question"></i>
-                </span>
-                <div>
-                    <h3 id="index-help-modal-title" class="text-[15px] font-semibold text-[#17211A]">NDRE</h3>
-                    <p id="index-help-modal-subtitle" class="mt-0.5 text-[12px] text-[#657268]"></p>
-                </div>
-            </div>
-            <button
-                type="button"
-                data-geo-close-modal
-                aria-label="{% translate 'Fechar explicação' %}"
-                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-            </button>
-        </div>
-
-        <p id="index-help-modal-body" class="mt-4 text-[13px] leading-relaxed text-[#344238]"></p>
-
-        <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px]">
-            <p class="font-semibold text-[#17211A]">{% translate "Faixa de referência" %}</p>
-            <p id="index-help-modal-range" class="mt-0.5 text-[#5C685E]"></p>
-        </div>
-
-        <div class="mt-5 flex justify-end">
-            <button
-                type="button"
-                data-geo-close-modal
-                class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                {% translate "Fechar" %}
-            </button>
-        </div>
-    </div>
-</div>
-
-{% if can_manage_geomonitoring %}
+                {% if can_manage_geomonitoring %}
                     <div class="mt-4 flex justify-end border-t border-[#E8EBE5] pt-3">
                         <button
                             type="button"
@@ -482,19 +338,54 @@
                     <span>{% translate "Monitoramento óptico e radar (Sentinel-2 + Sentinel-1)" %}</span>
                 </h2>
                 <p class="mt-0.5 text-[12px] text-[#78837A]">{% translate "Acompanhe vigor vegetativo, umidade do dossel, solo exposto e radar através das nuvens." %}</p>
+                {% if detail.latest_optical or detail.optical_cloud_since or detail.latest_sar %}
+                    <p class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] font-medium text-[#556157]">
+                        <span>
+                            {% translate "Óptico:" %}
+                            {% if detail.latest_optical %}
+                                <span class="tabular-nums text-[#17211A]">{{ detail.latest_optical.observed_at|date:"d/m/y" }}</span>
+                                {% if detail.optical_cloud_since %}
+                                    <span class="text-[#B45309]">({% translate "nublado desde" %} {{ detail.optical_cloud_since|date:"d/m" }})</span>
+                                {% endif %}
+                            {% elif detail.optical_cloud_since %}
+                                <span class="text-[#B45309]">{% translate "nublado desde" %} {{ detail.optical_cloud_since|date:"d/m" }}</span>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </span>
+                        <span class="text-[#CBD2C7]" aria-hidden="true">·</span>
+                        <span>
+                            {% translate "Radar:" %}
+                            {% if detail.latest_sar %}
+                                <span class="tabular-nums text-[#17211A]">{{ detail.latest_sar.observed_at|date:"d/m/y" }}</span>
+                            {% else %}
+                                —
+                            {% endif %}
+                        </span>
+                    </p>
+                {% endif %}
             </div>
-            <div class="inline-flex shrink-0 items-center rounded-[9px] border border-[#E2E5DE] bg-[#F6F7F4] p-0.5" role="tablist" aria-label="{% translate 'Séries de satélite' %}">
-                <button type="button" role="tab" aria-selected="true" data-sat-tab="vigor" class="cursor-pointer rounded-[7px] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#17211A] shadow-sm transition">
-                    {% translate "Vigor (NDVI · NDRE · EVI)" %}
-                </button>
-                <button type="button" role="tab" aria-selected="false" data-sat-tab="moisture" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
-                    {% translate "Umidade & Solo" %}
-                </button>
-                <button type="button" role="tab" aria-selected="false" data-sat-tab="sar" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
-                    {% translate "Radar SAR" %}
-                </button>
+            <div class="flex flex-wrap items-center gap-2">
+                <div class="inline-flex shrink-0 items-center rounded-[9px] border border-[#E2E5DE] bg-[#F6F7F4] p-0.5" role="group" aria-label="{% translate 'Período de monitoramento' %}">
+                    <button type="button" aria-pressed="false" data-sat-range="30" class="cursor-pointer rounded-[7px] px-2.5 py-1.5 text-[11.5px] font-medium text-[#647166] transition hover:text-[#17211A]">30d</button>
+                    <button type="button" aria-pressed="false" data-sat-range="90" class="cursor-pointer rounded-[7px] px-2.5 py-1.5 text-[11.5px] font-medium text-[#647166] transition hover:text-[#17211A]">90d</button>
+                    <button type="button" aria-pressed="true" data-sat-range="180" class="cursor-pointer rounded-[7px] bg-white px-2.5 py-1.5 text-[11.5px] font-semibold text-[#17211A] shadow-sm transition">180d</button>
+                </div>
+                <div class="inline-flex shrink-0 items-center rounded-[9px] border border-[#E2E5DE] bg-[#F6F7F4] p-0.5" role="tablist" aria-label="{% translate 'Séries de satélite' %}">
+                    <button type="button" role="tab" aria-selected="true" data-sat-tab="vigor" class="cursor-pointer rounded-[7px] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#17211A] shadow-sm transition">
+                        {% translate "Vigor (NDVI · NDRE · EVI)" %}
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" data-sat-tab="moisture" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
+                        {% translate "Umidade & Solo" %}
+                    </button>
+                    <button type="button" role="tab" aria-selected="false" data-sat-tab="sar" class="cursor-pointer rounded-[7px] px-3 py-1.5 text-[12px] font-medium text-[#647166] transition hover:text-[#17211A]">
+                        {% translate "Radar SAR" %}
+                    </button>
+                </div>
             </div>
         </div>
+
+        <p id="plot-chart-note" class="mt-3 hidden rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] px-3 py-2 text-[11.5px] text-[#556157]"></p>
 
         {% if detail.heterogeneity_alert and detail.latest_optical %}
             <div class="mt-4 flex items-center gap-2.5 rounded-[8px] border border-[#EAD8A6] bg-[#FFFDF4] px-3.5 py-2.5 text-[12px] text-[#75520A]">
@@ -595,9 +486,12 @@
                 <div class="flex items-center overflow-hidden rounded-[8px] border border-[#D8DED6] bg-white">
                     <label for="compare-seasons-count" class="border-r border-[#ECEFEA] bg-[#FAFBF9] px-2.5 py-2 text-[11px] font-medium text-[#647166]">{% translate "Ciclos" %}</label>
                     <select id="compare-seasons-count" class="h-[36px] bg-white px-2.5 text-[12px] font-medium text-[#17211A] focus:outline-none">
-                        <option value="3">{% translate "3 safras" %}</option>
-                        <option value="5" selected>{% translate "5 safras" %}</option>
-                        <option value="8">{% translate "8 safras" %}</option>
+                        <option value="3" {% if detail.saved_season_cycles == 3 %}selected{% endif %}>{% translate "3 safras" %}</option>
+                        <option value="5" {% if not detail.saved_season_cycles or detail.saved_season_cycles == 5 %}selected{% endif %}>{% translate "5 safras" %}</option>
+                        <option value="8" {% if detail.saved_season_cycles == 8 %}selected{% endif %}>{% translate "8 safras" %}</option>
+                        {% if detail.saved_season_cycles and detail.saved_season_cycles != 3 and detail.saved_season_cycles != 5 and detail.saved_season_cycles != 8 %}
+                            <option value="{{ detail.saved_season_cycles }}" selected>{{ detail.saved_season_cycles }} {% translate "safras" %}</option>
+                        {% endif %}
                     </select>
                 </div>
 
@@ -638,13 +532,48 @@
                     id="compare-seasons-btn"
                     type="button"
                     data-url="{% url 'geomonitoring:erp_plot_season_comparison' company_id=company.pk plot_id=plot.pk %}"
+                    data-default-label="{% translate 'Comparar safras anteriores' %}"
+                    data-loading-label="{% translate 'Processando safras...' %}"
+                    data-saved-seasons="{{ detail.saved_season_cycles|default:'' }}"
+                    data-saved-start="{{ detail.saved_season_start }}"
+                    data-saved-end="{{ detail.saved_season_end }}"
+                    {% if detail.active_season_job %}
+                        data-active-status="{{ detail.active_season_job.status }}"
+                        data-active-task-url="{% url 'geomonitoring:erp_task_status' company_id=company.pk task_id=detail.active_season_job.task_id %}"
+                        data-active-seasons="{{ detail.active_season_job.seasons_back }}"
+                        data-active-start="{{ detail.active_season_job.season_start }}"
+                        data-active-end="{{ detail.active_season_job.season_end }}"
+                        data-active-error="{{ detail.active_season_job.error }}"
+                        {% if detail.active_season_job.status == 'PENDING' or detail.active_season_job.status == 'RECEIVED' or detail.active_season_job.status == 'STARTED' or detail.active_season_job.status == 'RETRY' %}
+                            disabled
+                        {% endif %}
+                    {% endif %}
                     class="inline-flex h-[38px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185A32] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                    <i class="fa-solid fa-layer-group text-[11px]" aria-hidden="true"></i>
-                    {% translate "Comparar safras anteriores" %}
+                    {% if detail.active_season_job and detail.active_season_job.status in 'PENDING RECEIVED STARTED RETRY' %}
+                        <i id="compare-seasons-icon" class="fa-solid fa-spinner fa-spin text-[11px]" aria-hidden="true"></i>
+                        <span id="compare-seasons-label">{% translate "Processando safras..." %}</span>
+                    {% else %}
+                        <i id="compare-seasons-icon" class="fa-solid fa-layer-group text-[11px]" aria-hidden="true"></i>
+                        <span id="compare-seasons-label">{% translate "Comparar safras anteriores" %}</span>
+                    {% endif %}
                 </button>
             </div>
         </div>
+
+        {% if detail.active_season_job and detail.active_season_job.status in 'PENDING RECEIVED STARTED RETRY' %}
+            <div id="season-comparison-banner" class="mt-4 flex items-center gap-2.5 rounded-[8px] border border-[#EAD8A6] bg-[#FFFDF4] px-3.5 py-2.5 text-[12px] text-[#75520A]">
+                <i class="fa-solid fa-circle-notch fa-spin shrink-0 text-[12px] text-[#B45309]" aria-hidden="true"></i>
+                <span>{% translate "Processando séries históricas em segundo plano (Earth Engine). Você pode recarregar ou navegar sem perder o andamento." %}</span>
+            </div>
+        {% elif detail.active_season_job and detail.active_season_job.status == 'FAILURE' %}
+            <div id="season-comparison-banner" class="mt-4 flex items-center gap-2.5 rounded-[8px] border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] text-rose-800">
+                <i class="fa-solid fa-circle-exclamation shrink-0 text-[12px] text-rose-600" aria-hidden="true"></i>
+                <span>{{ detail.active_season_job.error|default:_("Falha ao comparar safras anteriores.") }}</span>
+            </div>
+        {% else %}
+            <div id="season-comparison-banner" class="mt-4 hidden"></div>
+        {% endif %}
 
         <p id="season-comparison-status" class="mt-3.5 text-[12px] text-[#78837A]">
             {% translate "Clique em \"Comparar safras anteriores\" para cruzar a safra atual com os ciclos anteriores deste talhão." %}
@@ -668,56 +597,13 @@
                 </table>
             </div>
         </div>
+        {% if detail.initial_season_comparison_payload %}
+            {{ detail.initial_season_comparison_payload|json_script:"initial-season-comparison-payload" }}
+        {% endif %}
     </section>
 </div>
 
-<div
-    id="index-help-modal"
-    data-geo-modal
-    class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
-    role="dialog"
-    aria-modal="true"
-    aria-labelledby="index-help-modal-title"
->
-    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
-        <div class="flex items-start justify-between gap-3">
-            <div class="flex items-center gap-3">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#F3D8B6] bg-[#FFFDF8] text-[16px] text-[#D97706]" aria-hidden="true">
-                    <i class="fa-solid fa-circle-question"></i>
-                </span>
-                <div>
-                    <h3 id="index-help-modal-title" class="text-[15px] font-semibold text-[#17211A]">NDRE</h3>
-                    <p id="index-help-modal-subtitle" class="mt-0.5 text-[12px] text-[#657268]"></p>
-                </div>
-            </div>
-            <button
-                type="button"
-                data-geo-close-modal
-                aria-label="{% translate 'Fechar explicação' %}"
-                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-            </button>
-        </div>
-
-        <p id="index-help-modal-body" class="mt-4 text-[13px] leading-relaxed text-[#344238]"></p>
-
-        <div class="mt-4 rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3 text-[12px]">
-            <p class="font-semibold text-[#17211A]">{% translate "Faixa de referência" %}</p>
-            <p id="index-help-modal-range" class="mt-0.5 text-[#5C685E]"></p>
-        </div>
-
-        <div class="mt-5 flex justify-end">
-            <button
-                type="button"
-                data-geo-close-modal
-                class="inline-flex min-h-[40px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
-            >
-                {% translate "Fechar" %}
-            </button>
-        </div>
-    </div>
-</div>
+{% include "geomonitoring/partials/_index_help_modal.html" %}
 
 {% if can_manage_geomonitoring %}
 <div

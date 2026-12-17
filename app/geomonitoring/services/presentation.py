@@ -6,8 +6,8 @@ GeoJSON FeatureCollection serialization inside services rather than Django views
 
 from collections import defaultdict
 from collections.abc import Iterable
-from datetime import timedelta
-from decimal import Decimal
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 import json
 from typing import Any
 
@@ -22,9 +22,9 @@ from django.utils.translation import gettext as _
 from companies.models import Company
 from geomonitoring.models import (
     ComplianceCheck,
-    FarmClimateObservation,
     FarmProperty,
     FieldPlot,
+    PlotInsight,
     PlotLandUseHistory,
     PlotOpticalObservation,
     PlotSarObservation,
@@ -37,12 +37,22 @@ from geomonitoring.rules import (
     visible_plots_for_user,
 )
 from geomonitoring.services.compliance import build_compliance_overlaps_geojson
+from geomonitoring.services.insights import classify_coverage_stage, recompute_plot_insights
+from geomonitoring.services.season_history import (
+    get_cached_season_comparison,
+    resolve_live_season_job,
+    serialize_season_comparison,
+)
 from geomonitoring.types import (
     ErpFarmDetailData,
     ErpMonitoringDashboardData,
     ErpPlotDetailData,
+    FarmAttentionRow,
+    FarmCoverageBucket,
+    FarmInsightSummary,
     FarmPlotSummaryRow,
     FarmSummaryRow,
+    SeasonWindowConfig,
 )
 from participants.models import Participant
 
@@ -155,6 +165,8 @@ def get_erp_farm_detail(
     user: AbstractBaseUser | None,
     company: Company,
     farm_id: int,
+    *,
+    compare_plot_id: int | None = None,
 ) -> ErpFarmDetailData:
     """Load one company `FarmProperty` and its plots with Leaflet GeoJSON payloads."""
     farm = get_object_or_404(
@@ -229,28 +241,26 @@ def get_erp_farm_detail(
     }
     total_area_ha = sum((plot.area_ha for plot in plots), start=Decimal("0.0000"))
     active_monitoring_plots = sum(1 for plot in plots if plot.is_monitoring_active)
-
-    climate_observations = tuple(
-        reversed(
-            list(
-                farm.climate_observations.order_by("-period_end", "-period_start", "-pk")[:12]
-            )
-        )
+    insights_by_plot = (
+        {
+            insight.field_plot_id: insight
+            for insight in PlotInsight.objects.filter(field_plot__in=plots)
+        }
+        if plots
+        else {}
     )
-    recent_window = climate_observations[-4:]
-    recent_rain_values = [
-        obs.rain_chirps_mm if obs.rain_chirps_mm is not None else obs.rain_era5_mm
-        for obs in recent_window
-        if obs.rain_chirps_mm is not None or obs.rain_era5_mm is not None
-    ]
-    recent_temp_values = [
-        obs.temp_max_c for obs in recent_window if obs.temp_max_c is not None
-    ]
-    recent_et_values = [
-        obs.evaporation_era5_mm
-        for obs in recent_window
-        if obs.evaporation_era5_mm is not None
-    ]
+    if plots and len(insights_by_plot) < len(plots):
+        recompute_plot_insights(plots)
+        insights_by_plot = {
+            insight.field_plot_id: insight
+            for insight in PlotInsight.objects.filter(field_plot__in=plots)
+        }
+    valid_compare_id = compare_plot_id if any(p.pk == compare_plot_id for p in plots) else None
+    insight_summary = _build_farm_insight_summary(plots, insights_by_plot, total_area_ha)
+    farm_vigor_chart_payload = _build_farm_vigor_chart_payload(
+        plots,
+        compare_plot_id=valid_compare_id,
+    )
 
     return ErpFarmDetailData(
         actor_context=context,
@@ -269,15 +279,9 @@ def get_erp_farm_detail(
             else None
         ),
         plot_rows=plot_rows,
-        climate_observations=climate_observations,
-        climate_chart_payload=_build_climate_chart_payload(climate_observations),
-        recent_rain_mm=sum(recent_rain_values, start=Decimal("0.00")) if recent_rain_values else None,
-        recent_temp_max_c=(
-            (sum(recent_temp_values, start=Decimal("0.00")) / Decimal(len(recent_temp_values))).quantize(Decimal("0.1"))
-            if recent_temp_values
-            else None
-        ),
-        recent_et_mm=sum(recent_et_values, start=Decimal("0.00")) if recent_et_values else None,
+        insight_summary=insight_summary,
+        farm_vigor_chart_payload=farm_vigor_chart_payload,
+        compare_plot_id=valid_compare_id,
     )
 
 
@@ -307,6 +311,7 @@ def get_erp_plot_detail(
         reversed(
             list(
                 plot.optical_observations.filter(
+                    series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
                     observed_at__gte=recent_cutoff,
                     ndvi_mean__isnull=False,
                 ).order_by("-observed_at", "-pk")[:48]
@@ -324,9 +329,20 @@ def get_erp_plot_detail(
     )
     land_use_history = tuple(plot.land_use_histories.order_by("-year", "-pk")[:10])
 
-    ndvi_count = plot.optical_observations.filter(ndvi_mean__isnull=False).count()
+    ndvi_count = plot.optical_observations.filter(
+        series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
+        ndvi_mean__isnull=False,
+    ).count()
     latest_optical = optical_observations[-1] if optical_observations else None
     latest_sar = sar_observations[-1] if sar_observations else None
+    cloudy_qs = plot.optical_observations.filter(
+        series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
+        observed_at__gte=recent_cutoff,
+        ndvi_mean__isnull=True,
+    )
+    if latest_optical is not None:
+        cloudy_qs = cloudy_qs.filter(observed_at__gt=latest_optical.observed_at)
+    optical_cloud_since = cloudy_qs.order_by("window_start").values_list("window_start", flat=True).first()
     heterogeneity_alert = bool(
         latest_optical is not None
         and latest_optical.ndvi_std_dev is not None
@@ -343,6 +359,27 @@ def get_erp_plot_detail(
     )
 
     status_map = {plot.pk: latest_check.status} if latest_check is not None else None
+    active_season_job = resolve_live_season_job(plot.pk)
+
+    saved_season_cycles = plot.season_comparison_cycles
+    saved_season_start = plot.season_comparison_start or "09-01"
+    saved_season_end = plot.season_comparison_end or "04-30"
+    initial_season_comparison_payload: dict[str, Any] | None = None
+    if saved_season_cycles is not None:
+        try:
+            saved_window = SeasonWindowConfig.from_strings(saved_season_start, saved_season_end)
+        except ValueError:
+            saved_window = SeasonWindowConfig.from_settings()
+        cached_comparison = get_cached_season_comparison(
+            plot,
+            seasons_back=saved_season_cycles,
+            window=saved_window,
+        )
+        if any(curve.observations for curve in cached_comparison.seasons):
+            initial_season_comparison_payload = serialize_season_comparison(
+                cached_comparison,
+                saved_window,
+            )
 
     return ErpPlotDetailData(
         actor_context=context,
@@ -358,6 +395,7 @@ def get_erp_plot_detail(
         overlaps_geojson=build_compliance_overlaps_geojson(plot, latest_check),
         latest_optical=latest_optical,
         latest_sar=latest_sar,
+        optical_cloud_since=optical_cloud_since,
         optical_observations=optical_observations,
         sar_observations=sar_observations,
         land_use_history=land_use_history,
@@ -368,6 +406,11 @@ def get_erp_plot_detail(
         optical_chart_payload=_build_optical_chart_payload(optical_observations),
         sar_chart_payload=_build_sar_chart_payload(sar_observations),
         land_use_rows=_build_land_use_rows(land_use_history),
+        active_season_job=active_season_job,
+        saved_season_cycles=saved_season_cycles,
+        saved_season_start=saved_season_start,
+        saved_season_end=saved_season_end,
+        initial_season_comparison_payload=initial_season_comparison_payload,
     )
 
 
@@ -516,14 +559,8 @@ def _classify_vigor_stage(obs: PlotOpticalObservation | None) -> str:
     """Return a plain-language vigor stage label from the latest optical reading."""
     if obs is None or obs.ndvi_mean is None:
         return ""
-    ndvi = obs.ndvi_mean
-    if ndvi < Decimal("0.25"):
-        return _("Solo exposto / Pré-plantio")
-    if ndvi < Decimal("0.45"):
-        return _("Emergência / Desenvolvimento inicial")
-    if ndvi < Decimal("0.70"):
-        return _("Crescimento vegetativo")
-    return _("Dossel fechado / Pico vegetativo")
+    _stage, label = classify_coverage_stage(obs.ndvi_mean)
+    return label
 
 
 def _build_optical_chart_payload(
@@ -532,6 +569,8 @@ def _build_optical_chart_payload(
     """Serialize chronological optical indices and valid-pixel coverage for Chart.js."""
     labels: list[str] = []
     dates: list[str] = []
+    window_ranges: list[str] = []
+    stages: list[str] = []
     valid_pixel_pct: list[float | None] = []
     ndvi: list[float | None] = []
     ndre: list[float | None] = []
@@ -544,6 +583,13 @@ def _build_optical_chart_payload(
     for obs in observations:
         labels.append(obs.observed_at.strftime("%d/%m/%y"))
         dates.append(obs.observed_at.isoformat())
+        if obs.window_start and obs.window_end:
+            window_ranges.append(
+                f"{obs.window_start.strftime('%d/%m')} a {obs.window_end.strftime('%d/%m')}"
+            )
+        else:
+            window_ranges.append("")
+        stages.append(_classify_vigor_stage(obs))
         valid_pixel_pct.append(_float_or_none(obs.valid_pixel_pct))
         ndvi.append(_float_or_none(obs.ndvi_mean))
         ndre.append(_float_or_none(obs.ndre_mean))
@@ -554,8 +600,11 @@ def _build_optical_chart_payload(
         ndvi_p90.append(_float_or_none(obs.ndvi_p90))
 
     return {
+        "today": timezone.localdate().isoformat(),
         "labels": labels,
         "dates": dates,
+        "window_ranges": window_ranges,
+        "stages": stages,
         "valid_pixel_pct": valid_pixel_pct,
         "ndvi": ndvi,
         "ndre": ndre,
@@ -619,25 +668,218 @@ def _build_land_use_rows(
     return tuple(rows)
 
 
-def _build_climate_chart_payload(
-    observations: Iterable[FarmClimateObservation],
+_INSIGHT_SEVERITY_ORDER: dict[str, int] = {
+    PlotInsight.AlertLevel.CRITICAL: 3,
+    PlotInsight.AlertLevel.WARNING: 2,
+    PlotInsight.AlertLevel.INFO: 1,
+    PlotInsight.AlertLevel.NONE: 0,
+}
+
+_COVERAGE_STAGE_ORDER: tuple[tuple[str, str], ...] = (
+    (PlotInsight.CoverageStage.DENSE_CANOPY, str(_("Dossel fechado / Pico vegetativo"))),
+    (PlotInsight.CoverageStage.VEGETATIVE, str(_("Crescimento vegetativo"))),
+    (PlotInsight.CoverageStage.EMERGENCE, str(_("Emergência / Desenvolvimento inicial"))),
+    (PlotInsight.CoverageStage.BARE_SOIL, str(_("Solo exposto / Pré-plantio"))),
+    (PlotInsight.CoverageStage.NO_READING, str(_("Sem leitura"))),
+)
+
+
+def _weighted_pct(
+    insights: Iterable[PlotInsight],
+    area_by_plot: dict[int, Decimal],
+    attr: str,
+) -> Decimal | None:
+    """Compute area-weighted average percentage for `attr` across plots that have it."""
+    weighted_sum = Decimal("0")
+    weight_total = Decimal("0")
+    for item in insights:
+        val = getattr(item, attr)
+        area = area_by_plot.get(item.field_plot_id, Decimal("0"))
+        if val is not None and area > 0:
+            weighted_sum += val * area
+            weight_total += area
+    if weight_total <= 0:
+        return None
+    return (weighted_sum / weight_total).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+
+
+def _build_farm_insight_summary(
+    plots: Sequence[FieldPlot],
+    insights_by_plot: dict[int, PlotInsight],
+    total_area_ha: Decimal,
+) -> FarmInsightSummary:
+    """Aggregate precomputed `PlotInsight` rows into farm-level totals and attention queue."""
+    area_by_plot = {p.pk: (p.area_ha or Decimal("0")) for p in plots}
+    stage_counts: dict[str, int] = defaultdict(int)
+    stage_areas: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+    compliance_areas: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
+    attention_candidates: list[FarmAttentionRow] = []
+    latest_optical_date: date | None = None
+    eudr_alert_plots = 0
+
+    for plot in plots:
+        area = plot.area_ha or Decimal("0")
+        insight = insights_by_plot.get(plot.pk)
+        if insight is None:
+            stage_counts[PlotInsight.CoverageStage.NO_READING] += 1
+            stage_areas[PlotInsight.CoverageStage.NO_READING] += area
+            compliance_areas["unchecked"] += area
+            continue
+
+        stage_counts[insight.coverage_stage] += 1
+        stage_areas[insight.coverage_stage] += area
+
+        comp_key = insight.compliance_status or "unchecked"
+        compliance_areas[comp_key] += area
+        if insight.eudr_alert:
+            eudr_alert_plots += 1
+
+        if insight.latest_observed_at is not None and (
+            latest_optical_date is None or insight.latest_observed_at > latest_optical_date
+        ):
+            latest_optical_date = insight.latest_observed_at
+
+        if insight.alert_level != PlotInsight.AlertLevel.NONE:
+            reasons = tuple(
+                str(r.get("message", ""))
+                for r in (insight.alert_reasons or [])
+                if isinstance(r, dict) and r.get("message")
+            )
+            attention_candidates.append(
+                FarmAttentionRow(
+                    plot_id=plot.pk,
+                    plot_name=plot.name,
+                    area_ha=area,
+                    alert_level=insight.alert_level,
+                    reasons=reasons,
+                )
+            )
+
+    attention_candidates.sort(
+        key=lambda row: (-_INSIGHT_SEVERITY_ORDER.get(row.alert_level, 0), -row.area_ha, row.plot_name)
+    )
+
+    coverage_buckets: list[FarmCoverageBucket] = []
+    for stage_key, stage_label in _COVERAGE_STAGE_ORDER:
+        area_val = stage_areas[stage_key].quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        pct = (
+            ((area_val / total_area_ha) * Decimal("100")).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+            if total_area_ha > 0
+            else Decimal("0.0")
+        )
+        coverage_buckets.append(
+            FarmCoverageBucket(
+                stage=stage_key,
+                label=stage_label,
+                plot_count=stage_counts[stage_key],
+                area_ha=area_val,
+                pct_of_total=pct,
+            )
+        )
+
+    lu_insights = [i for i in insights_by_plot.values() if i.land_use_year is not None]
+    lu_years = [i.land_use_year for i in lu_insights if i.land_use_year is not None]
+    latest_lu_year = max(lu_years) if lu_years else None
+
+    return FarmInsightSummary(
+        insights_ready_count=len(insights_by_plot),
+        total_plots_count=len(plots),
+        latest_optical_date=latest_optical_date,
+        attention_rows=tuple(attention_candidates[:8]),
+        attention_total_count=len(attention_candidates),
+        coverage_buckets=tuple(coverage_buckets),
+        compliance_clean_ha=compliance_areas[ComplianceCheck.Status.CLEAN].quantize(Decimal("0.01")),
+        compliance_warning_ha=compliance_areas[ComplianceCheck.Status.WARNING].quantize(Decimal("0.01")),
+        compliance_blocked_ha=compliance_areas[ComplianceCheck.Status.BLOCKED].quantize(Decimal("0.01")),
+        compliance_unchecked_ha=compliance_areas["unchecked"].quantize(Decimal("0.01")),
+        land_use_year=latest_lu_year,
+        land_use_soy_pct=_weighted_pct(lu_insights, area_by_plot, "soy_pct"),
+        land_use_other_crops_pct=_weighted_pct(lu_insights, area_by_plot, "other_crops_pct"),
+        land_use_pasture_pct=_weighted_pct(lu_insights, area_by_plot, "pasture_pct"),
+        land_use_native_veg_pct=_weighted_pct(lu_insights, area_by_plot, "native_veg_pct"),
+        eudr_alert_plots=eudr_alert_plots,
+    )
+
+
+def _build_farm_vigor_chart_payload(
+    plots: Sequence[FieldPlot],
+    *,
+    compare_plot_id: int | None = None,
+    lookback_days: int = 180,
 ) -> dict[str, Any]:
-    """Serialize weekly farm rainfall and temperature series for Chart.js."""
+    """Build area-weighted weekly farm NDVI series (only weeks with >=50% area coverage)."""
+    if not plots:
+        return {
+            "labels": [],
+            "dates": [],
+            "farm_ndvi": [],
+            "covered_pct": [],
+            "compare_ndvi": [],
+            "has_points": False,
+        }
+
+    raw_cutoff = timezone.localdate() - timedelta(days=lookback_days)
+    cutoff = raw_cutoff - timedelta(days=raw_cutoff.weekday())
+    area_by_plot = {p.pk: (p.area_ha or Decimal("0")) for p in plots}
+    monitored_area = sum(
+        (p.area_ha or Decimal("0") for p in plots if p.is_monitoring_active),
+        start=Decimal("0"),
+    )
+    if monitored_area <= 0:
+        monitored_area = sum(area_by_plot.values(), start=Decimal("0"))
+
+    obs_qs = (
+        PlotOpticalObservation.objects.filter(
+            field_plot__in=plots,
+            series_kind=PlotOpticalObservation.SeriesKind.MONITORING,
+            observed_at__gte=cutoff,
+            ndvi_mean__isnull=False,
+        )
+        .order_by("observed_at", "created_at")
+        .values_list("field_plot_id", "observed_at", "ndvi_mean")
+    )
+
+    weekly_by_plot: dict[date, dict[int, Decimal]] = defaultdict(dict)
+    for plot_id, observed_at, ndvi_val in obs_qs:
+        week_monday = observed_at - timedelta(days=observed_at.weekday())
+        weekly_by_plot[week_monday][plot_id] = ndvi_val
+
     labels: list[str] = []
-    rain_mm: list[float | None] = []
-    temp_max_c: list[float | None] = []
-    et_mm: list[float | None] = []
+    dates: list[str] = []
+    farm_ndvi: list[float | None] = []
+    covered_pct: list[float] = []
+    compare_ndvi: list[float | None] = []
 
-    for obs in observations:
-        labels.append(obs.period_end.strftime("%d/%m"))
-        rain = obs.rain_chirps_mm if obs.rain_chirps_mm is not None else obs.rain_era5_mm
-        rain_mm.append(_float_or_none(rain))
-        temp_max_c.append(_float_or_none(obs.temp_max_c))
-        et_mm.append(_float_or_none(obs.evaporation_era5_mm))
+    for week_monday in sorted(weekly_by_plot):
+        plot_map = weekly_by_plot[week_monday]
+        covered_area = sum((area_by_plot.get(pid, Decimal("0")) for pid in plot_map), start=Decimal("0"))
+        cov_ratio = float(covered_area / monitored_area) if monitored_area > 0 else 0.0
+        labels.append(week_monday.strftime("%d/%m"))
+        dates.append(week_monday.isoformat())
+        covered_pct.append(round(cov_ratio * 100.0, 1))
 
+        if cov_ratio >= 0.5 and covered_area > 0:
+            weighted_val = sum(
+                (val * area_by_plot.get(pid, Decimal("0")) for pid, val in plot_map.items()),
+                start=Decimal("0"),
+            ) / covered_area
+            farm_ndvi.append(round(float(weighted_val), 4))
+        else:
+            farm_ndvi.append(None)
+
+        if compare_plot_id is not None:
+            comp_val = plot_map.get(compare_plot_id)
+            compare_ndvi.append(round(float(comp_val), 4) if comp_val is not None else None)
+
+    compare_name = next((p.name for p in plots if p.pk == compare_plot_id), "")
+    has_points = any(v is not None for v in farm_ndvi) or any(v is not None for v in compare_ndvi)
     return {
         "labels": labels,
-        "rain_mm": rain_mm,
-        "temp_max_c": temp_max_c,
-        "et_mm": et_mm,
+        "dates": dates,
+        "farm_ndvi": farm_ndvi,
+        "covered_pct": covered_pct,
+        "compare_plot_id": compare_plot_id,
+        "compare_plot_name": compare_name,
+        "compare_ndvi": compare_ndvi,
+        "has_points": has_points,
     }

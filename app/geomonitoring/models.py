@@ -262,6 +262,28 @@ class FieldPlot(models.Model):
             "coletar novas leituras de NDVI para este talhão."
         ),
     )
+    season_comparison_cycles = models.PositiveSmallIntegerField(
+        _("Ciclos da última comparação"),
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(10)],
+        help_text=_(
+            "Quantidade de safras da última comparação concluída para reabrir "
+            "automaticamente o gráfico a partir do cache local."
+        ),
+    )
+    season_comparison_start = models.CharField(
+        _("Início da última janela comparada (MM-DD)"),
+        max_length=5,
+        blank=True,
+        default="",
+    )
+    season_comparison_end = models.CharField(
+        _("Fim da última janela comparada (MM-DD)"),
+        max_length=5,
+        blank=True,
+        default="",
+    )
     created_at = models.DateTimeField(
         _("Criado em"),
         auto_now_add=True,
@@ -614,12 +636,27 @@ class PlotOpticalObservation(models.Model):
         STAC = "stac", "STAC / Copernicus"
         MANUAL = "manual", _("Manual / Teste")
 
+    class SeriesKind(models.TextChoices):
+        MONITORING = "monitoring", _("Monitoramento contínuo")
+        SEASON_HISTORY = "season_history", _("Histórico de safras")
+
     field_plot = models.ForeignKey(
         FieldPlot,
         on_delete=models.CASCADE,
         related_name="optical_observations",
         verbose_name=_("Talhão"),
         help_text=_("Talhão monitorado ao qual pertence esta leitura óptica multiespectral."),
+    )
+    series_kind = models.CharField(
+        _("Tipo de série"),
+        max_length=20,
+        choices=SeriesKind.choices,
+        default=SeriesKind.MONITORING,
+        db_index=True,
+        help_text=_(
+            "Separa leituras contínuas de monitoramento (7 em 7 dias) das "
+            "janelas históricas usadas na comparação entre safras."
+        ),
     )
     observed_at = models.DateField(
         _("Data da observação"),
@@ -801,12 +838,16 @@ class PlotOpticalObservation(models.Model):
         ordering = ["-observed_at", "-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["field_plot", "observed_at", "satellite"],
+                fields=["field_plot", "observed_at", "satellite", "series_kind"],
                 name="uniq_optical_plot_date_satellite",
             )
         ]
         indexes = [
             models.Index(fields=["field_plot", "-observed_at"], name="geo_opt_plot_date_idx"),
+            models.Index(
+                fields=["field_plot", "series_kind", "-observed_at"],
+                name="geo_opt_plot_kind_date_idx",
+            ),
         ]
 
     def __str__(self) -> str:
@@ -1088,137 +1129,176 @@ class PlotLandUseHistory(models.Model):
         return f"{self.field_plot.name} — {self.year} ({self.mapbiomas_collection})"
 
 
-class FarmClimateObservation(models.Model):
-    """Weekly regional climate context (CHIRPS and ERA5-Land) per FarmProperty.
+def _pct_field(verbose_name: str, help_text: str) -> models.DecimalField:
+    """Create a nullable 2-decimal percentage field in [0, 100]."""
+    return models.DecimalField(
+        verbose_name,
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text=help_text,
+    )
 
-    Attached to `FarmProperty` (rather than `FieldPlot`) because climate grids
-    have 5-11 km resolution, avoiding redundant GEE calls while providing rainfall,
-    temperature, and evaporation context to validate drought or harvest alerts.
+
+class PlotInsight(models.Model):
+    """Precomputed agronomic, compliance, and land-use summary row per FieldPlot.
+
+    Populated asynchronously after satellite/compliance updates so farm dashboards
+    with 50+ plots can filter, rank attention items, and sum hectares directly from
+    PostgreSQL without recomputing time-series metrics on page load.
     """
 
-    class Source(models.TextChoices):
-        GEE = "gee", "Google Earth Engine (CHIRPS + ERA5)"
-        CHIRPS = "chirps", "CHIRPS"
-        ERA5 = "era5", "ERA5-Land"
-        IMERG = "imerg", "NASA GPM IMERG"
-        MANUAL = "manual", _("Manual / Teste")
+    class CoverageStage(models.TextChoices):
+        NO_READING = "no_reading", _("Sem leitura")
+        BARE_SOIL = "bare_soil", _("Solo exposto / Pré-plantio")
+        EMERGENCE = "emergence", _("Emergência / Desenvolvimento inicial")
+        VEGETATIVE = "vegetative", _("Crescimento vegetativo")
+        DENSE_CANOPY = "dense_canopy", _("Dossel fechado / Pico vegetativo")
 
-    farm_property = models.ForeignKey(
-        FarmProperty,
+    class AlertLevel(models.TextChoices):
+        NONE = "none", _("Sem alerta")
+        INFO = "info", _("Informativo")
+        WARNING = "warning", _("Atenção")
+        CRITICAL = "critical", _("Crítico")
+
+    field_plot = models.OneToOneField(
+        FieldPlot,
         on_delete=models.CASCADE,
-        related_name="climate_observations",
-        verbose_name=_("Propriedade rural"),
-        help_text=_("Fazenda associada a este registro climático regional."),
+        related_name="insight",
+        verbose_name=_("Talhão"),
+        help_text=_("Talhão ao qual este resumo pré-calculado pertence."),
     )
-    period_start = models.DateField(
-        _("Início do período"),
-        db_index=True,
-        help_text=_("Data inicial da janela climática agregada."),
-    )
-    period_end = models.DateField(
-        _("Fim do período"),
-        db_index=True,
-        help_text=_("Data final da janela climática agregada."),
-    )
-    source = models.CharField(
-        _("Fonte climática"),
+    coverage_stage = models.CharField(
+        _("Faixa de cobertura"),
         max_length=24,
-        choices=Source.choices,
-        default=Source.GEE,
-        help_text=_("Provedor ou combinação de datasets utilizada na agregação."),
+        choices=CoverageStage.choices,
+        default=CoverageStage.NO_READING,
+        db_index=True,
+        help_text=_("Classificação espectral atual do talhão conforme último NDVI válido."),
     )
-    rain_chirps_mm = models.DecimalField(
-        _("Chuva CHIRPS (mm)"),
-        max_digits=8,
-        decimal_places=2,
+    latest_observed_at = models.DateField(
+        _("Data da última leitura óptica"),
         null=True,
         blank=True,
-        validators=[MinValueValidator(Decimal("0"))],
-        help_text=_("Precipitação acumulada no período via CHIRPS (mm)."),
+        help_text=_("Data da observação Sentinel-2 válida mais recente considerada."),
     )
-    rain_era5_mm = models.DecimalField(
-        _("Chuva ERA5-Land (mm)"),
-        max_digits=8,
-        decimal_places=2,
+    days_since_optical = models.PositiveIntegerField(
+        _("Dias sem leitura óptica"),
         null=True,
         blank=True,
-        validators=[MinValueValidator(Decimal("0"))],
-        help_text=_("Precipitação acumulada no período via ERA5-Land (mm)."),
+        help_text=_("Dias entre a leitura óptica válida mais recente e o cálculo do resumo."),
     )
-    temp_mean_c = models.DecimalField(
-        _("Temperatura média (°C)"),
-        max_digits=5,
-        decimal_places=2,
+    latest_ndvi = _optical_stat_field(
+        _("NDVI mais recente"),
+        _("Média de NDVI na última leitura válida."),
+        min_val=Decimal("-1"),
+        max_val=Decimal("1"),
+    )
+    latest_ndre = _optical_stat_field(
+        _("NDRE mais recente"),
+        _("Média de NDRE na última leitura válida."),
+        min_val=Decimal("-1"),
+        max_val=Decimal("1"),
+    )
+    latest_ndmi = _optical_stat_field(
+        _("NDMI mais recente"),
+        _("Média de NDMI na última leitura válida."),
+        min_val=Decimal("-1"),
+        max_val=Decimal("1"),
+    )
+    latest_bsi = _optical_stat_field(
+        _("BSI mais recente"),
+        _("Média de BSI na última leitura válida."),
+        min_val=Decimal("-1"),
+        max_val=Decimal("1"),
+    )
+    ndvi_std_dev = _optical_stat_field(
+        _("NDVI desvio padrão"), _("Desvio padrão espacial de NDVI na última leitura."), min_val=Decimal("0")
+    )
+    ndvi_spread = _optical_stat_field(
+        _("Amplitude espacial NDVI (p90 - p10)"),
+        _("Diferença entre p90 e p10 de NDVI na última leitura válida."),
+        min_val=Decimal("0"),
+    )
+    compliance_status = models.CharField(
+        _("Status de conformidade"),
+        max_length=16,
+        choices=ComplianceCheck.Status.choices,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=_("Status da checagem socioambiental mais recente do talhão."),
+    )
+    eudr_alert = models.BooleanField(
+        _("Alerta EUDR pós-2020"),
+        default=False,
+        db_index=True,
+        help_text=_("Indica perda relevante de vegetação nativa após 31/12/2020."),
+    )
+    land_use_year = models.PositiveSmallIntegerField(
+        _("Ano base MapBiomas"),
         null=True,
         blank=True,
-        help_text=_("Temperatura média do ar a 2 m no período (°C)."),
+        validators=[MinValueValidator(1985), MaxValueValidator(2100)],
+        help_text=_("Ano mais recente do histórico MapBiomas considerado."),
     )
-    temp_min_c = models.DecimalField(
-        _("Temperatura mínima (°C)"),
-        max_digits=5,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        help_text=_("Temperatura mínima diária média ou observada no período (°C)."),
+    soy_pct = _pct_field(
+        _("Soja MapBiomas (%)"),
+        _("Percentual do talhão classificado como Soja (código 39) no ano base."),
     )
-    temp_max_c = models.DecimalField(
-        _("Temperatura máxima (°C)"),
-        max_digits=5,
-        decimal_places=2,
-        null=True,
-        blank=True,
-        help_text=_("Temperatura máxima diária média ou observada no período (°C)."),
+    other_crops_pct = _pct_field(
+        _("Outras lavouras MapBiomas (%)"),
+        _("Percentual de outras classes agrícolas no histórico MapBiomas."),
     )
-    evaporation_era5_mm = models.DecimalField(
-        _("Evaporação ERA5-Land (mm)"),
-        max_digits=8,
-        decimal_places=2,
-        null=True,
+    pasture_pct = _pct_field(
+        _("Pastagem MapBiomas (%)"),
+        _("Percentual do talhão em pastagem no ano base do MapBiomas."),
+    )
+    native_veg_pct = _pct_field(
+        _("Vegetação nativa MapBiomas (%)"),
+        _("Percentual do talhão com vegetação nativa no ano base do MapBiomas."),
+    )
+    other_land_use_pct = _pct_field(
+        _("Outros usos MapBiomas (%)"),
+        _("Percentual das demais classes (água, urbano, infraestrutura etc.)."),
+    )
+    alert_level = models.CharField(
+        _("Nível de alerta"),
+        max_length=16,
+        choices=AlertLevel.choices,
+        default=AlertLevel.NONE,
+        db_index=True,
+        help_text=_("Severidade consolidada para priorização na tela da fazenda."),
+    )
+    alert_codes = models.JSONField(
+        _("Códigos de alerta"),
+        default=list,
         blank=True,
-        help_text=_("Evaporação/evapotranspiração acumulada no período via ERA5-Land (mm)."),
+        help_text=_("Lista ordenada de códigos objetivos de atenção ativos no talhão."),
+    )
+    alert_reasons = models.JSONField(
+        _("Motivos de alerta"),
+        default=list,
+        blank=True,
+        help_text=_("Lista estruturada com código, nível e explicação legível de cada alerta."),
+    )
+    computed_at = models.DateTimeField(
+        _("Calculado em"),
+        db_index=True,
+        help_text=_("Data e hora em que este resumo foi recalculado."),
     )
     created_at = models.DateTimeField(_("Criado em"), auto_now_add=True)
     updated_at = models.DateTimeField(_("Atualizado em"), auto_now=True)
 
     class Meta:
-        verbose_name = _("Observação climática da fazenda")
-        verbose_name_plural = _("Observações climáticas das fazendas")
-        ordering = ["-period_end", "-created_at"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["farm_property", "period_start", "period_end", "source"],
-                name="uniq_climate_farm_period_source",
-            )
-        ]
+        verbose_name = _("Resumo analítico do talhão")
+        verbose_name_plural = _("Resumos analíticos dos talhões")
+        ordering = ["-computed_at", "-created_at"]
         indexes = [
-            models.Index(
-                fields=["farm_property", "-period_end"],
-                name="geo_climate_farm_period_idx",
-            ),
+            models.Index(fields=["alert_level", "-computed_at"], name="geo_insight_alert_time_idx"),
         ]
 
     def __str__(self) -> str:
-        return f"{self.farm_property.name} — {self.period_start} a {self.period_end} ({self.source})"
-
-    def clean(self) -> None:
-        super().clean()
-        if self.period_start and self.period_end and self.period_start > self.period_end:
-            raise ValidationError(
-                {"period_end": _("O fim do período não pode ser anterior ao início.")}
-            )
-        if (
-            self.temp_min_c is not None
-            and self.temp_mean_c is not None
-            and self.temp_min_c > self.temp_mean_c
-        ):
-            raise ValidationError(
-                {"temp_min_c": _("A temperatura mínima não pode ser maior que a média.")}
-            )
-        if (
-            self.temp_max_c is not None
-            and self.temp_mean_c is not None
-            and self.temp_max_c < self.temp_mean_c
-        ):
-            raise ValidationError(
-                {"temp_max_c": _("A temperatura máxima não pode ser menor que a média.")}
-            )
+        return f"{self.field_plot.name} — {self.get_coverage_stage_display()} ({self.get_alert_level_display()})"

@@ -70,19 +70,19 @@
     </section>
 
     <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-            <header class="flex items-center justify-between border-b border-[#E2E5DE] px-4 py-3.5">
+        <section class="flex flex-col overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white shadow-[0_1px_2px_rgba(23,33,26,0.03)]">
+            <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEFEA] px-5 py-4">
                 <div>
-                    <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Talhões cadastrados" %}</h2>
+                    <h2 class="text-[14.5px] font-semibold text-[#17211A]">{% translate "Talhões cadastrados" %}</h2>
                     <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Clique em um talhão para abrir o mapa satélite e controles." %}</p>
                 </div>
                 {% if can_manage_geomonitoring %}
                     <div class="flex items-center gap-2">
-                        <a href="{% url 'geomonitoring:erp_plot_create' company_id=company.pk farm_id=farm.pk %}?mode=upload" class="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#D8DED6] bg-white px-3 text-[11.5px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
+                        <a href="{% url 'geomonitoring:erp_plot_create' company_id=company.pk farm_id=farm.pk %}?mode=upload" class="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[8px] border border-[#D8DED6] bg-white px-3 text-[11.5px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
                             <i class="fa-solid fa-file-arrow-up text-[11px]" aria-hidden="true"></i>
                             {% translate "Importar" %}
                         </a>
-                        <a href="{% url 'geomonitoring:erp_plot_create' company_id=company.pk farm_id=farm.pk %}?mode=draw" class="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[7px] bg-[#E9F2EC] px-3 text-[11.5px] font-semibold text-[#1E6B3C] transition hover:bg-[#DCEBDF]">
+                        <a href="{% url 'geomonitoring:erp_plot_create' company_id=company.pk farm_id=farm.pk %}?mode=draw" class="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-[8px] bg-[#E9F2EC] px-3 text-[11.5px] font-semibold text-[#1E6B3C] transition hover:bg-[#DCEBDF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
                             <i class="fa-solid fa-pen-ruler text-[11px]" aria-hidden="true"></i>
                             {% translate "Desenhar" %}
                         </a>
@@ -91,7 +91,7 @@
             </header>
 
             {% if detail.plot_rows %}
-                <div class="divide-y divide-[#E8EBE5]">
+                <div class="max-h-[420px] flex-1 divide-y divide-[#ECEFEA] overflow-y-auto">
                     {% for item in detail.plot_rows %}
                         {% with plot=item.plot %}
                             <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=plot.pk %}" class="flex cursor-pointer items-center justify-between gap-3 px-4 py-3.5 transition hover:bg-[#F7FAF8]">
@@ -164,15 +164,15 @@
             {% endif %}
         </section>
 
-        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white p-4">
+        <section class="flex flex-col overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white p-5 shadow-[0_1px_2px_rgba(23,33,26,0.03)]">
             <div class="mb-3 flex items-center justify-between">
                 <div>
-                    <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Mapa satélite da fazenda" %}</h2>
+                    <h2 class="text-[14.5px] font-semibold text-[#17211A]">{% translate "Mapa satélite da fazenda" %}</h2>
                     <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Polígonos de talhões e coordenada de referência da propriedade." %}</p>
                 </div>
             </div>
             <div
-                class="geo-map-frame geo-map-frame--tall"
+                class="geo-map-frame geo-map-frame--tall flex-1"
                 data-geo-display-map
                 data-plots-id="erp-farm-plots-geojson"
                 data-points-id="erp-farm-point-geojson"
@@ -187,54 +187,283 @@
         </section>
     </div>
 
-    <section class="rounded-[12px] border border-[#E2E5DE] bg-white p-5">
-        <div class="flex flex-col gap-3 border-b border-[#ECEFEA] pb-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Clima da propriedade (CHIRPS + ERA5-Land)" %}</h2>
-                <p class="mt-0.5 text-[12px] text-[#78837A]">{% translate "Contexto hídrico e térmico da fazenda para cruzamento com vigor e janela de colheita." %}</p>
-            </div>
-            <form method="post" action="{% url 'geomonitoring:erp_farm_climate_refresh' company_id=company.pk farm_id=farm.pk %}" data-geo-loading-form>
-                {% csrf_token %}
-                <button type="submit" data-loading-text="{% translate 'Atualizando...' %}" class="inline-flex h-[36px] cursor-pointer items-center gap-2 rounded-[8px] border border-[#D8DED6] bg-white px-3.5 text-[12px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
-                    <i class="fa-solid fa-cloud-rain text-[11px] text-[#647166]" aria-hidden="true"></i>
-                    <span data-submit-label>{% translate "Atualizar últimos 14 dias" %}</span>
-                </button>
-            </form>
-        </div>
+    {% with summary=detail.insight_summary %}
+        {% if summary and detail.plots %}
+            <section class="space-y-5">
+                <article class="rounded-[12px] border border-[#E2E5DE] bg-white p-5 shadow-[0_1px_2px_rgba(23,33,26,0.03)]">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEFEA] pb-4">
+                        <div class="flex items-start gap-2.5">
+                            <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[13px] text-[#344238]" aria-hidden="true">
+                                <i class="fa-solid fa-bell"></i>
+                            </span>
+                            <div>
+                                <div class="flex items-center gap-1.5">
+                                    <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Talhões que pedem atenção" %}</h2>
+                                    <button
+                                        type="button"
+                                        data-geo-open-modal="index-help-modal"
+                                        data-index-help="farm_attention"
+                                        aria-label="{% translate 'Como funciona a fila de atenção' %}"
+                                        class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#D97706] transition hover:bg-[#FFFBEB] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]/40"
+                                    >
+                                        <i class="fa-regular fa-circle-question text-[14px]" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <p class="mt-0.5 text-[12px] text-[#78837A]">
+                                    {% translate "Priorizados por risco socioambiental, água na folha (NDMI), desuniformidade e cobertura de nuvens." %}
+                                </p>
+                            </div>
+                        </div>
+                        <span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-3 py-1 text-[11.5px] font-semibold tabular-nums text-[#344238]">
+                            {{ summary.attention_total_count }} {% translate "de" %} {{ summary.total_plots_count }}
+                            {% if summary.latest_optical_date %}
+                                · {% translate "leitura de" %} {{ summary.latest_optical_date|date:"d/m" }}
+                            {% endif %}
+                        </span>
+                    </div>
 
-        <div class="mt-4 grid gap-3 sm:grid-cols-3">
-            <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3">
-                <p class="text-[11px] font-medium text-[#78837A]">{% translate "Chuva acumulada (últimos períodos)" %}</p>
-                <p class="mt-1 text-[19px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">
-                    {% if detail.recent_rain_mm is not None %}{{ detail.recent_rain_mm|floatformat:1 }} <span class="text-[12.5px] font-medium text-[#78837A]">mm</span>{% else %}—{% endif %}
-                </p>
-            </div>
-            <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3">
-                <p class="text-[11px] font-medium text-[#78837A]">{% translate "Temperatura máxima média" %}</p>
-                <p class="mt-1 text-[19px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">
-                    {% if detail.recent_temp_max_c is not None %}{{ detail.recent_temp_max_c|floatformat:1 }} <span class="text-[12.5px] font-medium text-[#78837A]">°C</span>{% else %}—{% endif %}
-                </p>
-            </div>
-            <div class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3">
-                <p class="text-[11px] font-medium text-[#78837A]">{% translate "Evapotranspiração acumulada" %}</p>
-                <p class="mt-1 text-[19px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">
-                    {% if detail.recent_et_mm is not None %}{{ detail.recent_et_mm|floatformat:1 }} <span class="text-[12.5px] font-medium text-[#78837A]">mm</span>{% else %}—{% endif %}
-                </p>
-            </div>
-        </div>
+                    {% if summary.attention_rows %}
+                        <div class="mt-3.5 space-y-2">
+                            {% for row in summary.attention_rows %}
+                                <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=row.plot_id %}" class="group flex flex-wrap items-center justify-between gap-3 rounded-[9px] border border-[#ECEFEA] bg-[#FAFBF9]/55 px-3.5 py-2.5 transition hover:border-[#D3DBD0] hover:bg-[#F4F8F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold {% if row.alert_level == 'critical' %}bg-[#FDE8E6] text-[#AE3026]{% elif row.alert_level == 'warning' %}bg-[#FFF3CD] text-[#75520A]{% else %}bg-[#EEF2EE] text-[#465349]{% endif %}">
+                                                <span class="h-1.5 w-1.5 rounded-full {% if row.alert_level == 'critical' %}bg-[#DC2626]{% elif row.alert_level == 'warning' %}bg-[#D97706]{% else %}bg-[#647166]{% endif %}" aria-hidden="true"></span>
+                                                {% if row.alert_level == 'critical' %}{% translate "Crítico" %}{% elif row.alert_level == 'warning' %}{% translate "Atenção" %}{% else %}{% translate "Info" %}{% endif %}
+                                            </span>
+                                            <span class="truncate text-[13px] font-semibold text-[#17211A]">{{ row.plot_name }}</span>
+                                            <span class="text-[11.5px] font-medium tabular-nums text-[#78837A]">{{ row.area_ha|floatformat:1 }} ha</span>
+                                        </div>
+                                        {% if row.reasons %}
+                                            <p class="mt-1 text-[12px] text-[#465349]">{{ row.reasons|join:" · " }}</p>
+                                        {% endif %}
+                                    </div>
+                                    <span class="inline-flex items-center gap-1 rounded-[6px] border border-[#DCE3DA] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#1E6B3C] transition group-hover:border-[#1E6B3C]/35 group-hover:bg-[#E9F2EC]">
+                                        {% translate "Abrir" %}
+                                        <i class="fa-solid fa-chevron-right text-[9px]" aria-hidden="true"></i>
+                                    </span>
+                                </a>
+                            {% endfor %}
+                        </div>
+                        {% if summary.attention_total_count > summary.attention_rows|length %}
+                            <p class="mt-3 text-[11.5px] text-[#78837A]">
+                                {% translate "Exibindo os" %} {{ summary.attention_rows|length }} {% translate "talhões prioritários de" %} {{ summary.attention_total_count }}.
+                            </p>
+                        {% endif %}
+                    {% else %}
+                        <div class="mt-4 flex items-center gap-2.5 rounded-[9px] border border-[#CFE2D4] bg-[#F4F9F5] px-4 py-3 text-[12.5px] font-medium text-[#1E6B3C]">
+                            <i class="fa-solid fa-circle-check text-[14px]" aria-hidden="true"></i>
+                            <span>{% translate "Nenhum talhão em alerta ativo no momento." %}</span>
+                        </div>
+                    {% endif %}
+                </article>
 
-        {% if detail.climate_observations %}
-            <div class="mt-4 h-[230px] w-full">
-                <canvas id="farm-climate-chart" aria-label="{% translate 'Gráfico climático da fazenda' %}"></canvas>
-            </div>
-            {{ detail.climate_chart_payload|json_script:"farm-climate-chart-payload" }}
-        {% else %}
-            <div class="mt-4 rounded-[10px] border border-dashed border-[#D8DED6] bg-[#FAFBF9] p-5 text-center text-[12px] text-[#647166]">
-                {% translate "Nenhum registro climático armazenado ainda. Clique em \"Atualizar últimos 14 dias\" ou execute a coleta semanal." %}
-            </div>
+                <div class="grid gap-4 lg:grid-cols-3">
+                    <article class="flex flex-col rounded-[12px] border border-[#E2E5DE] bg-white p-5 shadow-[0_1px_2px_rgba(23,33,26,0.03)]">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="flex items-center gap-1.5">
+                                    <h3 class="text-[14px] font-semibold text-[#17211A]">{% translate "Cobertura atual (ha)" %}</h3>
+                                    <button
+                                        type="button"
+                                        data-geo-open-modal="index-help-modal"
+                                        data-index-help="farm_coverage"
+                                        aria-label="{% translate 'Entender cobertura atual' %}"
+                                        class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#D97706] transition hover:bg-[#FFFBEB] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]/40"
+                                    >
+                                        <i class="fa-regular fa-circle-question text-[14px]" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Distribuição por faixa de NDVI da última leitura." %}</p>
+                            </div>
+                        </div>
+                        <div class="mt-4 space-y-3">
+                            {% for bucket in summary.coverage_buckets %}
+                                <div>
+                                    <div class="flex items-center justify-between gap-2 text-[12px]">
+                                        <span class="truncate font-medium text-[#344238]">{{ bucket.label }}</span>
+                                        <span class="shrink-0 font-semibold tabular-nums text-[#17211A]">
+                                            {{ bucket.area_ha|floatformat:1 }} ha
+                                            <span class="font-normal text-[#78837A]">({{ bucket.pct_of_total|floatformat:0 }}%)</span>
+                                        </span>
+                                    </div>
+                                    <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#ECEFEA]">
+                                        <div class="h-full rounded-full transition-all {% if bucket.stage == 'dense_canopy' %}bg-[#1E6B3C]{% elif bucket.stage == 'vegetative' %}bg-[#4D9E6A]{% elif bucket.stage == 'emergence' %}bg-[#D97706]{% elif bucket.stage == 'bare_soil' %}bg-[#A16207]{% else %}bg-[#B8C0B8]{% endif %}" style="width: {{ bucket.pct_of_total|stringformat:'f' }}%"></div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    </article>
+
+                    <article class="flex flex-col rounded-[12px] border border-[#E2E5DE] bg-white p-5 shadow-[0_1px_2px_rgba(23,33,26,0.03)]">
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <h3 class="text-[14px] font-semibold text-[#17211A]">{% translate "Compliance da propriedade" %}</h3>
+                                <button
+                                    type="button"
+                                    data-geo-open-modal="index-help-modal"
+                                    data-index-help="farm_compliance"
+                                    aria-label="{% translate 'Entender compliance da propriedade' %}"
+                                    class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#D97706] transition hover:bg-[#FFFBEB] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]/40"
+                                >
+                                    <i class="fa-regular fa-circle-question text-[14px]" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Área consolidada por status socioambiental." %}</p>
+                        </div>
+                        <dl class="mt-4 divide-y divide-[#F1F3EF] text-[12.5px]">
+                            <div class="flex items-center justify-between py-2.5 first:pt-0">
+                                <dt class="inline-flex items-center gap-2 text-[#344238]">
+                                    <span class="h-2 w-2 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+                                    <span>{% translate "Conforme" %}</span>
+                                </dt>
+                                <dd class="font-semibold tabular-nums text-[#1E6B3C]">{{ summary.compliance_clean_ha|floatformat:1 }} ha</dd>
+                            </div>
+                            <div class="flex items-center justify-between py-2.5">
+                                <dt class="inline-flex items-center gap-2 text-[#344238]">
+                                    <span class="h-2 w-2 rounded-full bg-[#D97706]" aria-hidden="true"></span>
+                                    <span>{% translate "Em atenção" %}</span>
+                                </dt>
+                                <dd class="font-semibold tabular-nums text-[#B45309]">{{ summary.compliance_warning_ha|floatformat:1 }} ha</dd>
+                            </div>
+                            <div class="flex items-center justify-between py-2.5">
+                                <dt class="inline-flex items-center gap-2 text-[#344238]">
+                                    <span class="h-2 w-2 rounded-full bg-[#DC2626]" aria-hidden="true"></span>
+                                    <span>{% translate "Bloqueado" %}</span>
+                                </dt>
+                                <dd class="font-semibold tabular-nums text-[#AE3026]">{{ summary.compliance_blocked_ha|floatformat:1 }} ha</dd>
+                            </div>
+                            <div class="flex items-center justify-between py-2.5 last:pb-0">
+                                <dt class="inline-flex items-center gap-2 text-[#78837A]">
+                                    <span class="h-2 w-2 rounded-full bg-[#B8C0B8]" aria-hidden="true"></span>
+                                    <span>{% translate "Sem checagem" %}</span>
+                                </dt>
+                                <dd class="font-medium tabular-nums text-[#647166]">{{ summary.compliance_unchecked_ha|floatformat:1 }} ha</dd>
+                            </div>
+                        </dl>
+                    </article>
+
+                    <article class="flex flex-col rounded-[12px] border border-[#E2E5DE] bg-white p-5 shadow-[0_1px_2px_rgba(23,33,26,0.03)]">
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <h3 class="text-[14px] font-semibold text-[#17211A]">
+                                    {% translate "Histórico do uso do solo" %}{% if summary.land_use_year %} ({{ summary.land_use_year }}){% endif %}
+                                </h3>
+                                <button
+                                    type="button"
+                                    data-geo-open-modal="index-help-modal"
+                                    data-index-help="farm_land_use"
+                                    aria-label="{% translate 'Entender histórico do uso do solo' %}"
+                                    class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#D97706] transition hover:bg-[#FFFBEB] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]/40"
+                                >
+                                    <i class="fa-regular fa-circle-question text-[14px]" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Classificação anual MapBiomas ponderada pela área." %}</p>
+                        </div>
+                        {% if summary.land_use_year %}
+                            <dl class="mt-4 divide-y divide-[#F1F3EF] text-[12.5px]">
+                                {% if summary.land_use_soy_pct is not None %}
+                                    <div class="flex items-center justify-between py-2 first:pt-0">
+                                        <dt class="inline-flex items-center gap-2 text-[#344238]">
+                                            <span class="h-2 w-2 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+                                            <span>{% translate "Soja" %}</span>
+                                        </dt>
+                                        <dd class="font-semibold tabular-nums text-[#17211A]">{{ summary.land_use_soy_pct|floatformat:1 }}%</dd>
+                                    </div>
+                                {% endif %}
+                                {% if summary.land_use_other_crops_pct is not None %}
+                                    <div class="flex items-center justify-between py-2">
+                                        <dt class="inline-flex items-center gap-2 text-[#344238]">
+                                            <span class="h-2 w-2 rounded-full bg-[#65A30D]" aria-hidden="true"></span>
+                                            <span>{% translate "Outras lavouras" %}</span>
+                                        </dt>
+                                        <dd class="font-semibold tabular-nums text-[#17211A]">{{ summary.land_use_other_crops_pct|floatformat:1 }}%</dd>
+                                    </div>
+                                {% endif %}
+                                {% if summary.land_use_pasture_pct is not None %}
+                                    <div class="flex items-center justify-between py-2">
+                                        <dt class="inline-flex items-center gap-2 text-[#344238]">
+                                            <span class="h-2 w-2 rounded-full bg-[#D97706]" aria-hidden="true"></span>
+                                            <span>{% translate "Pastagem" %}</span>
+                                        </dt>
+                                        <dd class="font-semibold tabular-nums text-[#17211A]">{{ summary.land_use_pasture_pct|floatformat:1 }}%</dd>
+                                    </div>
+                                {% endif %}
+                                {% if summary.land_use_native_veg_pct is not None %}
+                                    <div class="flex items-center justify-between py-2 last:pb-0">
+                                        <dt class="inline-flex items-center gap-2 text-[#344238]">
+                                            <span class="h-2 w-2 rounded-full bg-[#0F766E]" aria-hidden="true"></span>
+                                            <span>{% translate "Vegetação nativa" %}</span>
+                                        </dt>
+                                        <dd class="font-semibold tabular-nums text-[#17211A]">{{ summary.land_use_native_veg_pct|floatformat:1 }}%</dd>
+                                    </div>
+                                {% endif %}
+                            </dl>
+                            {% if summary.eudr_alert_plots > 0 %}
+                                <p class="mt-3.5 flex items-center gap-1.5 rounded-[8px] border border-[#E8C9C5] bg-[#FFF8F7] px-3 py-2 text-[11.5px] font-semibold text-[#AE3026]">
+                                    <i class="fa-solid fa-triangle-exclamation text-[12px]" aria-hidden="true"></i>
+                                    <span>{{ summary.eudr_alert_plots }} {% translate "talhão(ões) com alerta de conversão pós-2020 (EUDR)." %}</span>
+                                </p>
+                            {% else %}
+                                <p class="mt-3.5 flex items-center gap-1.5 rounded-[8px] border border-[#CFE2D4] bg-[#F4F9F5] px-3 py-2 text-[11.5px] font-medium text-[#1E6B3C]">
+                                    <i class="fa-solid fa-circle-check text-[12px]" aria-hidden="true"></i>
+                                    <span>{% translate "Sem perda de vegetação nativa pós-2020." %}</span>
+                                </p>
+                            {% endif %}
+                        {% else %}
+                            <p class="mt-4 text-[12px] text-[#78837A]">{% translate "Histórico MapBiomas ainda não coletado para os talhões." %}</p>
+                        {% endif %}
+                    </article>
+                </div>
+
+                <article id="farm-vigor-section" class="rounded-[12px] border border-[#E2E5DE] bg-white p-5 shadow-[0_1px_2px_rgba(23,33,26,0.03)]">
+                    <div class="flex flex-col gap-3 border-b border-[#ECEFEA] pb-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                            <div class="flex items-center gap-1.5">
+                                <h3 class="text-[15px] font-semibold text-[#17211A]">{% translate "Vigor semanal médio da fazenda (NDVI)" %}</h3>
+                                <button
+                                    type="button"
+                                    data-geo-open-modal="index-help-modal"
+                                    data-index-help="farm_vigor_chart"
+                                    aria-label="{% translate 'Entender gráfico de vigor semanal da fazenda' %}"
+                                    class="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-full bg-transparent text-[#D97706] transition hover:bg-[#FFFBEB] hover:text-[#B45309] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D97706]/40"
+                                >
+                                    <i class="fa-regular fa-circle-question text-[14px]" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            <p class="mt-0.5 text-[12px] text-[#78837A]">
+                                {% translate "Média semanal ponderada por hectare (exibida apenas quando ≥ 50% da área monitorada tem leitura limpa)." %}
+                            </p>
+                        </div>
+                        <form method="get" action="#farm-vigor-section" class="flex items-center gap-2">
+                            <label for="compare-plot-select" class="text-[12px] font-medium text-[#465349]">{% translate "Comparar talhão:" %}</label>
+                            <select id="compare-plot-select" name="compare_plot" onchange="this.form.submit()" class="h-[36px] cursor-pointer rounded-[8px] border border-[#D8DED6] bg-white px-3 text-[12px] font-medium text-[#17211A] transition hover:border-[#BFC9BD] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
+                                <option value="">{% translate "Nenhum" %}</option>
+                                {% for plot in detail.plots %}
+                                    <option value="{{ plot.pk }}" {% if detail.compare_plot_id == plot.pk %}selected{% endif %}>{{ plot.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </form>
+                    </div>
+                    {% if detail.farm_vigor_chart_payload.has_points %}
+                        <div class="mt-4 h-[240px] w-full">
+                            <canvas id="farm-vigor-chart" aria-label="{% translate 'Gráfico de vigor semanal da fazenda' %}"></canvas>
+                        </div>
+                        {{ detail.farm_vigor_chart_payload|json_script:"farm-vigor-chart-payload" }}
+                    {% else %}
+                        <div class="mt-4 rounded-[10px] border border-dashed border-[#D8DED6] bg-[#FAFBF9] p-5 text-center text-[12px] text-[#647166]">
+                            {% translate "Aguardando leituras ópticas semanais com cobertura mínima de 50% da área para montar a curva da fazenda." %}
+                        </div>
+                    {% endif %}
+                </article>
+            </section>
         {% endif %}
-    </section>
+    {% endwith %}
 </div>
+
+{% include "geomonitoring/partials/_index_help_modal.html" %}
 
 {% if can_manage_geomonitoring %}
 <div

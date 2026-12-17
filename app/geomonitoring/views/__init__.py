@@ -1,7 +1,6 @@
 """ERP and future monitoring views for the geomonitoring app."""
 
 from geomonitoring.views.erp_farms import (
-    ErpFarmClimateRefreshView,
     ErpFarmCreateView,
     ErpFarmDeleteView,
     ErpFarmDetailView,
@@ -9,6 +8,7 @@ from geomonitoring.views.erp_farms import (
     ErpMonitoringDashboardView,
 )
 from geomonitoring.views.erp_plots import (
+    ErpCeleryTaskStatusView,
     ErpPlotCreateView,
     ErpPlotDeleteView,
     ErpPlotDetailView,
@@ -20,7 +20,7 @@ from geomonitoring.views.erp_plots import (
 )
 
 __all__ = [
-    "ErpFarmClimateRefreshView",
+    "ErpCeleryTaskStatusView",
     "ErpFarmCreateView",
     "ErpFarmDeleteView",
     "ErpFarmDetailView",

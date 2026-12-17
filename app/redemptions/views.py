@@ -839,27 +839,6 @@ class RedemptionParticipantRequestPrepareView(View):
             return json_error_response(error)
 
 
-class RedemptionCancelPrepareView(CompanyAccessMixin, View):
-    """Prepare cancelRequest calldata for an authorized warehouse operator."""
-
-    http_method_names = ["post"]
-
-    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
-        try:
-            data = parse_request_data(request)
-            prepared = prepare_redemption_request_cancellation(
-                user=request.user,
-                company_id=self.company.pk,
-                redemption_id=redemption_id,
-                wallet_address=str(data.get("wallet_address", "")),
-                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
-                cancel_reason=str(data.get("cancel_reason", "")),
-            )
-            return _prepared_attempt_response(prepared)
-        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
-            return json_error_response(error)
-
-
 class RedemptionParticipantRequestStartedView(View):
     """Record client broadcast initiation so duplicate sends cannot occur."""
 
@@ -1267,27 +1246,6 @@ class RedemptionCompletePrepareView(CompanyAccessMixin, View):
                 return_tax_invoice_key=raw_invoice_key,
                 return_tax_invoice_pdf=request.FILES.get("return_tax_invoice_pdf"),
                 outbound_weighing_ticket_pdf=request.FILES.get("outbound_weighing_ticket_pdf"),
-            )
-            return _prepared_attempt_response(prepared)
-        except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
-            return json_error_response(error)
-
-
-class RedemptionCancelPrepareView(CompanyAccessMixin, View):
-    """Prepare cancelRequest calldata for an authorized warehouse operator."""
-
-    http_method_names = ["post"]
-
-    def post(self, request: HttpRequest, company_id: int, redemption_id: int) -> JsonResponse:
-        try:
-            data = parse_request_data(request)
-            prepared = prepare_redemption_request_cancellation(
-                user=request.user,
-                company_id=self.company.pk,
-                redemption_id=redemption_id,
-                wallet_address=str(data.get("wallet_address", "")),
-                wallet_chain_id=parse_positive_int(data.get("wallet_chain_id"), "chain ID"),
-                cancel_reason=str(data.get("cancel_reason", "")),
             )
             return _prepared_attempt_response(prepared)
         except (PermissionDenied, ValidationError, ConnectionError, ImproperlyConfigured, Web3Exception) as error:
