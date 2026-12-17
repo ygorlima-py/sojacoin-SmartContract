@@ -93,6 +93,13 @@ def _make_fake_ee(
         obj.multiply.return_value = obj
         obj.subtract.return_value = obj
         obj.divide.return_value = obj
+        obj.clip.return_value = obj
+        obj.getMapId.return_value = {
+            "mapid": "projects/earthengine-legacy/maps/fake-map-id",
+            "tile_fetcher": SimpleNamespace(
+                url_format="https://earthengine.googleapis.com/v1/projects/earthengine-legacy/maps/fake-map-id/tiles/{z}/{x}/{y}"
+            ),
+        }
         if fc_value is not None:
             obj.reduceRegions.return_value = _leaf_query(fc_value)
             obj.flatten.return_value = _leaf_query(fc_value)
@@ -349,3 +356,25 @@ class GoogleEarthEngineConnectorTests(SimpleTestCase):
         failing_conn = GoogleEarthEngineConnector(ee_module=failing_ee)
         with self.assertRaises(SatelliteUnavailableError):
             failing_conn.fetch_optical_observations([plot_target], window)
+
+    def test_fetch_optical_tile_layer_returns_tile_descriptor_and_handles_empty_scenes(self):
+        target = SatellitePlotTarget(plot_id="42", geojson_geometry=SAMPLE_POLYGON)
+        window = SatelliteDateRange(date(2025, 12, 1), date(2025, 12, 7))
+
+        fake_ee = _make_fake_ee(s2_size=2)
+        conn = GoogleEarthEngineConnector(ee_module=fake_ee)
+        payload = conn.fetch_optical_tile_layer(target, window, index_name="ndvi")
+
+        self.assertIsNotNone(payload)
+        self.assertEqual(payload.plot_id, "42")
+        self.assertEqual(payload.index_name, "ndvi")
+        self.assertEqual(payload.scene_count, 2)
+        self.assertIn("{z}/{x}/{y}", payload.tile_url)
+        self.assertGreater(len(payload.palette), 2)
+
+        empty_ee = _make_fake_ee(s2_size=0)
+        empty_conn = GoogleEarthEngineConnector(ee_module=empty_ee)
+        self.assertIsNone(empty_conn.fetch_optical_tile_layer(target, window, index_name="ndvi"))
+
+        with self.assertRaises(SatellitePayloadError):
+            conn.fetch_optical_tile_layer(target, window, index_name="invalid")  # type: ignore[arg-type]

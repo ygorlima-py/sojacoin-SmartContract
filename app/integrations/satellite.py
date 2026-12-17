@@ -19,6 +19,8 @@ from integrations.satellite_types import (
     IndexSummaryStats,
     LandUseYearPayload,
     OpticalObservationPayload,
+    OpticalTileIndex,
+    OpticalTileLayerPayload,
     PlotLandUseHistoryPayload,
     QUANT_2,
     QUANT_4,
@@ -38,6 +40,39 @@ CLOUD_SCORE_PLUS_COLLECTION_ID = "GOOGLE/CLOUD_SCORE_PLUS/V1/S2_HARMONIZED"
 S1_FLOAT_COLLECTION_ID = "COPERNICUS/S1_GRD_FLOAT"
 
 OPTICAL_INDEX_NAMES: tuple[str, ...] = ("ndvi", "ndre", "evi", "ndmi", "bsi", "nbr")
+
+OPTICAL_TILE_VISUALIZATION: dict[OpticalTileIndex, dict[str, Any]] = {
+    "ndvi": {
+        "min": -0.1,
+        "max": 0.9,
+        "palette": ["#991b1b", "#ef4444", "#f59e0b", "#eab308", "#84cc16", "#16a34a", "#14532d"],
+    },
+    "ndre": {
+        "min": -0.1,
+        "max": 0.6,
+        "palette": ["#991b1b", "#f97316", "#facc15", "#84cc16", "#15803d", "#064e3b"],
+    },
+    "evi": {
+        "min": 0.0,
+        "max": 0.85,
+        "palette": ["#991b1b", "#f97316", "#facc15", "#a3e635", "#22c55e", "#14532d"],
+    },
+    "ndmi": {
+        "min": -0.4,
+        "max": 0.5,
+        "palette": ["#7c2d12", "#d97706", "#fde047", "#38bdf8", "#0284c7", "#1e3a8a"],
+    },
+    "bsi": {
+        "min": -0.4,
+        "max": 0.35,
+        "palette": ["#14532d", "#4ade80", "#fde047", "#fb923c", "#9a3412"],
+    },
+    "nbr": {
+        "min": -0.3,
+        "max": 0.8,
+        "palette": ["#7f1d1d", "#ef4444", "#facc15", "#84cc16", "#15803d"],
+    },
+}
 
 # MapBiomas Collection 9 (Brazil) land-use class buckets.
 MAPBIOMAS_NATIVE_VEG_CODES: frozenset[int] = frozenset({3, 4, 5, 6, 11, 12, 29, 32, 49, 50})
@@ -505,6 +540,74 @@ class GoogleEarthEngineConnector:
                 results.append(payload)
 
         return results
+
+    def fetch_optical_tile_layer(
+        self,
+        target: SatellitePlotTarget,
+        window: SatelliteDateRange,
+        *,
+        index_name: OpticalTileIndex = "ndvi",
+        cloud_score_threshold: float | None = None,
+    ) -> OpticalTileLayerPayload | None:
+        """Build a temporary Earth Engine XYZ tile layer for a single plot optical index."""
+        vis = OPTICAL_TILE_VISUALIZATION.get(index_name)
+        if vis is None:
+            raise SatellitePayloadError(
+                f"Índice óptico inválido para tiles: {index_name}.",
+                provider=self.provider_name,
+            )
+
+        threshold = (
+            cloud_score_threshold
+            if cloud_score_threshold is not None
+            else self.config.cloud_score_threshold
+        )
+        if not (0.0 <= threshold <= 1.0):
+            raise SatellitePayloadError(
+                "cloud_score_threshold deve estar entre 0 e 1.",
+                provider=self.provider_name,
+            )
+
+        ee = self._ensure_initialized()
+        raw_geom = ee.Geometry(target.geojson_geometry)
+        composite, scene_count, latest_scene_id = self._build_s2_composite(
+            ee,
+            raw_geom.bounds(),
+            window,
+            threshold,
+        )
+        if composite is None or scene_count == 0:
+            return None
+
+        clipped = composite.select(index_name).clip(raw_geom)
+        vis_params = {
+            "min": vis["min"],
+            "max": vis["max"],
+            "palette": list(vis["palette"]),
+        }
+        map_id = self._execute_ee(lambda: clipped.getMapId(vis_params), "s2_get_map_id")
+        tile_fetcher = (map_id or {}).get("tile_fetcher") if isinstance(map_id, dict) else None
+        tile_url = getattr(tile_fetcher, "url_format", None) or (
+            map_id.get("tile_url") if isinstance(map_id, dict) else None
+        )
+        if not tile_url:
+            raise SatellitePayloadError(
+                "Google Earth Engine não retornou URL de tiles válida.",
+                provider=self.provider_name,
+            )
+
+        return OpticalTileLayerPayload(
+            plot_id=str(target.plot_id),
+            index_name=index_name,
+            window_start=window.start_date,
+            window_end=window.end_date,
+            tile_url=str(tile_url),
+            scene_count=scene_count,
+            latest_scene_id=latest_scene_id,
+            min_value=float(vis["min"]),
+            max_value=float(vis["max"]),
+            palette=list(vis["palette"]),
+        )
 
     def fetch_sar_observations(
         self,
