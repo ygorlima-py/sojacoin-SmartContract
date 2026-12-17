@@ -86,7 +86,7 @@ services:
       context: ./app
       dockerfile: Dockerfile
     restart: unless-stopped
-    command: celery -A config beat --loglevel=info --schedule=/tmp/celerybeat-schedule
+    command: celery -A config beat --loglevel=info --scheduler django_celery_beat.schedulers:DatabaseScheduler
     env_file:
       - ./app/.env
     environment:
