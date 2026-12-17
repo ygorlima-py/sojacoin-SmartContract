@@ -298,6 +298,190 @@
         map.fitBounds(combined, { padding: [28, 28], maxZoom: 16 });
     }
 
+    function setupOpticalTileTabs({ map, container, plotsLayer, overlapsLayer }) {
+        const tilesUrl = container.dataset.opticalTilesUrl;
+        const panel = container.closest("[data-plot-map-panel]");
+        if (!tilesUrl || !panel) return;
+
+        const tabButtons = panel.querySelectorAll("[data-map-tab]");
+        const vigorControls = panel.querySelector("[data-vigor-controls]");
+        const complianceLegend = panel.querySelector("[data-compliance-legend]");
+        const vigorLegend = panel.querySelector("[data-vigor-legend]");
+        const dateSelect = panel.querySelector("[data-vigor-date]");
+        const indexSelect = panel.querySelector("[data-vigor-index]");
+        const opacityInput = panel.querySelector("[data-vigor-opacity]");
+        const opacityLabel = panel.querySelector("[data-vigor-opacity-label]");
+        const statusEl = panel.querySelector("[data-vigor-status]");
+        const indexLabelEl = panel.querySelector("[data-vigor-index-label]");
+        const minEl = panel.querySelector("[data-vigor-min]");
+        const maxEl = panel.querySelector("[data-vigor-max]");
+        const gradientEl = panel.querySelector("[data-vigor-gradient]");
+        const sceneEl = panel.querySelector("[data-vigor-scene]");
+
+        let activeTab = "compliance";
+        let opticalLayer = null;
+        let lastKey = "";
+        let activeRequestId = 0;
+
+        function setStatus(text, isError) {
+            if (!statusEl) return;
+            statusEl.textContent = text || "";
+            statusEl.classList.toggle("text-[#B91C1C]", Boolean(isError));
+            statusEl.classList.toggle("text-[#5B665D]", !isError);
+        }
+
+        function currentOpacity() {
+            const raw = opacityInput ? Number(opacityInput.value) : 85;
+            return Math.max(0.2, Math.min(1, (Number.isFinite(raw) ? raw : 85) / 100));
+        }
+
+        function updateLegend(data) {
+            if (!vigorLegend || !data) return;
+            if (indexLabelEl) indexLabelEl.textContent = String(data.index_name || "ndvi").toUpperCase();
+            if (minEl) minEl.textContent = Number(data.min_value).toFixed(2);
+            if (maxEl) maxEl.textContent = Number(data.max_value).toFixed(2);
+            if (gradientEl && Array.isArray(data.palette) && data.palette.length >= 2) {
+                gradientEl.style.background = `linear-gradient(to right, ${data.palette.join(", ")})`;
+            }
+            if (sceneEl) {
+                const winText = data.window_start && data.window_end
+                    ? `${data.window_start} → ${data.window_end}`
+                    : "";
+                const sceneText = data.latest_scene_id ? ` · ${data.latest_scene_id}` : "";
+                sceneEl.textContent = `${winText}${sceneText}`;
+            }
+            vigorLegend.classList.remove("hidden");
+            vigorLegend.classList.add("flex");
+        }
+
+        function clearOpticalLayer() {
+            if (opticalLayer && map.hasLayer(opticalLayer)) {
+                map.removeLayer(opticalLayer);
+            }
+        }
+
+        async function loadOpticalTiles() {
+            if (!dateSelect || !dateSelect.value) return;
+            const selectedDate = dateSelect.value;
+            const selectedIndex = indexSelect ? indexSelect.value : "ndvi";
+            const cacheKey = `${selectedDate}:${selectedIndex}`;
+
+            if (cacheKey === lastKey && opticalLayer) {
+                if (!map.hasLayer(opticalLayer)) {
+                    opticalLayer.setOpacity(currentOpacity());
+                    opticalLayer.addTo(map);
+                }
+                if (vigorLegend) {
+                    vigorLegend.classList.remove("hidden");
+                    vigorLegend.classList.add("flex");
+                }
+                return;
+            }
+
+            activeRequestId += 1;
+            const requestId = activeRequestId;
+            setStatus("Carregando mapa...", false);
+
+            try {
+                const url = `${tilesUrl}?date=${encodeURIComponent(selectedDate)}&index=${encodeURIComponent(selectedIndex)}`;
+                const response = await fetch(url, {
+                    headers: { Accept: "application/json" },
+                    credentials: "same-origin",
+                });
+                const payload = await response.json();
+                if (requestId !== activeRequestId) return;
+                if (!response.ok) {
+                    clearOpticalLayer();
+                    if (vigorLegend) vigorLegend.classList.add("hidden");
+                    setStatus(payload.error || "Não foi possível carregar o mapa.", true);
+                    return;
+                }
+
+                clearOpticalLayer();
+                opticalLayer = L.tileLayer(payload.tile_url, {
+                    opacity: currentOpacity(),
+                    maxZoom: 18,
+                    attribution: "Sentinel-2 · Google Earth Engine",
+                });
+                if (activeTab === "vigor") {
+                    opticalLayer.addTo(map);
+                }
+                lastKey = cacheKey;
+                updateLegend(payload);
+                setStatus("", false);
+            } catch (_err) {
+                if (requestId !== activeRequestId) return;
+                setStatus("Erro de rede ao carregar camada óptica.", true);
+            }
+        }
+
+        function switchTab(nextTab) {
+            activeTab = nextTab === "vigor" ? "vigor" : "compliance";
+            tabButtons.forEach((btn) => {
+                const isActive = btn.dataset.mapTab === activeTab;
+                btn.setAttribute("aria-selected", isActive ? "true" : "false");
+                btn.classList.toggle("bg-white", isActive);
+                btn.classList.toggle("font-semibold", isActive);
+                btn.classList.toggle("text-[#17211A]", isActive);
+                btn.classList.toggle("shadow-xs", isActive);
+                btn.classList.toggle("font-medium", !isActive);
+                btn.classList.toggle("text-[#5B665D]", !isActive);
+            });
+
+            if (activeTab === "vigor") {
+                if (vigorControls) {
+                    vigorControls.classList.remove("hidden");
+                    vigorControls.classList.add("flex");
+                }
+                if (complianceLegend) complianceLegend.classList.add("hidden");
+                if (overlapsLayer && map.hasLayer(overlapsLayer)) {
+                    map.removeLayer(overlapsLayer);
+                }
+                if (plotsLayer) {
+                    plotsLayer.setStyle({
+                        fillOpacity: 0,
+                        weight: 2.2,
+                        color: "#ffffff",
+                        opacity: 0.95,
+                    });
+                }
+                loadOpticalTiles();
+            } else {
+                if (vigorControls) vigorControls.classList.add("hidden");
+                if (vigorLegend) vigorLegend.classList.add("hidden");
+                if (complianceLegend) complianceLegend.classList.remove("hidden");
+                clearOpticalLayer();
+                if (overlapsLayer && !map.hasLayer(overlapsLayer)) {
+                    overlapsLayer.addTo(map);
+                }
+                if (plotsLayer) {
+                    plotsLayer.resetStyle();
+                }
+            }
+        }
+
+        tabButtons.forEach((btn) => {
+            btn.addEventListener("click", () => switchTab(btn.dataset.mapTab));
+        });
+        if (dateSelect) {
+            dateSelect.addEventListener("change", () => {
+                if (activeTab === "vigor") loadOpticalTiles();
+            });
+        }
+        if (indexSelect) {
+            indexSelect.addEventListener("change", () => {
+                if (activeTab === "vigor") loadOpticalTiles();
+            });
+        }
+        if (opacityInput) {
+            opacityInput.addEventListener("input", () => {
+                const pct = Math.round(currentOpacity() * 100);
+                if (opacityLabel) opacityLabel.textContent = `${pct}%`;
+                if (opticalLayer) opticalLayer.setOpacity(currentOpacity());
+            });
+        }
+    }
+
     function initDisplayMaps() {
         document.querySelectorAll("[data-geo-display-map]").forEach((container) => {
             if (typeof L === "undefined") return;
@@ -317,6 +501,7 @@
             const pointsLayer = addFarmPointsLayer(map, pointsData);
             if (pointsLayer) layers.push(pointsLayer);
             fitMapToLayers(map, layers);
+            setupOpticalTileTabs({ map, container, plotsLayer, overlapsLayer });
         });
     }
 
