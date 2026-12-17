@@ -7,16 +7,18 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Polygon
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from companies.models import Company, CompanyMembership, MembershipRole
 from geomonitoring.models import FarmProperty, FieldPlot, PlotOpticalObservation
 from geomonitoring.services.optical_tiles import (
+    get_active_optical_tile_task_id,
     get_plot_optical_tile_layer,
     list_plot_clean_optical_dates,
     resolve_optical_tile_window,
 )
+from geomonitoring.tasks import fetch_optical_tile_layer_task
 from geomonitoring.utils.geometry import normalize_to_multipolygon
 from integrations.satellite_types import OpticalTileLayerPayload, SatellitePayloadError
 
@@ -226,7 +228,7 @@ class OpticalTileServiceTests(TestCase):
         with patch(
             "geomonitoring.views.erp_plots.get_plot_optical_tile_layer",
             return_value=expected,
-        ) as mocked_tiles:
+        ) as mocked_tiles, override_settings(CELERY_TASK_ALWAYS_EAGER=True):
             ok_resp = self.client.get(tiles_url, {"index": "ndvi", "date": "2026-12-08"})
 
         self.assertEqual(ok_resp.status_code, 200)
@@ -234,3 +236,37 @@ class OpticalTileServiceTests(TestCase):
         self.assertEqual(body["tile_url"], expected.tile_url)
         self.assertEqual(body["index_name"], "ndvi")
         mocked_tiles.assert_called_once()
+
+        with (
+            patch(
+                "geomonitoring.views.erp_plots.fetch_optical_tile_layer_task.delay",
+                return_value=MagicMock(id="optical-tile-task-1"),
+            ) as mocked_delay,
+            patch("geomonitoring.views.erp_plots.AsyncResult") as mocked_async,
+            override_settings(CELERY_TASK_ALWAYS_EAGER=False),
+        ):
+            mocked_async.return_value.state = "PENDING"
+            queued_resp = self.client.get(tiles_url, {"index": "ndvi", "date": "2026-12-08"})
+            reused_resp = self.client.get(tiles_url, {"index": "ndvi", "date": "2026-12-08"})
+
+        self.assertEqual(queued_resp.status_code, 202)
+        self.assertEqual(queued_resp.json()["task_id"], "optical-tile-task-1")
+        self.assertIn("/tasks/optical-tile-task-1/", queued_resp.json()["status_url"])
+        self.assertEqual(reused_resp.status_code, 202)
+        self.assertEqual(reused_resp.json()["task_id"], "optical-tile-task-1")
+        mocked_delay.assert_called_once()
+
+        with patch(
+            "geomonitoring.tasks.get_plot_optical_tile_layer",
+            return_value=expected,
+        ):
+            task_result = fetch_optical_tile_layer_task(
+                self.plot.pk,
+                observation_date_iso="2026-12-08",
+                index_name="ndvi",
+                company_id=self.company.pk,
+            )
+        self.assertTrue(task_result["found"])
+        self.assertEqual(task_result["tile_url"], expected.tile_url)
+        window = resolve_optical_tile_window(self.plot, date(2026, 12, 8))
+        self.assertIsNone(get_active_optical_tile_task_id(self.plot.pk, window, "ndvi"))

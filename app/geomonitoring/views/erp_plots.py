@@ -35,11 +35,15 @@ from geomonitoring.services import (
 )
 from geomonitoring.services.optical_tiles import (
     VALID_OPTICAL_TILE_INDICES,
+    get_active_optical_tile_task_id,
+    get_cached_plot_optical_tile_layer,
     get_plot_optical_tile_layer,
     list_plot_clean_optical_dates,
+    resolve_optical_tile_window,
+    set_active_optical_tile_task_id,
 )
 from geomonitoring.services.season_history import ACTIVE_CELERY_STATES
-from geomonitoring.tasks import compare_previous_seasons_task
+from geomonitoring.tasks import compare_previous_seasons_task, fetch_optical_tile_layer_task
 from geomonitoring.types import ActiveSeasonJob, SeasonWindowConfig
 from geomonitoring.views.mixins import ErpGeomonitoringContextMixin
 from integrations.satellite_types import SatelliteIntegrationError
@@ -549,21 +553,64 @@ class ErpPlotOpticalTilesView(ErpGeomonitoringContextMixin, View):
                 )
             obs_date = date.fromisoformat(clean_dates[0]["date"])
 
-        try:
-            payload = get_plot_optical_tile_layer(
-                plot,
-                observation_date=obs_date,
-                index_name=raw_index,  # type: ignore[arg-type]
-            )
-        except SatelliteIntegrationError as exc:
-            return JsonResponse({"error": str(exc)}, status=503)
+        cached = get_cached_plot_optical_tile_layer(
+            plot,
+            observation_date=obs_date,
+            index_name=raw_index,  # type: ignore[arg-type]
+        )
+        if cached is not None:
+            data = cached.model_dump(mode="json")
+            data["status"] = "SUCCESS"
+            return JsonResponse(data)
 
-        if payload is None:
-            return JsonResponse(
-                {"error": _("Nenhuma cena Sentinel-2 limpa encontrada para esta data.")},
-                status=404,
+        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+            try:
+                payload = get_plot_optical_tile_layer(
+                    plot,
+                    observation_date=obs_date,
+                    index_name=raw_index,  # type: ignore[arg-type]
+                )
+            except SatelliteIntegrationError as exc:
+                return JsonResponse({"error": str(exc)}, status=503)
+
+            if payload is None:
+                return JsonResponse(
+                    {"error": _("Nenhuma cena Sentinel-2 limpa encontrada para esta data.")},
+                    status=404,
+                )
+            data = payload.model_dump(mode="json")
+            data["status"] = "SUCCESS"
+            return JsonResponse(data)
+
+        window = resolve_optical_tile_window(plot, obs_date)
+        task_id = get_active_optical_tile_task_id(plot.pk, window, raw_index)
+        if task_id:
+            existing_state = AsyncResult(task_id, app=celery_app).state
+            if existing_state not in ACTIVE_CELERY_STATES:
+                task_id = None
+
+        if not task_id:
+            async_result = fetch_optical_tile_layer_task.delay(
+                plot.pk,
+                observation_date_iso=obs_date.isoformat(),
+                index_name=raw_index,
+                company_id=self.company.pk,
             )
-        return JsonResponse(payload.model_dump(mode="json"))
+            task_id = async_result.id
+            set_active_optical_tile_task_id(plot.pk, window, raw_index, task_id)
+
+        status_url = reverse(
+            "geomonitoring:erp_task_status",
+            kwargs={"company_id": self.company.pk, "task_id": task_id},
+        )
+        return JsonResponse(
+            {
+                "status": "PENDING",
+                "task_id": task_id,
+                "status_url": status_url,
+            },
+            status=202,
+        )
 
 
 class ErpCeleryTaskStatusView(ErpGeomonitoringContextMixin, View):

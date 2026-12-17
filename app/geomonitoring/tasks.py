@@ -1,5 +1,6 @@
 """Celery tasks for scheduled geo/satellite syncing and async plot operations."""
 
+from datetime import date
 import logging
 from typing import Any
 
@@ -7,6 +8,11 @@ from celery import shared_task
 
 from geomonitoring.models import FieldPlot
 from geomonitoring.services.layer_sync import sync_all_reference_layers
+from geomonitoring.services.optical_tiles import (
+    clear_active_optical_tile_task_id,
+    get_plot_optical_tile_layer,
+    resolve_optical_tile_window,
+)
 from geomonitoring.services.satellite_sync import (
     run_scheduled_satellite_collection,
     trigger_initial_plot_collection,
@@ -149,3 +155,59 @@ def compare_previous_seasons_task(
     finally:
         if not retrying:
             clear_active_season_job(plot_id, task_id=self.request.id)
+
+
+@shared_task(
+    bind=True,
+    name="geomonitoring.tasks.fetch_optical_tile_layer_task",
+    autoretry_for=(SatelliteUnavailableError,),
+    retry_backoff=True,
+    retry_backoff_max=30,
+    max_retries=1,
+    soft_time_limit=60,
+    time_limit=90,
+)
+def fetch_optical_tile_layer_task(
+    self: Any,
+    plot_id: int,
+    *,
+    observation_date_iso: str,
+    index_name: str = "ndvi",
+    company_id: int | None = None,
+) -> dict[str, Any]:
+    """Generate and cache a temporary GEE optical tile descriptor in the Celery queue."""
+    retrying = False
+    obs_date = date.fromisoformat(observation_date_iso)
+    plot = FieldPlot.objects.select_related("farm_property").get(pk=plot_id)
+    window = resolve_optical_tile_window(plot, obs_date)
+    resolved_company_id = company_id
+    if resolved_company_id is None and plot.farm_property is not None:
+        resolved_company_id = plot.farm_property.company_id
+    try:
+        payload = get_plot_optical_tile_layer(
+            plot,
+            observation_date=obs_date,
+            index_name=index_name,  # type: ignore[arg-type]
+        )
+        if payload is None:
+            return {
+                "found": False,
+                "error": "Nenhuma cena Sentinel-2 limpa encontrada para esta data.",
+                "company_id": resolved_company_id,
+            }
+        data = payload.model_dump(mode="json")
+        data["found"] = True
+        data["company_id"] = resolved_company_id
+        return data
+    except SatelliteUnavailableError:
+        if self.request.retries < self.max_retries:
+            retrying = True
+        raise
+    finally:
+        if not retrying:
+            clear_active_optical_tile_task_id(
+                plot_id,
+                window,
+                index_name,
+                task_id=self.request.id,
+            )

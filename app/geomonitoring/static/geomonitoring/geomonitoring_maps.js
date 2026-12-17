@@ -298,14 +298,55 @@
         map.fitBounds(combined, { padding: [28, 28], maxZoom: 16 });
     }
 
-    async function fetchOpticalTileLayer(tilesUrl, dateValue, indexValue) {
+    async function fetchOpticalTileLayer(tilesUrl, dateValue, indexValue, isStale) {
         const url = `${tilesUrl}?date=${encodeURIComponent(dateValue)}&index=${encodeURIComponent(indexValue)}`;
         const response = await fetch(url, {
             headers: { Accept: "application/json" },
             credentials: "same-origin",
         });
         const payload = await response.json();
-        return { ok: response.ok, payload };
+        if (response.status !== 202 || !payload.status_url) {
+            return { ok: response.ok, payload };
+        }
+
+        const maxAttempts = 60;
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+            if (isStale && isStale()) {
+                return { ok: false, aborted: true, payload: {} };
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+            if (isStale && isStale()) {
+                return { ok: false, aborted: true, payload: {} };
+            }
+            const statusResp = await fetch(payload.status_url, {
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
+            });
+            const statusData = await statusResp.json();
+            if (!statusResp.ok) {
+                return { ok: false, payload: statusData };
+            }
+            if (statusData.status === "SUCCESS") {
+                const result = statusData.result || {};
+                if (result.found === false) {
+                    return {
+                        ok: false,
+                        payload: { error: result.error || "Nenhuma cena Sentinel-2 limpa encontrada." },
+                    };
+                }
+                return { ok: true, payload: result };
+            }
+            if (statusData.status === "FAILURE") {
+                return {
+                    ok: false,
+                    payload: { error: statusData.error || "Erro ao gerar camada óptica." },
+                };
+            }
+        }
+        return {
+            ok: false,
+            payload: { error: "Tempo limite excedido ao aguardar o Google Earth Engine." },
+        };
     }
 
     function applyOpticalLegend(elements, data) {
@@ -408,8 +449,13 @@
             setStatus("Carregando mapa...", false);
 
             try {
-                const { ok, payload } = await fetchOpticalTileLayer(tilesUrl, selectedDate, selectedIndex);
-                if (requestId !== activeRequestId) return;
+                const { ok, aborted, payload } = await fetchOpticalTileLayer(
+                    tilesUrl,
+                    selectedDate,
+                    selectedIndex,
+                    () => requestId !== activeRequestId
+                );
+                if (aborted || requestId !== activeRequestId) return;
                 if (!ok) {
                     clearOpticalLayer();
                     if (vigorLegend) vigorLegend.classList.add("hidden");
@@ -879,8 +925,13 @@
             setStatus("Carregando mapa...", false);
 
             try {
-                const { ok, payload } = await fetchOpticalTileLayer(tilesUrl, currentDate, selectedIndex);
-                if (requestId !== activeRequestId) return;
+                const { ok, aborted, payload } = await fetchOpticalTileLayer(
+                    tilesUrl,
+                    currentDate,
+                    selectedIndex,
+                    () => requestId !== activeRequestId
+                );
+                if (aborted || requestId !== activeRequestId) return;
                 if (!ok) {
                     if (opticalLayer && modalMap && modalMap.hasLayer(opticalLayer)) {
                         modalMap.removeLayer(opticalLayer);
