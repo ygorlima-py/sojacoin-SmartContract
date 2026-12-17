@@ -204,6 +204,24 @@ class LandUseYearPayload(SatelliteExternalSchema):
     class_breakdown_pct: dict[str, float] = Field(default_factory=dict)
 
 
+OpticalTileIndex = Literal["ndvi", "ndre", "evi", "ndmi", "bsi", "nbr"]
+
+
+class OpticalTileLayerPayload(SatelliteExternalSchema):
+    """Temporary tile-layer descriptor for rendering an optical index raster in Leaflet."""
+
+    plot_id: str = Field(min_length=1)
+    index_name: OpticalTileIndex
+    window_start: date
+    window_end: date
+    tile_url: str = Field(min_length=1)
+    scene_count: int = Field(default=0, ge=0)
+    latest_scene_id: str = ""
+    min_value: float
+    max_value: float
+    palette: list[str] = Field(min_length=2)
+
+
 class PlotLandUseHistoryPayload(SatelliteExternalSchema):
     """Multi-year MapBiomas land-use history and EUDR post-2020 conversion summary."""
 
@@ -252,3 +270,13 @@ class SatelliteProvider(Protocol):
         years: Sequence[int] | None = None,
     ) -> list[PlotLandUseHistoryPayload]:
         """Fetch annual land-use history and post-2020 EUDR conversion assessment."""
+
+    def fetch_optical_tile_layer(
+        self,
+        target: SatellitePlotTarget,
+        window: SatelliteDateRange,
+        *,
+        index_name: OpticalTileIndex = "ndvi",
+        cloud_score_threshold: float | None = None,
+    ) -> OpticalTileLayerPayload | None:
+        """Build a temporary Earth Engine XYZ tile layer for a single plot optical index."""

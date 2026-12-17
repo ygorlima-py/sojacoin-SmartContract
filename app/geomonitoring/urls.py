@@ -12,6 +12,7 @@ from geomonitoring.views import (
     ErpPlotCreateView,
     ErpPlotDeleteView,
     ErpPlotDetailView,
+    ErpPlotOpticalTilesView,
     ErpPlotRunComplianceView,
     ErpPlotSeasonComparisonView,
     ErpPlotSourceFileDownloadView,
@@ -76,6 +77,11 @@ urlpatterns = [
         "<int:company_id>/plots/<int:plot_id>/season-comparison/",
         ErpPlotSeasonComparisonView.as_view(),
         name="erp_plot_season_comparison",
+    ),
+    path(
+        "<int:company_id>/plots/<int:plot_id>/optical-tiles/",
+        ErpPlotOpticalTilesView.as_view(),
+        name="erp_plot_optical_tiles",
     ),
     path(
         "<int:company_id>/plots/<int:plot_id>/source-file/",

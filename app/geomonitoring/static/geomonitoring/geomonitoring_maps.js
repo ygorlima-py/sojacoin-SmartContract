@@ -298,6 +298,256 @@
         map.fitBounds(combined, { padding: [28, 28], maxZoom: 16 });
     }
 
+    async function fetchOpticalTileLayer(tilesUrl, dateValue, indexValue, isStale) {
+        const url = `${tilesUrl}?date=${encodeURIComponent(dateValue)}&index=${encodeURIComponent(indexValue)}`;
+        const response = await fetch(url, {
+            headers: { Accept: "application/json" },
+            credentials: "same-origin",
+        });
+        const payload = await response.json();
+        if (response.status !== 202 || !payload.status_url) {
+            return { ok: response.ok, payload };
+        }
+
+        const maxAttempts = 60;
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+            if (isStale && isStale()) {
+                return { ok: false, aborted: true, payload: {} };
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, 1000));
+            if (isStale && isStale()) {
+                return { ok: false, aborted: true, payload: {} };
+            }
+            const statusResp = await fetch(payload.status_url, {
+                headers: { Accept: "application/json" },
+                credentials: "same-origin",
+            });
+            const statusData = await statusResp.json();
+            if (!statusResp.ok) {
+                return { ok: false, payload: statusData };
+            }
+            if (statusData.status === "SUCCESS") {
+                const result = statusData.result || {};
+                if (result.found === false) {
+                    return {
+                        ok: false,
+                        payload: { error: result.error || "Nenhuma cena Sentinel-2 limpa encontrada." },
+                    };
+                }
+                return { ok: true, payload: result };
+            }
+            if (statusData.status === "FAILURE") {
+                return {
+                    ok: false,
+                    payload: { error: statusData.error || "Erro ao gerar camada óptica." },
+                };
+            }
+        }
+        return {
+            ok: false,
+            payload: { error: "Tempo limite excedido ao aguardar o Google Earth Engine." },
+        };
+    }
+
+    function applyOpticalLegend(elements, data) {
+        const { legendEl, indexLabelEl, minEl, maxEl, gradientEl, sceneEl } = elements;
+        if (!legendEl || !data) return;
+        if (indexLabelEl) indexLabelEl.textContent = String(data.index_name || "ndvi").toUpperCase();
+        if (minEl) minEl.textContent = Number(data.min_value).toFixed(2);
+        if (maxEl) maxEl.textContent = Number(data.max_value).toFixed(2);
+        if (gradientEl && Array.isArray(data.palette) && data.palette.length >= 2) {
+            gradientEl.style.background = `linear-gradient(to right, ${data.palette.join(", ")})`;
+        }
+        if (sceneEl) {
+            const winText = data.window_start && data.window_end
+                ? `${data.window_start} → ${data.window_end}`
+                : "";
+            const sceneText = data.latest_scene_id ? ` · ${data.latest_scene_id}` : "";
+            sceneEl.textContent = `${winText}${sceneText}`;
+        }
+        legendEl.classList.remove("hidden");
+        legendEl.classList.add("flex");
+    }
+
+    function setupOpticalTileTabs({ map, container, plotsLayer, overlapsLayer }) {
+        const tilesUrl = container.dataset.opticalTilesUrl;
+        const panel = container.closest("[data-plot-map-panel]");
+        if (!tilesUrl || !panel) return;
+
+        const tabButtons = panel.querySelectorAll("[data-map-tab]");
+        const vigorControls = panel.querySelector("[data-vigor-controls]");
+        const complianceLegend = panel.querySelector("[data-compliance-legend]");
+        const vigorLegend = panel.querySelector("[data-vigor-legend]");
+        const dateSelect = panel.querySelector("[data-vigor-date]");
+        const indexSelect = panel.querySelector("[data-vigor-index]");
+        const opacityInput = panel.querySelector("[data-vigor-opacity]");
+        const opacityLabel = panel.querySelector("[data-vigor-opacity-label]");
+        const statusEl = panel.querySelector("[data-vigor-status]");
+        const indexLabelEl = panel.querySelector("[data-vigor-index-label]");
+        const minEl = panel.querySelector("[data-vigor-min]");
+        const maxEl = panel.querySelector("[data-vigor-max]");
+        const gradientEl = panel.querySelector("[data-vigor-gradient]");
+        const sceneEl = panel.querySelector("[data-vigor-scene]");
+
+        let activeTab = "compliance";
+        let opticalLayer = null;
+        let lastKey = "";
+        let activeRequestId = 0;
+
+        function setStatus(text, isError) {
+            if (!statusEl) return;
+            statusEl.textContent = text || "";
+            statusEl.classList.toggle("text-[#B91C1C]", Boolean(isError));
+            statusEl.classList.toggle("text-[#5B665D]", !isError);
+        }
+
+        function currentOpacity() {
+            const raw = opacityInput ? Number(opacityInput.value) : 85;
+            return Math.max(0.2, Math.min(1, (Number.isFinite(raw) ? raw : 85) / 100));
+        }
+
+        function updateLegend(data) {
+            applyOpticalLegend(
+                {
+                    legendEl: vigorLegend,
+                    indexLabelEl,
+                    minEl,
+                    maxEl,
+                    gradientEl,
+                    sceneEl,
+                },
+                data
+            );
+        }
+
+        function clearOpticalLayer() {
+            if (opticalLayer && map.hasLayer(opticalLayer)) {
+                map.removeLayer(opticalLayer);
+            }
+        }
+
+        async function loadOpticalTiles() {
+            if (!dateSelect || !dateSelect.value) return;
+            const selectedDate = dateSelect.value;
+            const selectedIndex = indexSelect ? indexSelect.value : "ndvi";
+            const cacheKey = `${selectedDate}:${selectedIndex}`;
+
+            if (cacheKey === lastKey && opticalLayer) {
+                if (!map.hasLayer(opticalLayer)) {
+                    opticalLayer.setOpacity(currentOpacity());
+                    opticalLayer.addTo(map);
+                }
+                if (vigorLegend) {
+                    vigorLegend.classList.remove("hidden");
+                    vigorLegend.classList.add("flex");
+                }
+                return;
+            }
+
+            activeRequestId += 1;
+            const requestId = activeRequestId;
+            setStatus("Carregando mapa...", false);
+
+            try {
+                const { ok, aborted, payload } = await fetchOpticalTileLayer(
+                    tilesUrl,
+                    selectedDate,
+                    selectedIndex,
+                    () => requestId !== activeRequestId
+                );
+                if (aborted || requestId !== activeRequestId) return;
+                if (!ok) {
+                    clearOpticalLayer();
+                    if (vigorLegend) vigorLegend.classList.add("hidden");
+                    setStatus(payload.error || "Não foi possível carregar o mapa.", true);
+                    return;
+                }
+
+                clearOpticalLayer();
+                opticalLayer = L.tileLayer(payload.tile_url, {
+                    opacity: currentOpacity(),
+                    maxZoom: 18,
+                    attribution: "Sentinel-2 · Google Earth Engine",
+                });
+                if (activeTab === "vigor") {
+                    opticalLayer.addTo(map);
+                }
+                lastKey = cacheKey;
+                updateLegend(payload);
+                setStatus("", false);
+            } catch (_err) {
+                if (requestId !== activeRequestId) return;
+                setStatus("Erro de rede ao carregar camada óptica.", true);
+            }
+        }
+
+        function switchTab(nextTab) {
+            activeTab = nextTab === "vigor" ? "vigor" : "compliance";
+            tabButtons.forEach((btn) => {
+                const isActive = btn.dataset.mapTab === activeTab;
+                btn.setAttribute("aria-selected", isActive ? "true" : "false");
+                btn.classList.toggle("bg-white", isActive);
+                btn.classList.toggle("font-semibold", isActive);
+                btn.classList.toggle("text-[#17211A]", isActive);
+                btn.classList.toggle("shadow-xs", isActive);
+                btn.classList.toggle("font-medium", !isActive);
+                btn.classList.toggle("text-[#5B665D]", !isActive);
+            });
+
+            if (activeTab === "vigor") {
+                if (vigorControls) {
+                    vigorControls.classList.remove("hidden");
+                    vigorControls.classList.add("flex");
+                }
+                if (complianceLegend) complianceLegend.classList.add("hidden");
+                if (overlapsLayer && map.hasLayer(overlapsLayer)) {
+                    map.removeLayer(overlapsLayer);
+                }
+                if (plotsLayer) {
+                    plotsLayer.setStyle({
+                        fillOpacity: 0,
+                        weight: 2.2,
+                        color: "#ffffff",
+                        opacity: 0.95,
+                    });
+                }
+                loadOpticalTiles();
+            } else {
+                if (vigorControls) vigorControls.classList.add("hidden");
+                if (vigorLegend) vigorLegend.classList.add("hidden");
+                if (complianceLegend) complianceLegend.classList.remove("hidden");
+                clearOpticalLayer();
+                if (overlapsLayer && !map.hasLayer(overlapsLayer)) {
+                    overlapsLayer.addTo(map);
+                }
+                if (plotsLayer) {
+                    plotsLayer.resetStyle();
+                }
+            }
+        }
+
+        tabButtons.forEach((btn) => {
+            btn.addEventListener("click", () => switchTab(btn.dataset.mapTab));
+        });
+        if (dateSelect) {
+            dateSelect.addEventListener("change", () => {
+                if (activeTab === "vigor") loadOpticalTiles();
+            });
+        }
+        if (indexSelect) {
+            indexSelect.addEventListener("change", () => {
+                if (activeTab === "vigor") loadOpticalTiles();
+            });
+        }
+        if (opacityInput) {
+            opacityInput.addEventListener("input", () => {
+                const pct = Math.round(currentOpacity() * 100);
+                if (opacityLabel) opacityLabel.textContent = `${pct}%`;
+                if (opticalLayer) opticalLayer.setOpacity(currentOpacity());
+            });
+        }
+    }
+
     function initDisplayMaps() {
         document.querySelectorAll("[data-geo-display-map]").forEach((container) => {
             if (typeof L === "undefined") return;
@@ -317,6 +567,7 @@
             const pointsLayer = addFarmPointsLayer(map, pointsData);
             if (pointsLayer) layers.push(pointsLayer);
             fitMapToLayers(map, layers);
+            setupOpticalTileTabs({ map, container, plotsLayer, overlapsLayer });
         });
     }
 
@@ -611,8 +862,166 @@
         });
     }
 
+    function initVigorMapModal() {
+        const modal = document.querySelector("[data-vigor-modal]");
+        if (!modal || typeof L === "undefined") return;
+
+        const tilesUrl = modal.dataset.opticalTilesUrl;
+        const mapEl = modal.querySelector("[data-vigor-modal-map]");
+        if (!tilesUrl || !mapEl) return;
+
+        const subtitleEl = modal.querySelector("[data-vigor-modal-subtitle]");
+        const indexSelect = modal.querySelector("[data-vigor-modal-index]");
+        const opacityInput = modal.querySelector("[data-vigor-modal-opacity]");
+        const opacityLabel = modal.querySelector("[data-vigor-modal-opacity-label]");
+        const statusEl = modal.querySelector("[data-vigor-modal-status]");
+        const legendEl = modal.querySelector("[data-vigor-modal-legend]");
+        const indexLabelEl = modal.querySelector("[data-vigor-modal-index-label]");
+        const minEl = modal.querySelector("[data-vigor-modal-min]");
+        const maxEl = modal.querySelector("[data-vigor-modal-max]");
+        const gradientEl = modal.querySelector("[data-vigor-modal-gradient]");
+        const sceneEl = modal.querySelector("[data-vigor-modal-scene]");
+
+        let modalMap = null;
+        let plotsLayer = null;
+        let opticalLayer = null;
+        let currentDate = "";
+        let activeRequestId = 0;
+
+        function currentOpacity() {
+            const raw = opacityInput ? Number(opacityInput.value) : 85;
+            return Math.max(0.2, Math.min(1, (Number.isFinite(raw) ? raw : 85) / 100));
+        }
+
+        function setStatus(text, isError) {
+            if (!statusEl) return;
+            statusEl.textContent = text || "";
+            statusEl.classList.toggle("text-[#B91C1C]", Boolean(isError));
+            statusEl.classList.toggle("text-[#5B665D]", !isError);
+        }
+
+        function ensureModalMap() {
+            if (modalMap) return;
+            const { defaultLayer, baseMaps } = createBaseLayers(true);
+            modalMap = L.map(mapEl, { layers: [defaultLayer] });
+            L.control.layers(baseMaps, null, { position: "topright" }).addTo(modalMap);
+            const plotsData = parseJsonScript(modal.dataset.plotsId);
+            plotsLayer = addPlotLayer(modalMap, plotsData, {
+                fillOpacity: 0,
+                weight: 2.2,
+                color: "#ffffff",
+                opacity: 0.95,
+            });
+            if (plotsLayer) {
+                fitMapToLayers(modalMap, [plotsLayer]);
+            }
+        }
+
+        async function loadModalTiles() {
+            if (!currentDate) return;
+            const selectedIndex = indexSelect ? indexSelect.value : "ndvi";
+            activeRequestId += 1;
+            const requestId = activeRequestId;
+            setStatus("Carregando mapa...", false);
+
+            try {
+                const { ok, aborted, payload } = await fetchOpticalTileLayer(
+                    tilesUrl,
+                    currentDate,
+                    selectedIndex,
+                    () => requestId !== activeRequestId
+                );
+                if (aborted || requestId !== activeRequestId) return;
+                if (!ok) {
+                    if (opticalLayer && modalMap && modalMap.hasLayer(opticalLayer)) {
+                        modalMap.removeLayer(opticalLayer);
+                    }
+                    if (legendEl) legendEl.classList.add("hidden");
+                    setStatus(payload.error || "Não foi possível carregar o mapa.", true);
+                    return;
+                }
+                if (opticalLayer && modalMap && modalMap.hasLayer(opticalLayer)) {
+                    modalMap.removeLayer(opticalLayer);
+                }
+                opticalLayer = L.tileLayer(payload.tile_url, {
+                    opacity: currentOpacity(),
+                    maxZoom: 18,
+                    attribution: "Sentinel-2 · Google Earth Engine",
+                }).addTo(modalMap);
+                applyOpticalLegend(
+                    { legendEl, indexLabelEl, minEl, maxEl, gradientEl, sceneEl },
+                    payload
+                );
+                setStatus("", false);
+            } catch (_err) {
+                if (requestId !== activeRequestId) return;
+                setStatus("Erro de rede ao carregar camada óptica.", true);
+            }
+        }
+
+        function closeVigorModal() {
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+            document.body.classList.remove("overflow-hidden");
+        }
+
+        modal.querySelectorAll("[data-vigor-modal-close]").forEach((btn) => {
+            btn.addEventListener("click", closeVigorModal);
+        });
+        modal.addEventListener("click", (event) => {
+            if (event.target === modal) closeVigorModal();
+        });
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !modal.classList.contains("hidden")) {
+                closeVigorModal();
+            }
+        });
+
+        if (indexSelect) {
+            indexSelect.addEventListener("change", () => loadModalTiles());
+        }
+        if (opacityInput) {
+            opacityInput.addEventListener("input", () => {
+                const pct = Math.round(currentOpacity() * 100);
+                if (opacityLabel) opacityLabel.textContent = `${pct}%`;
+                if (opticalLayer) opticalLayer.setOpacity(currentOpacity());
+            });
+        }
+
+        document.addEventListener("geomonitoring:open-vigor-modal", (event) => {
+            const detail = event.detail || {};
+            if (!detail.date) return;
+            currentDate = detail.date;
+            if (indexSelect && detail.index) {
+                indexSelect.value = detail.index;
+            }
+            if (subtitleEl) {
+                const parts = [`Data: ${detail.label || detail.date}`];
+                if (detail.ndvi !== null && detail.ndvi !== undefined) {
+                    parts.push(`NDVI ${Number(detail.ndvi).toFixed(2)}`);
+                }
+                if (detail.valid_pixel_pct !== null && detail.valid_pixel_pct !== undefined) {
+                    parts.push(`${Math.round(Number(detail.valid_pixel_pct))}% limpo`);
+                }
+                subtitleEl.textContent = parts.join(" · ");
+            }
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+            document.body.classList.add("overflow-hidden");
+            ensureModalMap();
+            window.requestAnimationFrame(() => {
+                if (modalMap) {
+                    modalMap.invalidateSize();
+                    if (plotsLayer) fitMapToLayers(modalMap, [plotsLayer]);
+                }
+                loadModalTiles();
+            });
+        });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
         initDisplayMaps();
+        initVigorMapModal();
         initFarmPointPicker();
         initPolygonDrawMaps();
         initPlotModeTabs();

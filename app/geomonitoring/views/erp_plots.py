@@ -1,5 +1,7 @@
 """Thin Django views for ERP plot (`FieldPlot`) upload, drawing, editing, and download."""
 
+from datetime import date
+
 from celery.result import AsyncResult
 from django.conf import settings
 from django.contrib import messages
@@ -31,8 +33,17 @@ from geomonitoring.services import (
     set_plot_monitoring_active,
     update_field_plot,
 )
+from geomonitoring.services.optical_tiles import (
+    VALID_OPTICAL_TILE_INDICES,
+    get_active_optical_tile_task_id,
+    get_cached_plot_optical_tile_layer,
+    get_plot_optical_tile_layer,
+    list_plot_clean_optical_dates,
+    resolve_optical_tile_window,
+    set_active_optical_tile_task_id,
+)
 from geomonitoring.services.season_history import ACTIVE_CELERY_STATES
-from geomonitoring.tasks import compare_previous_seasons_task
+from geomonitoring.tasks import compare_previous_seasons_task, fetch_optical_tile_layer_task
 from geomonitoring.types import ActiveSeasonJob, SeasonWindowConfig
 from geomonitoring.views.mixins import ErpGeomonitoringContextMixin
 from integrations.satellite_types import SatelliteIntegrationError
@@ -195,7 +206,12 @@ class ErpPlotDetailView(ErpGeomonitoringContextMixin, View):
 
     def get(self, request: HttpRequest, company_id: int, plot_id: int) -> HttpResponse:
         detail = get_erp_plot_detail(request.user, self.company, plot_id)
-        context = self.get_context_data(detail=detail, plot=detail.plot)
+        clean_optical_dates = list_plot_clean_optical_dates(detail.plot)
+        context = self.get_context_data(
+            detail=detail,
+            plot=detail.plot,
+            clean_optical_dates=clean_optical_dates,
+        )
         return render(request, self.template_name, context)
 
 
@@ -354,7 +370,12 @@ class ErpPlotDeleteView(ErpGeomonitoringContextMixin, View):
 
     def get(self, request: HttpRequest, company_id: int, plot_id: int) -> HttpResponse:
         detail = get_erp_plot_detail(request.user, self.company, plot_id)
-        context = self.get_context_data(detail=detail, plot=detail.plot)
+        clean_optical_dates = list_plot_clean_optical_dates(detail.plot)
+        context = self.get_context_data(
+            detail=detail,
+            plot=detail.plot,
+            clean_optical_dates=clean_optical_dates,
+        )
         return render(request, self.template_name, context)
 
     def post(self, request: HttpRequest, company_id: int, plot_id: int) -> HttpResponse:
@@ -492,6 +513,100 @@ class ErpPlotSeasonComparisonView(ErpGeomonitoringContextMixin, View):
             {
                 "status": "PENDING",
                 "task_id": async_result.id,
+                "status_url": status_url,
+            },
+            status=202,
+        )
+
+
+class ErpPlotOpticalTilesView(ErpGeomonitoringContextMixin, View):
+    """Return an on-demand GEE XYZ tile descriptor for a plot optical index and date."""
+
+    require_manage_access = False
+
+    def get(self, request: HttpRequest, company_id: int, plot_id: int) -> JsonResponse:
+        detail = get_erp_plot_detail(request.user, self.company, plot_id)
+        plot = detail.plot
+
+        raw_index = (request.GET.get("index") or "ndvi").strip().lower()
+        if raw_index not in VALID_OPTICAL_TILE_INDICES:
+            return JsonResponse(
+                {"error": _("Índice óptico inválido.")},
+                status=400,
+            )
+
+        raw_date = (request.GET.get("date") or "").strip()
+        if raw_date:
+            try:
+                obs_date = date.fromisoformat(raw_date)
+            except ValueError:
+                return JsonResponse(
+                    {"error": _("Data inválida. Use o formato YYYY-MM-DD.")},
+                    status=400,
+                )
+        else:
+            clean_dates = list_plot_clean_optical_dates(plot, limit=1)
+            if not clean_dates:
+                return JsonResponse(
+                    {"error": _("Nenhuma leitura óptica limpa disponível para este talhão.")},
+                    status=404,
+                )
+            obs_date = date.fromisoformat(clean_dates[0]["date"])
+
+        cached = get_cached_plot_optical_tile_layer(
+            plot,
+            observation_date=obs_date,
+            index_name=raw_index,  # type: ignore[arg-type]
+        )
+        if cached is not None:
+            data = cached.model_dump(mode="json")
+            data["status"] = "SUCCESS"
+            return JsonResponse(data)
+
+        if getattr(settings, "CELERY_TASK_ALWAYS_EAGER", False):
+            try:
+                payload = get_plot_optical_tile_layer(
+                    plot,
+                    observation_date=obs_date,
+                    index_name=raw_index,  # type: ignore[arg-type]
+                )
+            except SatelliteIntegrationError as exc:
+                return JsonResponse({"error": str(exc)}, status=503)
+
+            if payload is None:
+                return JsonResponse(
+                    {"error": _("Nenhuma cena Sentinel-2 limpa encontrada para esta data.")},
+                    status=404,
+                )
+            data = payload.model_dump(mode="json")
+            data["status"] = "SUCCESS"
+            return JsonResponse(data)
+
+        window = resolve_optical_tile_window(plot, obs_date)
+        task_id = get_active_optical_tile_task_id(plot.pk, window, raw_index)
+        if task_id:
+            existing_state = AsyncResult(task_id, app=celery_app).state
+            if existing_state not in ACTIVE_CELERY_STATES:
+                task_id = None
+
+        if not task_id:
+            async_result = fetch_optical_tile_layer_task.delay(
+                plot.pk,
+                observation_date_iso=obs_date.isoformat(),
+                index_name=raw_index,
+                company_id=self.company.pk,
+            )
+            task_id = async_result.id
+            set_active_optical_tile_task_id(plot.pk, window, raw_index, task_id)
+
+        status_url = reverse(
+            "geomonitoring:erp_task_status",
+            kwargs={"company_id": self.company.pk, "task_id": task_id},
+        )
+        return JsonResponse(
+            {
+                "status": "PENDING",
+                "task_id": task_id,
                 "status_url": status_url,
             },
             status=202,

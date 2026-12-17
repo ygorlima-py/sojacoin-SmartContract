@@ -93,6 +93,7 @@ INSTALLED_APPS = [
     'dashboard.apps.DashboardConfig',
     'redemptions.apps.RedemptionsConfig',
     'geomonitoring.apps.GeomonitoringConfig',
+    'config.apps.DjangoCeleryBeatConfig',
 ]
 
 MIDDLEWARE = [
@@ -266,6 +267,7 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TIMEZONE = TIME_ZONE
+CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
 CELERY_TASK_TRACK_STARTED = True
 CELERY_RESULT_EXPIRES = int(os.environ.get("CELERY_RESULT_EXPIRES", "86400"))
 CELERY_BEAT_SCHEDULE = {
