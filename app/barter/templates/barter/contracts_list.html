@@ -68,7 +68,7 @@
                 <thead class="bg-[#F9FAF7] text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">
                     <tr>
                         <th class="px-4 py-3">CCV / Trading</th>
-                        <th class="px-4 py-3">Produtor (Titular)</th>
+                        <th class="px-4 py-3">Titular do CCV</th>
                         <th class="px-4 py-3 text-right">Cedido</th>
                         <th class="px-4 py-3">Romaneios & NF-e</th>
                         <th class="px-4 py-3">Progresso (Físico × Pago)</th>
@@ -84,7 +84,12 @@
                             <div class="text-xs text-[#5C685E]">{{ contract.trading_name }} · {{ contract.delivery_location }} ({{ contract.freight_mode }}){% if contract.pricing_type == "formula" %} · <span class="font-medium text-amber-700">A fixar</span>{% endif %}</div>
                         </td>
                         <td class="px-4 py-3.5">
-                            <div class="font-medium text-[#17211A]">{{ contract.participant.name }}</div>
+                            <div class="flex items-center gap-1.5 font-medium text-[#17211A]">
+                                <span>{{ contract.holder_display }}</span>
+                                {% if contract.contract_holder == "revenda" %}
+                                    <span class="rounded bg-[#E9F2EC] px-1.5 py-0.5 text-[10px] font-semibold text-[#1E6B3C]">Revenda</span>
+                                {% endif %}
+                            </div>
                             <div class="text-xs text-[#8A948B]">Safra {{ contract.crop_year }}</div>
                         </td>
                         <td class="px-4 py-3.5 text-right tabular-nums">

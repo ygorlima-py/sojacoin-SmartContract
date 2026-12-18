@@ -6,6 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from barter.models import (
@@ -54,6 +55,17 @@ def _apply_tailwind_widgets(form: forms.BaseForm) -> None:
 ALLOWED_ORDER_DOC_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
 
 
+def get_crop_year_choices(current_value: str = "") -> list[tuple[str, str]]:
+    """Return dynamic crop-year options (e.g. '2026/2027'), retiring the prior cycle in May."""
+    today = timezone.localdate()
+    base_year = today.year if today.month >= 5 else today.year - 1
+    years = [f"{y}/{y + 1}" for y in range(base_year, base_year + 3)]
+    choices = [(cy, cy) for cy in years]
+    if current_value and current_value not in years:
+        choices.insert(0, (current_value, current_value))
+    return choices
+
+
 class BarterOrderForm(forms.ModelForm):
     """Create a company-scoped BarterOrder with bag-based auto-calculation."""
 
@@ -84,7 +96,6 @@ class BarterOrderForm(forms.ModelForm):
         )
         widgets = {
             "order_number": forms.TextInput(attrs={"placeholder": "Ex.: PED-2026-001"}),
-            "crop_year": forms.TextInput(attrs={"placeholder": "Ex.: 2025/2026"}),
             "due_date": forms.DateInput(attrs={"type": "date"}),
             "locked_price_per_bag": forms.NumberInput(
                 attrs={"step": "0.01", "min": "0.01", "placeholder": "Ex.: 120.00"}
@@ -111,14 +122,20 @@ class BarterOrderForm(forms.ModelForm):
         self.fields["participant"].queryset = Participant.objects.filter(
             company=company
         ).order_by("name")
+        self.fields["participant"].label_from_instance = lambda obj: obj.name
         self.fields["farm_property"].queryset = FarmProperty.objects.filter(
             company=company
         ).order_by("name")
         self.fields["farm_property"].required = False
+        self.fields["farm_property"].label_from_instance = lambda farm: farm.name
         self.fields["delivery_unit"].queryset = Unit.objects.filter(
             company=company
         ).order_by("name")
         self.fields["delivery_unit"].required = False
+        self.fields["crop_year"] = forms.ChoiceField(
+            label=_("Safra"),
+            choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
+        )
         _apply_tailwind_widgets(self)
 
     def clean_order_document(self):
@@ -154,10 +171,175 @@ class BarterOrderForm(forms.ModelForm):
 class TradingContractForm(forms.ModelForm):
     """Create a company-scoped external TradingContract (CCV + assignment)."""
 
+    VOLUME_UNIT_CHOICES = [
+        ("sc", "Sacas (60 kg)"),
+        ("kg", "Quilos (kg)"),
+    ]
+    volume_unit = forms.ChoiceField(
+        label=_("Unidade do volume"),
+        choices=VOLUME_UNIT_CHOICES,
+        required=False,
+        initial="sc",
+    )
+    total_contract_kg = forms.DecimalField(
+        label=_("Volume total do contrato"),
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        widget=forms.NumberInput(attrs={"step": "any", "placeholder": "Ex.: 1000"}),
+    )
+    assigned_to_revenda_kg = forms.DecimalField(
+        label=_("Volume cedido à revenda"),
+        max_digits=14,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        required=False,
+        widget=forms.NumberInput(attrs={"step": "any", "placeholder": "Ex.: 1000"}),
+    )
+    origin_farms = forms.ModelMultipleChoiceField(
+        label=_("Propriedades de origem (CAR)"),
+        queryset=FarmProperty.objects.none(),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+    )
+
+    CBOT_MONTH_CHOICES = [
+        ("", "Selecione o mês..."),
+        ("Jan (F)", "Jan (F)"),
+        ("Mar (H)", "Mar (H)"),
+        ("Mai (K)", "Mai (K)"),
+        ("Jul (N)", "Jul (N)"),
+        ("Ago (Q)", "Ago (Q)"),
+        ("Set (U)", "Set (U)"),
+        ("Nov (X)", "Nov (X)"),
+    ]
+    PORT_CHOICES = [
+        ("", "Selecione o porto..."),
+        ("Paranaguá (PR)", "Paranaguá (PR)"),
+        ("Santos (SP)", "Santos (SP)"),
+        ("Rio Grande (RS)", "Rio Grande (RS)"),
+        ("São Francisco do Sul (SC)", "São Francisco do Sul (SC)"),
+        ("Imbituba (SC)", "Imbituba (SC)"),
+        ("Vitória / Tubarão (ES)", "Vitória / Tubarão (ES)"),
+        ("Itaqui (MA)", "Itaqui (São Luís - MA)"),
+        ("Barcarena (PA)", "Barcarena (Vila do Conde - PA)"),
+        ("Santarém (PA)", "Santarém (PA)"),
+        ("Itacoatiara (AM)", "Itacoatiara (AM)"),
+        ("Aratu (BA)", "Aratu (BA)"),
+        ("Outro", "Outro porto"),
+    ]
+    PREMIUM_UNIT_CHOICES = [
+        ("cents/bu", "cents/bu"),
+        ("US$/bu", "US$/bu"),
+        ("US$/sc", "US$/sc"),
+    ]
+    FREIGHT_UNIT_CHOICES = [
+        ("R$/t", "R$/t"),
+        ("R$/sc", "R$/sc"),
+        ("US$/t", "US$/t"),
+        ("Tabela na data da fixação", "Tabela na data da fixação"),
+        ("Não se aplica (CIF)", "Não se aplica (CIF)"),
+    ]
+    PTAX_RULE_CHOICES = [
+        ("PTAX venda D-1", "PTAX venda D-1 (dia útil anterior à fixação)"),
+        ("PTAX venda D0", "PTAX venda do dia da fixação (D0)"),
+        ("PTAX média D-1", "PTAX média (compra/venda) D-1"),
+        ("PTAX venda D+1", "PTAX venda D+1 (dia útil seguinte)"),
+        ("Dólar futuro B3", "Dólar futuro B3 (vencimento correspondente)"),
+        ("other", "Outra regra"),
+    ]
+
+    formula_cbot_month = forms.ChoiceField(
+        label=_("Mês vencimento CBOT"),
+        choices=CBOT_MONTH_CHOICES,
+        required=False,
+    )
+    formula_cbot_year = forms.ChoiceField(
+        label=_("Ano vencimento CBOT"),
+        choices=[],
+        required=False,
+    )
+    formula_port = forms.ChoiceField(
+        label=_("Porto de referência"),
+        choices=PORT_CHOICES,
+        required=False,
+    )
+    formula_port_other = forms.CharField(
+        label=_("Qual porto?"),
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Ex.: Ilhéus (BA) ou Santarém (PA)"}),
+    )
+    formula_premium_value = forms.DecimalField(
+        label=_("Prêmio"),
+        max_digits=10,
+        decimal_places=2,
+        required=False,
+        widget=forms.NumberInput(attrs={"step": "0.01", "placeholder": "Ex.: -0.20 ou 25.00"}),
+    )
+    formula_premium_unit = forms.ChoiceField(
+        label=_("Unidade do prêmio"),
+        choices=PREMIUM_UNIT_CHOICES,
+        required=False,
+        initial="cents/bu",
+    )
+    formula_freight_unit = forms.ChoiceField(
+        label=_("Frete / FOBização"),
+        choices=FREIGHT_UNIT_CHOICES,
+        required=False,
+        initial="R$/t",
+    )
+    formula_freight_value = forms.DecimalField(
+        label=_("Valor do frete"),
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0"),
+        required=False,
+        widget=forms.NumberInput(attrs={"step": "0.01", "placeholder": "Ex.: 280.00"}),
+    )
+    formula_ptax_rule = forms.ChoiceField(
+        label=_("Regra PTAX"),
+        choices=PTAX_RULE_CHOICES,
+        required=False,
+        initial="PTAX venda D-1",
+    )
+    formula_ptax_other = forms.CharField(
+        label=_("Outra regra PTAX"),
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Descreva a regra de câmbio"}),
+    )
+    formula_index_name = forms.CharField(
+        label=_("Indicador de referência"),
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Ex.: CEPEA/ESALQ Paranaguá ou IMEA Sorriso"}),
+    )
+    formula_index_adjustment = forms.CharField(
+        label=_("Prêmio / Deságio"),
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Ex.: -R$ 2,00/sc ou Sem ajuste"}),
+    )
+    formula_desk_location = forms.CharField(
+        label=_("Praça de referência"),
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Ex.: Sorriso - MT"}),
+    )
+    formula_desk_rule = forms.CharField(
+        label=_("Regra da ordem de fixação"),
+        max_length=160,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Ex.: Preço de balcão do dia até 16h"}),
+    )
+
     class Meta:
         model = TradingContract
         fields = (
+            "contract_holder",
             "participant",
+            "origin_farms",
             "trading_name",
             "trading_cnpj",
             "contract_number",
@@ -171,8 +353,8 @@ class TradingContractForm(forms.ModelForm):
             "currency",
             "pricing_type",
             "price_per_bag",
-            "fixing_party",
             "fixing_deadline",
+            "pricing_formula_template",
             "pricing_formula_notes",
             "assignment_type",
             "withholding_notes",
@@ -185,7 +367,7 @@ class TradingContractForm(forms.ModelForm):
             "pricing_formula_notes": forms.Textarea(
                 attrs={
                     "rows": 2,
-                    "placeholder": "Ex.: CBOT + prêmio Paranaguá − frete, PTAX venda D-1",
+                    "placeholder": "Descreva a fórmula ou regra personalizada (ex.: preço mínimo + participação na alta)...",
                 }
             ),
             "withholding_notes": forms.Textarea(attrs={"rows": 2}),
@@ -195,11 +377,184 @@ class TradingContractForm(forms.ModelForm):
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
+        current_year = timezone.localdate().year
+        self.fields["formula_cbot_year"].choices = [("", "Ano...")] + [
+            (str(y), str(y)) for y in range(current_year, current_year + 5)
+        ]
         self.fields["price_per_bag"].required = False
+        self.fields["pricing_formula_template"].required = False
+        self.fields["contract_holder"].required = False
+        company_label = company.trade_name or company.legal_name
+        self.fields["contract_holder"].choices = [
+            (TradingContract.ContractHolder.PRODUCER, _("Produtor")),
+            (TradingContract.ContractHolder.REVENDA, company_label),
+        ]
+        self.fields["participant"].required = False
+        self.fields["assignment_type"].required = False
+        self.fields["crop_year"] = forms.ChoiceField(
+            label=_("Safra"),
+            choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
+        )
         self.fields["participant"].queryset = Participant.objects.filter(
             company=company
         ).order_by("name")
+        self.fields["participant"].label_from_instance = lambda obj: obj.name
+        self.fields["origin_farms"].queryset = (
+            FarmProperty.objects.filter(company=company)
+            .select_related("participant")
+            .order_by("name")
+        )
+        if self.instance.pk and isinstance(self.instance.pricing_formula_params, dict):
+            for key, value in self.instance.pricing_formula_params.items():
+                field_name = f"formula_{key}"
+                if field_name in self.fields:
+                    self.initial.setdefault(field_name, value)
         _apply_tailwind_widgets(self)
+
+    def clean(self) -> dict:
+        cleaned_data = super().clean()
+        volume_unit = (cleaned_data.get("volume_unit") or "kg").strip()
+        for field_name in ("total_contract_kg", "assigned_to_revenda_kg"):
+            val = cleaned_data.get(field_name)
+            if val is not None:
+                kg_dec = val * Decimal(KG_PER_BAG) if volume_unit == "sc" else val
+                cleaned_data[field_name] = int(
+                    kg_dec.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+                )
+
+        contract_holder = (
+            cleaned_data.get("contract_holder") or TradingContract.ContractHolder.PRODUCER
+        )
+        cleaned_data["contract_holder"] = contract_holder
+        self.instance.contract_holder = contract_holder
+        if contract_holder == TradingContract.ContractHolder.REVENDA:
+            cleaned_data["participant"] = None
+            cleaned_data["assigned_to_revenda_kg"] = cleaned_data.get("total_contract_kg")
+            cleaned_data["assignment_type"] = ""
+            cleaned_data["withholding_notes"] = ""
+            cleaned_data["assignment_document"] = None
+            self.instance.participant = None
+            self.instance.assignment_type = ""
+        else:
+            if not cleaned_data.get("participant"):
+                self.add_error("participant", _("Informe o produtor titular do contrato."))
+            if not cleaned_data.get("assigned_to_revenda_kg"):
+                self.add_error(
+                    "assigned_to_revenda_kg", _("Informe o volume cedido à revenda.")
+                )
+            if not cleaned_data.get("assignment_type"):
+                cleaned_data["assignment_type"] = (
+                    TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER
+                )
+        pricing_type = cleaned_data.get("pricing_type")
+        if pricing_type == TradingContract.PricingType.FIXED:
+            if not cleaned_data.get("price_per_bag"):
+                self.add_error("price_per_bag", _("Informe o preço travado por saca."))
+            cleaned_data["pricing_formula_template"] = ""
+            cleaned_data["pricing_formula_notes"] = ""
+            self.instance.pricing_formula_params = {}
+            return cleaned_data
+
+        cleaned_data["price_per_bag"] = None
+        self.instance.price_per_bag = None
+
+        template = cleaned_data.get("pricing_formula_template") or ""
+        if not template:
+            self.add_error(
+                "pricing_formula_template",
+                _("Selecione um modelo de fórmula ou 'Outro (personalizado)'."),
+            )
+            return cleaned_data
+
+        if template == TradingContract.FormulaTemplate.CBOT_PREMIUM:
+            cbot_month = (cleaned_data.get("formula_cbot_month") or "").strip()
+            cbot_year = (cleaned_data.get("formula_cbot_year") or "").strip()
+            port = (cleaned_data.get("formula_port") or "").strip()
+            port_other = (cleaned_data.get("formula_port_other") or "").strip()
+            prem_val = cleaned_data.get("formula_premium_value")
+            prem_unit = (cleaned_data.get("formula_premium_unit") or "cents/bu").strip()
+            freight_unit = (cleaned_data.get("formula_freight_unit") or "").strip()
+            freight_val = cleaned_data.get("formula_freight_value")
+            ptax_rule = (cleaned_data.get("formula_ptax_rule") or "").strip()
+            ptax_other = (cleaned_data.get("formula_ptax_other") or "").strip()
+
+            if not cbot_month:
+                self.add_error("formula_cbot_month", _("Selecione o mês CBOT."))
+            if not cbot_year:
+                self.add_error("formula_cbot_year", _("Selecione o ano CBOT."))
+            if not port:
+                self.add_error("formula_port", _("Selecione o porto de referência."))
+            elif port == "Outro" and not port_other:
+                self.add_error("formula_port_other", _("Informe o nome do porto."))
+            if ptax_rule == "other" and not ptax_other:
+                self.add_error("formula_ptax_other", _("Descreva a regra PTAX."))
+
+            cbot_label = f"{cbot_month}/{cbot_year}" if cbot_month and cbot_year else ""
+            prem_str = f"{prem_val:+} {prem_unit}" if prem_val is not None else "prêmio a fixar"
+            if freight_unit in ("Tabela na data da fixação", "Não se aplica (CIF)"):
+                freight_str = freight_unit
+                freight_val_str = ""
+            elif freight_val is not None and freight_unit:
+                freight_str = f"{freight_val} {freight_unit}"
+                freight_val_str = str(freight_val)
+            else:
+                freight_str = freight_unit
+                freight_val_str = ""
+
+            ptax_display = ptax_other if ptax_rule == "other" else ptax_rule
+
+            port_display = port_other if port == "Outro" else port
+            params = {
+                "cbot_month": cbot_month,
+                "cbot_year": cbot_year,
+                "port": port,
+                "port_other": port_other,
+                "premium_value": str(prem_val) if prem_val is not None else "",
+                "premium_unit": prem_unit if prem_val is not None else "",
+                "freight_unit": freight_unit,
+                "freight_value": freight_val_str,
+                "ptax_rule": ptax_rule,
+                "ptax_other": ptax_other,
+            }
+            parts = [f"CBOT {cbot_label}", f"Porto: {port_display} ({prem_str})"]
+            if freight_str:
+                parts.append(f"Frete: {freight_str}")
+            if ptax_display:
+                parts.append(f"PTAX: {ptax_display}")
+            cleaned_data["pricing_formula_notes"] = " | ".join(p for p in parts if p)
+            self.instance.pricing_formula_notes = cleaned_data["pricing_formula_notes"]
+            self.instance.pricing_formula_params = params
+
+        elif template == TradingContract.FormulaTemplate.MARKET_INDEX:
+            idx = (cleaned_data.get("formula_index_name") or "").strip()
+            adj = (cleaned_data.get("formula_index_adjustment") or "").strip()
+            if not idx:
+                self.add_error("formula_index_name", _("Informe o indicador de referência."))
+            params = {"index_name": idx, "index_adjustment": adj}
+            parts = [f"Indicador: {idx}"]
+            if adj:
+                parts.append(f"Ajuste: {adj}")
+            cleaned_data["pricing_formula_notes"] = " | ".join(parts)
+            self.instance.pricing_formula_notes = cleaned_data["pricing_formula_notes"]
+            self.instance.pricing_formula_params = params
+
+        elif template == TradingContract.FormulaTemplate.TRADING_DESK:
+            loc = (cleaned_data.get("formula_desk_location") or "").strip()
+            rule = (cleaned_data.get("formula_desk_rule") or "").strip()
+            if not loc:
+                self.add_error("formula_desk_location", _("Informe a praça de referência."))
+            params = {"desk_location": loc, "desk_rule": rule}
+            parts = [f"Balcão Trading — Praça: {loc}"]
+            if rule:
+                parts.append(f"Regra: {rule}")
+            cleaned_data["pricing_formula_notes"] = " | ".join(parts)
+            self.instance.pricing_formula_notes = cleaned_data["pricing_formula_notes"]
+            self.instance.pricing_formula_params = params
+
+        else:
+            self.instance.pricing_formula_params = {}
+
+        return cleaned_data
 
 
 class TradingContractAllocationForm(forms.ModelForm):
@@ -213,24 +568,33 @@ class TradingContractAllocationForm(forms.ModelForm):
         self.trading_contract = trading_contract
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
-        self.fields["barter_order"].queryset = (
+        orders_qs = (
             BarterOrder.objects.filter(
                 company_id=trading_contract.company_id,
-                participant_id=trading_contract.participant_id,
                 delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
             )
+            .select_related("participant", "farm_property")
             .exclude(status=BarterOrder.Status.CANCELED)
             .order_by("due_date", "order_number")
+        )
+        if trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER:
+            orders_qs = orders_qs.filter(participant_id=trading_contract.participant_id)
+        self.fields["barter_order"].queryset = orders_qs
+        self.fields["barter_order"].label_from_instance = (
+            lambda obj: f"{obj.order_number} — {obj.participant.name}"
+            + (f" ({obj.farm_property.name})" if obj.farm_property_id else "")
         )
         _apply_tailwind_widgets(self)
 
 
 class TradingDeliveryForm(forms.ModelForm):
-    """Register a physical truck delivery (romaneio) and optional NF-e on a TradingContract."""
+    """Register a physical truck delivery (romaneio), origin farm/order, and NF-e(s) on a TradingContract."""
 
     class Meta:
         model = TradingDelivery
         fields = (
+            "barter_order",
+            "farm_property",
             "romaneio_number",
             "delivered_at",
             "truck_plate",
@@ -241,10 +605,14 @@ class TradingDeliveryForm(forms.ModelForm):
             "damaged_deduction_kg",
             "other_deductions_kg",
             "romaneio_document",
+            "nfe_operation_mode",
             "nfe_access_key",
             "nfe_number",
             "nfe_contract_ref",
             "nfe_document",
+            "secondary_nfe_access_key",
+            "secondary_nfe_number",
+            "secondary_nfe_document",
         )
         widgets = {
             "delivered_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
@@ -254,7 +622,50 @@ class TradingDeliveryForm(forms.ModelForm):
         self.trading_contract = trading_contract
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
+
+        orders_qs = (
+            BarterOrder.objects.filter(
+                company_id=trading_contract.company_id,
+                delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            )
+            .select_related("participant", "farm_property")
+            .exclude(status=BarterOrder.Status.CANCELED)
+            .order_by("due_date", "order_number")
+        )
+        if trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER:
+            orders_qs = orders_qs.filter(participant_id=trading_contract.participant_id)
+        self.fields["barter_order"].queryset = orders_qs
+        self.fields["barter_order"].required = False
+        self.fields["barter_order"].label_from_instance = (
+            lambda obj: f"{obj.order_number} — {obj.participant.name}"
+            + (f" ({obj.farm_property.name})" if obj.farm_property_id else "")
+        )
+
+        farms_qs = (
+            FarmProperty.objects.filter(company_id=trading_contract.company_id)
+            .select_related("participant")
+            .order_by("name")
+        )
+        if (
+            trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER
+            and trading_contract.participant_id
+        ):
+            farms_qs = farms_qs.filter(participant_id=trading_contract.participant_id)
+        self.fields["farm_property"].queryset = farms_qs
+        self.fields["farm_property"].required = False
+        self.fields["nfe_operation_mode"].required = False
+        self.fields["farm_property"].label_from_instance = lambda farm: (
+            f"{farm.name}"
+            + (f" · CAR {farm.car_code}" if farm.car_code else "")
+            + (f" ({farm.participant.name})" if farm.participant_id else "")
+        )
         _apply_tailwind_widgets(self)
+
+    def clean_nfe_operation_mode(self):
+        return (
+            self.cleaned_data.get("nfe_operation_mode")
+            or TradingDelivery.NfeOperationMode.DIRECT
+        )
 
 
 class AttachDeliveryNFeForm(forms.Form):
@@ -351,6 +762,7 @@ class CPRForm(forms.ModelForm):
         self.fields["participant"].queryset = Participant.objects.filter(
             company=company
         ).order_by("name")
+        self.fields["participant"].label_from_instance = lambda obj: obj.name
         self.fields["delivery_unit"].queryset = Unit.objects.filter(
             company=company
         ).order_by("name")
@@ -359,4 +771,8 @@ class CPRForm(forms.ModelForm):
             company=company
         ).exclude(status=BarterOrder.Status.CANCELED).order_by("-created_at")
         self.fields["orders"].required = False
+        self.fields["crop_year"] = forms.ChoiceField(
+            label=_("Safra"),
+            choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
+        )
         _apply_tailwind_widgets(self)

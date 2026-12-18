@@ -76,16 +76,22 @@ def record_trading_delivery(
     gross_weight_kg: int,
     tare_kg: int,
     created_by: Any,
+    barter_order: BarterOrder | None = None,
+    farm_property: Any = None,
     truck_plate: str = "",
     moisture_deduction_kg: int = 0,
     impurity_deduction_kg: int = 0,
     damaged_deduction_kg: int = 0,
     other_deductions_kg: int = 0,
     romaneio_document: Any = None,
+    nfe_operation_mode: str = TradingDelivery.NfeOperationMode.DIRECT,
     nfe_access_key: str = "",
     nfe_number: str = "",
     nfe_contract_ref: str = "",
     nfe_document: Any = None,
+    secondary_nfe_access_key: str = "",
+    secondary_nfe_number: str = "",
+    secondary_nfe_document: Any = None,
     xml_document: Any = None,
 ) -> TradingDelivery:
     """Record a Trading weighing ticket and update physical balances (without settling debt)."""
@@ -96,6 +102,8 @@ def record_trading_delivery(
 
     delivery = TradingDelivery(
         trading_contract=contract,
+        barter_order=barter_order,
+        farm_property=farm_property,
         romaneio_number=romaneio_number,
         delivered_at=delivered_at,
         truck_plate=truck_plate,
@@ -105,15 +113,20 @@ def record_trading_delivery(
         impurity_deduction_kg=impurity_deduction_kg,
         damaged_deduction_kg=damaged_deduction_kg,
         other_deductions_kg=other_deductions_kg,
+        nfe_operation_mode=nfe_operation_mode or TradingDelivery.NfeOperationMode.DIRECT,
         nfe_access_key=nfe_access_key,
         nfe_number=nfe_number,
         nfe_contract_ref=nfe_contract_ref,
+        secondary_nfe_access_key=secondary_nfe_access_key,
+        secondary_nfe_number=secondary_nfe_number,
         created_by=created_by,
     )
     if romaneio_document is not None:
         delivery.romaneio_document = romaneio_document
     if nfe_document is not None:
         delivery.nfe_document = nfe_document
+    if secondary_nfe_document is not None:
+        delivery.secondary_nfe_document = secondary_nfe_document
     if xml_document is not None:
         delivery.xml_document = xml_document
     delivery.save()
@@ -264,12 +277,14 @@ def record_trading_settlement(
 
     # Abate linked CPRs in priority order (same priority-queue semantics as GuaranteesModule).
     if affected_order_ids:
+        cpr_filters = {
+            "company_id": contract.company_id,
+            "orders__in": affected_order_ids,
+        }
+        if contract.participant_id:
+            cpr_filters["participant_id"] = contract.participant_id
         cpr_ids = list(
-            CPR.objects.filter(
-                company_id=contract.company_id,
-                participant_id=contract.participant_id,
-                orders__in=affected_order_ids,
-            )
+            CPR.objects.filter(**cpr_filters)
             .exclude(status=CPR.Status.CANCELED)
             .distinct()
             .values_list("pk", flat=True)

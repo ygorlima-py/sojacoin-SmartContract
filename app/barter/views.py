@@ -39,7 +39,103 @@ from barter.services import (
     record_trading_settlement,
 )
 from companies.rules.company_access import ActiveCompanyRequiredMixin
+from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
+from participants.models import Participant
 from receipts.models import Receipt
+
+
+def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any]]:
+    """Aggregate deduplicated origin farms, official CARs, plot compliance, and SICAR hits."""
+    farms_by_id: dict[int, dict[str, Any]] = {}
+
+    def _register(farm: FarmProperty | None, source_label: str) -> None:
+        if farm is None:
+            return
+        entry = farms_by_id.setdefault(
+            farm.pk,
+            {
+                "farm": farm,
+                "sources": [],
+                "plots_count": 0,
+                "worst_status": "",
+                "worst_status_label": "Sem análise de talhão",
+                "car_hits": [],
+            },
+        )
+        if source_label not in entry["sources"]:
+            entry["sources"].append(source_label)
+
+    for farm in contract.origin_farms.all():
+        _register(farm, "Contrato (CCV)")
+    for alloc in contract.allocations.all():
+        _register(
+            alloc.barter_order.farm_property,
+            f"Pedido {alloc.barter_order.order_number}",
+        )
+    for delivery in contract.deliveries.all():
+        _register(delivery.farm_property, f"Romaneio {delivery.romaneio_number}")
+
+    if not farms_by_id:
+        return []
+
+    farm_ids = list(farms_by_id.keys())
+    plots = list(
+        FieldPlot.objects.filter(farm_property_id__in=farm_ids).only(
+            "id", "farm_property_id", "name"
+        )
+    )
+    plot_to_farm: dict[int, int] = {}
+    for plot in plots:
+        if plot.farm_property_id in farms_by_id:
+            farms_by_id[plot.farm_property_id]["plots_count"] += 1
+            plot_to_farm[plot.id] = plot.farm_property_id
+
+    if plot_to_farm:
+        latest_checks_by_plot: dict[int, ComplianceCheck] = {}
+        checks = (
+            ComplianceCheck.objects.filter(field_plot_id__in=list(plot_to_farm.keys()))
+            .order_by("field_plot_id", "-created_at", "-id")
+        )
+        for chk in checks:
+            if chk.field_plot_id and chk.field_plot_id not in latest_checks_by_plot:
+                latest_checks_by_plot[chk.field_plot_id] = chk
+
+        severity = {
+            ComplianceCheck.Status.CLEAN: 1,
+            ComplianceCheck.Status.WARNING: 2,
+            ComplianceCheck.Status.BLOCKED: 3,
+        }
+        status_labels = dict(ComplianceCheck.Status.choices)
+        car_hits_by_farm: dict[int, dict[str, Decimal]] = {fid: {} for fid in farm_ids}
+
+        for plot_id, chk in latest_checks_by_plot.items():
+            fid = plot_to_farm[plot_id]
+            entry = farms_by_id[fid]
+            cur = entry["worst_status"]
+            if severity.get(chk.status, 0) > severity.get(cur, 0):
+                entry["worst_status"] = chk.status
+                entry["worst_status_label"] = status_labels.get(chk.status, chk.status)
+            hits = (chk.details_json or {}).get("hits") or []
+            for hit in hits:
+                if hit.get("layer") != "car":
+                    continue
+                ext_id = str(hit.get("external_id") or "").strip()
+                if not ext_id:
+                    continue
+                try:
+                    ha = Decimal(str(hit.get("overlap_ha") or "0"))
+                except Exception:
+                    ha = Decimal("0")
+                prev = car_hits_by_farm[fid].get(ext_id, Decimal("0"))
+                car_hits_by_farm[fid][ext_id] = prev + ha
+
+        for fid, car_map in car_hits_by_farm.items():
+            farms_by_id[fid]["car_hits"] = [
+                {"car_code": code, "overlap_ha": ha}
+                for code, ha in sorted(car_map.items(), key=lambda item: item[1], reverse=True)
+            ]
+
+    return list(farms_by_id.values())
 
 
 def _pct(part: int, total: int) -> int:
@@ -160,6 +256,19 @@ class BarterOrderCreateView(ActiveCompanyRequiredMixin, CreateView):
         kwargs = super().get_form_kwargs()
         kwargs["company"] = self.company
         return kwargs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        farms = list(
+            FarmProperty.objects.filter(company=self.company)
+            .select_related("company", "participant")
+            .order_by("name")
+        )
+        ctx["company_farms"] = farms
+        ctx["farm_participant_map"] = {
+            str(f.pk): str(f.participant_id or "") for f in farms
+        }
+        return ctx
 
     def form_valid(self, form: BarterOrderForm) -> HttpResponse:
         form.instance.company = self.company
@@ -289,6 +398,8 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
                 Q(contract_number__icontains=q)
                 | Q(trading_name__icontains=q)
                 | Q(participant__name__icontains=q)
+                | Q(company__legal_name__icontains=q)
+                | Q(company__trade_name__icontains=q)
             )
         if status:
             qs = qs.filter(status=status)
@@ -383,6 +494,18 @@ class TradingContractCreateView(ActiveCompanyRequiredMixin, CreateView):
         kwargs["company"] = self.company
         return kwargs
 
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        ctx["company_farms"] = (
+            FarmProperty.objects.filter(company=self.company)
+            .select_related("participant")
+            .order_by("name")
+        )
+        ctx["company_participants"] = Participant.objects.filter(
+            company=self.company
+        ).order_by("name")
+        return ctx
+
     def form_valid(self, form: TradingContractForm) -> HttpResponse:
         form.instance.company = self.company
         form.instance.created_by = self.request.user
@@ -408,10 +531,13 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
     def get_queryset(self):
         return (
             TradingContract.objects.filter(company=self.company)
-            .select_related("participant", "created_by")
+            .select_related("company", "participant", "created_by")
             .prefetch_related(
-                "allocations__barter_order",
-                "deliveries",
+                "origin_farms__participant",
+                "allocations__barter_order__participant",
+                "allocations__barter_order__farm_property__participant",
+                "deliveries__barter_order__participant",
+                "deliveries__farm_property__participant",
                 "settlements__deliveries",
                 "settlements__order_allocations__barter_order",
                 "settlements__cpr_allocations__cpr",
@@ -445,6 +571,8 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                 try:
                     record_trading_delivery(
                         trading_contract=self.object,
+                        barter_order=cd.get("barter_order"),
+                        farm_property=cd.get("farm_property"),
                         romaneio_number=cd["romaneio_number"],
                         delivered_at=cd["delivered_at"],
                         truck_plate=cd.get("truck_plate", ""),
@@ -455,10 +583,15 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                         damaged_deduction_kg=cd.get("damaged_deduction_kg") or 0,
                         other_deductions_kg=cd.get("other_deductions_kg") or 0,
                         romaneio_document=cd.get("romaneio_document"),
+                        nfe_operation_mode=cd.get("nfe_operation_mode")
+                        or TradingDelivery.NfeOperationMode.DIRECT,
                         nfe_access_key=cd.get("nfe_access_key", ""),
                         nfe_number=cd.get("nfe_number", ""),
                         nfe_contract_ref=cd.get("nfe_contract_ref", ""),
                         nfe_document=cd.get("nfe_document"),
+                        secondary_nfe_access_key=cd.get("secondary_nfe_access_key", ""),
+                        secondary_nfe_number=cd.get("secondary_nfe_number", ""),
+                        secondary_nfe_document=cd.get("secondary_nfe_document"),
                         created_by=request.user,
                     )
                     messages.success(request, _("Romaneio registrado com sucesso."))
@@ -565,9 +698,15 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
             for alloc in contract.allocations.all()
             if alloc.barter_order.currency != contract.currency
         ]
+        order_farm_map = {
+            str(order.pk): str(order.farm_property_id or "")
+            for order in ctx["delivery_form"].fields["barter_order"].queryset
+        }
         ctx.update(
             {
                 "currency_mismatch_orders": currency_mismatch_orders,
+                "origin_farms_summary": _build_origin_farms_summary(contract),
+                "order_farm_map": order_farm_map,
                 "physical_pct": _pct(
                     contract.delivered_physical_kg, contract.assigned_to_revenda_kg
                 ),

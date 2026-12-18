@@ -37,6 +37,8 @@ from django.urls import reverse
 from companies.models import Company, CompanyMembership, Unit
 from issuance_batches.models import IssuanceBatch
 from participants.models import Participant
+from django.contrib.gis.geos import MultiPolygon, Polygon
+from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
 from receipts.models import Receipt, ReceiptDocument, WeighingTicket
 
 
@@ -532,7 +534,7 @@ class BarterViewTests(TestCase):
             {
                 "order_number": "PED-UI-01",
                 "participant": self.participant.pk,
-                "crop_year": "2025/2026",
+                "crop_year": "2026/2027",
                 "delivery_mode": BarterOrder.DeliveryMode.EXTERNAL_TRADING,
                 "currency": "BRL",
                 "locked_price_per_bag": "120.00",
@@ -559,7 +561,7 @@ class BarterViewTests(TestCase):
                 "trading_cnpj": "60498706000157",
                 "contract_number": "CCV-UI-99",
                 "delivery_location": "Porto Velho - RO",
-                "crop_year": "2025/2026",
+                "crop_year": "2026/2027",
                 "total_contract_kg": "60000",
                 "assigned_to_revenda_kg": "60000",
                 "freight_mode": TradingContract.FreightMode.CIF,
@@ -628,7 +630,7 @@ class BarterViewTests(TestCase):
             {
                 "cpr_number": "CPR-UI-1",
                 "participant": self.participant.pk,
-                "crop_year": "2025/2026",
+                "crop_year": "2026/2027",
                 "initial_kg": "60000",
                 "due_date": (timezone.localdate() + timedelta(days=60)).isoformat(),
                 "priority": "1",
@@ -648,7 +650,7 @@ class BarterViewTests(TestCase):
             {
                 "order_number": "PED-USD-01",
                 "participant": self.participant.pk,
-                "crop_year": "2025/2026",
+                "crop_year": "2026/2027",
                 "delivery_mode": BarterOrder.DeliveryMode.EXTERNAL_TRADING,
                 "currency": Currency.USD,
                 "locked_price_per_bag": "22.50",
@@ -692,7 +694,7 @@ class BarterViewTests(TestCase):
                 "trading_cnpj": "77294254000194",
                 "contract_number": "CCV-USD-01",
                 "delivery_location": "Sorriso - MT",
-                "crop_year": "2025/2026",
+                "crop_year": "2026/2027",
                 "total_contract_kg": "90000",
                 "assigned_to_revenda_kg": "90000",
                 "freight_mode": TradingContract.FreightMode.CIF,
@@ -776,7 +778,6 @@ class BarterViewTests(TestCase):
                 assigned_to_revenda_kg=60_000,
                 currency=Currency.USD,
                 pricing_type=TradingContract.PricingType.FORMULA,
-                fixing_party=TradingContract.FixingParty.PRODUCER,
                 pricing_formula_notes="CBOT + prêmio Paranaguá, PTAX D-1",
                 created_by=self.user,
             )
@@ -793,19 +794,271 @@ class BarterViewTests(TestCase):
                 "freight_mode": TradingContract.FreightMode.FOB,
                 "delivery_start_date": (timezone.localdate() + timedelta(days=10)).isoformat(),
                 "delivery_end_date": (timezone.localdate() + timedelta(days=40)).isoformat(),
-                "crop_year": "2025/2026",
+                "crop_year": "2026/2027",
                 "total_contract_kg": "60000",
                 "assigned_to_revenda_kg": "60000",
                 "currency": Currency.USD,
                 "pricing_type": TradingContract.PricingType.FORMULA,
-                "fixing_party": TradingContract.FixingParty.PRODUCER,
                 "fixing_deadline": (timezone.localdate() + timedelta(days=30)).isoformat(),
-                "pricing_formula_notes": "CBOT Jul/26 + prêmio Paranaguá, PTAX venda D-1",
+                "pricing_formula_template": TradingContract.FormulaTemplate.CBOT_PREMIUM,
+                "formula_cbot_month": "Jul (N)",
+                "formula_cbot_year": str(timezone.localdate().year + 1),
+                "formula_port": "Paranaguá (PR)",
+                "formula_premium_value": "-0.20",
+                "formula_premium_unit": "US$/bu",
+                "formula_freight_unit": "R$/t",
+                "formula_freight_value": "280.00",
+                "formula_ptax_rule": "PTAX venda D-1",
                 "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
             },
         )
         self.assertEqual(resp.status_code, 302)
         detail_resp = self.client.get(resp["Location"])
         self.assertEqual(detail_resp.status_code, 200)
+        expected_year = timezone.localdate().year + 1
         self.assertContains(detail_resp, "FOB")
         self.assertContains(detail_resp, "A fixar")
+        self.assertContains(detail_resp, f"CBOT Jul (N)/{expected_year}")
+        contract = TradingContract.objects.get(company=self.company, contract_number="CCV-FORM-01")
+        self.assertEqual(contract.pricing_formula_template, TradingContract.FormulaTemplate.CBOT_PREMIUM)
+        self.assertEqual(contract.pricing_formula_params["cbot_month"], "Jul (N)")
+        self.assertEqual(contract.pricing_formula_params["cbot_year"], str(expected_year))
+        self.assertEqual(contract.pricing_formula_params["freight_unit"], "R$/t")
+
+        # Also verify OTHER custom formula via POST
+        resp_other = self.client.post(
+            reverse("barter:contract_create", kwargs={"company_id": self.company.pk}),
+            {
+                "participant": self.participant.pk,
+                "trading_name": "Cofco",
+                "trading_cnpj": "06315338000171",
+                "contract_number": "CCV-OTHER-01",
+                "delivery_location": "Sinop - MT",
+                "freight_mode": TradingContract.FreightMode.CIF,
+                "crop_year": "2026/2027",
+                "total_contract_kg": "60000",
+                "assigned_to_revenda_kg": "60000",
+                "currency": Currency.BRL,
+                "pricing_type": TradingContract.PricingType.FORMULA,
+                "pricing_formula_template": TradingContract.FormulaTemplate.OTHER,
+                "pricing_formula_notes": "Preço mínimo R$ 110/sc + participação de 50% acima de R$ 120/sc",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertEqual(resp_other.status_code, 302)
+
+    def test_contract_volume_unit_sacas_conversion(self):
+        self.client.force_login(self.user)
+        resp = self.client.post(
+            reverse("barter:contract_create", kwargs={"company_id": self.company.pk}),
+            {
+                "participant": self.participant.pk,
+                "trading_name": "Cargill",
+                "trading_cnpj": "60498706000157",
+                "contract_number": "CCV-SACAS-01",
+                "delivery_location": "Sorriso - MT",
+                "freight_mode": TradingContract.FreightMode.CIF,
+                "crop_year": "2026/2027",
+                "volume_unit": "sc",
+                "total_contract_kg": "1000",
+                "assigned_to_revenda_kg": "500.50",
+                "currency": Currency.BRL,
+                "pricing_type": TradingContract.PricingType.FIXED,
+                "price_per_bag": "120.00",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        contract = TradingContract.objects.get(
+            company=self.company, contract_number="CCV-SACAS-01"
+        )
+        self.assertEqual(contract.total_contract_kg, 60_000)
+        self.assertEqual(contract.assigned_to_revenda_kg, 30_030)
+
+    def test_crop_year_choices_may_cutoff(self):
+        from datetime import date
+        from unittest.mock import patch
+        from barter.forms import get_crop_year_choices
+
+        with patch("barter.forms.timezone.localdate", return_value=date(2027, 4, 30)):
+            april_choices = [c[0] for c in get_crop_year_choices()]
+        self.assertEqual(april_choices, ["2026/2027", "2027/2028", "2028/2029"])
+
+        with patch("barter.forms.timezone.localdate", return_value=date(2027, 5, 1)):
+            may_choices = [c[0] for c in get_crop_year_choices()]
+        self.assertEqual(may_choices, ["2027/2028", "2028/2029", "2029/2030"])
+
+    def test_revenda_owned_contract_multi_producer_origin_compliance_and_order_sale(self):
+        self.client.force_login(self.user)
+        producer_b = Participant.objects.create(
+            company=self.company,
+            name="Produtor B",
+            wallet_address="0x" + "66" * 20,
+            created_by=self.user,
+        )
+        farm1 = FarmProperty.objects.create(
+            created_by=self.user,
+            company=self.company,
+            participant=self.participant,
+            name="Fazenda Santa Maria",
+            state_registration="123456789",
+            car_code="MT-5107925-AAAA1111",
+            car_status=FarmProperty.CarStatus.ACTIVE,
+            municipality="Sorriso",
+            state_uf="MT",
+        )
+        farm2 = FarmProperty.objects.create(
+            created_by=self.user,
+            company=self.company,
+            participant=producer_b,
+            name="Fazenda Esperança",
+            state_registration="987654321",
+            car_code="MT-5107925-BBBB2222",
+            car_status=FarmProperty.CarStatus.ACTIVE,
+            municipality="Sinop",
+            state_uf="MT",
+        )
+        poly = Polygon(
+            ((-55.7, -12.5), (-55.69, -12.5), (-55.69, -12.49), (-55.7, -12.49), (-55.7, -12.5))
+        )
+        mpoly = MultiPolygon(poly)
+        plot1 = FieldPlot.objects.create(
+            created_by=self.user,
+            farm_property=farm1,
+            name="Talhão 01",
+            geom=mpoly,
+        )
+        ComplianceCheck.objects.create(
+            field_plot=plot1,
+            checked_by=self.user,
+            origin=ComplianceCheck.Origin.PLOT_SAVE,
+            checked_geom=mpoly,
+            checked_area_ha=Decimal("100.0000"),
+            status=ComplianceCheck.Status.WARNING,
+            prodes_overlap_ha=Decimal("1.5000"),
+            car_overlap_ha=Decimal("100.0000"),
+            details_json={
+                "hits": [
+                    {
+                        "layer": "car",
+                        "external_id": "MT-5107925-AAAA1111",
+                        "overlap_ha": "98.5000",
+                    },
+                    {
+                        "layer": "car",
+                        "external_id": "MT-5107925-VIZINHO",
+                        "overlap_ha": "1.5000",
+                    },
+                ]
+            },
+        )
+
+        order1 = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            farm_property=farm1,
+            order_number="PED-REV-01",
+            crop_year="2026/2027",
+            package_value=Decimal("120000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=timezone.localdate() + timedelta(days=60),
+            status=BarterOrder.Status.ACTIVE,
+            created_by=self.user,
+        )
+        order2 = BarterOrder.objects.create(
+            company=self.company,
+            participant=producer_b,
+            farm_property=farm2,
+            order_number="PED-REV-02",
+            crop_year="2026/2027",
+            package_value=Decimal("120000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=timezone.localdate() + timedelta(days=60),
+            status=BarterOrder.Status.ACTIVE,
+            created_by=self.user,
+        )
+
+        create_url = reverse("barter:contract_create", kwargs={"company_id": self.company.pk})
+        resp = self.client.post(
+            create_url,
+            {
+                "contract_holder": TradingContract.ContractHolder.REVENDA,
+                "origin_farms": [farm1.pk],
+                "trading_name": "Amaggi",
+                "trading_cnpj": "77294254000194",
+                "contract_number": "CCV-REV-01",
+                "delivery_location": "Sorriso - MT",
+                "freight_mode": TradingContract.FreightMode.CIF_REVENDA,
+                "crop_year": "2026/2027",
+                "volume_unit": "sc",
+                "total_contract_kg": "2000",
+                "currency": Currency.BRL,
+                "pricing_type": TradingContract.PricingType.FIXED,
+                "price_per_bag": "125.00",
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        contract = TradingContract.objects.get(company=self.company, contract_number="CCV-REV-01")
+        self.assertEqual(contract.contract_holder, TradingContract.ContractHolder.REVENDA)
+        self.assertIsNone(contract.participant)
+        self.assertEqual(contract.total_contract_kg, 120_000)
+        self.assertEqual(contract.assigned_to_revenda_kg, 120_000)
+        self.assertEqual(contract.assignment_type, "")
+        self.assertIn(farm1, contract.origin_farms.all())
+
+        detail_url = resp["Location"]
+        for ord_obj in (order1, order2):
+            self.assertEqual(
+                self.client.post(
+                    detail_url,
+                    {
+                        "action": "allocate_order",
+                        "barter_order": ord_obj.pk,
+                        "allocated_kg": "60000",
+                    },
+                ).status_code,
+                302,
+            )
+
+        # Register Venda a Ordem delivery citing order2 without manually choosing farm_property
+        self.assertEqual(
+            self.client.post(
+                detail_url,
+                {
+                    "action": "record_delivery",
+                    "barter_order": order2.pk,
+                    "romaneio_number": "ROM-VO-01",
+                    "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                    "gross_weight_kg": "40000",
+                    "tare_kg": "10000",
+                    "moisture_deduction_kg": "0",
+                    "impurity_deduction_kg": "0",
+                    "damaged_deduction_kg": "0",
+                    "other_deductions_kg": "0",
+                    "nfe_operation_mode": TradingDelivery.NfeOperationMode.ORDER_SALE,
+                    "nfe_access_key": "1" * 44,
+                    "nfe_number": "1001",
+                    "nfe_contract_ref": "CCV-REV-01",
+                    "secondary_nfe_access_key": "2" * 44,
+                    "secondary_nfe_number": "2001",
+                },
+            ).status_code,
+            302,
+        )
+        delivery = TradingDelivery.objects.get(trading_contract=contract, romaneio_number="ROM-VO-01")
+        self.assertEqual(delivery.farm_property_id, farm2.pk)
+        self.assertEqual(delivery.nfe_operation_mode, TradingDelivery.NfeOperationMode.ORDER_SALE)
+
+        detail_resp = self.client.get(detail_url)
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, "Fazenda Santa Maria")
+        self.assertContains(detail_resp, "Fazenda Esperança")
+        self.assertContains(detail_resp, "MT-5107925-AAAA1111")
+        self.assertContains(detail_resp, "MT-5107925-VIZINHO")
+        self.assertContains(detail_resp, "MT-5107925-BBBB2222")
+        self.assertContains(detail_resp, "Venda à Ordem")
+        self.assertContains(detail_resp, "2001")

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}Novo Pedido em Barter — SojaCoin{% endblock %}
 {% block page_title %}Novo Pedido em Barter (Pacote){% endblock %}
 {% block page_subtitle %}
@@ -12,7 +13,18 @@
 {% block content %}
 <div class="mx-auto max-w-6xl">
     {% include "barter/_form_errors.html" %}
-    <form method="post" enctype="multipart/form-data" class="space-y-4">
+    <form id="order-form"
+          method="post"
+          enctype="multipart/form-data"
+          class="space-y-4"
+          data-participant-id="{{ form.participant.id_for_label }}"
+          data-farm-id="{{ form.farm_property.id_for_label }}"
+          data-delivery-mode-id="{{ form.delivery_mode.id_for_label }}"
+          data-delivery-unit-id="{{ form.delivery_unit.id_for_label }}"
+          data-currency-id="{{ form.currency.id_for_label }}"
+          data-bags-id="{{ form.locked_bags.id_for_label }}"
+          data-price-bag-id="{{ form.locked_price_per_bag.id_for_label }}"
+          data-document-id="{{ form.order_document.id_for_label }}">
         {% csrf_token %}
 
         <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
@@ -187,112 +199,7 @@
     </form>
 </div>
 
-<script>
-(function () {
-    const modeSelect = document.getElementById("{{ form.delivery_mode.id_for_label }}");
-    const unitWrapper = document.getElementById("delivery-unit-wrapper");
-    const unitSelect = document.getElementById("{{ form.delivery_unit.id_for_label }}");
-
-    function syncDeliveryUnitVisibility() {
-        if (!modeSelect || !unitWrapper) return;
-        const isOwnUnit = modeSelect.value === "own_unit";
-        unitWrapper.classList.toggle("hidden", !isOwnUnit);
-        if (!isOwnUnit && unitSelect) {
-            unitSelect.value = "";
-        }
-    }
-    if (modeSelect) {
-        modeSelect.addEventListener("change", syncDeliveryUnitVisibility);
-        syncDeliveryUnitVisibility();
-    }
-
-    const currencySelect = document.getElementById("{{ form.currency.id_for_label }}");
-    const bagsInput = document.getElementById("{{ form.locked_bags.id_for_label }}");
-    const priceInput = document.getElementById("{{ form.locked_price_per_bag.id_for_label }}");
-    const kgOutput = document.getElementById("calc-kg-output");
-    const brlOutput = document.getElementById("calc-brl-output");
-
-    const intFormatter = new Intl.NumberFormat("pt-BR");
-
-    function formatMoney(amount, currencyCode) {
-        const code = currencyCode === "USD" ? "USD" : "BRL";
-        return new Intl.NumberFormat("pt-BR", {
-            style: "currency",
-            currency: code,
-        }).format(amount);
-    }
-
-    function updateCalculations() {
-        const bags = parseFloat((bagsInput && bagsInput.value) || "0") || 0;
-        const price = parseFloat((priceInput && priceInput.value) || "0") || 0;
-        const currencyCode = (currencySelect && currencySelect.value) || "BRL";
-        const kg = Math.round(bags * 60);
-        const totalValue = bags * price;
-        if (kgOutput) kgOutput.textContent = intFormatter.format(kg) + " kg";
-        if (brlOutput) brlOutput.textContent = formatMoney(totalValue, currencyCode);
-    }
-    if (currencySelect) currencySelect.addEventListener("change", updateCalculations);
-    if (bagsInput) bagsInput.addEventListener("input", updateCalculations);
-    if (priceInput) priceInput.addEventListener("input", updateCalculations);
-    updateCalculations();
-
-    const fileInput = document.getElementById("{{ form.order_document.id_for_label }}");
-    const dropzone = document.getElementById("order-dropzone");
-    const preview = document.getElementById("order-file-preview");
-    const fileNameEl = document.getElementById("order-file-name");
-    const clearBtn = document.getElementById("order-file-clear");
-
-    function renderFilePreview() {
-        if (!fileInput || !preview || !fileNameEl) return;
-        const file = fileInput.files && fileInput.files[0];
-        if (file) {
-            const kb = Math.max(1, Math.round(file.size / 1024));
-            fileNameEl.textContent = file.name + " (" + kb + " KB)";
-            preview.classList.remove("hidden");
-            preview.classList.add("inline-flex");
-        } else {
-            fileNameEl.textContent = "";
-            preview.classList.add("hidden");
-            preview.classList.remove("inline-flex");
-        }
-    }
-
-    if (dropzone && fileInput) {
-        dropzone.addEventListener("click", function (e) {
-            if (e.target === clearBtn || (clearBtn && clearBtn.contains(e.target))) return;
-            fileInput.click();
-        });
-        dropzone.addEventListener("keydown", function (e) {
-            if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                fileInput.click();
-            }
-        });
-        dropzone.addEventListener("dragover", function (e) {
-            e.preventDefault();
-            dropzone.classList.add("border-[#5C685E]", "bg-[#F9FAF7]");
-        });
-        dropzone.addEventListener("dragleave", function () {
-            dropzone.classList.remove("border-[#5C685E]", "bg-[#F9FAF7]");
-        });
-        dropzone.addEventListener("drop", function (e) {
-            e.preventDefault();
-            dropzone.classList.remove("border-[#5C685E]", "bg-[#F9FAF7]");
-            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
-                fileInput.files = e.dataTransfer.files;
-                renderFilePreview();
-            }
-        });
-        fileInput.addEventListener("change", renderFilePreview);
-    }
-
-    if (clearBtn && fileInput) {
-        clearBtn.addEventListener("click", function (e) {
-            e.stopPropagation();
-            fileInput.value = "";
-            renderFilePreview();
-        });
-    }
-})();
-</script>
+{{ farm_participant_map|json_script:"order-farm-participant-map" }}
+<script src="{% static 'js/barter/utils.js' %}" defer></script>
+<script src="{% static 'js/barter/order_form.js' %}" defer></script>
 {% endblock %}

@@ -1,9 +1,12 @@
 {% extends "base.html" %}
-{% block title %}CCV {{ contract.contract_number }} — SojaCoin{% endblock %}
+{% load static %}
+{% block title %}CCV {{ contract.contract_number }} — SojaCoin{{ order_farm_map|json_script:"order-farm-map" }}
+<script src="{% static 'js/barter/contract_detail.js' %}" defer></script>
+{% endblock %}
 {% block page_title %}Contrato {{ contract.contract_number }} — {{ contract.trading_name }}{% endblock %}
 {% block page_subtitle %}
     <p class="text-xs text-[#5C685E]">
-        Titular: {{ contract.participant.name }} · {{ contract.delivery_location }} ({{ contract.freight_mode }}) · Safra {{ contract.crop_year }}
+        Titular: {{ contract.holder_display }}{% if contract.contract_holder == "revenda" %} (Revenda){% endif %} · {{ contract.delivery_location }} ({{ contract.get_freight_mode_display }}) · Safra {{ contract.crop_year }}
         · {% if contract.price_per_bag %}{{ contract.currency_symbol }} {{ contract.price_per_bag|floatformat:2 }}/sc{% else %}Preço a fixar{% endif %} ({{ contract.currency }})
         {% if contract.delivery_start_date or contract.delivery_end_date %}
             · Janela: {{ contract.delivery_start_date|date:"d/m/Y"|default:"?" }} a {{ contract.delivery_end_date|date:"d/m/Y"|default:"?" }}
@@ -52,15 +55,84 @@
             <div class="mt-1 text-[11px] tabular-nums text-[#8A948B]">Falta receber: {{ contract.pending_financial_kg }} kg</div>
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Cessão, preço e retenções</div>
-            <div class="mt-1 text-xs font-semibold text-[#17211A]">{{ contract.get_assignment_type_display }}</div>
+            <div class="text-xs font-medium text-[#5C685E]">Modalidade, preço e retenções</div>
+            {% if contract.contract_holder == "revenda" %}
+                <div class="mt-1 text-xs font-semibold text-[#17211A]">Contrato próprio da Revenda (100%)</div>
+            {% else %}
+                <div class="mt-1 text-xs font-semibold text-[#17211A]">{{ contract.get_assignment_type_display }}</div>
+            {% endif %}
             {% if contract.pricing_type == "formula" %}
                 <div class="mt-1 text-xs text-amber-800">
-                    <strong>A fixar ({{ contract.get_fixing_party_display }})</strong>{% if contract.fixing_deadline %} até {{ contract.fixing_deadline|date:"d/m/Y" }}{% endif %}: {{ contract.pricing_formula_notes }}
+                    <strong>A fixar</strong>{% if contract.fixing_deadline %} · Prazo: {{ contract.fixing_deadline|date:"d/m/Y" }}{% endif %}
                 </div>
+                <div class="mt-0.5 text-xs text-[#5C685E]">{{ contract.pricing_formula_notes }}</div>
             {% endif %}
-            <div class="mt-1 text-xs text-[#5C685E]">{{ contract.withholding_notes|default:"Sem retenções informadas" }}</div>
+            {% if contract.contract_holder != "revenda" %}
+                <div class="mt-1 text-xs text-[#5C685E]">{{ contract.withholding_notes|default:"Sem retenções informadas" }}</div>
+            {% endif %}
         </div>
+    </div>
+
+
+    <!-- Origem, Fazendas, CAR & Compliance dos Talhões -->
+    <div class="rounded-xl border border-[#E2E5DE] bg-white p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h2 class="text-sm font-semibold text-[#17211A]">Origem, Fazendas (CAR) & Compliance Socioambiental</h2>
+                <p class="text-xs text-[#5C685E]">
+                    {% if contract.contract_holder == "revenda" %}
+                        Contrato no CNPJ da Revenda ({{ contract.holder_display }}): rastreabilidade consolidada das fazendas declaradas, pedidos alocados e romaneios.
+                    {% else %}
+                        Produtor titular: <strong>{{ contract.participant.name }}</strong>{% if contract.participant.email %} · {{ contract.participant.email }}{% endif %}. Dados puxados das fazendas e talhões cadastrados.
+                    {% endif %}
+                </p>
+            </div>
+        </div>
+        {% if origin_farms_summary %}
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {% for item in origin_farms_summary %}
+                    <div class="rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] p-3.5 text-xs space-y-1.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <div>
+                                <div class="font-semibold text-[#17211A]">{{ item.farm.name }}</div>
+                                {% if item.farm.participant %}
+                                    <div class="text-[#5C685E]">Produtor: {{ item.farm.participant.name }}</div>
+                                {% endif %}
+                            </div>
+                            <span class="inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold
+                                {% if item.worst_status == 'clean' %}bg-[#E9F2EC] text-[#1E6B3C]
+                                {% elif item.worst_status == 'warning' %}bg-amber-50 text-amber-800
+                                {% elif item.worst_status == 'blocked' %}bg-red-50 text-red-700
+                                {% else %}bg-slate-100 text-slate-600{% endif %}">
+                                {{ item.worst_status_label }}
+                            </span>
+                        </div>
+                        <div class="text-[#17211A]">
+                            <strong>CAR oficial:</strong>
+                            {% if item.farm.car_code %}{{ item.farm.car_code }} ({{ item.farm.get_car_status_display }}){% else %}<span class="text-[#8A948B]">Não informado</span>{% endif %}
+                        </div>
+                        <div class="text-[#5C685E]">
+                            IE: {{ item.farm.state_registration|default:"Não informada" }}
+                            {% if item.farm.municipality %} · {{ item.farm.municipality }}/{{ item.farm.state_uf }}{% endif %}
+                            · {{ item.plots_count }} talhão(ões)
+                        </div>
+                        {% if item.car_hits %}
+                            <div class="text-[11px] text-[#5C685E]">
+                                <strong>CARs nos talhões (SICAR):</strong>
+                                {% for hit in item.car_hits %}
+                                    {{ hit.car_code }} ({{ hit.overlap_ha|floatformat:2 }} ha){% if not forloop.last %}, {% endif %}
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                        <div class="text-[11px] text-[#8A948B]">
+                            Vínculo: {{ item.sources|join:" · " }}
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="text-xs text-[#8A948B]">Nenhuma fazenda vinculada ainda. Vincule uma fazenda ao contrato, aloque um pedido com fazenda ou informe a fazenda no romaneio.</p>
+        {% endif %}
     </div>
 
     <!-- Alocação de Pedidos -->
@@ -111,7 +183,7 @@
             <table class="min-w-full divide-y divide-[#E2E5DE] text-xs">
                 <thead class="bg-[#F9FAF7] text-[#5C685E]">
                     <tr>
-                        <th class="px-3 py-2 text-left">Romaneio / Data</th>
+                        <th class="px-3 py-2 text-left">Romaneio / Origem</th>
                         <th class="px-3 py-2 text-right">Bruto / Tara</th>
                         <th class="px-3 py-2 text-right">Descontos</th>
                         <th class="px-3 py-2 text-right">Líquido</th>
@@ -125,16 +197,27 @@
                         <td class="px-3 py-2.5">
                             <div class="font-semibold text-[#17211A]">{{ d.romaneio_number }}</div>
                             <div class="text-[#8A948B]">{{ d.delivered_at|date:"d/m/Y H:i" }} {% if d.truck_plate %}· {{ d.truck_plate }}{% endif %}</div>
+                            {% if d.barter_order or d.farm_property %}
+                                <div class="mt-0.5 text-[11px] text-[#5C685E]">
+                                    {% if d.barter_order %}Ped. {{ d.barter_order.order_number }}{% endif %}
+                                    {% if d.barter_order and d.farm_property %} · {% endif %}
+                                    {% if d.farm_property %}{{ d.farm_property.name }}{% if d.farm_property.car_code %} ({{ d.farm_property.car_code }}){% endif %}{% endif %}
+                                </div>
+                            {% endif %}
                         </td>
                         <td class="px-3 py-2.5 text-right tabular-nums">{{ d.gross_weight_kg }} / {{ d.tare_kg }} kg</td>
                         <td class="px-3 py-2.5 text-right tabular-nums">{{ d.total_deductions_kg }} kg</td>
                         <td class="px-3 py-2.5 text-right font-semibold tabular-nums text-[#17211A]">{{ d.net_weight_kg }} kg ({{ d.net_bags }} sc)</td>
                         <td class="px-3 py-2.5">
+                            <div class="text-[11px] font-medium text-[#5C685E]">{{ d.get_nfe_operation_mode_display }}</div>
                             {% if d.nfe_access_key %}
                                 <div class="font-medium text-[#17211A]">NF {{ d.nfe_number|default:"-" }} · Ref: {{ d.nfe_contract_ref|default:"-" }}</div>
                                 <div class="font-mono text-[10px] text-[#8A948B]">{{ d.nfe_access_key|slice:":16" }}...</div>
                             {% else %}
                                 <span class="text-[#8A948B]">Sem NF-e vinculada</span>
+                            {% endif %}
+                            {% if d.secondary_nfe_access_key or d.secondary_nfe_number %}
+                                <div class="mt-0.5 text-[11px] text-[#5C685E]">2ª NF (Venda à Ordem): {{ d.secondary_nfe_number|default:"-" }}</div>
                             {% endif %}
                         </td>
                         <td class="px-3 py-2.5">
@@ -172,17 +255,42 @@
 
         <details class="rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] p-4" {% if delivery_form.errors %}open{% endif %}>
             <summary class="cursor-pointer text-xs font-semibold text-[#1E6B3C]">+ Registrar novo romaneio de entrega</summary>
-            <form method="post" enctype="multipart/form-data" class="mt-4 space-y-4">
+            <form id="delivery-form"
+                  method="post"
+                  enctype="multipart/form-data"
+                  class="mt-4 space-y-4"
+                  data-order-id="{{ delivery_form.barter_order.id_for_label }}"
+                  data-farm-id="{{ delivery_form.farm_property.id_for_label }}"
+                  data-nfe-mode-id="{{ delivery_form.nfe_operation_mode.id_for_label }}">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="record_delivery">
                 {% with form=delivery_form %}{% include "barter/_form_errors.html" %}{% endwith %}
                 <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
                     {% for field in delivery_form %}
+                        {% if field.name != "secondary_nfe_access_key" and field.name != "secondary_nfe_number" and field.name != "secondary_nfe_document" %}
                         <div>
                             <label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ field.label }}</label>
                             {{ field }}
                         </div>
+                        {% endif %}
                     {% endfor %}
+                </div>
+                <div id="secondary-nfe-fields" class="hidden rounded-lg border border-[#D4DDD6] bg-white p-3">
+                    <div class="mb-2 text-xs font-semibold text-[#17211A]">2ª NF-e — Venda à Ordem (opcional: revenda → trading)</div>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        <div>
+                            <label for="{{ delivery_form.secondary_nfe_access_key.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.secondary_nfe_access_key.label }}</label>
+                            {{ delivery_form.secondary_nfe_access_key }}
+                        </div>
+                        <div>
+                            <label for="{{ delivery_form.secondary_nfe_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.secondary_nfe_number.label }}</label>
+                            {{ delivery_form.secondary_nfe_number }}
+                        </div>
+                        <div>
+                            <label for="{{ delivery_form.secondary_nfe_document.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.secondary_nfe_document.label }}</label>
+                            {{ delivery_form.secondary_nfe_document }}
+                        </div>
+                    </div>
                 </div>
                 <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Registrar romaneio</button>
             </form>

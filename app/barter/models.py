@@ -168,6 +168,14 @@ class BarterOrder(TimestampedModel):
         return "US$" if self.currency == Currency.USD else "R$"
 
     @property
+    def holder_display(self) -> str:
+        if self.contract_holder == self.ContractHolder.REVENDA:
+            return (self.company.trade_name or self.company.legal_name) if self.company_id else _("Própria Revenda")
+        if self.participant_id:
+            return self.participant.name
+        return "-"
+
+    @property
     def locked_bags(self) -> Decimal:
         return kg_to_bags(self.locked_kg)
 
@@ -359,7 +367,11 @@ class CPR(TimestampedModel):
 
 
 class TradingContract(TimestampedModel):
-    """Grain purchase/sale contract (CCV) at an external Trading assigned to the Revenda."""
+    """Grain purchase/sale contract (CCV) at an external Trading (Producer-assigned or Revenda-owned)."""
+
+    class ContractHolder(models.TextChoices):
+        PRODUCER = "producer", _("Produtor (com cessão de crédito)")
+        REVENDA = "revenda", _("Própria Revenda (CNPJ da empresa)")
 
     class AssignmentType(models.TextChoices):
         IRREVOCABLE_PAYMENT_ORDER = (
@@ -372,14 +384,16 @@ class TradingContract(TimestampedModel):
         FIXED = "fixed", _("Preço fixo")
         FORMULA = "formula", _("A fixar (fórmula / bolsa)")
 
-    class FixingParty(models.TextChoices):
-        PRODUCER = "producer", _("Produtor (Vendedor)")
-        TRADING = "trading", _("Trading (Compradora)")
-        REVENDA = "revenda", _("Revenda")
+    class FormulaTemplate(models.TextChoices):
+        CBOT_PREMIUM = "cbot_premium", _("CBOT + Prêmio − Frete")
+        MARKET_INDEX = "market_index", _("Indicador (CEPEA / ESALQ / IMEA)")
+        TRADING_DESK = "trading_desk", _("Balcão da Trading")
+        OTHER = "other", _("Outro (personalizado)")
 
     class FreightMode(models.TextChoices):
-        CIF = "CIF", _("CIF (entrega no armazém da trading)")
-        FOB = "FOB", _("FOB (retirada na fazenda/origem)")
+        CIF = "CIF", _("CIF (entrega pelo produtor na trading)")
+        CIF_REVENDA = "CIF_REV", _("CIF — Coleta pela revenda na fazenda")
+        FOB = "FOB", _("FOB (retirada pela trading na fazenda)")
 
     class Status(models.TextChoices):
         ACTIVE = "active", _("Ativo")
@@ -394,11 +408,25 @@ class TradingContract(TimestampedModel):
         related_name="trading_contracts",
         verbose_name=_("Empresa"),
     )
+    contract_holder = models.CharField(
+        _("Titular do contrato (CCV)"),
+        max_length=16,
+        choices=ContractHolder.choices,
+        default=ContractHolder.PRODUCER,
+    )
     participant = models.ForeignKey(
         Participant,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="trading_contracts",
         verbose_name=_("Titular do contrato (Produtor)"),
+    )
+    origin_farms = models.ManyToManyField(
+        FarmProperty,
+        related_name="trading_contracts",
+        blank=True,
+        verbose_name=_("Fazendas de origem (CAR)"),
     )
     orders = models.ManyToManyField(
         BarterOrder,
@@ -448,14 +476,19 @@ class TradingContract(TimestampedModel):
     price_per_bag = models.DecimalField(
         _("Preço por saca"), max_digits=12, decimal_places=2, null=True, blank=True
     )
-    fixing_party = models.CharField(
-        _("Quem fixa o preço"),
-        max_length=16,
-        choices=FixingParty.choices,
-        blank=True,
-    )
     fixing_deadline = models.DateField(
         _("Prazo limite de fixação"), null=True, blank=True
+    )
+    pricing_formula_template = models.CharField(
+        _("Modelo de fórmula"),
+        max_length=24,
+        choices=FormulaTemplate.choices,
+        blank=True,
+    )
+    pricing_formula_params = models.JSONField(
+        _("Parâmetros da fórmula"),
+        default=dict,
+        blank=True,
     )
     pricing_formula_notes = models.TextField(
         _("Critério / Fórmula de fixação"), blank=True
@@ -465,6 +498,7 @@ class TradingContract(TimestampedModel):
         max_length=32,
         choices=AssignmentType.choices,
         default=AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+        blank=True,
     )
     withholding_notes = models.TextField(
         _("Retenções contratuais (Funrural, FETHAB/MT, FITHA/RO)"), blank=True
@@ -567,10 +601,6 @@ class TradingContract(TimestampedModel):
                 raise ValidationError(
                     {"price_per_bag": _("O preço de referência por saca deve ser maior que zero.")}
                 )
-            if not self.fixing_party:
-                raise ValidationError(
-                    {"fixing_party": _("Informe quem tem o direito de fixar o preço (Código Civil, art. 489).")}
-                )
             if not self.pricing_formula_notes:
                 raise ValidationError(
                     {"pricing_formula_notes": _("Informe o critério objetivo ou fórmula de fixação do preço.")}
@@ -583,10 +613,22 @@ class TradingContract(TimestampedModel):
             raise ValidationError(
                 {"delivery_end_date": _("O fim da janela de entrega não pode ser anterior ao início.")}
             )
-        if self.participant_id and self.participant.company_id != self.company_id:
-            raise ValidationError(
-                {"participant": _("O titular do contrato deve pertencer à mesma empresa.")}
-            )
+        if self.contract_holder == self.ContractHolder.REVENDA:
+            self.participant = None
+            if self.total_contract_kg:
+                self.assigned_to_revenda_kg = self.total_contract_kg
+            self.assignment_type = ""
+        else:
+            if not self.participant_id:
+                raise ValidationError(
+                    {"participant": _("Informe o produtor titular do contrato.")}
+                )
+            if self.participant.company_id != self.company_id:
+                raise ValidationError(
+                    {"participant": _("O titular do contrato deve pertencer à mesma empresa.")}
+                )
+            if not self.assignment_type:
+                self.assignment_type = self.AssignmentType.IRREVOCABLE_PAYMENT_ORDER
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.full_clean()
@@ -632,7 +674,10 @@ class TradingContractAllocation(TimestampedModel):
                 raise ValidationError(
                     _("Contrato na trading e pedido devem pertencer à mesma empresa.")
                 )
-            if self.trading_contract.participant_id != self.barter_order.participant_id:
+            if (
+                self.trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER
+                and self.trading_contract.participant_id != self.barter_order.participant_id
+            ):
                 raise ValidationError(
                     _("Contrato na trading e pedido devem pertencer ao mesmo produtor.")
                 )
@@ -669,11 +714,31 @@ class TradingDelivery(TimestampedModel):
         MATCHED = "matched", _("NF-e vinculada ao contrato")
         CONTRACT_MISMATCH = "contract_mismatch", _("Divergência de contrato na NF-e")
 
+    class NfeOperationMode(models.TextChoices):
+        DIRECT = "direct", _("NF-e Direta (Produtor → Trading)")
+        ORDER_SALE = "order_sale", _("Venda à Ordem (Produtor → Revenda → Trading)")
+
     trading_contract = models.ForeignKey(
         TradingContract,
         on_delete=models.PROTECT,
         related_name="deliveries",
         verbose_name=_("Contrato na trading"),
+    )
+    barter_order = models.ForeignKey(
+        BarterOrder,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="trading_deliveries",
+        verbose_name=_("Pedido em barter de origem"),
+    )
+    farm_property = models.ForeignKey(
+        FarmProperty,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="trading_deliveries",
+        verbose_name=_("Fazenda / CAR de origem"),
     )
     romaneio_number = models.CharField(_("Número do romaneio"), max_length=64)
     delivered_at = models.DateTimeField(_("Data da entrega"))
@@ -705,8 +770,25 @@ class TradingDelivery(TimestampedModel):
     nfe_contract_ref = models.CharField(
         _("Contrato informado na NF-e"), max_length=64, blank=True
     )
+    nfe_operation_mode = models.CharField(
+        _("Operação fiscal da NF-e"),
+        max_length=16,
+        choices=NfeOperationMode.choices,
+        default=NfeOperationMode.DIRECT,
+    )
     nfe_document = models.FileField(
         _("DANFE (PDF)"),
+        upload_to=barter_document_upload_path,
+        blank=True,
+    )
+    secondary_nfe_access_key = models.CharField(
+        _("Chave da 2ª NF-e (Venda à Ordem)"), max_length=44, blank=True
+    )
+    secondary_nfe_number = models.CharField(
+        _("Número da 2ª NF-e"), max_length=32, blank=True
+    )
+    secondary_nfe_document = models.FileField(
+        _("DANFE da 2ª NF-e (PDF)"),
         upload_to=barter_document_upload_path,
         blank=True,
     )
@@ -765,6 +847,35 @@ class TradingDelivery(TimestampedModel):
         self.nfe_access_key = (self.nfe_access_key or "").strip()
         self.nfe_number = (self.nfe_number or "").strip()
         self.nfe_contract_ref = (self.nfe_contract_ref or "").strip()
+        self.secondary_nfe_access_key = (self.secondary_nfe_access_key or "").strip()
+        self.secondary_nfe_number = (self.secondary_nfe_number or "").strip()
+
+        if self.barter_order_id and self.trading_contract_id:
+            if self.barter_order.company_id != self.trading_contract.company_id:
+                raise ValidationError(
+                    {"barter_order": _("O pedido de origem deve pertencer à mesma empresa.")}
+                )
+            if not self.farm_property_id and self.barter_order.farm_property_id:
+                self.farm_property_id = self.barter_order.farm_property_id
+
+        if self.farm_property_id and self.trading_contract_id:
+            if self.farm_property.company_id != self.trading_contract.company_id:
+                raise ValidationError(
+                    {"farm_property": _("A fazenda de origem deve pertencer à mesma empresa.")}
+                )
+
+        if self.secondary_nfe_access_key:
+            if (
+                len(self.secondary_nfe_access_key) != 44
+                or not self.secondary_nfe_access_key.isdigit()
+            ):
+                raise ValidationError(
+                    {
+                        "secondary_nfe_access_key": _(
+                            "A chave de acesso da 2ª NF-e deve ter 44 dígitos."
+                        )
+                    }
+                )
 
         if not self.romaneio_number:
             raise ValidationError({"romaneio_number": _("Informe o número do romaneio.")})
