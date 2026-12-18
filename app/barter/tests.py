@@ -18,6 +18,7 @@ from django.utils import timezone
 from barter.models import (
     CPR,
     BarterOrder,
+    Currency,
     TradingContract,
     TradingContractAllocation,
     TradingDelivery,
@@ -90,8 +91,8 @@ class BarterWorkflowTests(TestCase):
             order_number=order_number,
             crop_year="2025/2026",
             package_description="Pacote defensivos + fertilizantes",
-            package_value_brl=Decimal("120000.00"),
-            locked_price_per_bag_brl=Decimal("120.00"),
+            package_value=Decimal("120000.00"),
+            locked_price_per_bag=Decimal("120.00"),
             locked_kg=locked_kg,
             delivery_mode=delivery_mode,
             delivery_unit=delivery_unit,
@@ -109,8 +110,8 @@ class BarterWorkflowTests(TestCase):
                 participant=self.other_participant,
                 order_number="PED-ERR",
                 crop_year="2025/2026",
-                package_value_brl=Decimal("50000.00"),
-                locked_price_per_bag_brl=Decimal("120.00"),
+                package_value=Decimal("50000.00"),
+                locked_price_per_bag=Decimal("120.00"),
                 locked_kg=30_000,
                 delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
                 due_date=timezone.localdate() + timedelta(days=30),
@@ -138,7 +139,7 @@ class BarterWorkflowTests(TestCase):
                 crop_year="2025/2026",
                 total_contract_kg=50_000,
                 assigned_to_revenda_kg=60_000,
-                price_per_bag_brl=Decimal("120.00"),
+                price_per_bag=Decimal("120.00"),
                 created_by=self.user,
             )
 
@@ -152,7 +153,7 @@ class BarterWorkflowTests(TestCase):
             crop_year="2025/2026",
             total_contract_kg=90_000,
             assigned_to_revenda_kg=60_000,
-            price_per_bag_brl=Decimal("120.00"),
+            price_per_bag=Decimal("120.00"),
             created_by=self.user,
         )
         with self.assertRaises(ValidationError):
@@ -197,7 +198,7 @@ class BarterWorkflowTests(TestCase):
             crop_year="2025/2026",
             total_contract_kg=75_000,
             assigned_to_revenda_kg=60_000,
-            price_per_bag_brl=Decimal("120.00"),
+            price_per_bag=Decimal("120.00"),
             withholding_notes="Funrural + FITHA/RO",
             created_by=self.user,
         )
@@ -533,7 +534,8 @@ class BarterViewTests(TestCase):
                 "participant": self.participant.pk,
                 "crop_year": "2025/2026",
                 "delivery_mode": BarterOrder.DeliveryMode.EXTERNAL_TRADING,
-                "locked_price_per_bag_brl": "120.00",
+                "currency": "BRL",
+                "locked_price_per_bag": "120.00",
                 "locked_bags": "1000",
                 "due_date": (timezone.localdate() + timedelta(days=60)).isoformat(),
                 "package_description": "Pacote soja",
@@ -542,7 +544,7 @@ class BarterViewTests(TestCase):
         self.assertEqual(resp.status_code, 302)
         order = BarterOrder.objects.get(company=self.company, order_number="PED-UI-01")
         self.assertEqual(order.locked_kg, 60_000)
-        self.assertEqual(order.package_value_brl, Decimal("120000.00"))
+        self.assertEqual(order.package_value, Decimal("120000.00"))
         self.assertEqual(self.client.get(resp["Location"]).status_code, 200)
 
         # Create TradingContract and manage delivery + settlement via POST.
@@ -560,7 +562,10 @@ class BarterViewTests(TestCase):
                 "crop_year": "2025/2026",
                 "total_contract_kg": "60000",
                 "assigned_to_revenda_kg": "60000",
-                "price_per_bag_brl": "120.00",
+                "freight_mode": TradingContract.FreightMode.CIF,
+                "currency": "BRL",
+                "pricing_type": TradingContract.PricingType.FIXED,
+                "price_per_bag": "120.00",
                 "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
             },
         )
@@ -634,3 +639,173 @@ class BarterViewTests(TestCase):
         self.assertEqual(self.client.get(resp["Location"]).status_code, 200)
         self.assertEqual(self.client.get(contracts_url).status_code, 200)
         self.assertEqual(self.client.get(cprs_url).status_code, 200)
+
+    def test_usd_barter_order_contract_ptax_and_mismatch_alert(self) -> None:
+        self.client.force_login(self.user)
+        # Create a USD BarterOrder
+        resp = self.client.post(
+            reverse("barter:order_create", kwargs={"company_id": self.company.pk}),
+            {
+                "order_number": "PED-USD-01",
+                "participant": self.participant.pk,
+                "crop_year": "2025/2026",
+                "delivery_mode": BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+                "currency": Currency.USD,
+                "locked_price_per_bag": "22.50",
+                "locked_bags": "1000",
+                "due_date": (timezone.localdate() + timedelta(days=60)).isoformat(),
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        usd_order = BarterOrder.objects.get(company=self.company, order_number="PED-USD-01")
+        self.assertEqual(usd_order.currency, Currency.USD)
+        self.assertEqual(usd_order.package_value, Decimal("22500.00"))
+
+        # Create a BRL BarterOrder to test mismatch alert & separated KPIs
+        brl_order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-BRL-01",
+            crop_year="2025/2026",
+            currency=Currency.BRL,
+            package_value=Decimal("60000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=30_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=timezone.localdate() + timedelta(days=60),
+            created_by=self.user,
+        )
+
+        orders_resp = self.client.get(
+            reverse("barter:orders_list", kwargs={"company_id": self.company.pk})
+        )
+        self.assertEqual(orders_resp.status_code, 200)
+        self.assertContains(orders_resp, "US$ 22500")
+        self.assertContains(orders_resp, "R$ 60000")
+
+        # Create a USD TradingContract
+        resp = self.client.post(
+            reverse("barter:contract_create", kwargs={"company_id": self.company.pk}),
+            {
+                "participant": self.participant.pk,
+                "trading_name": "Amaggi",
+                "trading_cnpj": "77294254000194",
+                "contract_number": "CCV-USD-01",
+                "delivery_location": "Sorriso - MT",
+                "crop_year": "2025/2026",
+                "total_contract_kg": "90000",
+                "assigned_to_revenda_kg": "90000",
+                "freight_mode": TradingContract.FreightMode.CIF,
+                "currency": Currency.USD,
+                "pricing_type": TradingContract.PricingType.FIXED,
+                "price_per_bag": "22.50",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        contract_detail_url = resp["Location"]
+
+        # Allocate BRL order to USD contract -> should show currency mismatch warning
+        self.assertEqual(
+            self.client.post(
+                contract_detail_url,
+                {
+                    "action": "allocate_order",
+                    "barter_order": brl_order.pk,
+                    "allocated_kg": "30000",
+                },
+            ).status_code,
+            302,
+        )
+        detail_resp = self.client.get(contract_detail_url)
+        self.assertContains(detail_resp, "descasamento de moeda")
+
+        # Record settlement in BRL with PTAX
+        self.assertEqual(
+            self.client.post(
+                contract_detail_url,
+                {
+                    "action": "record_settlement",
+                    "settled_at": timezone.localdate().isoformat(),
+                    "settled_kg": "30000",
+                    "gross_amount_brl": "61875.00",
+                    "withholdings_brl": "0.00",
+                    "ptax_rate": "5.5000",
+                    "payment_reference": "TED-PTAX-1",
+                },
+            ).status_code,
+            302,
+        )
+        detail_resp = self.client.get(contract_detail_url)
+        self.assertContains(detail_resp, "PTAX: 5,5000")
+
+    def test_formula_pricing_fob_and_delivery_window_validation(self) -> None:
+        self.client.force_login(self.user)
+        # Missing fixing_party / formula notes must fail ValidationError on model
+        with self.assertRaises(ValidationError):
+            TradingContract.objects.create(
+                company=self.company,
+                participant=self.participant,
+                trading_name="Bunge",
+                trading_cnpj="84046101000193",
+                contract_number="CCV-FORM-BAD",
+                delivery_location="Fazenda Origem - MT",
+                freight_mode=TradingContract.FreightMode.FOB,
+                crop_year="2025/2026",
+                total_contract_kg=60_000,
+                assigned_to_revenda_kg=60_000,
+                currency=Currency.USD,
+                pricing_type=TradingContract.PricingType.FORMULA,
+                created_by=self.user,
+            )
+
+        # Invalid delivery window (end < start) must fail
+        with self.assertRaises(ValidationError):
+            TradingContract.objects.create(
+                company=self.company,
+                participant=self.participant,
+                trading_name="Bunge",
+                trading_cnpj="84046101000193",
+                contract_number="CCV-WIN-BAD",
+                delivery_location="Fazenda Origem - MT",
+                freight_mode=TradingContract.FreightMode.FOB,
+                delivery_start_date=timezone.localdate() + timedelta(days=20),
+                delivery_end_date=timezone.localdate() + timedelta(days=10),
+                crop_year="2025/2026",
+                total_contract_kg=60_000,
+                assigned_to_revenda_kg=60_000,
+                currency=Currency.USD,
+                pricing_type=TradingContract.PricingType.FORMULA,
+                fixing_party=TradingContract.FixingParty.PRODUCER,
+                pricing_formula_notes="CBOT + prêmio Paranaguá, PTAX D-1",
+                created_by=self.user,
+            )
+
+        # Valid FORMULA + FOB + delivery window via POST without price_per_bag
+        resp = self.client.post(
+            reverse("barter:contract_create", kwargs={"company_id": self.company.pk}),
+            {
+                "participant": self.participant.pk,
+                "trading_name": "Bunge",
+                "trading_cnpj": "84046101000193",
+                "contract_number": "CCV-FORM-01",
+                "delivery_location": "Fazenda Origem - MT",
+                "freight_mode": TradingContract.FreightMode.FOB,
+                "delivery_start_date": (timezone.localdate() + timedelta(days=10)).isoformat(),
+                "delivery_end_date": (timezone.localdate() + timedelta(days=40)).isoformat(),
+                "crop_year": "2025/2026",
+                "total_contract_kg": "60000",
+                "assigned_to_revenda_kg": "60000",
+                "currency": Currency.USD,
+                "pricing_type": TradingContract.PricingType.FORMULA,
+                "fixing_party": TradingContract.FixingParty.PRODUCER,
+                "fixing_deadline": (timezone.localdate() + timedelta(days=30)).isoformat(),
+                "pricing_formula_notes": "CBOT Jul/26 + prêmio Paranaguá, PTAX venda D-1",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertEqual(resp.status_code, 302)
+        detail_resp = self.client.get(resp["Location"])
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, "FOB")
+        self.assertContains(detail_resp, "A fixar")

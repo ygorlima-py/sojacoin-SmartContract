@@ -18,7 +18,7 @@
                 <span>Total travado</span>
             </div>
             <div class="mt-2 text-2xl font-bold tabular-nums text-[#17211A]">{{ kpis.locked_bags }} sc</div>
-            <div class="mt-1 text-xs text-[#8A948B]">{{ kpis.count }} pedido(s) ativos · R$ {{ kpis.total_brl|floatformat:2 }}</div>
+            <div class="mt-1 text-xs text-[#8A948B]">{{ kpis.count }} pedido(s) ativos · R$ {{ kpis.total_brl|floatformat:2 }}{% if kpis.total_usd %} · US$ {{ kpis.total_usd|floatformat:2 }}{% endif %}</div>
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
             <div class="flex items-center gap-2 text-xs font-medium text-[#5C685E]">
@@ -130,7 +130,7 @@
                         </td>
                         <td class="px-4 py-3.5 text-right tabular-nums">
                             <div class="font-semibold text-[#17211A]">{{ order.locked_bags }} sc</div>
-                            <div class="text-xs text-[#8A948B]">R$ {{ order.package_value_brl|floatformat:2 }}</div>
+                            <div class="text-xs text-[#8A948B]">{{ order.currency_symbol }} {{ order.package_value|floatformat:2 }}</div>
                         </td>
                         <td class="px-4 py-3.5">
                             <div class="w-44 space-y-1.5">

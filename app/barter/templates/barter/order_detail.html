@@ -15,7 +15,7 @@
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
             <div class="text-xs font-medium text-[#5C685E]">Volume travado</div>
             <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ order.locked_bags }} sc</div>
-            <div class="text-xs tabular-nums text-[#8A948B]">{{ order.locked_kg }} kg · R$ {{ order.locked_price_per_bag_brl|floatformat:2 }}/sc</div>
+            <div class="text-xs tabular-nums text-[#8A948B]">{{ order.locked_kg }} kg · {{ order.currency_symbol }} {{ order.locked_price_per_bag|floatformat:2 }}/sc</div>
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
             <div class="text-xs font-medium text-[#5C685E]">Entregue físico</div>

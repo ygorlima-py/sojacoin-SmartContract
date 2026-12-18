@@ -2,7 +2,7 @@
 {% block title %}Novo Pedido em Barter — SojaCoin{% endblock %}
 {% block page_title %}Novo Pedido em Barter (Pacote){% endblock %}
 {% block page_subtitle %}
-    <p class="text-xs text-[#5C685E]">Preencha os dados do pacote. O volume em kg e o valor total em R$ são calculados automaticamente.</p>
+    <p class="text-xs text-[#5C685E]">Preencha os dados do pacote. O volume em kg e o valor total na moeda escolhida são calculados automaticamente.</p>
 {% endblock %}
 
 {% block header_actions %}
@@ -109,6 +109,15 @@
                         <i class="fa-solid fa-calculator text-sm text-[#3B473E]" aria-hidden="true"></i>
                         <h2 class="text-sm font-semibold text-[#17211A]">3. Travamento Comercial</h2>
                     </div>
+                    <div class="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.currency.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.currency.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.currency }}
+                            {% if form.currency.errors %}<p class="mt-1 text-xs text-red-600">{{ form.currency.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
                     <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                         <div>
                             <label for="{{ form.locked_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
@@ -123,12 +132,12 @@
                         </div>
 
                         <div>
-                            <label for="{{ form.locked_price_per_bag_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.locked_price_per_bag_brl.label }} <span class="text-red-600">*</span>
+                            <label for="{{ form.locked_price_per_bag.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.locked_price_per_bag.label }} <span class="text-red-600">*</span>
                             </label>
-                            {{ form.locked_price_per_bag_brl }}
+                            {{ form.locked_price_per_bag }}
                             <p class="mt-1 text-[11px] text-[#8A948B]">Preço acordado por saca.</p>
-                            {% if form.locked_price_per_bag_brl.errors %}<p class="mt-1 text-xs text-red-600">{{ form.locked_price_per_bag_brl.errors|join:", " }}</p>{% endif %}
+                            {% if form.locked_price_per_bag.errors %}<p class="mt-1 text-xs text-red-600">{{ form.locked_price_per_bag.errors|join:", " }}</p>{% endif %}
                         </div>
                     </div>
 
@@ -197,25 +206,32 @@
         syncDeliveryUnitVisibility();
     }
 
+    const currencySelect = document.getElementById("{{ form.currency.id_for_label }}");
     const bagsInput = document.getElementById("{{ form.locked_bags.id_for_label }}");
-    const priceInput = document.getElementById("{{ form.locked_price_per_bag_brl.id_for_label }}");
+    const priceInput = document.getElementById("{{ form.locked_price_per_bag.id_for_label }}");
     const kgOutput = document.getElementById("calc-kg-output");
     const brlOutput = document.getElementById("calc-brl-output");
 
-    const brlFormatter = new Intl.NumberFormat("pt-BR", {
-        style: "currency",
-        currency: "BRL",
-    });
     const intFormatter = new Intl.NumberFormat("pt-BR");
+
+    function formatMoney(amount, currencyCode) {
+        const code = currencyCode === "USD" ? "USD" : "BRL";
+        return new Intl.NumberFormat("pt-BR", {
+            style: "currency",
+            currency: code,
+        }).format(amount);
+    }
 
     function updateCalculations() {
         const bags = parseFloat((bagsInput && bagsInput.value) || "0") || 0;
         const price = parseFloat((priceInput && priceInput.value) || "0") || 0;
+        const currencyCode = (currencySelect && currencySelect.value) || "BRL";
         const kg = Math.round(bags * 60);
-        const totalBrl = bags * price;
+        const totalValue = bags * price;
         if (kgOutput) kgOutput.textContent = intFormatter.format(kg) + " kg";
-        if (brlOutput) brlOutput.textContent = brlFormatter.format(totalBrl);
+        if (brlOutput) brlOutput.textContent = formatMoney(totalValue, currencyCode);
     }
+    if (currencySelect) currencySelect.addEventListener("change", updateCalculations);
     if (bagsInput) bagsInput.addEventListener("input", updateCalculations);
     if (priceInput) priceInput.addEventListener("input", updateCalculations);
     updateCalculations();

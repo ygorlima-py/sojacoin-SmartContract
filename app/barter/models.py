@@ -41,6 +41,13 @@ def barter_document_upload_path(instance: Any, filename: str) -> str:
     return f"barter/company_{company_id or shared}/{uuid4().hex}{ext}"
 
 
+class Currency(models.TextChoices):
+    """Supported commercial currencies for barter orders and trading contracts."""
+
+    BRL = "BRL", _("Real (R$)")
+    USD = "USD", _("Dólar (US$)")
+
+
 class TimestampedModel(models.Model):
     """Abstract base providing creation and update timestamps."""
 
@@ -94,11 +101,17 @@ class BarterOrder(TimestampedModel):
         upload_to=barter_document_upload_path,
         blank=True,
     )
-    package_value_brl = models.DecimalField(
-        _("Valor do pacote (R$)"), max_digits=14, decimal_places=2
+    currency = models.CharField(
+        _("Moeda"),
+        max_length=3,
+        choices=Currency.choices,
+        default=Currency.BRL,
     )
-    locked_price_per_bag_brl = models.DecimalField(
-        _("Preço travado por saca (R$)"), max_digits=12, decimal_places=2
+    package_value = models.DecimalField(
+        _("Valor do pacote"), max_digits=14, decimal_places=2
+    )
+    locked_price_per_bag = models.DecimalField(
+        _("Preço travado por saca"), max_digits=12, decimal_places=2
     )
     locked_kg = models.PositiveBigIntegerField(_("Volume travado (kg)"))
     delivery_mode = models.CharField(
@@ -151,6 +164,10 @@ class BarterOrder(TimestampedModel):
         ]
 
     @property
+    def currency_symbol(self) -> str:
+        return "US$" if self.currency == Currency.USD else "R$"
+
+    @property
     def locked_bags(self) -> Decimal:
         return kg_to_bags(self.locked_kg)
 
@@ -178,13 +195,13 @@ class BarterOrder(TimestampedModel):
             raise ValidationError({"order_number": _("Informe o número do pedido.")})
         if not self.crop_year:
             raise ValidationError({"crop_year": _("Informe a safra.")})
-        if self.package_value_brl is None or self.package_value_brl <= 0:
+        if self.package_value is None or self.package_value <= 0:
             raise ValidationError(
-                {"package_value_brl": _("O valor do pacote deve ser maior que zero.")}
+                {"package_value": _("O valor do pacote deve ser maior que zero.")}
             )
-        if self.locked_price_per_bag_brl is None or self.locked_price_per_bag_brl <= 0:
+        if self.locked_price_per_bag is None or self.locked_price_per_bag <= 0:
             raise ValidationError(
-                {"locked_price_per_bag_brl": _("O preço por saca deve ser maior que zero.")}
+                {"locked_price_per_bag": _("O preço por saca deve ser maior que zero.")}
             )
         if not self.locked_kg or self.locked_kg <= 0:
             raise ValidationError({"locked_kg": _("O volume travado em kg deve ser positivo.")})
@@ -351,6 +368,19 @@ class TradingContract(TimestampedModel):
         )
         CPR_ENDORSEMENT = "cpr_endorsement", _("Endosso de CPR")
 
+    class PricingType(models.TextChoices):
+        FIXED = "fixed", _("Preço fixo")
+        FORMULA = "formula", _("A fixar (fórmula / bolsa)")
+
+    class FixingParty(models.TextChoices):
+        PRODUCER = "producer", _("Produtor (Vendedor)")
+        TRADING = "trading", _("Trading (Compradora)")
+        REVENDA = "revenda", _("Revenda")
+
+    class FreightMode(models.TextChoices):
+        CIF = "CIF", _("CIF (entrega no armazém da trading)")
+        FOB = "FOB", _("FOB (retirada na fazenda/origem)")
+
     class Status(models.TextChoices):
         ACTIVE = "active", _("Ativo")
         PARTIAL_DELIVERY = "partial_delivery", _("Entrega parcial")
@@ -380,6 +410,18 @@ class TradingContract(TimestampedModel):
     trading_cnpj = models.CharField(_("CNPJ da Trading"), max_length=18)
     contract_number = models.CharField(_("Número do contrato (CCV)"), max_length=64)
     delivery_location = models.CharField(_("Praça / Armazém de entrega"), max_length=200)
+    freight_mode = models.CharField(
+        _("Modalidade de frete"),
+        max_length=8,
+        choices=FreightMode.choices,
+        default=FreightMode.CIF,
+    )
+    delivery_start_date = models.DateField(
+        _("Início da janela de entrega"), null=True, blank=True
+    )
+    delivery_end_date = models.DateField(
+        _("Fim da janela de entrega"), null=True, blank=True
+    )
     crop_year = models.CharField(_("Safra"), max_length=32)
     total_contract_kg = models.PositiveBigIntegerField(_("Volume total do contrato (kg)"))
     assigned_to_revenda_kg = models.PositiveBigIntegerField(
@@ -391,8 +433,32 @@ class TradingContract(TimestampedModel):
     settled_financial_kg = models.PositiveBigIntegerField(
         _("Liquidado financeiro pela trading (kg)"), default=0
     )
-    price_per_bag_brl = models.DecimalField(
-        _("Preço travado por saca (R$)"), max_digits=12, decimal_places=2
+    currency = models.CharField(
+        _("Moeda"),
+        max_length=3,
+        choices=Currency.choices,
+        default=Currency.BRL,
+    )
+    pricing_type = models.CharField(
+        _("Tipo de preço"),
+        max_length=16,
+        choices=PricingType.choices,
+        default=PricingType.FIXED,
+    )
+    price_per_bag = models.DecimalField(
+        _("Preço por saca"), max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    fixing_party = models.CharField(
+        _("Quem fixa o preço"),
+        max_length=16,
+        choices=FixingParty.choices,
+        blank=True,
+    )
+    fixing_deadline = models.DateField(
+        _("Prazo limite de fixação"), null=True, blank=True
+    )
+    pricing_formula_notes = models.TextField(
+        _("Critério / Fórmula de fixação"), blank=True
     )
     assignment_type = models.CharField(
         _("Instrumento de cessão"),
@@ -435,6 +501,10 @@ class TradingContract(TimestampedModel):
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
         ]
+
+    @property
+    def currency_symbol(self) -> str:
+        return "US$" if self.currency == Currency.USD else "R$"
 
     @property
     def total_contract_bags(self) -> Decimal:
@@ -486,9 +556,32 @@ class TradingContract(TimestampedModel):
                     )
                 }
             )
-        if self.price_per_bag_brl is None or self.price_per_bag_brl <= 0:
+        self.pricing_formula_notes = (self.pricing_formula_notes or "").strip()
+        if self.pricing_type == self.PricingType.FIXED:
+            if self.price_per_bag is None or self.price_per_bag <= 0:
+                raise ValidationError(
+                    {"price_per_bag": _("O preço por saca deve ser maior que zero para contratos de preço fixo.")}
+                )
+        else:
+            if self.price_per_bag is not None and self.price_per_bag <= 0:
+                raise ValidationError(
+                    {"price_per_bag": _("O preço de referência por saca deve ser maior que zero.")}
+                )
+            if not self.fixing_party:
+                raise ValidationError(
+                    {"fixing_party": _("Informe quem tem o direito de fixar o preço (Código Civil, art. 489).")}
+                )
+            if not self.pricing_formula_notes:
+                raise ValidationError(
+                    {"pricing_formula_notes": _("Informe o critério objetivo ou fórmula de fixação do preço.")}
+                )
+        if (
+            self.delivery_start_date
+            and self.delivery_end_date
+            and self.delivery_end_date < self.delivery_start_date
+        ):
             raise ValidationError(
-                {"price_per_bag_brl": _("O preço por saca deve ser maior que zero.")}
+                {"delivery_end_date": _("O fim da janela de entrega não pode ser anterior ao início.")}
             )
         if self.participant_id and self.participant.company_id != self.company_id:
             raise ValidationError(
@@ -754,6 +847,14 @@ class TradingSettlement(TimestampedModel):
         decimal_places=2,
         editable=False,
     )
+    ptax_rate = models.DecimalField(
+        _("PTAX aplicada (R$/US$)"),
+        max_digits=8,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text=_("Opcional para contratos em dólar: taxa PTAX usada na conversão para R$."),
+    )
     payment_reference = models.CharField(
         _("Comprovante / ID TED/PIX"), max_length=128, blank=True
     )
@@ -794,6 +895,10 @@ class TradingSettlement(TimestampedModel):
         if self.withholdings_brl > self.gross_amount_brl:
             raise ValidationError(
                 {"withholdings_brl": _("As retenções não podem exceder o valor bruto.")}
+            )
+        if self.ptax_rate is not None and self.ptax_rate <= 0:
+            raise ValidationError(
+                {"ptax_rate": _("A taxa PTAX deve ser maior que zero.")}
             )
         self.net_received_brl = self.gross_amount_brl - self.withholdings_brl
 

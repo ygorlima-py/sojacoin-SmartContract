@@ -26,6 +26,7 @@ from barter.forms import (
 from barter.models import (
     CPR,
     BarterOrder,
+    Currency,
     TradingContract,
     TradingDelivery,
     TradingSettlement,
@@ -102,7 +103,8 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
             total_locked_kg=Sum("locked_kg"),
             total_physical_kg=Sum("delivered_physical_kg"),
             total_settled_kg=Sum("settled_financial_kg"),
-            total_brl=Sum("package_value_brl"),
+            total_brl=Sum("package_value", filter=Q(currency=Currency.BRL)),
+            total_usd=Sum("package_value", filter=Q(currency=Currency.USD)),
         )
         locked_kg = agg["total_locked_kg"] or 0
         physical_kg = agg["total_physical_kg"] or 0
@@ -139,6 +141,7 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
                     "physical_pct": _pct(physical_kg, locked_kg),
                     "settled_pct": _pct(settled_kg, locked_kg),
                     "total_brl": agg["total_brl"] or 0,
+                    "total_usd": agg["total_usd"] or 0,
                     "defaulted_count": defaulted_count,
                 },
             }
@@ -306,10 +309,14 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
         assigned_kg = agg["assigned_kg"] or 0
         delivered_kg = agg["delivered_kg"] or 0
         settled_kg = agg["settled_kg"] or 0
-        assigned_brl = sum(
-            (c.assigned_to_revenda_kg / Decimal("60")) * c.price_per_bag_brl
-            for c in all_contracts.only("assigned_to_revenda_kg", "price_per_bag_brl")
-        )
+        assigned_brl = Decimal("0.00")
+        assigned_usd = Decimal("0.00")
+        for c in all_contracts.only("assigned_to_revenda_kg", "price_per_bag", "currency"):
+            val = (Decimal(c.assigned_to_revenda_kg) / Decimal("60")) * (c.price_per_bag or Decimal("0.00"))
+            if c.currency == Currency.USD:
+                assigned_usd += val
+            else:
+                assigned_brl += val
         settled_brl = (
             TradingSettlement.objects.filter(
                 trading_contract__company=self.company
@@ -354,7 +361,8 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
                     "delivered_bags": kg_to_bags(delivered_kg),
                     "settled_bags": kg_to_bags(settled_kg),
                     "pending_financial_bags": kg_to_bags(max(0, assigned_kg - settled_kg)),
-                    "assigned_brl": assigned_brl,
+                    "assigned_brl": assigned_brl.quantize(Decimal("0.01")),
+                    "assigned_usd": assigned_usd.quantize(Decimal("0.01")),
                     "settled_brl": settled_brl,
                     "fiscal_alerts": fiscal_alerts,
                 },
@@ -508,6 +516,7 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                         settled_kg=cd["settled_kg"],
                         gross_amount_brl=cd["gross_amount_brl"],
                         withholdings_brl=cd.get("withholdings_brl") or 0,
+                        ptax_rate=cd.get("ptax_rate"),
                         deliveries=cd.get("deliveries") or (),
                         payment_reference=cd.get("payment_reference", ""),
                         payment_proof=cd.get("payment_proof"),
@@ -551,8 +560,14 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
             "settlement_form",
             TradingSettlementForm(trading_contract=contract),
         )
+        currency_mismatch_orders = [
+            alloc.barter_order
+            for alloc in contract.allocations.all()
+            if alloc.barter_order.currency != contract.currency
+        ]
         ctx.update(
             {
+                "currency_mismatch_orders": currency_mismatch_orders,
                 "physical_pct": _pct(
                     contract.delivered_physical_kg, contract.assigned_to_revenda_kg
                 ),

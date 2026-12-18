@@ -13,7 +13,7 @@
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
             <div class="text-xs font-medium text-[#5C685E]">Volume cedido à revenda</div>
             <div class="mt-2 text-2xl font-bold tabular-nums text-[#17211A]">{{ kpis.assigned_bags }} sc</div>
-            <div class="mt-1 text-xs text-[#8A948B]">{{ kpis.count }} contrato(s) ativos · R$ {{ kpis.assigned_brl|floatformat:2 }}</div>
+            <div class="mt-1 text-xs text-[#8A948B]">{{ kpis.count }} contrato(s) ativos · R$ {{ kpis.assigned_brl|floatformat:2 }}{% if kpis.assigned_usd %} · US$ {{ kpis.assigned_usd|floatformat:2 }}{% endif %}</div>
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
             <div class="text-xs font-medium text-[#5C685E]">Entregue na balança</div>
@@ -81,7 +81,7 @@
                     <tr class="transition hover:bg-[#F9FAF7]">
                         <td class="px-4 py-3.5">
                             <a href="{% url 'barter:contract_detail' company_id=company.pk contract_id=contract.pk %}" class="font-semibold text-[#1E6B3C] hover:underline">{{ contract.contract_number }}</a>
-                            <div class="text-xs text-[#5C685E]">{{ contract.trading_name }} · {{ contract.delivery_location }}</div>
+                            <div class="text-xs text-[#5C685E]">{{ contract.trading_name }} · {{ contract.delivery_location }} ({{ contract.freight_mode }}){% if contract.pricing_type == "formula" %} · <span class="font-medium text-amber-700">A fixar</span>{% endif %}</div>
                         </td>
                         <td class="px-4 py-3.5">
                             <div class="font-medium text-[#17211A]">{{ contract.participant.name }}</div>

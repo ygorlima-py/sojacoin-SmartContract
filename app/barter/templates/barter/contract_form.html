@@ -2,31 +2,355 @@
 {% block title %}Novo Contrato na Trading — SojaCoin{% endblock %}
 {% block page_title %}Novo Contrato na Trading (CCV + Cessão){% endblock %}
 {% block page_subtitle %}
-    <p class="text-xs text-[#5C685E]">Cadastre o contrato do produtor na Trading e o volume cedido irrevogavelmente à revenda.</p>
+    <p class="text-xs text-[#5C685E]">Cadastre o contrato do produtor na Trading, modalidade de frete, janela de entrega e critério de preço.</p>
 {% endblock %}
 
 {% block content %}
-<div class="mx-auto max-w-3xl rounded-xl border border-[#E2E5DE] bg-white p-6 shadow-xs">
+<div class="mx-auto max-w-6xl">
     {% include "barter/_form_errors.html" %}
     <form method="post" enctype="multipart/form-data" class="space-y-5">
         {% csrf_token %}
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {% for field in form %}
-                <div class="{% if field.name == withholding_notes or field.name == assignment_document %}sm:col-span-2{% endif %}">
-                    <label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                        {{ field.label }}{% if field.field.required %} <span class="text-red-600">*</span>{% endif %}
-                    </label>
-                    {{ field }}
-                    {% if field.errors %}
-                        <p class="mt-1 text-xs text-red-600">{{ field.errors|join:", " }}</p>
-                    {% endif %}
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
+            <!-- Coluna Esquerda: Identificação, Frete/Janela e Cessão -->
+            <div class="space-y-5 lg:col-span-7">
+                <!-- Seção 1: Identificação, Frete e Janela de Entrega -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-file-signature text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">1. Identificação, Frete e Entrega</h2>
+                    </div>
+                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.contract_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.contract_number.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.contract_number }}
+                            {% if form.contract_number.errors %}<p class="mt-1 text-xs text-red-600">{{ form.contract_number.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.crop_year.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.crop_year.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.crop_year }}
+                            {% if form.crop_year.errors %}<p class="mt-1 text-xs text-red-600">{{ form.crop_year.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="{{ form.participant.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.participant.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.participant }}
+                            {% if form.participant.errors %}<p class="mt-1 text-xs text-red-600">{{ form.participant.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.trading_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.trading_name.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.trading_name }}
+                            {% if form.trading_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.trading_name.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.trading_cnpj.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.trading_cnpj.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.trading_cnpj }}
+                            {% if form.trading_cnpj.errors %}<p class="mt-1 text-xs text-red-600">{{ form.trading_cnpj.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.delivery_location.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.delivery_location.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.delivery_location }}
+                            {% if form.delivery_location.errors %}<p class="mt-1 text-xs text-red-600">{{ form.delivery_location.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.freight_mode.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.freight_mode.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.freight_mode }}
+                            {% if form.freight_mode.errors %}<p class="mt-1 text-xs text-red-600">{{ form.freight_mode.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.delivery_start_date.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.delivery_start_date.label }}
+                            </label>
+                            {{ form.delivery_start_date }}
+                            {% if form.delivery_start_date.errors %}<p class="mt-1 text-xs text-red-600">{{ form.delivery_start_date.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.delivery_end_date.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.delivery_end_date.label }}
+                            </label>
+                            {{ form.delivery_end_date }}
+                            {% if form.delivery_end_date.errors %}<p class="mt-1 text-xs text-red-600">{{ form.delivery_end_date.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Seção 2: Cessão e Retenções -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-scale-balanced text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">2. Instrumento de Cessão e Retenções</h2>
+                    </div>
+                    <div class="space-y-3.5">
+                        <div>
+                            <label for="{{ form.assignment_type.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.assignment_type.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.assignment_type }}
+                            {% if form.assignment_type.errors %}<p class="mt-1 text-xs text-red-600">{{ form.assignment_type.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.withholding_notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.withholding_notes.label }}
+                            </label>
+                            {{ form.withholding_notes }}
+                            {% if form.withholding_notes.errors %}<p class="mt-1 text-xs text-red-600">{{ form.withholding_notes.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Coluna Direita: Volumes, Preço e Anexo -->
+            <div class="space-y-5 lg:col-span-5">
+                <!-- Seção 3: Volumes e Critério de Preço -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-calculator text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">3. Volumes e Preço (CCV)</h2>
+                    </div>
+                    <div class="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.currency.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.currency.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.currency }}
+                            {% if form.currency.errors %}<p class="mt-1 text-xs text-red-600">{{ form.currency.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.pricing_type.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.pricing_type.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.pricing_type }}
+                            {% if form.pricing_type.errors %}<p class="mt-1 text-xs text-red-600">{{ form.pricing_type.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="mb-3.5 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.price_per_bag.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                <span id="price-label-text">{{ form.price_per_bag.label }}</span>
+                                <span id="price-required-star" class="text-red-600">*</span>
+                            </label>
+                            {{ form.price_per_bag }}
+                            {% if form.price_per_bag.errors %}<p class="mt-1 text-xs text-red-600">{{ form.price_per_bag.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Campos de Fórmula (exibidos quando pricing_type == formula) -->
+                    <div id="formula-fields-wrapper" class="mb-3.5 hidden space-y-3 rounded-xl border border-[#E2E5DE] bg-[#F9FAF7] p-3.5">
+                        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                                <label for="{{ form.fixing_party.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                    {{ form.fixing_party.label }} <span class="text-red-600">*</span>
+                                </label>
+                                {{ form.fixing_party }}
+                                {% if form.fixing_party.errors %}<p class="mt-1 text-xs text-red-600">{{ form.fixing_party.errors|join:", " }}</p>{% endif %}
+                            </div>
+                            <div>
+                                <label for="{{ form.fixing_deadline.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                    {{ form.fixing_deadline.label }}
+                                </label>
+                                {{ form.fixing_deadline }}
+                                {% if form.fixing_deadline.errors %}<p class="mt-1 text-xs text-red-600">{{ form.fixing_deadline.errors|join:", " }}</p>{% endif %}
+                            </div>
+                        </div>
+                        <div>
+                            <label for="{{ form.pricing_formula_notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.pricing_formula_notes.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.pricing_formula_notes }}
+                            {% if form.pricing_formula_notes.errors %}<p class="mt-1 text-xs text-red-600">{{ form.pricing_formula_notes.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.total_contract_kg.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.total_contract_kg.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.total_contract_kg }}
+                            {% if form.total_contract_kg.errors %}<p class="mt-1 text-xs text-red-600">{{ form.total_contract_kg.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.assigned_to_revenda_kg.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.assigned_to_revenda_kg.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.assigned_to_revenda_kg }}
+                            {% if form.assigned_to_revenda_kg.errors %}<p class="mt-1 text-xs text-red-600">{{ form.assigned_to_revenda_kg.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+
+                    <div class="mt-4 flex items-center justify-between rounded-xl border border-[#E2E5DE] bg-white px-4 py-3">
+                        <div>
+                            <span class="block text-[11px] font-semibold uppercase tracking-wide text-[#3B473E]">Valor cedido à revenda</span>
+                            <span id="contract-calc-bags" class="text-[11px] tabular-nums text-[#5C685E]">0,00 sc (÷ 60)</span>
+                        </div>
+                        <div id="contract-calc-value" class="text-xl font-bold tabular-nums text-[#17211A]">R$ 0,00</div>
+                    </div>
+                </section>
+
+                <!-- Seção 4: Termo de Cessão / CCV (PDF) -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-file-arrow-up text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">4. Termo de Cessão / CCV</h2>
+                    </div>
+                    <div class="sr-only">
+                        {{ form.assignment_document }}
+                    </div>
+                    <div id="contract-dropzone" tabindex="0" role="button" aria-label="Anexar PDF do termo de cessão ou CCV" class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D4DDD6] bg-white px-4 py-5 text-center transition hover:border-[#5C685E] hover:bg-[#F9FAF7] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+                        <div class="flex h-9 w-9 items-center justify-center rounded-full bg-[#EEF1EC] text-[#3B473E]">
+                            <i class="fa-solid fa-cloud-arrow-up text-sm" aria-hidden="true"></i>
+                        </div>
+                        <p class="mt-2 text-xs font-semibold text-[#17211A]">Arraste o PDF do termo de cessão aqui</p>
+                        <p class="mt-0.5 text-[11px] text-[#5C685E]">ou <span class="font-semibold text-[#1E6B3C] underline">clique para selecionar</span> (PDF)</p>
+                        <div id="contract-file-preview" class="mt-2.5 hidden items-center gap-2 rounded-lg border border-[#CFE3D6] bg-white px-2.5 py-1 text-xs font-medium text-[#17211A]">
+                            <i class="fa-solid fa-file-circle-check text-[#1E6B3C]" aria-hidden="true"></i>
+                            <span id="contract-file-name"></span>
+                            <button type="button" id="contract-file-clear" class="ml-1 cursor-pointer text-red-600 hover:text-red-800" title="Remover arquivo">
+                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                    {% if form.assignment_document.errors %}<p class="mt-1 text-xs text-red-600">{{ form.assignment_document.errors|join:", " }}</p>{% endif %}
+                </section>
+
+                <div class="flex items-center justify-end gap-3 pt-1">
+                    <a href="{% url 'barter:contracts_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5C685E] transition hover:bg-[#F9FAF7]">Cancelar</a>
+                    <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
+                        Salvar contrato
+                    </button>
                 </div>
-            {% endfor %}
-        </div>
-        <div class="flex items-center justify-end gap-3 border-t border-[#E2E5DE] pt-4">
-            <a href="{% url 'barter:contracts_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Cancelar</a>
-            <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Salvar contrato</button>
+            </div>
         </div>
     </form>
 </div>
+
+<script>
+(function () {
+    const pricingSelect = document.getElementById("{{ form.pricing_type.id_for_label }}");
+    const formulaWrapper = document.getElementById("formula-fields-wrapper");
+    const priceLabelText = document.getElementById("price-label-text");
+    const priceStar = document.getElementById("price-required-star");
+
+    function syncPricingFields() {
+        if (!pricingSelect || !formulaWrapper) return;
+        const isFormula = pricingSelect.value === "formula";
+        formulaWrapper.classList.toggle("hidden", !isFormula);
+        if (priceLabelText) {
+            priceLabelText.textContent = isFormula ? "Preço de referência (opcional)" : "Preço travado por saca";
+        }
+        if (priceStar) {
+            priceStar.classList.toggle("hidden", isFormula);
+        }
+    }
+    if (pricingSelect) {
+        pricingSelect.addEventListener("change", syncPricingFields);
+        syncPricingFields();
+    }
+
+    const currencySelect = document.getElementById("{{ form.currency.id_for_label }}");
+    const assignedInput = document.getElementById("{{ form.assigned_to_revenda_kg.id_for_label }}");
+    const priceInput = document.getElementById("{{ form.price_per_bag.id_for_label }}");
+    const bagsOutput = document.getElementById("contract-calc-bags");
+    const valueOutput = document.getElementById("contract-calc-value");
+
+    const decFormatter = new Intl.NumberFormat("pt-BR", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+
+    function formatMoney(amount, currencyCode) {
+        const code = currencyCode === "USD" ? "USD" : "BRL";
+        return new Intl.NumberFormat("pt-BR", {
+            style: "currency",
+            currency: code,
+        }).format(amount);
+    }
+
+    function updateContractCalc() {
+        const kg = parseFloat((assignedInput && assignedInput.value) || "0") || 0;
+        const price = parseFloat((priceInput && priceInput.value) || "0") || 0;
+        const currencyCode = (currencySelect && currencySelect.value) || "BRL";
+        const bags = kg / 60;
+        const total = bags * price;
+        if (bagsOutput) bagsOutput.textContent = decFormatter.format(bags) + " sc (÷ 60)";
+        if (valueOutput) valueOutput.textContent = formatMoney(total, currencyCode);
+    }
+
+    if (currencySelect) currencySelect.addEventListener("change", updateContractCalc);
+    if (assignedInput) assignedInput.addEventListener("input", updateContractCalc);
+    if (priceInput) priceInput.addEventListener("input", updateContractCalc);
+    updateContractCalc();
+
+    const fileInput = document.getElementById("{{ form.assignment_document.id_for_label }}");
+    const dropzone = document.getElementById("contract-dropzone");
+    const preview = document.getElementById("contract-file-preview");
+    const fileNameEl = document.getElementById("contract-file-name");
+    const clearBtn = document.getElementById("contract-file-clear");
+
+    function renderFilePreview() {
+        if (!fileInput || !preview || !fileNameEl) return;
+        const file = fileInput.files && fileInput.files[0];
+        if (file) {
+            const kb = Math.max(1, Math.round(file.size / 1024));
+            fileNameEl.textContent = file.name + " (" + kb + " KB)";
+            preview.classList.remove("hidden");
+            preview.classList.add("inline-flex");
+        } else {
+            preview.classList.add("hidden");
+            preview.classList.remove("inline-flex");
+            fileNameEl.textContent = "";
+        }
+    }
+
+    if (dropzone && fileInput) {
+        dropzone.addEventListener("click", function (e) {
+            if (clearBtn && (e.target === clearBtn || clearBtn.contains(e.target))) return;
+            fileInput.click();
+        });
+        dropzone.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                fileInput.click();
+            }
+        });
+        dropzone.addEventListener("dragover", function (e) {
+            e.preventDefault();
+            dropzone.classList.add("border-[#1E6B3C]", "bg-[#F9FAF7]");
+        });
+        dropzone.addEventListener("dragleave", function () {
+            dropzone.classList.remove("border-[#1E6B3C]", "bg-[#F9FAF7]");
+        });
+        dropzone.addEventListener("drop", function (e) {
+            e.preventDefault();
+            dropzone.classList.remove("border-[#1E6B3C]", "bg-[#F9FAF7]");
+            if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+                fileInput.files = e.dataTransfer.files;
+                renderFilePreview();
+            }
+        });
+        fileInput.addEventListener("change", renderFilePreview);
+    }
+
+    if (clearBtn && fileInput) {
+        clearBtn.addEventListener("click", function (e) {
+            e.stopPropagation();
+            fileInput.value = "";
+            renderFilePreview();
+        });
+    }
+})();
+</script>
 {% endblock %}

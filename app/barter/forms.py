@@ -12,6 +12,7 @@ from barter.models import (
     KG_PER_BAG,
     CPR,
     BarterOrder,
+    Currency,
     TradingContract,
     TradingContractAllocation,
     TradingDelivery,
@@ -76,7 +77,8 @@ class BarterOrderForm(forms.ModelForm):
             "due_date",
             "delivery_mode",
             "delivery_unit",
-            "locked_price_per_bag_brl",
+            "currency",
+            "locked_price_per_bag",
             "package_description",
             "order_document",
         )
@@ -84,7 +86,7 @@ class BarterOrderForm(forms.ModelForm):
             "order_number": forms.TextInput(attrs={"placeholder": "Ex.: PED-2026-001"}),
             "crop_year": forms.TextInput(attrs={"placeholder": "Ex.: 2025/2026"}),
             "due_date": forms.DateInput(attrs={"type": "date"}),
-            "locked_price_per_bag_brl": forms.NumberInput(
+            "locked_price_per_bag": forms.NumberInput(
                 attrs={"step": "0.01", "min": "0.01", "placeholder": "Ex.: 120.00"}
             ),
             "package_description": forms.Textarea(
@@ -132,7 +134,7 @@ class BarterOrderForm(forms.ModelForm):
     def clean(self) -> dict:
         cleaned_data = super().clean()
         bags = cleaned_data.get("locked_bags")
-        price = cleaned_data.get("locked_price_per_bag_brl")
+        price = cleaned_data.get("locked_price_per_bag")
         if bags and price:
             locked_kg = int(
                 (bags * Decimal(KG_PER_BAG)).to_integral_value(rounding=ROUND_HALF_UP)
@@ -143,7 +145,7 @@ class BarterOrderForm(forms.ModelForm):
                 )
             else:
                 self.instance.locked_kg = locked_kg
-                self.instance.package_value_brl = (bags * price).quantize(
+                self.instance.package_value = (bags * price).quantize(
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
         return cleaned_data
@@ -160,15 +162,32 @@ class TradingContractForm(forms.ModelForm):
             "trading_cnpj",
             "contract_number",
             "delivery_location",
+            "freight_mode",
+            "delivery_start_date",
+            "delivery_end_date",
             "crop_year",
             "total_contract_kg",
             "assigned_to_revenda_kg",
-            "price_per_bag_brl",
+            "currency",
+            "pricing_type",
+            "price_per_bag",
+            "fixing_party",
+            "fixing_deadline",
+            "pricing_formula_notes",
             "assignment_type",
             "withholding_notes",
             "assignment_document",
         )
         widgets = {
+            "delivery_start_date": forms.DateInput(attrs={"type": "date"}),
+            "delivery_end_date": forms.DateInput(attrs={"type": "date"}),
+            "fixing_deadline": forms.DateInput(attrs={"type": "date"}),
+            "pricing_formula_notes": forms.Textarea(
+                attrs={
+                    "rows": 2,
+                    "placeholder": "Ex.: CBOT + prêmio Paranaguá − frete, PTAX venda D-1",
+                }
+            ),
             "withholding_notes": forms.Textarea(attrs={"rows": 2}),
         }
 
@@ -176,6 +195,7 @@ class TradingContractForm(forms.ModelForm):
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
+        self.fields["price_per_bag"].required = False
         self.fields["participant"].queryset = Participant.objects.filter(
             company=company
         ).order_by("name")
@@ -280,6 +300,7 @@ class TradingSettlementForm(forms.ModelForm):
             "settled_kg",
             "gross_amount_brl",
             "withholdings_brl",
+            "ptax_rate",
             "payment_reference",
             "payment_proof",
             "deliveries",
@@ -294,6 +315,8 @@ class TradingSettlementForm(forms.ModelForm):
         self.trading_contract = trading_contract
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
+        if trading_contract.currency != Currency.USD:
+            self.fields.pop("ptax_rate", None)
         self.fields["deliveries"].queryset = TradingDelivery.objects.filter(
             trading_contract=trading_contract
         ).order_by("-delivered_at", "-pk")
