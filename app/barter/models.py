@@ -17,6 +17,7 @@ from geomonitoring.models import FarmProperty
 from participants.models import Participant
 from receipts.models import Receipt
 from issuance_batches.models import IssuanceBatch
+from utils.identifiers import is_valid_cnpj, normalize_cnpj
 
 KG_PER_BAG = 60
 
@@ -366,6 +367,160 @@ class CPR(TimestampedModel):
         return f"CPR {self.cpr_number} ({self.participant.name})"
 
 
+
+def format_cnpj_display(value: str) -> str:
+    """Format a 14-char normalized CNPJ as XX.XXX.XXX/XXXX-XX when possible."""
+
+    normalized = normalize_cnpj(value or "")
+    if len(normalized) == 14:
+        return (
+            f"{normalized[:2]}.{normalized[2:5]}.{normalized[5:8]}/"
+            f"{normalized[8:12]}-{normalized[12:14]}"
+        )
+    return (value or "").strip()
+
+
+class TradingCompany(TimestampedModel):
+    """External grain trading counterparty registered per company."""
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        related_name="trading_companies",
+        verbose_name=_("Empresa"),
+    )
+    name = models.CharField(_("Nome / Razão Social"), max_length=200)
+    cnpj = models.CharField(_("CNPJ"), max_length=18)
+    is_active = models.BooleanField(_("Ativa"), default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_trading_companies",
+        verbose_name=_("Criado por"),
+    )
+
+    class Meta:
+        ordering = ("name", "pk")
+        verbose_name = _("trading")
+        verbose_name_plural = _("tradings")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "cnpj"),
+                name="uniq_trading_company_cnpj_per_company",
+            ),
+        ]
+
+    @property
+    def formatted_cnpj(self) -> str:
+        return format_cnpj_display(self.cnpj)
+
+    def clean(self) -> None:
+        super().clean()
+        self.name = (self.name or "").strip()
+        self.cnpj = normalize_cnpj(self.cnpj or "")
+        if not self.name:
+            raise ValidationError({"name": _("Informe o nome ou razão social da trading.")})
+        if len(self.cnpj) != 14 or not is_valid_cnpj(self.cnpj):
+            raise ValidationError({"cnpj": _("Informe um CNPJ válido.")})
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.formatted_cnpj})"
+
+
+class TradingWarehouse(TimestampedModel):
+    """Delivery warehouse / grain elevator belonging to a registered TradingCompany."""
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        related_name="trading_warehouses",
+        verbose_name=_("Empresa"),
+    )
+    trading_company = models.ForeignKey(
+        TradingCompany,
+        on_delete=models.CASCADE,
+        related_name="warehouses",
+        verbose_name=_("Trading"),
+    )
+    name = models.CharField(_("Nome do armazém / unidade"), max_length=200)
+    cda_code = models.CharField(_("Código CDA (CONAB)"), max_length=32, blank=True)
+    branch_cnpj = models.CharField(_("CNPJ da filial (opcional)"), max_length=18, blank=True)
+    city = models.CharField(_("Município"), max_length=120)
+    state = models.CharField(
+        _("UF"),
+        max_length=2,
+        choices=Unit.BrazilianState.choices,
+    )
+    address = models.CharField(_("Endereço / Rodovia"), max_length=255, blank=True)
+    contact_name = models.CharField(_("Contato / Originador"), max_length=120, blank=True)
+    contact_phone = models.CharField(_("Telefone / WhatsApp"), max_length=32, blank=True)
+    contact_email = models.EmailField(_("E-mail para NF-e / fixação"), blank=True)
+    is_active = models.BooleanField(_("Ativo"), default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_trading_warehouses",
+        verbose_name=_("Criado por"),
+    )
+
+    class Meta:
+        ordering = ("name", "city", "pk")
+        verbose_name = _("armazém da trading")
+        verbose_name_plural = _("armazéns da trading")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("trading_company", "name", "city", "state"),
+                name="uniq_warehouse_per_trading_location",
+            ),
+        ]
+
+    @property
+    def display_location(self) -> str:
+        if self.city and self.state:
+            return f"{self.name} ({self.city}/{self.state})"
+        return self.name
+
+    @property
+    def formatted_branch_cnpj(self) -> str:
+        return format_cnpj_display(self.branch_cnpj) if self.branch_cnpj else ""
+
+    def clean(self) -> None:
+        super().clean()
+        self.name = (self.name or "").strip()
+        self.cda_code = (self.cda_code or "").strip().upper()
+        self.city = (self.city or "").strip()
+        self.state = (self.state or "").strip().upper()
+        self.address = (self.address or "").strip()
+        self.contact_name = (self.contact_name or "").strip()
+        self.contact_phone = (self.contact_phone or "").strip()
+        self.contact_email = (self.contact_email or "").strip().casefold()
+        raw_branch = (self.branch_cnpj or "").strip()
+        self.branch_cnpj = normalize_cnpj(raw_branch) if raw_branch else ""
+        if self.trading_company_id and self.company_id is None:
+            self.company_id = self.trading_company.company_id
+        if self.trading_company_id and self.trading_company.company_id != self.company_id:
+            raise ValidationError({"trading_company": _("Trading e empresa devem coincidir.")})
+        if not self.name:
+            raise ValidationError({"name": _("Informe o nome do armazém.")})
+        if not self.city:
+            raise ValidationError({"city": _("Informe o município do armazém.")})
+        if not self.state:
+            raise ValidationError({"state": _("Selecione a UF do armazém.")})
+        if self.branch_cnpj and (len(self.branch_cnpj) != 14 or not is_valid_cnpj(self.branch_cnpj)):
+            raise ValidationError({"branch_cnpj": _("Informe um CNPJ de filial válido.")})
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return self.display_location
+
+
 class TradingContract(TimestampedModel):
     """Grain purchase/sale contract (CCV) at an external Trading (Producer-assigned or Revenda-owned)."""
 
@@ -433,6 +588,22 @@ class TradingContract(TimestampedModel):
         through="TradingContractAllocation",
         related_name="trading_contracts",
         verbose_name=_("Pedidos alocados"),
+    )
+    trading_company = models.ForeignKey(
+        TradingCompany,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="contracts",
+        verbose_name=_("Trading cadastrada"),
+    )
+    warehouse = models.ForeignKey(
+        TradingWarehouse,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="contracts",
+        verbose_name=_("Armazém de entrega"),
     )
     trading_name = models.CharField(_("Trading"), max_length=200)
     trading_cnpj = models.CharField(_("CNPJ da Trading"), max_length=18)
@@ -563,6 +734,23 @@ class TradingContract(TimestampedModel):
 
     def clean(self) -> None:
         super().clean()
+        if self.trading_company_id:
+            if self.trading_company.company_id != self.company_id:
+                raise ValidationError(
+                    {"trading_company": _("A trading deve pertencer à mesma empresa.")}
+                )
+            self.trading_name = self.trading_company.name
+            self.trading_cnpj = self.trading_company.cnpj
+        if self.warehouse_id:
+            if self.warehouse.company_id != self.company_id:
+                raise ValidationError(
+                    {"warehouse": _("O armazém deve pertencer à mesma empresa.")}
+                )
+            if self.trading_company_id and self.warehouse.trading_company_id != self.trading_company_id:
+                raise ValidationError(
+                    {"warehouse": _("O armazém selecionado não pertence à trading informada.")}
+                )
+            self.delivery_location = self.warehouse.display_location
         self.trading_name = (self.trading_name or "").strip()
         self.trading_cnpj = (self.trading_cnpj or "").strip()
         self.contract_number = (self.contract_number or "").strip()

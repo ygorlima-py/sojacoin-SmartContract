@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{{ trading.name }} — SojaCoin<script src="{% static 'js/barter/utils.js' %}" defer></script>
+{% endblock %}
+{% block page_title %}{{ trading.name }}{% endblock %}
+{% block page_subtitle %}
+    <p class="text-xs text-[#5C685E]">CNPJ {{ trading.formatted_cnpj }} · Gerenciamento de armazéns de entrega e contratos vinculados.</p>
+{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'barter:tradings_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] hover:bg-[#F9FAF7]">Voltar</a>
+    <a href="{% url 'barter:trading_edit' company_id=company.pk trading_id=trading.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] hover:bg-[#F9FAF7]">Editar trading</a>
+{% endblock %}
+
+{% block content %}
+<div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div class="space-y-6 lg:col-span-7">
+        <!-- Armazéns da Trading -->
+        <section class="overflow-hidden rounded-xl border border-[#E2E5DE] bg-white shadow-xs">
+            <div class="flex items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-3.5">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-warehouse text-sm text-[#3B473E]" aria-hidden="true"></i>
+                    <h2 class="text-sm font-semibold text-[#17211A]">Armazéns de entrega ({{ warehouses|length }})</h2>
+                </div>
+                {% if trading.is_active %}
+                    <span class="inline-flex rounded-full bg-[#E9F2EC] px-2.5 py-0.5 text-xs font-semibold text-[#1E6B3C]">Trading Ativa</span>
+                {% else %}
+                    <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">Trading Inativa</span>
+                {% endif %}
+            </div>
+            <div class="divide-y divide-[#E2E5DE]">
+                {% for wh in warehouses %}
+                <div class="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5 transition hover:bg-[#F9FAF7]">
+                    <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-sm font-semibold text-[#17211A]">{{ wh.name }}</span>
+                            {% if wh.is_active %}
+                                <span class="rounded-full bg-[#E9F2EC] px-2 py-0.5 text-[11px] font-semibold text-[#1E6B3C]">Ativo</span>
+                            {% else %}
+                                <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">Inativo</span>
+                            {% endif %}
+                        </div>
+                        <div class="mt-1 text-xs text-[#5C685E]">
+                            {{ wh.city }}/{{ wh.state }}
+                            {% if wh.cda_code %} · CDA: <span class="font-mono font-semibold text-[#17211A]">{{ wh.cda_code }}</span>{% endif %}
+                            {% if wh.formatted_branch_cnpj %} · Filial CNPJ: <span class="font-mono">{{ wh.formatted_branch_cnpj }}</span>{% endif %}
+                        </div>
+                        {% if wh.address %}
+                            <div class="mt-0.5 text-xs text-[#8A948B]">{{ wh.address }}</div>
+                        {% endif %}
+                        {% if wh.contact_name or wh.contact_phone or wh.contact_email %}
+                            <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5C685E]">
+                                {% if wh.contact_name %}<span><i class="fa-regular fa-user mr-1 text-[11px]" aria-hidden="true"></i>{{ wh.contact_name }}</span>{% endif %}
+                                {% if wh.contact_phone %}<span><i class="fa-solid fa-phone mr-1 text-[11px]" aria-hidden="true"></i>{{ wh.contact_phone }}</span>{% endif %}
+                                {% if wh.contact_email %}<span><i class="fa-regular fa-envelope mr-1 text-[11px]" aria-hidden="true"></i>{{ wh.contact_email }}</span>{% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <a href="{% url 'barter:warehouse_edit' company_id=company.pk trading_id=trading.pk warehouse_id=wh.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1 text-xs font-semibold text-[#17211A] hover:bg-[#F9FAF7]">
+                            Editar
+                        </a>
+                        <form method="post" class="inline">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="toggle_warehouse">
+                            <input type="hidden" name="warehouse_id" value="{{ wh.pk }}">
+                            <button type="submit" class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">
+                                {% if wh.is_active %}Inativar{% else %}Ativar{% endif %}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="px-5 py-8 text-center text-xs text-[#5C685E]">
+                    Nenhum armazém cadastrado ainda para {{ trading.name }}. Use o formulário ao lado para adicionar o primeiro armazém.
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+
+        <!-- Contratos vinculados -->
+        <section class="overflow-hidden rounded-xl border border-[#E2E5DE] bg-white shadow-xs">
+            <div class="flex items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-3.5">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-file-signature text-sm text-[#3B473E]" aria-hidden="true"></i>
+                    <h2 class="text-sm font-semibold text-[#17211A]">Contratos vinculados ({{ contracts|length }})</h2>
+                </div>
+                <a href="{% url 'barter:contract_create' company_id=company.pk %}" class="text-xs font-semibold text-[#1E6B3C] hover:underline">+ Novo contrato</a>
+            </div>
+            <div class="divide-y divide-[#E2E5DE]">
+                {% for contract in contracts %}
+                <div class="flex items-center justify-between gap-3 px-5 py-3 transition hover:bg-[#F9FAF7]">
+                    <div>
+                        <a href="{% url 'barter:contract_detail' company_id=company.pk contract_id=contract.pk %}" class="text-sm font-semibold text-[#1E6B3C] hover:underline">CCV {{ contract.contract_number }}</a>
+                        <div class="text-xs text-[#5C685E]">
+                            Safra {{ contract.crop_year }} · {{ contract.delivery_location }}
+                            {% if contract.participant %} · {{ contract.participant.name }}{% endif %}
+                        </div>
+                    </div>
+                    <div class="text-right text-xs font-semibold tabular-nums text-[#17211A]">
+                        {{ contract.assigned_to_revenda_bags }} sc
+                    </div>
+                </div>
+                {% empty %}
+                <div class="px-5 py-6 text-center text-xs text-[#8A948B]">
+                    Nenhum contrato vinculado a esta trading ainda.
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+
+    <div class="space-y-6 lg:col-span-5">
+        <!-- Resumo da Trading -->
+        <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+            <h2 class="mb-3 border-b border-[#E2E5DE] pb-2 text-sm font-semibold text-[#17211A]">Dados cadastrais</h2>
+            <dl class="space-y-2 text-xs">
+                <div class="flex justify-between gap-2">
+                    <dt class="text-[#5C685E]">Razão Social / Nome</dt>
+                    <dd class="font-semibold text-[#17211A]">{{ trading.name }}</dd>
+                </div>
+                <div class="flex justify-between gap-2">
+                    <dt class="text-[#5C685E]">CNPJ</dt>
+                    <dd class="font-mono font-semibold text-[#17211A]">{{ trading.formatted_cnpj }}</dd>
+                </div>
+            </dl>
+        </section>
+
+        <!-- Cadastrar novo armazém -->
+        <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+            <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                <i class="fa-solid fa-plus text-sm text-[#1E6B3C]" aria-hidden="true"></i>
+                <h2 class="text-sm font-semibold text-[#17211A]">Cadastrar novo armazém</h2>
+            </div>
+            {% if warehouse_form.errors %}
+                <div class="mb-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+                    Revise os campos do armazém antes de salvar.
+                </div>
+            {% endif %}
+            <form method="post" class="space-y-3">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_warehouse">
+                <div>
+                    <label for="{{ warehouse_form.name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ warehouse_form.name.label }} <span class="text-red-600">*</span>
+                    </label>
+                    {{ warehouse_form.name }}
+                    {% if warehouse_form.name.errors %}<p class="mt-1 text-xs text-red-600">{{ warehouse_form.name.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div class="sm:col-span-2">
+                        <label for="{{ warehouse_form.city.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                            {{ warehouse_form.city.label }} <span class="text-red-600">*</span>
+                        </label>
+                        {{ warehouse_form.city }}
+                        {% if warehouse_form.city.errors %}<p class="mt-1 text-xs text-red-600">{{ warehouse_form.city.errors|join:", " }}</p>{% endif %}
+                    </div>
+                    <div>
+                        <label for="{{ warehouse_form.state.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                            {{ warehouse_form.state.label }} <span class="text-red-600">*</span>
+                        </label>
+                        {{ warehouse_form.state }}
+                        {% if warehouse_form.state.errors %}<p class="mt-1 text-xs text-red-600">{{ warehouse_form.state.errors|join:", " }}</p>{% endif %}
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="{{ warehouse_form.cda_code.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                            {{ warehouse_form.cda_code.label }}
+                        </label>
+                        {{ warehouse_form.cda_code }}
+                        {% if warehouse_form.cda_code.errors %}<p class="mt-1 text-xs text-red-600">{{ warehouse_form.cda_code.errors|join:", " }}</p>{% endif %}
+                    </div>
+                    <div>
+                        <label for="{{ warehouse_form.branch_cnpj.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                            {{ warehouse_form.branch_cnpj.label }}
+                        </label>
+                        {{ warehouse_form.branch_cnpj }}
+                        {% if warehouse_form.branch_cnpj.errors %}<p class="mt-1 text-xs text-red-600">{{ warehouse_form.branch_cnpj.errors|join:", " }}</p>{% endif %}
+                    </div>
+                </div>
+                <div>
+                    <label for="{{ warehouse_form.address.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ warehouse_form.address.label }}
+                    </label>
+                    {{ warehouse_form.address }}
+                    {% if warehouse_form.address.errors %}<p class="mt-1 text-xs text-red-600">{{ warehouse_form.address.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div class="border-t border-[#E2E5DE] pt-3 space-y-3">
+                    <p class="text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">Contato da unidade</p>
+                    <div>
+                        <label for="{{ warehouse_form.contact_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                            {{ warehouse_form.contact_name.label }}
+                        </label>
+                        {{ warehouse_form.contact_name }}
+                        {% if warehouse_form.contact_name.errors %}<p class="mt-1 text-xs text-red-600">{{ warehouse_form.contact_name.errors|join:", " }}</p>{% endif %}
+                    </div>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ warehouse_form.contact_phone.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ warehouse_form.contact_phone.label }}
+                            </label>
+                            {{ warehouse_form.contact_phone }}
+                            {% if warehouse_form.contact_phone.errors %}<p class="mt-1 text-xs text-red-600">{{ warehouse_form.contact_phone.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ warehouse_form.contact_email.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ warehouse_form.contact_email.label }}
+                            </label>
+                            {{ warehouse_form.contact_email }}
+                            {% if warehouse_form.contact_email.errors %}<p class="mt-1 text-xs text-red-600">{{ warehouse_form.contact_email.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="w-full cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F]">
+                    Adicionar armazém
+                </button>
+            </form>
+        </section>
+    </div>
+</div>
+{% endblock %}

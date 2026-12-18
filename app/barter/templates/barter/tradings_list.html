@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Tradings — SojaCoin{% endblock %}
+{% block page_title %}Tradings e Armazéns{% endblock %}
+{% block page_subtitle %}
+    <p class="text-xs text-[#5C685E]">Cadastro de tradings compradoras e suas unidades armazenadoras para uso nos contratos (CCV).</p>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
+            <div class="text-xs font-medium text-[#5C685E]">Tradings cadastradas</div>
+            <div class="mt-2 text-2xl font-bold tabular-nums text-[#17211A]">{{ kpis.count }}</div>
+            <div class="mt-1 text-xs text-[#8A948B]">{{ kpis.active_count }} ativa(s)</div>
+        </div>
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
+            <div class="text-xs font-medium text-[#5C685E]">Armazéns cadastrados</div>
+            <div class="mt-2 text-2xl font-bold tabular-nums text-[#1E6B3C]">{{ kpis.warehouses_count }}</div>
+            <div class="mt-1 text-xs text-[#8A948B]">Unidades / moegas de entrega</div>
+        </div>
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
+            <div class="text-xs font-medium text-[#5C685E]">Contratos vinculados</div>
+            <div class="mt-2 text-2xl font-bold tabular-nums text-[#17211A]">{{ kpis.contracts_count }}</div>
+            <div class="mt-1 text-xs text-[#8A948B]">CCVs usando tradings cadastradas</div>
+        </div>
+    </div>
+
+    <form method="get" class="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E5DE] bg-white p-4 sm:grid-cols-4">
+        <input type="text" name="q" value="{{ q }}" placeholder="Buscar por trading, CNPJ, armazém ou cidade..." class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none sm:col-span-3">
+        <div class="flex gap-2">
+            <button type="submit" class="flex-1 cursor-pointer rounded-lg bg-[#1E6B3C] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#17552F]">Filtrar</button>
+            <a href="{% url 'barter:tradings_list' company_id=company.pk %}" class="inline-flex items-center justify-center rounded-lg border border-[#D4DDD6] px-3 py-2 text-xs font-medium text-[#5C685E] hover:bg-[#F9FAF7]">Limpar</a>
+        </div>
+    </form>
+
+    <div class="overflow-hidden rounded-xl border border-[#E2E5DE] bg-white shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-3.5">
+            <div class="flex items-center gap-2.5">
+                <h2 class="text-sm font-semibold text-[#17211A]">Tradings cadastradas</h2>
+                <span class="rounded-full bg-[#F9FAF7] px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#5C685E]">{{ tradings|length }}</span>
+            </div>
+            <a href="{% url 'barter:trading_create' company_id=company.pk %}" class="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#1E6B3C] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F]">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                <span>Cadastrar trading</span>
+            </a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-sm">
+                <thead class="bg-[#F9FAF7] text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">
+                    <tr>
+                        <th class="px-4 py-3">Trading</th>
+                        <th class="px-4 py-3">CNPJ</th>
+                        <th class="px-4 py-3 text-center">Armazéns</th>
+                        <th class="px-4 py-3 text-center">Contratos</th>
+                        <th class="px-4 py-3 text-center">Situação</th>
+                        <th class="px-4 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E2E5DE]">
+                    {% for trading in tradings %}
+                    <tr class="transition hover:bg-[#F9FAF7]">
+                        <td class="px-4 py-3.5">
+                            <a href="{% url 'barter:trading_detail' company_id=company.pk trading_id=trading.pk %}" class="font-semibold text-[#1E6B3C] hover:underline">{{ trading.name }}</a>
+                        </td>
+                        <td class="px-4 py-3.5 font-mono text-xs text-[#344238]">{{ trading.formatted_cnpj }}</td>
+                        <td class="px-4 py-3.5 text-center tabular-nums">
+                            <span class="inline-flex rounded-full bg-[#EEF1EC] px-2.5 py-0.5 text-xs font-semibold text-[#17211A]">{{ trading.warehouses_count }} armazém(ns)</span>
+                        </td>
+                        <td class="px-4 py-3.5 text-center tabular-nums text-xs font-semibold text-[#17211A]">{{ trading.contracts_count }}</td>
+                        <td class="px-4 py-3.5 text-center">
+                            {% if trading.is_active %}
+                                <span class="inline-flex rounded-full bg-[#E9F2EC] px-2.5 py-0.5 text-xs font-semibold text-[#1E6B3C]">Ativa</span>
+                            {% else %}
+                                <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">Inativa</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-4 py-3.5 text-right">
+                            <a href="{% url 'barter:trading_detail' company_id=company.pk trading_id=trading.pk %}" class="inline-flex items-center gap-1 rounded-lg border border-[#D4DDD6] px-2.5 py-1 text-xs font-semibold text-[#17211A] hover:bg-[#E9F2EC] hover:text-[#1E6B3C]">
+                                Armazéns
+                                <i class="fa-solid fa-arrow-right text-[10px]" aria-hidden="true"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="px-4 py-12 text-center text-sm text-[#5C685E]">
+                            <p>Nenhuma trading cadastrada ainda.</p>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -14,12 +14,15 @@ from barter.models import (
     CPR,
     BarterOrder,
     Currency,
+    TradingCompany,
     TradingContract,
     TradingContractAllocation,
     TradingDelivery,
     TradingSettlement,
+    TradingWarehouse,
 )
 from companies.models import Company, Unit
+from utils.identifiers import is_valid_cnpj, normalize_cnpj
 from geomonitoring.models import FarmProperty
 from participants.models import Participant
 
@@ -43,6 +46,12 @@ def _apply_tailwind_widgets(form: forms.BaseForm) -> None:
     for field in form.fields.values():
         widget = field.widget
         if isinstance(widget, forms.CheckboxSelectMultiple):
+            continue
+        if isinstance(widget, forms.CheckboxInput):
+            widget.attrs.setdefault(
+                "class",
+                "h-4 w-4 rounded border-[#D4DDD6] text-[#1E6B3C] focus:ring-[#1E6B3C]",
+            )
             continue
         if isinstance(widget, forms.FileInput):
             widget.attrs.setdefault("class", FILE_CLASS)
@@ -340,6 +349,8 @@ class TradingContractForm(forms.ModelForm):
             "contract_holder",
             "participant",
             "origin_farms",
+            "trading_company",
+            "warehouse",
             "trading_name",
             "trading_cnpj",
             "contract_number",
@@ -390,6 +401,21 @@ class TradingContractForm(forms.ModelForm):
             (TradingContract.ContractHolder.REVENDA, company_label),
         ]
         self.fields["participant"].required = False
+        self.fields["trading_company"].required = False
+        self.fields["trading_company"].empty_label = "Selecione a trading..."
+        self.fields["trading_company"].queryset = TradingCompany.objects.filter(
+            company=company, is_active=True
+        ).order_by("name")
+        self.fields["warehouse"].required = False
+        self.fields["warehouse"].empty_label = "Selecione o armazém..."
+        self.fields["warehouse"].queryset = (
+            TradingWarehouse.objects.filter(company=company, is_active=True)
+            .select_related("trading_company")
+            .order_by("name", "city")
+        )
+        self.fields["trading_name"].required = False
+        self.fields["trading_cnpj"].required = False
+        self.fields["delivery_location"].required = False
         self.fields["assignment_type"].required = False
         self.fields["crop_year"] = forms.ChoiceField(
             label=_("Safra"),
@@ -413,6 +439,26 @@ class TradingContractForm(forms.ModelForm):
 
     def clean(self) -> dict:
         cleaned_data = super().clean()
+        trading_company = cleaned_data.get("trading_company")
+        warehouse = cleaned_data.get("warehouse")
+        if trading_company is not None:
+            cleaned_data["trading_name"] = trading_company.name
+            cleaned_data["trading_cnpj"] = trading_company.cnpj
+            self.instance.trading_name = trading_company.name
+            self.instance.trading_cnpj = trading_company.cnpj
+        else:
+            if not (cleaned_data.get("trading_name") or "").strip():
+                self.add_error("trading_company", _("Selecione ou informe a Trading."))
+            if not (cleaned_data.get("trading_cnpj") or "").strip():
+                self.add_error("trading_cnpj", _("Informe o CNPJ da Trading."))
+        if warehouse is not None:
+            if trading_company is not None and warehouse.trading_company_id != trading_company.pk:
+                self.add_error("warehouse", _("O armazém selecionado não pertence à trading escolhida."))
+            else:
+                cleaned_data["delivery_location"] = warehouse.display_location
+                self.instance.delivery_location = warehouse.display_location
+        elif not (cleaned_data.get("delivery_location") or "").strip():
+            self.add_error("delivery_location", _("Selecione o armazém ou informe o local de entrega."))
         volume_unit = (cleaned_data.get("volume_unit") or "kg").strip()
         for field_name in ("total_contract_kg", "assigned_to_revenda_kg"):
             val = cleaned_data.get(field_name)
@@ -776,3 +822,127 @@ class CPRForm(forms.ModelForm):
             choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
         )
         _apply_tailwind_widgets(self)
+
+
+
+class TradingCompanyForm(forms.ModelForm):
+    """Create or edit an external Trading counterparty for the active company."""
+
+    class Meta:
+        model = TradingCompany
+        fields = ("name", "cnpj", "is_active")
+        widgets = {
+            "name": forms.TextInput(
+                attrs={"placeholder": "Ex.: Amaggi Exportação e Importação Ltda"}
+            ),
+            "cnpj": forms.TextInput(
+                attrs={"placeholder": "00.000.000/0000-00", "inputmode": "numeric"}
+            ),
+        }
+
+    def __init__(self, *args, company: Company, **kwargs) -> None:
+        self.company = company
+        super().__init__(*args, **kwargs)
+        self.instance.company = company
+        if self.instance.pk and self.instance.cnpj and not self.is_bound:
+            self.initial["cnpj"] = self.instance.formatted_cnpj
+        _apply_tailwind_widgets(self)
+
+    def clean_cnpj(self) -> str:
+        normalized = normalize_cnpj(self.cleaned_data.get("cnpj") or "")
+        if len(normalized) != 14 or not is_valid_cnpj(normalized):
+            raise ValidationError(_("Informe um CNPJ válido com 14 dígitos."))
+        qs = TradingCompany.objects.filter(company=self.company, cnpj=normalized)
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError(_("Já existe uma trading cadastrada com este CNPJ."))
+        return normalized
+
+
+class TradingWarehouseForm(forms.ModelForm):
+    """Create or edit a warehouse belonging to a TradingCompany."""
+
+    class Meta:
+        model = TradingWarehouse
+        fields = (
+            "name",
+            "city",
+            "state",
+            "cda_code",
+            "branch_cnpj",
+            "address",
+            "contact_name",
+            "contact_phone",
+            "contact_email",
+            "is_active",
+        )
+        widgets = {
+            "name": forms.TextInput(
+                attrs={"placeholder": "Ex.: Armazém Sorriso - Unidade I"}
+            ),
+            "city": forms.TextInput(attrs={"placeholder": "Ex.: Sorriso"}),
+            "cda_code": forms.TextInput(
+                attrs={"placeholder": "Ex.: CDA-123456 (opcional)"}
+            ),
+            "branch_cnpj": forms.TextInput(
+                attrs={"placeholder": "00.000.000/0000-00 (opcional)", "inputmode": "numeric"}
+            ),
+            "address": forms.TextInput(
+                attrs={"placeholder": "Ex.: Rodovia BR-163, Km 745"}
+            ),
+            "contact_name": forms.TextInput(
+                attrs={"placeholder": "Ex.: João Silva (Mesa de Grãos)"}
+            ),
+            "contact_phone": forms.TextInput(
+                attrs={"placeholder": "Ex.: (66) 99999-0000"}
+            ),
+            "contact_email": forms.EmailInput(
+                attrs={"placeholder": "Ex.: nfe.sorriso@trading.com.br"}
+            ),
+        }
+
+    def __init__(self, *args, trading_company: TradingCompany, **kwargs) -> None:
+        self.trading_company = trading_company
+        super().__init__(*args, **kwargs)
+        self.instance.trading_company = trading_company
+        self.instance.company = trading_company.company
+        self.fields["state"] = forms.ChoiceField(
+            label=_("UF"),
+            choices=[("", "Selecione a UF..."), *Unit.BrazilianState.choices],
+        )
+        if not self.instance.pk:
+            self.fields.pop("is_active", None)
+        if self.instance.pk and self.instance.branch_cnpj and not self.is_bound:
+            self.initial["branch_cnpj"] = self.instance.formatted_branch_cnpj
+        _apply_tailwind_widgets(self)
+
+    def clean_branch_cnpj(self) -> str:
+        raw = (self.cleaned_data.get("branch_cnpj") or "").strip()
+        if not raw:
+            return ""
+        normalized = normalize_cnpj(raw)
+        if len(normalized) != 14 or not is_valid_cnpj(normalized):
+            raise ValidationError(_("Informe um CNPJ de filial válido."))
+        return normalized
+
+    def clean(self) -> dict:
+        cleaned_data = super().clean()
+        name = (cleaned_data.get("name") or "").strip()
+        city = (cleaned_data.get("city") or "").strip()
+        state = (cleaned_data.get("state") or "").strip().upper()
+        if name and city and state:
+            qs = TradingWarehouse.objects.filter(
+                trading_company=self.trading_company,
+                name__iexact=name,
+                city__iexact=city,
+                state=state,
+            )
+            if self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                self.add_error(
+                    "name",
+                    _("Já existe um armazém com este nome nesta cidade para esta trading."),
+                )
+        return cleaned_data

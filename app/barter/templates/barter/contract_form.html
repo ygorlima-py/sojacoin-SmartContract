@@ -25,6 +25,13 @@
           data-total-kg-id="{{ form.total_contract_kg.id_for_label }}"
           data-assigned-kg-id="{{ form.assigned_to_revenda_kg.id_for_label }}"
           data-price-bag-id="{{ form.price_per_bag.id_for_label }}"
+          data-trading-company-id="{{ form.trading_company.id_for_label }}"
+          data-warehouse-id="{{ form.warehouse.id_for_label }}"
+          data-trading-name-id="{{ form.trading_name.id_for_label }}"
+          data-trading-cnpj-id="{{ form.trading_cnpj.id_for_label }}"
+          data-delivery-location-id="{{ form.delivery_location.id_for_label }}"
+          data-trading-quick-create-url="{% url 'barter:trading_quick_create' company_id=company.pk %}"
+          data-warehouse-quick-create-url="{% url 'barter:warehouse_quick_create' company_id=company.pk %}"
           data-document-id="{{ form.assignment_document.id_for_label }}">
         {% csrf_token %}
         <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -52,18 +59,43 @@
                             {% if form.crop_year.errors %}<p class="mt-1 text-xs text-red-600">{{ form.crop_year.errors|join:", " }}</p>{% endif %}
                         </div>
                         <div>
-                            <label for="{{ form.trading_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.trading_name.label }} <span class="text-red-600">*</span>
-                            </label>
-                            {{ form.trading_name }}
-                            {% if form.trading_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.trading_name.errors|join:", " }}</p>{% endif %}
+                            <div class="mb-1 flex items-center justify-between gap-2">
+                                <label for="{{ form.trading_company.id_for_label }}" class="block text-xs font-semibold text-[#17211A]">
+                                    Trading <span class="text-red-600">*</span>
+                                </label>
+                                <button type="button" id="open-quick-trading-btn" class="cursor-pointer text-[11px] font-semibold text-[#1E6B3C] hover:underline">
+                                    + Nova trading
+                                </button>
+                            </div>
+                            {{ form.trading_company }}
+                            {% if form.trading_company.errors %}<p class="mt-1 text-xs text-red-600">{{ form.trading_company.errors|join:", " }}</p>{% endif %}
+                            <button type="button" id="toggle-manual-trading-btn" class="mt-1.5 cursor-pointer text-[11px] font-medium text-[#5C685E] hover:text-[#17211A] hover:underline">
+                                Digitar nome/CNPJ manualmente
+                            </button>
                         </div>
                         <div>
-                            <label for="{{ form.trading_cnpj.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.trading_cnpj.label }} <span class="text-red-600">*</span>
+                            <label class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                CNPJ da Trading
                             </label>
-                            {{ form.trading_cnpj }}
-                            {% if form.trading_cnpj.errors %}<p class="mt-1 text-xs text-red-600">{{ form.trading_cnpj.errors|join:", " }}</p>{% endif %}
+                            <div id="selected-trading-cnpj-display" class="flex h-[38px] items-center rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] px-3 font-mono text-xs text-[#5C685E]">
+                                Selecione uma trading...
+                            </div>
+                        </div>
+                        <div id="manual-trading-wrapper" class="{% if form.trading_name.errors or form.trading_cnpj.errors %}grid{% else %}hidden{% endif %} sm:col-span-2 grid-cols-1 gap-3.5 rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] p-3 sm:grid-cols-2">
+                            <div>
+                                <label for="{{ form.trading_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                    {{ form.trading_name.label }} <span class="text-red-600">*</span>
+                                </label>
+                                {{ form.trading_name }}
+                                {% if form.trading_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.trading_name.errors|join:", " }}</p>{% endif %}
+                            </div>
+                            <div>
+                                <label for="{{ form.trading_cnpj.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                    {{ form.trading_cnpj.label }} <span class="text-red-600">*</span>
+                                </label>
+                                {{ form.trading_cnpj }}
+                                {% if form.trading_cnpj.errors %}<p class="mt-1 text-xs text-red-600">{{ form.trading_cnpj.errors|join:", " }}</p>{% endif %}
+                            </div>
                         </div>
                     </div>
                 </section>
@@ -153,11 +185,26 @@
                     </div>
                     <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                         <div>
-                            <label for="{{ form.delivery_location.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.delivery_location.label }} <span class="text-red-600">*</span>
-                            </label>
-                            {{ form.delivery_location }}
-                            {% if form.delivery_location.errors %}<p class="mt-1 text-xs text-red-600">{{ form.delivery_location.errors|join:", " }}</p>{% endif %}
+                            <div class="mb-1 flex items-center justify-between gap-2">
+                                <label for="{{ form.warehouse.id_for_label }}" class="block text-xs font-semibold text-[#17211A]">
+                                    Armazém de entrega <span class="text-red-600">*</span>
+                                </label>
+                                <button type="button" id="open-quick-warehouse-btn" class="cursor-pointer text-[11px] font-semibold text-[#1E6B3C] hover:underline disabled:cursor-not-allowed disabled:opacity-40">
+                                    + Novo armazém
+                                </button>
+                            </div>
+                            {{ form.warehouse }}
+                            {% if form.warehouse.errors %}<p class="mt-1 text-xs text-red-600">{{ form.warehouse.errors|join:", " }}</p>{% endif %}
+                            <button type="button" id="toggle-manual-location-btn" class="mt-1.5 cursor-pointer text-[11px] font-medium text-[#5C685E] hover:text-[#17211A] hover:underline">
+                                Outro local / entrega na fazenda (FOB)
+                            </button>
+                            <div id="manual-location-wrapper" class="mt-2 {% if not form.delivery_location.errors %}hidden{% endif %}">
+                                <label for="{{ form.delivery_location.id_for_label }}" class="mb-1 block text-[11px] font-semibold text-[#5C685E]">
+                                    {{ form.delivery_location.label }}
+                                </label>
+                                {{ form.delivery_location }}
+                                {% if form.delivery_location.errors %}<p class="mt-1 text-xs text-red-600">{{ form.delivery_location.errors|join:", " }}</p>{% endif %}
+                            </div>
                         </div>
                         <div>
                             <label for="{{ form.freight_mode.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
@@ -450,6 +497,89 @@
             </div>
         </div>
     </form>
+</div>
+
+
+<div id="trading-catalog-items" class="hidden" aria-hidden="true">
+    {% for tc in company_tradings %}
+        <span data-trading-item data-id="{{ tc.pk }}" data-name="{{ tc.name }}" data-cnpj="{{ tc.formatted_cnpj }}"></span>
+    {% endfor %}
+</div>
+<div id="warehouse-catalog-items" class="hidden" aria-hidden="true">
+    {% for wh in company_warehouses %}
+        <span data-warehouse-item data-id="{{ wh.pk }}" data-trading-id="{{ wh.trading_company_id }}" data-label="{{ wh.display_location }}"></span>
+    {% endfor %}
+</div>
+
+<!-- Modal: Cadastro Rápido de Trading -->
+<div id="quick-trading-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#17211A]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="quick-trading-title">
+    <div class="w-full max-w-md rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-lg">
+        <div class="mb-3.5 flex items-center justify-between border-b border-[#E2E5DE] pb-2.5">
+            <h3 id="quick-trading-title" class="text-sm font-semibold text-[#17211A]">Nova Trading</h3>
+            <button type="button" data-close-modal="quick-trading-modal" class="cursor-pointer text-[#5C685E] hover:text-[#17211A]" aria-label="Fechar">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div id="quick-trading-error" class="mb-3 hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"></div>
+        <div class="space-y-3">
+            <div>
+                <label for="quick-trading-name" class="mb-1 block text-xs font-semibold text-[#17211A]">Nome / Razão Social <span class="text-red-600">*</span></label>
+                <input type="text" id="quick-trading-name" placeholder="Ex.: Amaggi Exportação e Importação Ltda" class="w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+            </div>
+            <div>
+                <label for="quick-trading-cnpj" class="mb-1 block text-xs font-semibold text-[#17211A]">CNPJ <span class="text-red-600">*</span></label>
+                <input type="text" id="quick-trading-cnpj" inputmode="numeric" placeholder="00.000.000/0000-00" class="w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+            </div>
+        </div>
+        <div class="mt-4 flex items-center justify-end gap-2">
+            <button type="button" data-close-modal="quick-trading-modal" class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-3.5 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Cancelar</button>
+            <button type="button" id="save-quick-trading-btn" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Salvar trading</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Cadastro Rápido de Armazém -->
+<div id="quick-warehouse-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-[#17211A]/40 p-4" role="dialog" aria-modal="true" aria-labelledby="quick-warehouse-title">
+    <div class="w-full max-w-md rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-lg">
+        <div class="mb-3.5 flex items-center justify-between border-b border-[#E2E5DE] pb-2.5">
+            <div>
+                <h3 id="quick-warehouse-title" class="text-sm font-semibold text-[#17211A]">Novo Armazém da Trading</h3>
+                <p id="quick-warehouse-trading-label" class="mt-0.5 text-[11px] text-[#5C685E]"></p>
+            </div>
+            <button type="button" data-close-modal="quick-warehouse-modal" class="cursor-pointer text-[#5C685E] hover:text-[#17211A]" aria-label="Fechar">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+        <div id="quick-warehouse-error" class="mb-3 hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700"></div>
+        <div class="space-y-3">
+            <div>
+                <label for="quick-warehouse-name" class="mb-1 block text-xs font-semibold text-[#17211A]">Nome do armazém / unidade <span class="text-red-600">*</span></label>
+                <input type="text" id="quick-warehouse-name" placeholder="Ex.: Armazém Sorriso - Unidade I" class="w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+            </div>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div class="sm:col-span-2">
+                    <label for="quick-warehouse-city" class="mb-1 block text-xs font-semibold text-[#17211A]">Município <span class="text-red-600">*</span></label>
+                    <input type="text" id="quick-warehouse-city" placeholder="Ex.: Sorriso" class="w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+                </div>
+                <div>
+                    <label for="quick-warehouse-state" class="mb-1 block text-xs font-semibold text-[#17211A]">UF <span class="text-red-600">*</span></label>
+                    <select id="quick-warehouse-state" class="w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+                        {% for code, label in warehouse_form_states %}
+                            <option value="{{ code }}">{{ code|default:"UF..." }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+            <div>
+                <label for="quick-warehouse-cda" class="mb-1 block text-xs font-semibold text-[#17211A]">Código CDA (CONAB)</label>
+                <input type="text" id="quick-warehouse-cda" placeholder="Ex.: CDA-123456 (opcional)" class="w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+            </div>
+        </div>
+        <div class="mt-4 flex items-center justify-end gap-2">
+            <button type="button" data-close-modal="quick-warehouse-modal" class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-3.5 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Cancelar</button>
+            <button type="button" id="save-quick-warehouse-btn" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Salvar armazém</button>
+        </div>
+    </div>
 </div>
 
 <script src="{% static 'js/barter/utils.js' %}" defer></script>

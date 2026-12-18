@@ -9,9 +9,16 @@ from barter.views import (
     CPRCreateView,
     CPRDetailView,
     CPRListView,
+    TradingCompanyCreateView,
+    TradingCompanyDetailView,
+    TradingCompanyListView,
+    TradingCompanyUpdateView,
     TradingContractCreateView,
     TradingContractDetailView,
     TradingContractListView,
+    TradingQuickCreateView,
+    TradingWarehouseUpdateView,
+    WarehouseQuickCreateView,
 )
 
 app_name = "barter"
@@ -61,5 +68,40 @@ urlpatterns = [
         "company/<int:company_id>/cprs/<int:cpr_id>/",
         CPRDetailView.as_view(),
         name="cpr_detail",
+    ),
+    path(
+        "company/<int:company_id>/tradings/",
+        TradingCompanyListView.as_view(),
+        name="tradings_list",
+    ),
+    path(
+        "company/<int:company_id>/tradings/new/",
+        TradingCompanyCreateView.as_view(),
+        name="trading_create",
+    ),
+    path(
+        "company/<int:company_id>/tradings/quick-create/",
+        TradingQuickCreateView.as_view(),
+        name="trading_quick_create",
+    ),
+    path(
+        "company/<int:company_id>/tradings/warehouses/quick-create/",
+        WarehouseQuickCreateView.as_view(),
+        name="warehouse_quick_create",
+    ),
+    path(
+        "company/<int:company_id>/tradings/<int:trading_id>/",
+        TradingCompanyDetailView.as_view(),
+        name="trading_detail",
+    ),
+    path(
+        "company/<int:company_id>/tradings/<int:trading_id>/edit/",
+        TradingCompanyUpdateView.as_view(),
+        name="trading_edit",
+    ),
+    path(
+        "company/<int:company_id>/tradings/<int:trading_id>/warehouses/<int:warehouse_id>/edit/",
+        TradingWarehouseUpdateView.as_view(),
+        name="warehouse_edit",
     ),
 ]

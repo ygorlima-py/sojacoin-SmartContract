@@ -57,6 +57,24 @@
     const bagsOutput = document.getElementById("contract-calc-bags");
     const valueOutput = document.getElementById("contract-calc-value");
 
+    const tradingCompanySelect = getField("data-trading-company-id", "id_trading_company");
+    const warehouseSelect = getField("data-warehouse-id", "id_warehouse");
+    const tradingNameInput = getField("data-trading-name-id", "id_trading_name");
+    const tradingCnpjInput = getField("data-trading-cnpj-id", "id_trading_cnpj");
+    const deliveryLocationInput = getField("data-delivery-location-id", "id_delivery_location");
+    const selectedCnpjDisplay = document.getElementById("selected-trading-cnpj-display");
+    const toggleManualTradingBtn = document.getElementById("toggle-manual-trading-btn");
+    const manualTradingWrapper = document.getElementById("manual-trading-wrapper");
+    const toggleManualLocationBtn = document.getElementById("toggle-manual-location-btn");
+    const manualLocationWrapper = document.getElementById("manual-location-wrapper");
+
+    const tradingCatalogItems = document.getElementById("trading-catalog-items");
+    const warehouseCatalogItems = document.getElementById("warehouse-catalog-items");
+    const openQuickTradingBtn = document.getElementById("open-quick-trading-btn");
+    const openQuickWarehouseBtn = document.getElementById("open-quick-warehouse-btn");
+    const quickTradingModal = document.getElementById("quick-trading-modal");
+    const quickWarehouseModal = document.getElementById("quick-warehouse-modal");
+
     const intFormatter = new Intl.NumberFormat("pt-BR");
     const decFormatter = new Intl.NumberFormat("pt-BR", {
         minimumFractionDigits: 2,
@@ -379,4 +397,293 @@
         clearBtn: document.getElementById("contract-file-clear"),
         dragClasses: ["border-[#1E6B3C]", "bg-[#F9FAF7]"],
     });
+
+    function getTradingMeta(tradingId) {
+        if (!tradingCatalogItems || !tradingId) return null;
+        const el = tradingCatalogItems.querySelector('[data-trading-item][data-id="' + tradingId + '"]');
+        if (!el) return null;
+        return {
+            id: el.getAttribute("data-id") || "",
+            name: el.getAttribute("data-name") || "",
+            cnpj: el.getAttribute("data-cnpj") || "",
+        };
+    }
+
+    function getWarehousesForTrading(tradingId) {
+        if (!warehouseCatalogItems || !tradingId) return [];
+        return Array.from(
+            warehouseCatalogItems.querySelectorAll('[data-warehouse-item][data-trading-id="' + tradingId + '"]')
+        ).map(function (el) {
+            return {
+                id: el.getAttribute("data-id") || "",
+                label: el.getAttribute("data-label") || "",
+            };
+        });
+    }
+
+    function syncWarehouseDeliveryLocation() {
+        if (!warehouseSelect || !deliveryLocationInput) return;
+        const selectedOpt = warehouseSelect.options[warehouseSelect.selectedIndex];
+        if (warehouseSelect.value && selectedOpt) {
+            deliveryLocationInput.value = selectedOpt.textContent || "";
+        }
+    }
+
+    function filterWarehousesByTrading(autoSelectSingle) {
+        if (!warehouseSelect) return;
+        const tradingId = tradingCompanySelect ? (tradingCompanySelect.value || "") : "";
+        const previousVal = warehouseSelect.value || "";
+        warehouseSelect.innerHTML = "";
+
+        if (openQuickWarehouseBtn) {
+            openQuickWarehouseBtn.disabled = !tradingId;
+        }
+
+        if (!tradingId) {
+            const opt = document.createElement("option");
+            opt.value = "";
+            opt.textContent = "Selecione a trading primeiro...";
+            warehouseSelect.appendChild(opt);
+            warehouseSelect.disabled = true;
+            return;
+        }
+
+        const matching = getWarehousesForTrading(tradingId);
+        const blank = document.createElement("option");
+        blank.value = "";
+        blank.textContent = matching.length ? "Selecione o armazém..." : "Nenhum armazém cadastrado para esta trading";
+        warehouseSelect.appendChild(blank);
+
+        matching.forEach(function (wh) {
+            const opt = document.createElement("option");
+            opt.value = wh.id;
+            opt.textContent = wh.label;
+            warehouseSelect.appendChild(opt);
+        });
+
+        warehouseSelect.disabled = matching.length === 0;
+        if (matching.some(function (wh) { return wh.id === previousVal; })) {
+            warehouseSelect.value = previousVal;
+        } else if (autoSelectSingle && matching.length === 1) {
+            warehouseSelect.value = matching[0].id;
+            syncWarehouseDeliveryLocation();
+        }
+    }
+
+    function syncTradingSelection(autoSelectSingleWarehouse) {
+        if (!tradingCompanySelect) return;
+        const tradingId = tradingCompanySelect.value || "";
+        const meta = getTradingMeta(tradingId);
+        if (meta) {
+            if (selectedCnpjDisplay) {
+                selectedCnpjDisplay.textContent = meta.cnpj;
+                selectedCnpjDisplay.classList.remove("text-[#5C685E]");
+                selectedCnpjDisplay.classList.add("text-[#17211A]", "font-semibold");
+            }
+            if (tradingNameInput) tradingNameInput.value = meta.name;
+            if (tradingCnpjInput) tradingCnpjInput.value = meta.cnpj;
+        } else if (selectedCnpjDisplay) {
+            selectedCnpjDisplay.textContent = "Selecione uma trading...";
+            selectedCnpjDisplay.classList.add("text-[#5C685E]");
+            selectedCnpjDisplay.classList.remove("text-[#17211A]", "font-semibold");
+        }
+        filterWarehousesByTrading(autoSelectSingleWarehouse);
+    }
+
+    if (tradingCompanySelect) {
+        tradingCompanySelect.addEventListener("change", function () {
+            syncTradingSelection(true);
+        });
+        syncTradingSelection(false);
+    }
+
+    if (warehouseSelect) {
+        warehouseSelect.addEventListener("change", syncWarehouseDeliveryLocation);
+    }
+
+    if (toggleManualTradingBtn && manualTradingWrapper) {
+        toggleManualTradingBtn.addEventListener("click", function () {
+            const isHidden = manualTradingWrapper.classList.contains("hidden");
+            manualTradingWrapper.classList.toggle("hidden", !isHidden);
+            manualTradingWrapper.classList.toggle("grid", isHidden);
+        });
+    }
+
+    if (toggleManualLocationBtn && manualLocationWrapper) {
+        toggleManualLocationBtn.addEventListener("click", function () {
+            manualLocationWrapper.classList.toggle("hidden");
+        });
+    }
+
+    function toggleModal(modalEl, open) {
+        if (!modalEl) return;
+        modalEl.classList.toggle("hidden", !open);
+        modalEl.classList.toggle("flex", open);
+    }
+
+    document.querySelectorAll("[data-close-modal]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            const target = document.getElementById(btn.getAttribute("data-close-modal"));
+            toggleModal(target, false);
+        });
+    });
+
+    function formatErrors(errors) {
+        if (!errors || typeof errors !== "object") return "Não foi possível salvar.";
+        return Object.keys(errors).map(function (key) {
+            const val = errors[key];
+            return Array.isArray(val) ? val.join(" ") : String(val);
+        }).join(" ");
+    }
+
+    const csrfInput = formEl.querySelector("input[name='csrfmiddlewaretoken']");
+    const csrfToken = csrfInput ? csrfInput.value : "";
+
+    if (openQuickTradingBtn && quickTradingModal) {
+        const errBox = document.getElementById("quick-trading-error");
+        const nameInput = document.getElementById("quick-trading-name");
+        const cnpjInput = document.getElementById("quick-trading-cnpj");
+        const saveBtn = document.getElementById("save-quick-trading-btn");
+
+        openQuickTradingBtn.addEventListener("click", function () {
+            if (errBox) errBox.classList.add("hidden");
+            if (nameInput) nameInput.value = "";
+            if (cnpjInput) cnpjInput.value = "";
+            toggleModal(quickTradingModal, true);
+            if (nameInput) nameInput.focus();
+        });
+
+        if (saveBtn) {
+            saveBtn.addEventListener("click", async function () {
+                const url = formEl.getAttribute("data-trading-quick-create-url");
+                if (!url) return;
+                const body = new URLSearchParams();
+                body.set("name", (nameInput && nameInput.value) || "");
+                body.set("cnpj", (cnpjInput && cnpjInput.value) || "");
+                saveBtn.disabled = true;
+                try {
+                    const resp = await fetch(url, {
+                        method: "POST",
+                        headers: {
+                            "X-CSRFToken": csrfToken,
+                            "Content-Type": "application/x-www-form-urlencoded",
+                        },
+                        body: body.toString(),
+                    });
+                    const data = await resp.json();
+                    if (!resp.ok || !data.ok) {
+                        if (errBox) {
+                            errBox.textContent = formatErrors(data.errors);
+                            errBox.classList.remove("hidden");
+                        }
+                        return;
+                    }
+                    const tc = data.trading;
+                    if (tradingCatalogItems) {
+                        const span = document.createElement("span");
+                        span.setAttribute("data-trading-item", "");
+                        span.setAttribute("data-id", String(tc.id));
+                        span.setAttribute("data-name", tc.name);
+                        span.setAttribute("data-cnpj", tc.formatted_cnpj);
+                        tradingCatalogItems.appendChild(span);
+                    }
+                    if (tradingCompanySelect) {
+                        const opt = document.createElement("option");
+                        opt.value = String(tc.id);
+                        opt.textContent = tc.label;
+                        tradingCompanySelect.appendChild(opt);
+                        tradingCompanySelect.value = String(tc.id);
+                        syncTradingSelection(true);
+                    }
+                    toggleModal(quickTradingModal, false);
+                } catch (_err) {
+                    if (errBox) {
+                        errBox.textContent = "Erro de conexão ao cadastrar trading.";
+                        errBox.classList.remove("hidden");
+                    }
+                } finally {
+                    saveBtn.disabled = false;
+                }
+            });
+        }
+    }
+
+    if (openQuickWarehouseBtn && quickWarehouseModal) {
+        const errBox = document.getElementById("quick-warehouse-error");
+        const tradingLabel = document.getElementById("quick-warehouse-trading-label");
+        const nameInput = document.getElementById("quick-warehouse-name");
+        const cityInput = document.getElementById("quick-warehouse-city");
+        const stateInput = document.getElementById("quick-warehouse-state");
+        const cdaInput = document.getElementById("quick-warehouse-cda");
+        const saveBtn = document.getElementById("save-quick-warehouse-btn");
+
+        openQuickWarehouseBtn.addEventListener("click", function () {
+            const tradingId = tradingCompanySelect ? tradingCompanySelect.value : "";
+            const meta = getTradingMeta(tradingId);
+            if (!meta) return;
+            if (errBox) errBox.classList.add("hidden");
+            if (tradingLabel) tradingLabel.textContent = "Trading: " + meta.name;
+            if (nameInput) nameInput.value = "";
+            if (cityInput) cityInput.value = "";
+            if (stateInput) stateInput.value = "";
+            if (cdaInput) cdaInput.value = "";
+            toggleModal(quickWarehouseModal, true);
+            if (nameInput) nameInput.focus();
+        });
+
+        if (saveBtn) {
+            saveBtn.addEventListener("click", async function () {
+                const url = formEl.getAttribute("data-warehouse-quick-create-url");
+                const tradingId = tradingCompanySelect ? tradingCompanySelect.value : "";
+                if (!url || !tradingId) return;
+                const body = new URLSearchParams();
+                body.set("trading_company_id", tradingId);
+                body.set("name", (nameInput && nameInput.value) || "");
+                body.set("city", (cityInput && cityInput.value) || "");
+                body.set("state", (stateInput && stateInput.value) || "");
+                body.set("cda_code", (cdaInput && cdaInput.value) || "");
+                saveBtn.disabled = true;
+                try {
+                    const resp = await fetch(url, {
+                        method: "POST",
+                        headers: {
+                            "X-CSRFToken": csrfToken,
+                            "Content-Type": "application/x-www-form-urlencoded",
+                        },
+                        body: body.toString(),
+                    });
+                    const data = await resp.json();
+                    if (!resp.ok || !data.ok) {
+                        if (errBox) {
+                            errBox.textContent = formatErrors(data.errors);
+                            errBox.classList.remove("hidden");
+                        }
+                        return;
+                    }
+                    const wh = data.warehouse;
+                    if (warehouseCatalogItems) {
+                        const span = document.createElement("span");
+                        span.setAttribute("data-warehouse-item", "");
+                        span.setAttribute("data-id", String(wh.id));
+                        span.setAttribute("data-trading-id", String(wh.trading_id));
+                        span.setAttribute("data-label", wh.display_location);
+                        warehouseCatalogItems.appendChild(span);
+                    }
+                    filterWarehousesByTrading(false);
+                    if (warehouseSelect) {
+                        warehouseSelect.value = String(wh.id);
+                        syncWarehouseDeliveryLocation();
+                    }
+                    toggleModal(quickWarehouseModal, false);
+                } catch (_err) {
+                    if (errBox) {
+                        errBox.textContent = "Erro de conexão ao cadastrar armazém.";
+                        errBox.classList.remove("hidden");
+                    }
+                } finally {
+                    saveBtn.disabled = false;
+                }
+            });
+        }
+    }
 })();
