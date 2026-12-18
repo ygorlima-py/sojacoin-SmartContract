@@ -369,6 +369,7 @@ class TradingContractForm(forms.ModelForm):
             "pricing_formula_notes",
             "assignment_type",
             "withholding_notes",
+            "ccv_document",
             "assignment_document",
         )
         widgets = {
@@ -871,7 +872,10 @@ class TradingWarehouseForm(forms.ModelForm):
             "state",
             "cda_code",
             "branch_cnpj",
+            "state_registration",
             "address",
+            "latitude",
+            "longitude",
             "contact_name",
             "contact_phone",
             "contact_email",
@@ -886,10 +890,19 @@ class TradingWarehouseForm(forms.ModelForm):
                 attrs={"placeholder": "Ex.: CDA-123456 (opcional)"}
             ),
             "branch_cnpj": forms.TextInput(
-                attrs={"placeholder": "00.000.000/0000-00 (opcional)", "inputmode": "numeric"}
+                attrs={"placeholder": "00.000.000/0000-00", "inputmode": "numeric"}
+            ),
+            "state_registration": forms.TextInput(
+                attrs={"placeholder": "Ex.: 13.456.789-0"}
             ),
             "address": forms.TextInput(
                 attrs={"placeholder": "Ex.: Rodovia BR-163, Km 745"}
+            ),
+            "latitude": forms.NumberInput(
+                attrs={"step": "0.000001", "placeholder": "Ex.: -12.740500"}
+            ),
+            "longitude": forms.NumberInput(
+                attrs={"step": "0.000001", "placeholder": "Ex.: -55.712300"}
             ),
             "contact_name": forms.TextInput(
                 attrs={"placeholder": "Ex.: João Silva (Mesa de Grãos)"}
@@ -911,6 +924,9 @@ class TradingWarehouseForm(forms.ModelForm):
             label=_("UF"),
             choices=[("", "Selecione a UF..."), *Unit.BrazilianState.choices],
         )
+        self.fields["branch_cnpj"].required = True
+        self.fields["address"].required = True
+        self.fields["state_registration"].required = True
         if not self.instance.pk:
             self.fields.pop("is_active", None)
         if self.instance.pk and self.instance.branch_cnpj and not self.is_bound:

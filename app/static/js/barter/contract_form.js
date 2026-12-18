@@ -314,7 +314,9 @@
             return;
         }
 
-        const price = parseFloat((priceInput && priceInput.value) || "0") || 0;
+        const price = window.BarterUI.parseCurrencyInput
+            ? window.BarterUI.parseCurrencyInput(priceInput && priceInput.value)
+            : (parseFloat((priceInput && priceInput.value) || "0") || 0);
         const currencyCode = (currencySelect && currencySelect.value) || "BRL";
         valueOutput.textContent = window.BarterUI.formatMoney(bags * price, currencyCode);
     }
@@ -383,11 +385,55 @@
         syncTemplateFields();
     }
 
-    if (currencySelect) currencySelect.addEventListener("change", updateContractCalc);
+    if (priceInput) {
+        priceInput.type = "text";
+        priceInput.setAttribute("inputmode", "numeric");
+        const applyPriceMask = function () {
+            const code = (currencySelect && currencySelect.value) || "BRL";
+            if (priceInput.value && window.BarterUI.formatCurrencyInput) {
+                priceInput.value = window.BarterUI.formatCurrencyInput(priceInput.value, code);
+            }
+        };
+        if (priceInput.value) {
+            const initialNum = parseFloat(priceInput.value.replace(",", "."));
+            if (!isNaN(initialNum) && window.BarterUI.formatCurrencyInput) {
+                priceInput.value = window.BarterUI.formatCurrencyInput(
+                    String(Math.round(initialNum * 100)),
+                    (currencySelect && currencySelect.value) || "BRL"
+                );
+            }
+        }
+        priceInput.addEventListener("input", function () {
+            applyPriceMask();
+            updateContractCalc();
+        });
+        if (currencySelect) {
+            currencySelect.addEventListener("change", function () {
+                applyPriceMask();
+                updateContractCalc();
+            });
+        }
+        formEl.addEventListener("submit", function () {
+            if (priceInput.value && window.BarterUI.parseCurrencyInput) {
+                const numericVal = window.BarterUI.parseCurrencyInput(priceInput.value);
+                priceInput.value = numericVal > 0 ? numericVal.toFixed(2) : "";
+            }
+        });
+    } else if (currencySelect) {
+        currencySelect.addEventListener("change", updateContractCalc);
+    }
     if (totalInput) totalInput.addEventListener("input", updateContractCalc);
     if (assignedInput) assignedInput.addEventListener("input", updateContractCalc);
-    if (priceInput) priceInput.addEventListener("input", updateContractCalc);
     updateContractCalc();
+
+    window.BarterUI.initDropzone({
+        fileInput: getField("data-ccv-document-id", "id_ccv_document"),
+        dropzone: document.getElementById("ccv-dropzone"),
+        preview: document.getElementById("ccv-file-preview"),
+        fileNameEl: document.getElementById("ccv-file-name"),
+        clearBtn: document.getElementById("ccv-file-clear"),
+        dragClasses: ["border-[#1E6B3C]", "bg-[#F9FAF7]"],
+    });
 
     window.BarterUI.initDropzone({
         fileInput: getField("data-document-id", "id_assignment_document"),

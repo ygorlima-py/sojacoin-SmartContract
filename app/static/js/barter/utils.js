@@ -113,10 +113,35 @@
         initCnpjMasks();
     }
 
+    /**
+     * Format a string as BRL or USD currency mask (e.g. R$ 120,00 / US$ 24,50) from typed digits.
+     */
+    function formatCurrencyInput(value, currencyCode) {
+        const digits = String(value || "").replace(/\D/g, "");
+        if (!digits) return "";
+        const num = parseInt(digits, 10) / 100;
+        const prefix = currencyCode === "USD" ? "US$ " : "R$ ";
+        return prefix + new Intl.NumberFormat("pt-BR", {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2,
+        }).format(num);
+    }
+
+    function parseCurrencyInput(value) {
+        const raw = String(value || "").replace(/[^\d,.-]/g, "").trim();
+        if (!raw) return 0;
+        if (raw.includes(",")) {
+            return parseFloat(raw.replace(/\./g, "").replace(",", ".")) || 0;
+        }
+        return parseFloat(raw) || 0;
+    }
+
     global.BarterUI = {
         formatMoney: formatMoney,
         initDropzone: initDropzone,
         formatCnpjMask: formatCnpjMask,
         initCnpjMasks: initCnpjMasks,
+        formatCurrencyInput: formatCurrencyInput,
+        parseCurrencyInput: parseCurrencyInput,
     };
 })(window);

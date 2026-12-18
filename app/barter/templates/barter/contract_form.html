@@ -32,6 +32,7 @@
           data-delivery-location-id="{{ form.delivery_location.id_for_label }}"
           data-trading-quick-create-url="{% url 'barter:trading_quick_create' company_id=company.pk %}"
           data-warehouse-quick-create-url="{% url 'barter:warehouse_quick_create' company_id=company.pk %}"
+          data-ccv-document-id="{{ form.ccv_document.id_for_label }}"
           data-document-id="{{ form.assignment_document.id_for_label }}">
         {% csrf_token %}
         <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -462,21 +463,47 @@
                     </div>
                 </section>
 
-                <!-- Seção 4: Termo de Cessão / CCV (PDF) -->
+                <!-- Card 6: Contrato CCV (PDF) -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-file-contract text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">6. Contrato CCV (PDF)</h2>
+                    </div>
+                    <div class="sr-only">
+                        {{ form.ccv_document }}
+                    </div>
+                    <div id="ccv-dropzone" tabindex="0" role="button" aria-label="Anexar PDF do contrato CCV" class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D4DDD6] bg-white px-4 py-5 text-center transition hover:border-[#5C685E] hover:bg-[#F9FAF7] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+                        <div class="flex h-9 w-9 items-center justify-center rounded-full bg-[#EEF1EC] text-[#3B473E]">
+                            <i class="fa-solid fa-cloud-arrow-up text-sm" aria-hidden="true"></i>
+                        </div>
+                        <p class="mt-2 text-xs font-semibold text-[#17211A]">Arraste o PDF do Contrato (CCV) aqui</p>
+                        <p class="mt-0.5 text-[11px] text-[#5C685E]">ou <span class="font-semibold text-[#1E6B3C] underline">clique para selecionar</span> (PDF opcional)</p>
+                        <div id="ccv-file-preview" class="mt-2.5 hidden items-center gap-2 rounded-lg border border-[#CFE3D6] bg-white px-2.5 py-1 text-xs font-medium text-[#17211A]">
+                            <i class="fa-solid fa-file-circle-check text-[#1E6B3C]" aria-hidden="true"></i>
+                            <span id="ccv-file-name"></span>
+                            <button type="button" id="ccv-file-clear" class="ml-1 cursor-pointer text-red-600 hover:text-red-800" title="Remover arquivo">
+                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                    {% if form.ccv_document.errors %}<p class="mt-1 text-xs text-red-600">{{ form.ccv_document.errors|join:", " }}</p>{% endif %}
+                </section>
+
+                <!-- Card 7: Termo de Cessão de Crédito (PDF) -->
                 <section id="assignment-doc-section" class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
                     <div class="mb-3 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
                         <i class="fa-solid fa-file-arrow-up text-sm text-[#3B473E]" aria-hidden="true"></i>
-                        <h2 class="text-sm font-semibold text-[#17211A]">6. Termo de Cessão / CCV</h2>
+                        <h2 class="text-sm font-semibold text-[#17211A]">7. Termo de Cessão de Crédito (PDF)</h2>
                     </div>
                     <div class="sr-only">
                         {{ form.assignment_document }}
                     </div>
-                    <div id="contract-dropzone" tabindex="0" role="button" aria-label="Anexar PDF do termo de cessão ou CCV" class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D4DDD6] bg-white px-4 py-5 text-center transition hover:border-[#5C685E] hover:bg-[#F9FAF7] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+                    <div id="contract-dropzone" tabindex="0" role="button" aria-label="Anexar PDF do termo de cessão de crédito" class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D4DDD6] bg-white px-4 py-5 text-center transition hover:border-[#5C685E] hover:bg-[#F9FAF7] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
                         <div class="flex h-9 w-9 items-center justify-center rounded-full bg-[#EEF1EC] text-[#3B473E]">
                             <i class="fa-solid fa-cloud-arrow-up text-sm" aria-hidden="true"></i>
                         </div>
-                        <p class="mt-2 text-xs font-semibold text-[#17211A]">Arraste o PDF do termo de cessão aqui</p>
-                        <p class="mt-0.5 text-[11px] text-[#5C685E]">ou <span class="font-semibold text-[#1E6B3C] underline">clique para selecionar</span> (PDF)</p>
+                        <p class="mt-2 text-xs font-semibold text-[#17211A]">Arraste o PDF do termo de cessão de crédito aqui</p>
+                        <p class="mt-0.5 text-[11px] text-[#5C685E]">ou <span class="font-semibold text-[#1E6B3C] underline">clique para selecionar</span> (PDF opcional)</p>
                         <div id="contract-file-preview" class="mt-2.5 hidden items-center gap-2 rounded-lg border border-[#CFE3D6] bg-white px-2.5 py-1 text-xs font-medium text-[#17211A]">
                             <i class="fa-solid fa-file-circle-check text-[#1E6B3C]" aria-hidden="true"></i>
                             <span id="contract-file-name"></span>

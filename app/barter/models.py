@@ -448,7 +448,8 @@ class TradingWarehouse(TimestampedModel):
     )
     name = models.CharField(_("Nome do armazém / unidade"), max_length=200)
     cda_code = models.CharField(_("Código CDA (CONAB)"), max_length=32, blank=True)
-    branch_cnpj = models.CharField(_("CNPJ da filial (opcional)"), max_length=18, blank=True)
+    branch_cnpj = models.CharField(_("CNPJ da filial"), max_length=18, blank=True)
+    state_registration = models.CharField(_("Inscrição Estadual (IE)"), max_length=32, blank=True)
     city = models.CharField(_("Município"), max_length=120)
     state = models.CharField(
         _("UF"),
@@ -456,6 +457,8 @@ class TradingWarehouse(TimestampedModel):
         choices=Unit.BrazilianState.choices,
     )
     address = models.CharField(_("Endereço / Rodovia"), max_length=255, blank=True)
+    latitude = models.DecimalField(_("Latitude"), max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(_("Longitude"), max_digits=9, decimal_places=6, null=True, blank=True)
     contact_name = models.CharField(_("Contato / Originador"), max_length=120, blank=True)
     contact_phone = models.CharField(_("Telefone / WhatsApp"), max_length=32, blank=True)
     contact_email = models.EmailField(_("E-mail para NF-e / fixação"), blank=True)
@@ -492,6 +495,7 @@ class TradingWarehouse(TimestampedModel):
         super().clean()
         self.name = (self.name or "").strip()
         self.cda_code = (self.cda_code or "").strip().upper()
+        self.state_registration = (self.state_registration or "").strip().upper()
         self.city = (self.city or "").strip()
         self.state = (self.state or "").strip().upper()
         self.address = (self.address or "").strip()
@@ -510,8 +514,18 @@ class TradingWarehouse(TimestampedModel):
             raise ValidationError({"city": _("Informe o município do armazém.")})
         if not self.state:
             raise ValidationError({"state": _("Selecione a UF do armazém.")})
-        if self.branch_cnpj and (len(self.branch_cnpj) != 14 or not is_valid_cnpj(self.branch_cnpj)):
+        if not self.address:
+            raise ValidationError({"address": _("Informe o endereço do armazém.")})
+        if not self.branch_cnpj:
+            raise ValidationError({"branch_cnpj": _("Informe o CNPJ da filial.")})
+        if len(self.branch_cnpj) != 14 or not is_valid_cnpj(self.branch_cnpj):
             raise ValidationError({"branch_cnpj": _("Informe um CNPJ de filial válido.")})
+        if not self.state_registration:
+            raise ValidationError({"state_registration": _("Informe a Inscrição Estadual (IE).")})
+        if self.latitude is not None and (self.latitude < -90 or self.latitude > 90):
+            raise ValidationError({"latitude": _("A latitude deve estar entre -90 e 90.")})
+        if self.longitude is not None and (self.longitude < -180 or self.longitude > 180):
+            raise ValidationError({"longitude": _("A longitude deve estar entre -180 e 180.")})
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.full_clean()
@@ -534,6 +548,10 @@ class TradingContract(TimestampedModel):
             _("Cessão de crédito / Ordem irrevogável de pagamento"),
         )
         CPR_ENDORSEMENT = "cpr_endorsement", _("Endosso de CPR")
+        FIDUCIARY_ASSIGNMENT = (
+            "fiduciary_assignment",
+            _("Cessão fiduciária de direitos creditórios"),
+        )
 
     class PricingType(models.TextChoices):
         FIXED = "fixed", _("Preço fixo")
@@ -674,8 +692,13 @@ class TradingContract(TimestampedModel):
     withholding_notes = models.TextField(
         _("Retenções contratuais (Funrural, FETHAB/MT, FITHA/RO)"), blank=True
     )
+    ccv_document = models.FileField(
+        _("Contrato CCV (PDF)"),
+        upload_to=barter_document_upload_path,
+        blank=True,
+    )
     assignment_document = models.FileField(
-        _("Termo de cessão / CCV (PDF)"),
+        _("Termo de cessão de crédito (PDF)"),
         upload_to=barter_document_upload_path,
         blank=True,
     )

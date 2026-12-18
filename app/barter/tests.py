@@ -1099,6 +1099,9 @@ class BarterViewTests(TestCase):
                 "city": "Vilhena",
                 "state": "RO",
                 "cda_code": "CDA-RO-01",
+                "address": "Rod. BR-364, Km 12",
+                "branch_cnpj": "77.294.254/0001-94",
+                "state_registration": "123456789",
                 "contact_name": "Carlos Originador",
                 "contact_phone": "(69) 99999-1234",
                 "contact_email": "NFE.VILHENA@AMAGGI.COM.BR",
@@ -1129,6 +1132,9 @@ class BarterViewTests(TestCase):
                 "name": "Unidade Sorriso",
                 "city": "Sorriso",
                 "state": "MT",
+                "address": "Rod. BR-163, Km 745",
+                "branch_cnpj": "84046101000193",
+                "state_registration": "987654321",
             },
         )
         self.assertEqual(qc_wh_resp.status_code, 201)

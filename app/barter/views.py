@@ -995,6 +995,30 @@ class TradingCompanyDetailView(ActiveCompanyRequiredMixin, DetailView):
                 )
             return self.render_to_response(self.get_context_data(warehouse_form=wh_form))
 
+        if action == "update_warehouse":
+            wh = get_object_or_404(
+                TradingWarehouse,
+                pk=request.POST.get("warehouse_id"),
+                trading_company=self.object,
+                company=self.company,
+            )
+            wh_form = TradingWarehouseForm(
+                request.POST,
+                instance=wh,
+                trading_company=self.object,
+            )
+            if wh_form.is_valid():
+                wh_form.save()
+                messages.success(request, _("Armazém atualizado com sucesso."))
+                return redirect(
+                    "barter:trading_detail",
+                    company_id=self.company.pk,
+                    trading_id=self.object.pk,
+                )
+            return self.render_to_response(
+                self.get_context_data(warehouse_form=wh_form, editing_warehouse=wh)
+            )
+
         if action == "toggle_warehouse":
             wh = get_object_or_404(
                 TradingWarehouse,
@@ -1025,6 +1049,7 @@ class TradingCompanyDetailView(ActiveCompanyRequiredMixin, DetailView):
         ctx["warehouse_form"] = kwargs.get(
             "warehouse_form"
         ) or TradingWarehouseForm(trading_company=self.object)
+        ctx["editing_warehouse"] = kwargs.get("editing_warehouse")
         ctx["warehouses"] = self.object.warehouses.order_by("-is_active", "name", "city")
         ctx["contracts"] = self.object.contracts.select_related("participant", "warehouse").order_by("-created_at")
         return ctx
@@ -1118,7 +1143,10 @@ class WarehouseQuickCreateView(ActiveCompanyRequiredMixin, View):
                 "state": request.POST.get("state", ""),
                 "cda_code": request.POST.get("cda_code", ""),
                 "branch_cnpj": request.POST.get("branch_cnpj", ""),
+                "state_registration": request.POST.get("state_registration", ""),
                 "address": request.POST.get("address", ""),
+                "latitude": request.POST.get("latitude") or None,
+                "longitude": request.POST.get("longitude") or None,
                 "contact_name": request.POST.get("contact_name", ""),
                 "contact_phone": request.POST.get("contact_phone", ""),
                 "contact_email": request.POST.get("contact_email", ""),

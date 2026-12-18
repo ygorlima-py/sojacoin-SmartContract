@@ -1,7 +1,6 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}{% if form.instance.pk %}Editar Trading{% else %}Nova Trading{% endif %} — SojaCoin<script src="{% static 'js/barter/utils.js' %}" defer></script>
-{% endblock %}
+{% block title %}{% if form.instance.pk %}Editar Trading{% else %}Nova Trading{% endif %} — SojaCoin{% endblock %}
 {% block page_title %}{% if form.instance.pk %}Editar Trading{% else %}Nova Trading{% endif %}{% endblock %}
 {% block page_subtitle %}
     <p class="text-xs text-[#5C685E]">Cadastre os dados da trading compradora para vinculá-la aos contratos e armazéns de entrega.</p>
@@ -53,4 +52,6 @@
         </div>
     </form>
 </div>
+
+<script src="{% static 'js/barter/utils.js' %}" defer></script>
 {% endblock %}
