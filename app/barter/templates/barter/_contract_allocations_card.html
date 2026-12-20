@@ -1,0 +1,61 @@
+{# Pedidos em Barter alocados (atualizado via HTMX ao alocar sem recarregar a página) #}
+<div id="contract-allocations-card" class="rounded-xl border border-[#E2E5DE] bg-white p-5">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5">
+            <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                <i class="fa-solid fa-boxes-stacked text-sm" aria-hidden="true"></i>
+            </span>
+            <div>
+                <h2 class="text-sm font-semibold text-[#17211A]">Pedidos em Barter alocados</h2>
+                <p class="text-xs text-[#5C685E]">Define quais pacotes do produtor serão abatidos pelas liquidações deste contrato.</p>
+            </div>
+        </div>
+    </div>
+
+    {% if alloc_feedback_message %}
+        <div role="status" class="mt-3 flex items-start gap-2 rounded-lg border px-3.5 py-2.5 text-xs {% if alloc_feedback_kind == 'error' %}border-[#E9C5C1] bg-white text-[#A33C2E]{% else %}border-[#C9DFD0] bg-white text-[#1E6B3C]{% endif %}">
+            <i class="fa-solid {% if alloc_feedback_kind == 'error' %}fa-circle-exclamation{% else %}fa-circle-check{% endif %} mt-0.5 shrink-0" aria-hidden="true"></i>
+            <span>{{ alloc_feedback_message }}</span>
+        </div>
+    {% endif %}
+
+    <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+        {% for alloc in contract.allocations.all %}
+            <a href="{% url 'barter:order_detail' company_id=company.pk order_id=alloc.barter_order_id %}" class="flex items-center justify-between rounded-lg border border-[#E2E5DE] p-3 hover:bg-[#F9FAF7]">
+                <div>
+                    <div class="text-sm font-semibold text-[#1E6B3C]">Pedido {{ alloc.barter_order.order_number }}</div>
+                    <div class="text-xs text-[#5C685E]">Liquidado: {{ alloc.barter_order.settled_financial_kg }} / {{ alloc.barter_order.locked_kg }} kg</div>
+                </div>
+                <div class="text-xs font-semibold tabular-nums text-[#17211A]">Alocado: {{ alloc.allocated_kg }} kg</div>
+            </a>
+        {% empty %}
+            <p class="text-xs text-[#8A948B]">Nenhum pedido alocado ainda.</p>
+        {% endfor %}
+    </div>
+
+    <form id="alloc-order-form"
+          method="post"
+          action="{% url 'barter:contract_detail' company_id=company.pk contract_id=contract.pk %}"
+          hx-post="{% url 'barter:contract_detail' company_id=company.pk contract_id=contract.pk %}"
+          hx-target="#contract-allocations-card"
+          hx-swap="outerHTML"
+          hx-disabled-elt="find button[type='submit']"
+          class="mt-4 flex flex-wrap items-end gap-3 border-t border-[#E2E5DE] pt-4">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="allocate_order">
+        {% with form=alloc_form %}{% include "barter/_form_errors.html" %}{% endwith %}
+        <div class="min-w-[220px] flex-1">
+            <label for="{{ alloc_form.barter_order.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">Pedido</label>
+            {{ alloc_form.barter_order }}
+        </div>
+        <div class="w-48">
+            <label for="{{ alloc_form.allocated_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">Volume alocado (sc)</label>
+            {{ alloc_form.allocated_bags }}
+        </div>
+        <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#17552F] disabled:opacity-60">Alocar pedido</button>
+        <div class="w-full text-[11px] tabular-nums text-[#5C685E]">
+            Equivalente: <strong id="alloc-kg-output" class="text-[#17211A]">0 kg</strong>
+        </div>
+    </form>
+    {{ alloc_order_caps|json_script:"contract-alloc-order-caps" }}
+</div>

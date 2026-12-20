@@ -6,6 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.db.models import Sum
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -675,7 +676,18 @@ class TradingContractForm(forms.ModelForm):
 
 
 class TradingContractAllocationForm(forms.ModelForm):
-    """Allocate a BarterOrder quota to an assigned TradingContract."""
+    """Allocate a BarterOrder quota (entered in bags or kg) to an assigned TradingContract."""
+
+    allocated_bags = forms.DecimalField(
+        label=_("Volume alocado (sc)"),
+        min_value=Decimal("0.01"),
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "min": "0.01", "placeholder": "Ex.: 1000"}
+        ),
+    )
 
     class Meta:
         model = TradingContractAllocation
@@ -685,6 +697,7 @@ class TradingContractAllocationForm(forms.ModelForm):
         self.trading_contract = trading_contract
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
+        self.fields["allocated_kg"].required = False
         orders_qs = (
             BarterOrder.objects.filter(
                 company_id=trading_contract.company_id,
@@ -701,7 +714,73 @@ class TradingContractAllocationForm(forms.ModelForm):
             lambda obj: f"{obj.order_number} — {obj.participant.name}"
             + (f" ({obj.farm_property.name})" if obj.farm_property_id else "")
         )
+        self.order_available_caps = self._build_order_available_caps(orders_qs)
         _apply_tailwind_widgets(self)
+
+    def _build_order_available_caps(self, orders_qs) -> dict[str, dict[str, Any]]:
+        contract_allocated_kg = (
+            self.trading_contract.allocations.aggregate(total=Sum("allocated_kg"))["total"]
+            or 0
+        )
+        contract_remaining_kg = max(
+            0, self.trading_contract.assigned_to_revenda_kg - contract_allocated_kg
+        )
+        allocated_by_order = dict(
+            TradingContractAllocation.objects.filter(barter_order__in=orders_qs)
+            .values_list("barter_order_id")
+            .annotate(total=Sum("allocated_kg"))
+        )
+        caps: dict[str, dict[str, Any]] = {}
+        for order in orders_qs:
+            already_allocated = allocated_by_order.get(order.pk, 0) or 0
+            order_unallocated_kg = max(0, order.locked_kg - already_allocated)
+            available_kg = min(
+                order_unallocated_kg, order.pending_financial_kg, contract_remaining_kg
+            )
+            available_bags = (Decimal(available_kg) / Decimal(KG_PER_BAG)).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            caps[str(order.pk)] = {
+                "available_kg": available_kg,
+                "available_bags": str(available_bags) if available_kg > 0 else "",
+            }
+        return caps
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        bags = cleaned_data.get("allocated_bags")
+        kg = cleaned_data.get("allocated_kg")
+        order = cleaned_data.get("barter_order")
+
+        if bags is not None:
+            computed_kg = int(
+                (bags * Decimal(KG_PER_BAG)).to_integral_value(rounding=ROUND_HALF_UP)
+            )
+            if computed_kg <= 0:
+                self.add_error(
+                    "allocated_bags",
+                    _("A quantidade de sacas deve resultar em ao menos 1 kg."),
+                )
+            else:
+                cleaned_data["allocated_kg"] = computed_kg
+                self.instance.allocated_kg = computed_kg
+        elif kg:
+            self.instance.allocated_kg = kg
+        elif order is not None:
+            cap = self.order_available_caps.get(str(order.pk), {})
+            suggested_kg = int(cap.get("available_kg") or 0)
+            if suggested_kg <= 0:
+                self.add_error(
+                    "allocated_bags",
+                    _("Não há saldo disponível para alocar neste pedido ou contrato."),
+                )
+            else:
+                cleaned_data["allocated_kg"] = suggested_kg
+                self.instance.allocated_kg = suggested_kg
+        else:
+            self.add_error("allocated_bags", _("Informe o volume alocado em sacas."))
+
+        return cleaned_data
 
 
 class TradingDeliveryForm(forms.ModelForm):

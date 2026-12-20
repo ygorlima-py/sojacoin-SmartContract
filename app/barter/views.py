@@ -12,7 +12,7 @@ from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q, Sum
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.generic import CreateView, DetailView, ListView, UpdateView, View
@@ -54,6 +54,12 @@ from receipts.models import Receipt
 
 logger = logging.getLogger(__name__)
 
+
+def _is_htmx_request(request: HttpRequest) -> bool:
+    """Return whether the incoming request expects an HTMX partial swap."""
+
+    return request.headers.get("HX-Request", "").lower() == "true"
+
 _ORDER_DOC_CONTENT_TYPES = {
     ".pdf": "application/pdf",
     ".jpg": "image/jpeg",
@@ -93,11 +99,13 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
 
     for farm in contract.origin_farms.all():
         _register(farm, "Contrato (CCV)")
+    
     for alloc in contract.allocations.all():
         _register(
             alloc.barter_order.farm_property,
             f"Pedido {alloc.barter_order.order_number}",
         )
+    
     for delivery in contract.deliveries.all():
         _register(delivery.farm_property, f"Romaneio {delivery.romaneio_number}")
 
@@ -180,6 +188,7 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
             plot_status = chk.status
             plot_status_label = status_labels.get(chk.status, chk.status)
             checked_at = chk.created_at
+        
         else:
             ibama_ha = Decimal("0")
             prodes_ha = Decimal("0")
@@ -755,15 +764,45 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
 
         if action == "allocate_order":
             alloc_form = TradingContractAllocationForm(
-                request.POST, trading_contract=self.object
+                request.POST, trading_contract=self.object, auto_id="id_alloc_%s"
             )
             if alloc_form.is_valid():
                 alloc_form.save()
+                if _is_htmx_request(request):
+                    refreshed = self.get_object()
+                    fresh_form = TradingContractAllocationForm(
+                        trading_contract=refreshed, auto_id="id_alloc_%s"
+                    )
+                    return render(
+                        request,
+                        "barter/_contract_allocations_card.html",
+                        {
+                            "company": self.company,
+                            "contract": refreshed,
+                            "alloc_form": fresh_form,
+                            "alloc_order_caps": fresh_form.order_available_caps,
+                            "alloc_feedback_message": _(
+                                "Pedido alocado ao contrato com sucesso."
+                            ),
+                            "alloc_feedback_kind": "success",
+                        },
+                    )
                 messages.success(request, _("Pedido alocado ao contrato com sucesso."))
                 return redirect(
                     "barter:contract_detail",
                     company_id=self.company.pk,
                     contract_id=self.object.pk,
+                )
+            if _is_htmx_request(request):
+                return render(
+                    request,
+                    "barter/_contract_allocations_card.html",
+                    {
+                        "company": self.company,
+                        "contract": self.object,
+                        "alloc_form": alloc_form,
+                        "alloc_order_caps": alloc_form.order_available_caps,
+                    },
                 )
             return self.render_to_response(self.get_context_data(alloc_form=alloc_form))
 
@@ -887,12 +926,11 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
         contract = self.object
         ctx.setdefault(
             "alloc_form",
-            TradingContractAllocationForm(trading_contract=contract),
+            TradingContractAllocationForm(
+                trading_contract=contract, auto_id="id_alloc_%s"
+            ),
         )
-        ctx.setdefault(
-            "delivery_form",
-            TradingDeliveryForm(trading_contract=contract),
-        )
+        ctx.setdefault("delivery_form", TradingDeliveryForm(trading_contract=contract))
         ctx.setdefault("nfe_form", AttachDeliveryNFeForm())
         ctx.setdefault(
             "settlement_form",
@@ -912,6 +950,7 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                 "currency_mismatch_orders": currency_mismatch_orders,
                 "origin_farms_summary": _build_origin_farms_summary(contract),
                 "order_farm_map": order_farm_map,
+                "alloc_order_caps": ctx["alloc_form"].order_available_caps,
                 "physical_pct": _pct(
                     contract.delivered_physical_kg, contract.assigned_to_revenda_kg
                 ),

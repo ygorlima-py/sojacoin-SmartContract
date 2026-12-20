@@ -1491,3 +1491,160 @@ class BarterViewTests(TestCase):
         self.assertRedirects(self.client.get(edit_url), detail_url)
         self.assertRedirects(self.client.post(edit_url, {}), detail_url)
         self.assertRedirects(self.client.post(cancel_url), detail_url)
+
+    def test_contract_allocation_bags_and_auto_cap(self) -> None:
+        self.client.force_login(self.user)
+        order1 = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-BAG-01",
+            crop_year="2026/2027",
+            currency=Currency.BRL,
+            package_value=Decimal("120000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=timezone.localdate() + timedelta(days=60),
+            created_by=self.user,
+        )
+        order2 = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-BAG-02",
+            crop_year="2026/2027",
+            currency=Currency.BRL,
+            package_value=Decimal("60000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=30_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=timezone.localdate() + timedelta(days=60),
+            created_by=self.user,
+        )
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-BAG-01",
+            delivery_location="Vilhena/RO",
+            crop_year="2026/2027",
+            total_contract_kg=45_000,
+            assigned_to_revenda_kg=45_000,
+            currency=Currency.BRL,
+            price_per_bag=Decimal("120.00"),
+            created_by=self.user,
+        )
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        get_resp = self.client.get(detail_url)
+        self.assertEqual(get_resp.status_code, 200)
+        caps = get_resp.context["alloc_order_caps"]
+        self.assertEqual(caps[str(order1.pk)]["available_kg"], 45_000)
+        self.assertEqual(caps[str(order1.pk)]["available_bags"], "750.00")
+
+        # Allocate 500 bags -> 30,000 kg
+        post1 = self.client.post(
+            detail_url,
+            {
+                "action": "allocate_order",
+                "barter_order": order1.pk,
+                "allocated_bags": "500.00",
+            },
+        )
+        self.assertRedirects(post1, detail_url)
+        self.assertEqual(
+            TradingContractAllocation.objects.get(
+                trading_contract=contract, barter_order=order1
+            ).allocated_kg,
+            30_000,
+        )
+
+        # Allocate order2 leaving allocated_bags blank -> auto-fills remaining contract cap (15,000 kg)
+        post2 = self.client.post(
+            detail_url,
+            {
+                "action": "allocate_order",
+                "barter_order": order2.pk,
+                "allocated_bags": "",
+            },
+        )
+        self.assertRedirects(post2, detail_url)
+        self.assertEqual(
+            TradingContractAllocation.objects.get(
+                trading_contract=contract, barter_order=order2
+            ).allocated_kg,
+            15_000,
+        )
+
+    def test_contract_allocation_htmx_partial_swap(self) -> None:
+        self.client.force_login(self.user)
+        order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-HTMX-01",
+            crop_year="2026/2027",
+            currency=Currency.BRL,
+            package_value=Decimal("120000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=timezone.localdate() + timedelta(days=60),
+            created_by=self.user,
+        )
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-HTMX-01",
+            delivery_location="Vilhena/RO",
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            currency=Currency.BRL,
+            price_per_bag=Decimal("120.00"),
+            created_by=self.user,
+        )
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+
+        # Valid HTMX allocation returns partial card only (no <html> wrapper)
+        htmx_ok = self.client.post(
+            detail_url,
+            {
+                "action": "allocate_order",
+                "barter_order": order.pk,
+                "allocated_bags": "250.00",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(htmx_ok.status_code, 200)
+        self.assertTemplateUsed(htmx_ok, "barter/_contract_allocations_card.html")
+        self.assertNotContains(htmx_ok, "<html")
+        self.assertContains(htmx_ok, 'id="contract-allocations-card"')
+        self.assertContains(htmx_ok, "Pedido PED-HTMX-01")
+        self.assertContains(htmx_ok, "Alocado: 15000 kg")
+        self.assertContains(htmx_ok, "Pedido alocado ao contrato com sucesso.")
+        self.assertEqual(
+            htmx_ok.context["alloc_order_caps"][str(order.pk)]["available_kg"],
+            45_000,
+        )
+
+        # Invalid HTMX allocation exceeding cap re-renders partial card with error
+        htmx_err = self.client.post(
+            detail_url,
+            {
+                "action": "allocate_order",
+                "barter_order": order.pk,
+                "allocated_bags": "900.00",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(htmx_err.status_code, 200)
+        self.assertTemplateUsed(htmx_err, "barter/_contract_allocations_card.html")
+        self.assertNotContains(htmx_err, "<html")
+        self.assertTrue(htmx_err.context["alloc_form"].errors)

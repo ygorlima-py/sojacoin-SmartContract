@@ -1,17 +1,77 @@
 (function () {
     "use strict";
 
+    const intFormatter = new Intl.NumberFormat("pt-BR");
+
+    // 1. Auto-fill allocation bags from selected BarterOrder and preview kg equivalent
+    //    Re-runs automatically after HTMX swaps #contract-allocations-card.
+    function initAllocOrderForm() {
+        const allocForm = document.getElementById("alloc-order-form");
+        if (!allocForm || allocForm.dataset.allocBound === "1") return;
+        allocForm.dataset.allocBound = "1";
+
+        const allocOrderSelect = allocForm.querySelector('[name="barter_order"]');
+        const allocBagsInput = allocForm.querySelector('[name="allocated_bags"]');
+        const allocKgOutput = document.getElementById("alloc-kg-output");
+
+        let allocOrderCaps = {};
+        const capsScript = document.getElementById("contract-alloc-order-caps");
+        if (capsScript && capsScript.textContent) {
+            try {
+                allocOrderCaps = JSON.parse(capsScript.textContent) || {};
+            } catch (_err) {
+                allocOrderCaps = {};
+            }
+        }
+
+        const updateAllocKg = function () {
+            if (!allocKgOutput) return;
+            const bags = parseFloat((allocBagsInput && allocBagsInput.value) || "0") || 0;
+            const kg = Math.round(bags * 60);
+            allocKgOutput.textContent = intFormatter.format(kg) + " kg";
+        };
+
+        if (allocOrderSelect && allocBagsInput) {
+            allocOrderSelect.addEventListener("change", function () {
+                const cap = allocOrderCaps[allocOrderSelect.value];
+                if (cap && cap.available_bags) {
+                    allocBagsInput.value = cap.available_bags;
+                } else if (!allocOrderSelect.value) {
+                    allocBagsInput.value = "";
+                }
+                updateAllocKg();
+            });
+            allocBagsInput.addEventListener("input", updateAllocKg);
+
+            if (allocOrderSelect.value && !allocBagsInput.value) {
+                const cap = allocOrderCaps[allocOrderSelect.value];
+                if (cap && cap.available_bags) {
+                    allocBagsInput.value = cap.available_bags;
+                }
+            }
+            updateAllocKg();
+        }
+    }
+
+    initAllocOrderForm();
+    document.body.addEventListener("htmx:afterSwap", function (event) {
+        if (event.target && event.target.id === "contract-allocations-card") {
+            initAllocOrderForm();
+        }
+    });
+
+    // 2. Delivery form farm auto-fill and order-sale secondary NF-e toggle
     const deliveryForm = document.getElementById("delivery-form");
     if (!deliveryForm) return;
 
-    const getField = function (attr, fallbackId) {
-        const id = deliveryForm.getAttribute(attr) || fallbackId;
-        return document.getElementById(id);
+    const getDeliveryField = function (attr, nameFallback) {
+        const id = deliveryForm.getAttribute(attr);
+        return (id && document.getElementById(id)) || deliveryForm.querySelector('[name="' + nameFallback + '"]');
     };
 
-    const orderSelect = getField("data-order-id", "id_barter_order");
-    const farmSelect = getField("data-farm-id", "id_farm_property");
-    const nfeModeSelect = getField("data-nfe-mode-id", "id_nfe_operation_mode");
+    const orderSelect = getDeliveryField("data-order-id", "barter_order");
+    const farmSelect = getDeliveryField("data-farm-id", "farm_property");
+    const nfeModeSelect = getDeliveryField("data-nfe-mode-id", "nfe_operation_mode");
     const secondaryWrapper = document.getElementById("secondary-nfe-fields");
 
     let orderFarmMap = {};
