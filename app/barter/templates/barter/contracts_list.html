@@ -67,23 +67,22 @@
             <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-sm">
                 <thead class="bg-[#F9FAF7] text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">
                     <tr>
-                        <th class="px-4 py-3">CCV / Trading</th>
-                        <th class="px-4 py-3">Titular do CCV</th>
-                        <th class="px-4 py-3 text-right">Cedido</th>
-                        <th class="px-4 py-3">Romaneios & NF-e</th>
-                        <th class="px-4 py-3">Progresso (Físico × Pago)</th>
-                        <th class="px-4 py-3">Situação</th>
-                        <th class="px-4 py-3 text-right">Ações</th>
+                        <th class="px-5 py-3">CCV / Trading</th>
+                        <th class="px-5 py-3">Titular do CCV</th>
+                        <th class="px-5 py-3">Cedido</th>
+                        <th class="px-5 py-3">Progresso</th>
+                        <th class="px-5 py-3">Situação</th>
+                        <th class="px-5 py-3 text-right">Ações</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-[#E2E5DE]">
                     {% for contract in contracts %}
                     <tr class="transition hover:bg-[#F9FAF7]">
-                        <td class="px-4 py-3.5">
+                        <td class="px-5 py-3.5">
                             <a href="{% url 'barter:contract_detail' company_id=company.pk contract_id=contract.pk %}" class="font-semibold text-[#1E6B3C] hover:underline">{{ contract.contract_number }}</a>
-                            <div class="text-xs text-[#5C685E]">{{ contract.trading_name }} · {{ contract.delivery_location }} ({{ contract.freight_mode }}){% if contract.pricing_type == "formula" %} · <span class="font-medium text-amber-700">A fixar</span>{% endif %}</div>
+                            <div class="text-xs text-[#5C685E]">{{ contract.trading_name }}{% if contract.pricing_type == "formula" %} · <span class="font-medium text-amber-700">A fixar</span>{% endif %}</div>
                         </td>
-                        <td class="px-4 py-3.5">
+                        <td class="px-5 py-3.5">
                             <div class="flex items-center gap-1.5 font-medium text-[#17211A]">
                                 <span>{{ contract.holder_display }}</span>
                                 {% if contract.contract_holder == "revenda" %}
@@ -92,19 +91,11 @@
                             </div>
                             <div class="text-xs text-[#8A948B]">Safra {{ contract.crop_year }}</div>
                         </td>
-                        <td class="px-4 py-3.5 text-right tabular-nums">
+                        <td class="px-5 py-3.5 tabular-nums">
                             <div class="font-semibold text-[#17211A]">{{ contract.assigned_to_revenda_bags }} sc</div>
                             <div class="text-xs text-[#8A948B]">Total CCV: {{ contract.total_contract_bags }} sc</div>
                         </td>
-                        <td class="px-4 py-3.5">
-                            <div class="text-xs font-medium text-[#17211A]">{{ contract.deliveries_count }} romaneio(s)</div>
-                            {% if contract.mismatch_nfe_count %}
-                                <span class="mt-1 inline-flex rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">{{ contract.mismatch_nfe_count }} divergência(s) NF-e</span>
-                            {% elif contract.pending_nfe_count %}
-                                <span class="mt-1 inline-flex rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">{{ contract.pending_nfe_count }} NF-e pendente(s)</span>
-                            {% endif %}
-                        </td>
-                        <td class="px-4 py-3.5">
+                        <td class="px-5 py-3.5">
                             <div class="w-40 space-y-1.5">
                                 <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]" title="Físico: {{ contract.physical_pct }}%">
                                     <div class="h-full rounded-full bg-sky-600" style="width: {{ contract.physical_pct }}%"></div>
@@ -118,7 +109,7 @@
                                 </div>
                             </div>
                         </td>
-                        <td class="px-4 py-3.5">
+                        <td class="px-5 py-3.5">
                             <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold
                                 {% if contract.status == settled %}bg-[#E9F2EC] text-[#1E6B3C]
                                 {% elif contract.status == delivered or contract.status == partial_delivery %}bg-sky-50 text-sky-700
@@ -127,7 +118,7 @@
                                 {{ contract.get_status_display }}
                             </span>
                         </td>
-                        <td class="px-4 py-3.5 text-right">
+                        <td class="px-5 py-3.5 text-right">
                             <a href="{% url 'barter:contract_detail' company_id=company.pk contract_id=contract.pk %}" class="inline-flex items-center gap-1 rounded-lg border border-[#D4DDD6] px-2.5 py-1.5 text-xs font-semibold text-[#17211A] transition hover:bg-[#E9F2EC] hover:text-[#1E6B3C]">
                                 Gerenciar
                                 <i class="fa-solid fa-chevron-right text-[10px]" aria-hidden="true"></i>
@@ -136,7 +127,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="7" class="px-6 py-12 text-center">
+                        <td colspan="6" class="px-6 py-12 text-center">
                             <div class="mx-auto max-w-sm space-y-2">
                                 <i class="fa-solid fa-file-signature text-2xl text-[#8A948B]" aria-hidden="true"></i>
                                 <div class="text-sm font-semibold text-[#17211A]">Nenhum contrato na Trading cadastrado</div>
