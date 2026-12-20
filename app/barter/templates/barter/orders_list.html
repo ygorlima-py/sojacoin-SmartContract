@@ -155,7 +155,7 @@
                                 {% if order.status == 'active' or order.status == 'settled' %}bg-[#E9F2EC] text-[#1E6B3C]
                                 {% elif order.status == 'partial_delivery' %}bg-sky-50 text-sky-700
                                 {% elif order.status == 'defaulted' %}bg-red-50 text-red-700
-                                {% elif order.status == 'canceled' %}bg-slate-100 text-slate-600
+                                {% elif order.status == 'canceled' %}border border-red-200 bg-white text-red-700
                                 {% else %}bg-[#F9FAF7] text-[#5C685E] border border-[#E2E5DE]{% endif %}">
                                 {{ order.get_status_display }}
                             </span>
