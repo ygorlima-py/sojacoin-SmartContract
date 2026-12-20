@@ -61,9 +61,16 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
                 "farm": farm,
                 "sources": [],
                 "plots_count": 0,
+                "total_area_ha": Decimal("0"),
                 "worst_status": "",
                 "worst_status_label": "Sem análise de talhão",
+                "last_checked_at": None,
+                "ibama_overlap_ha": Decimal("0"),
+                "prodes_overlap_ha": Decimal("0"),
+                "indigenous_overlap_ha": Decimal("0"),
+                "conservation_overlap_ha": Decimal("0"),
                 "car_hits": [],
+                "plots": [],
             },
         )
         if source_label not in entry["sources"]:
@@ -84,18 +91,21 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
 
     farm_ids = list(farms_by_id.keys())
     plots = list(
-        FieldPlot.objects.filter(farm_property_id__in=farm_ids).only(
-            "id", "farm_property_id", "name"
-        )
+        FieldPlot.objects.filter(farm_property_id__in=farm_ids)
+        .only("id", "farm_property_id", "name", "area_ha")
+        .order_by("name", "id")
     )
     plot_to_farm: dict[int, int] = {}
     for plot in plots:
         if plot.farm_property_id in farms_by_id:
-            farms_by_id[plot.farm_property_id]["plots_count"] += 1
+            entry = farms_by_id[plot.farm_property_id]
+            entry["plots_count"] += 1
+            if plot.area_ha:
+                entry["total_area_ha"] += plot.area_ha
             plot_to_farm[plot.id] = plot.farm_property_id
 
+    latest_checks_by_plot: dict[int, ComplianceCheck] = {}
     if plot_to_farm:
-        latest_checks_by_plot: dict[int, ComplianceCheck] = {}
         checks = (
             ComplianceCheck.objects.filter(field_plot_id__in=list(plot_to_farm.keys()))
             .order_by("field_plot_id", "-created_at", "-id")
@@ -104,21 +114,40 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
             if chk.field_plot_id and chk.field_plot_id not in latest_checks_by_plot:
                 latest_checks_by_plot[chk.field_plot_id] = chk
 
-        severity = {
-            ComplianceCheck.Status.CLEAN: 1,
-            ComplianceCheck.Status.WARNING: 2,
-            ComplianceCheck.Status.BLOCKED: 3,
-        }
-        status_labels = dict(ComplianceCheck.Status.choices)
-        car_hits_by_farm: dict[int, dict[str, Decimal]] = {fid: {} for fid in farm_ids}
+    severity = {
+        ComplianceCheck.Status.CLEAN: 1,
+        ComplianceCheck.Status.WARNING: 2,
+        ComplianceCheck.Status.BLOCKED: 3,
+    }
+    status_labels = dict(ComplianceCheck.Status.choices)
+    car_hits_by_farm: dict[int, dict[str, Decimal]] = {fid: {} for fid in farm_ids}
 
-        for plot_id, chk in latest_checks_by_plot.items():
-            fid = plot_to_farm[plot_id]
-            entry = farms_by_id[fid]
+    for plot in plots:
+        fid = plot_to_farm.get(plot.id)
+        if fid is None:
+            continue
+        entry = farms_by_id[fid]
+        chk = latest_checks_by_plot.get(plot.id)
+        plot_car_map: dict[str, Decimal] = {}
+
+        if chk is not None:
             cur = entry["worst_status"]
             if severity.get(chk.status, 0) > severity.get(cur, 0):
                 entry["worst_status"] = chk.status
                 entry["worst_status_label"] = status_labels.get(chk.status, chk.status)
+            if entry["last_checked_at"] is None or chk.created_at > entry["last_checked_at"]:
+                entry["last_checked_at"] = chk.created_at
+
+            ibama_ha = chk.ibama_overlap_ha or Decimal("0")
+            prodes_ha = chk.prodes_overlap_ha or Decimal("0")
+            indigenous_ha = chk.indigenous_overlap_ha or Decimal("0")
+            conservation_ha = chk.conservation_overlap_ha or Decimal("0")
+
+            entry["ibama_overlap_ha"] += ibama_ha
+            entry["prodes_overlap_ha"] += prodes_ha
+            entry["indigenous_overlap_ha"] += indigenous_ha
+            entry["conservation_overlap_ha"] += conservation_ha
+
             hits = (chk.details_json or {}).get("hits") or []
             for hit in hits:
                 if hit.get("layer") != "car":
@@ -130,14 +159,46 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
                     ha = Decimal(str(hit.get("overlap_ha") or "0"))
                 except Exception:
                     ha = Decimal("0")
-                prev = car_hits_by_farm[fid].get(ext_id, Decimal("0"))
-                car_hits_by_farm[fid][ext_id] = prev + ha
+                car_hits_by_farm[fid][ext_id] = car_hits_by_farm[fid].get(ext_id, Decimal("0")) + ha
+                plot_car_map[ext_id] = plot_car_map.get(ext_id, Decimal("0")) + ha
 
-        for fid, car_map in car_hits_by_farm.items():
-            farms_by_id[fid]["car_hits"] = [
-                {"car_code": code, "overlap_ha": ha}
-                for code, ha in sorted(car_map.items(), key=lambda item: item[1], reverse=True)
-            ]
+            plot_status = chk.status
+            plot_status_label = status_labels.get(chk.status, chk.status)
+            checked_at = chk.created_at
+        else:
+            ibama_ha = Decimal("0")
+            prodes_ha = Decimal("0")
+            indigenous_ha = Decimal("0")
+            conservation_ha = Decimal("0")
+            plot_status = ""
+            plot_status_label = "Sem análise"
+            checked_at = None
+
+        entry["plots"].append(
+            {
+                "plot": plot,
+                "status": plot_status,
+                "status_label": plot_status_label,
+                "checked_at": checked_at,
+                "ibama_overlap_ha": ibama_ha,
+                "prodes_overlap_ha": prodes_ha,
+                "indigenous_overlap_ha": indigenous_ha,
+                "conservation_overlap_ha": conservation_ha,
+                "has_public_overlap": (
+                    ibama_ha > 0 or prodes_ha > 0 or indigenous_ha > 0 or conservation_ha > 0
+                ),
+                "car_hits": [
+                    {"car_code": code, "overlap_ha": ha}
+                    for code, ha in sorted(plot_car_map.items(), key=lambda pair: pair[1], reverse=True)
+                ],
+            }
+        )
+
+    for fid, car_map in car_hits_by_farm.items():
+        farms_by_id[fid]["car_hits"] = [
+            {"car_code": code, "overlap_ha": ha}
+            for code, ha in sorted(car_map.items(), key=lambda item: item[1], reverse=True)
+        ]
 
     return list(farms_by_id.values())
 

@@ -169,14 +169,6 @@ class BarterOrder(TimestampedModel):
         return "US$" if self.currency == Currency.USD else "R$"
 
     @property
-    def holder_display(self) -> str:
-        if self.contract_holder == self.ContractHolder.REVENDA:
-            return (self.company.trade_name or self.company.legal_name) if self.company_id else _("Própria Revenda")
-        if self.participant_id:
-            return self.participant.name
-        return "-"
-
-    @property
     def locked_bags(self) -> Decimal:
         return kg_to_bags(self.locked_kg)
 
@@ -733,6 +725,14 @@ class TradingContract(TimestampedModel):
     @property
     def currency_symbol(self) -> str:
         return "US$" if self.currency == Currency.USD else "R$"
+
+    @property
+    def holder_display(self) -> str:
+        if self.contract_holder == self.ContractHolder.REVENDA:
+            return (self.company.trade_name or self.company.legal_name) if self.company_id else _("Própria Revenda")
+        if self.participant_id:
+            return self.participant.name
+        return "-"
 
     @property
     def total_contract_bags(self) -> Decimal:

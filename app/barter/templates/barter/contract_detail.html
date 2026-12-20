@@ -4,15 +4,7 @@
 <script src="{% static 'js/barter/contract_detail.js' %}" defer></script>
 {% endblock %}
 {% block page_title %}Contrato {{ contract.contract_number }} — {{ contract.trading_name }}{% endblock %}
-{% block page_subtitle %}
-    <p class="text-xs text-[#5C685E]">
-        Titular: {{ contract.holder_display }}{% if contract.contract_holder == "revenda" %} (Revenda){% endif %} · {{ contract.delivery_location }} ({{ contract.get_freight_mode_display }}) · Safra {{ contract.crop_year }}
-        · {% if contract.price_per_bag %}{{ contract.currency_symbol }} {{ contract.price_per_bag|floatformat:2 }}/sc{% else %}Preço a fixar{% endif %} ({{ contract.currency }})
-        {% if contract.delivery_start_date or contract.delivery_end_date %}
-            · Janela: {{ contract.delivery_start_date|date:"d/m/Y"|default:"?" }} a {{ contract.delivery_end_date|date:"d/m/Y"|default:"?" }}
-        {% endif %}
-    </p>
-{% endblock %}
+{% block page_subtitle %}{% endblock %}
 
 {% block header_actions %}
     <a href="{% url 'barter:contracts_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] hover:bg-[#F9FAF7]">Voltar</a>
@@ -30,6 +22,63 @@
         </div>
     </div>
     {% endif %}
+
+    <!-- Resumo do Contrato -->
+    <div class="rounded-xl border border-[#E2E5DE] bg-white p-5">
+        <div class="mb-4 flex items-center gap-2.5">
+            <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                <i class="fa-solid fa-file-contract text-sm" aria-hidden="true"></i>
+            </span>
+            <div>
+                <h2 class="text-sm font-semibold text-[#17211A]">Resumo do Contrato</h2>
+                <p class="text-xs text-[#5C685E]">Dados comerciais, entrega e vigência do CCV {{ contract.contract_number }}.</p>
+            </div>
+        </div>
+        <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Titular</dt>
+                <dd class="mt-1 text-xs font-semibold text-[#17211A]">
+                    {% if contract.holder_display and contract.holder_display != "-" %}
+                        {{ contract.holder_display }}{% if contract.contract_holder == "revenda" %} (Revenda){% endif %}
+                    {% else %}
+                        <span class="font-normal italic text-[#8A948B]">Não informado</span>
+                    {% endif %}
+                </dd>
+            </div>
+            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Local de entrega</dt>
+                <dd class="mt-1 text-xs font-semibold text-[#17211A]">
+                    {% if contract.delivery_location %}{{ contract.delivery_location }}{% else %}<span class="font-normal italic text-[#8A948B]">Não informado</span>{% endif %}
+                </dd>
+            </div>
+            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Modalidade de frete</dt>
+                <dd class="mt-1 text-xs font-semibold text-[#17211A]">{{ contract.get_freight_mode_display }}</dd>
+            </div>
+            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Safra</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">{{ contract.crop_year }}</dd>
+            </div>
+            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Preço / Moeda</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
+                    {% if contract.price_per_bag %}{{ contract.currency_symbol }} {{ contract.price_per_bag|floatformat:2 }}/sc{% else %}Preço a fixar{% endif %}
+                    <span class="font-normal text-[#5C685E]">({{ contract.currency }})</span>
+                </dd>
+            </div>
+            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Janela de entrega</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
+                    {% if contract.delivery_start_date or contract.delivery_end_date %}
+                        {{ contract.delivery_start_date|date:"d/m/Y"|default:"?" }} a {{ contract.delivery_end_date|date:"d/m/Y"|default:"?" }}
+                    {% else %}
+                        <span class="font-normal italic text-[#8A948B]">Não informada</span>
+                    {% endif %}
+                </dd>
+            </div>
+        </dl>
+    </div>
+
     <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
             <div class="text-xs font-medium text-[#5C685E]">Cedido à revenda</div>
@@ -79,53 +128,236 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
                 <h2 class="text-sm font-semibold text-[#17211A]">Origem, Fazendas (CAR) & Compliance Socioambiental</h2>
-                <p class="text-xs text-[#5C685E]">
-                    {% if contract.contract_holder == "revenda" %}
+                {% if contract.contract_holder == "revenda" %}
+                    <p class="text-xs text-[#5C685E]">
                         Contrato no CNPJ da Revenda ({{ contract.holder_display }}): rastreabilidade consolidada das fazendas declaradas, pedidos alocados e romaneios.
-                    {% else %}
-                        Produtor titular: <strong>{{ contract.participant.name }}</strong>{% if contract.participant.email %} · {{ contract.participant.email }}{% endif %}. Dados puxados das fazendas e talhões cadastrados.
-                    {% endif %}
-                </p>
+                    </p>
+                {% endif %}
             </div>
         </div>
         {% if origin_farms_summary %}
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div class="grid grid-cols-1 gap-4">
                 {% for item in origin_farms_summary %}
-                    <div class="rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] p-3.5 text-xs space-y-1.5">
-                        <div class="flex items-start justify-between gap-2">
-                            <div>
-                                <div class="font-semibold text-[#17211A]">{{ item.farm.name }}</div>
+                    <div class="overflow-hidden rounded-xl border border-[#E2E5DE] bg-white">
+                        <!-- Cabeçalho da propriedade -->
+                        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-3.5">
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="text-sm font-semibold text-[#17211A]">{{ item.farm.name }}</h3>
+                                    {% if item.last_checked_at %}
+                                        <span class="text-[11px] text-[#8A948B]">· Última análise: {{ item.last_checked_at|date:"d/m/Y H:i" }}</span>
+                                    {% endif %}
+                                </div>
                                 {% if item.farm.participant %}
-                                    <div class="text-[#5C685E]">Produtor: {{ item.farm.participant.name }}</div>
+                                    <p class="mt-0.5 flex items-center gap-1.5 text-xs text-[#5C685E]">
+                                        <i class="fa-regular fa-user text-[11px] text-[#8A948B]" aria-hidden="true"></i>
+                                        <span>{{ item.farm.participant.name }}</span>
+                                    </p>
                                 {% endif %}
                             </div>
-                            <span class="inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold
-                                {% if item.worst_status == 'clean' %}bg-[#E9F2EC] text-[#1E6B3C]
-                                {% elif item.worst_status == 'warning' %}bg-amber-50 text-amber-800
-                                {% elif item.worst_status == 'blocked' %}bg-red-50 text-red-700
-                                {% else %}bg-slate-100 text-slate-600{% endif %}">
-                                {{ item.worst_status_label }}
-                            </span>
+                            <div class="flex items-center gap-2">
+                                <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold
+                                    {% if item.worst_status == 'clean' %}bg-[#E9F2EC] text-[#1E6B3C]
+                                    {% elif item.worst_status == 'warning' %}bg-amber-50 text-amber-800
+                                    {% elif item.worst_status == 'blocked' %}bg-red-50 text-red-700
+                                    {% else %}bg-slate-100 text-slate-600{% endif %}">
+                                    <span class="h-1.5 w-1.5 rounded-full
+                                        {% if item.worst_status == 'clean' %}bg-[#1E6B3C]
+                                        {% elif item.worst_status == 'warning' %}bg-amber-500
+                                        {% elif item.worst_status == 'blocked' %}bg-red-500
+                                        {% else %}bg-slate-400{% endif %}"></span>
+                                    {{ item.worst_status_label }}
+                                </span>
+                                {% if item.farm.company_id == company.pk %}
+                                    <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=item.farm.pk %}"
+                                       class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#17211A] hover:bg-[#F9FAF7]">
+                                        <span>Ver propriedade</span>
+                                        <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-[#5C685E]" aria-hidden="true"></i>
+                                    </a>
+                                {% endif %}
+                            </div>
                         </div>
-                        <div class="text-[#17211A]">
-                            <strong>CAR oficial:</strong>
-                            {% if item.farm.car_code %}{{ item.farm.car_code }} ({{ item.farm.get_car_status_display }}){% else %}<span class="text-[#8A948B]">Não informado</span>{% endif %}
-                        </div>
-                        <div class="text-[#5C685E]">
-                            IE: {{ item.farm.state_registration|default:"Não informada" }}
-                            {% if item.farm.municipality %} · {{ item.farm.municipality }}/{{ item.farm.state_uf }}{% endif %}
-                            · {{ item.plots_count }} talhão(ões)
-                        </div>
-                        {% if item.car_hits %}
-                            <div class="text-[11px] text-[#5C685E]">
-                                <strong>CARs nos talhões (SICAR):</strong>
-                                {% for hit in item.car_hits %}
-                                    {{ hit.car_code }} ({{ hit.overlap_ha|floatformat:2 }} ha){% if not forloop.last %}, {% endif %}
+
+                        <!-- Corpo estruturado -->
+                        <div class="space-y-4 p-5">
+                            <!-- Dados cadastrais da propriedade -->
+                            <div class="grid grid-cols-1 gap-3 lg:grid-cols-12">
+                                <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 lg:col-span-5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">CAR oficial</span>
+                                        {% if item.farm.car_code %}
+                                            <span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold
+                                                {% if item.farm.car_status == 'active' %}bg-[#E9F2EC] text-[#1E6B3C]
+                                                {% elif item.farm.car_status == 'pending' %}bg-amber-50 text-amber-800
+                                                {% elif item.farm.car_status == 'suspended' or item.farm.car_status == 'cancelled' %}bg-red-50 text-red-700
+                                                {% else %}bg-slate-100 text-slate-700{% endif %}">
+                                                {{ item.farm.get_car_status_display }}
+                                            </span>
+                                        {% endif %}
+                                    </div>
+                                    {% if item.farm.car_code %}
+                                        <div class="mt-1 break-all font-mono text-[11px] font-medium text-[#17211A] select-all">{{ item.farm.car_code }}</div>
+                                    {% else %}
+                                        <div class="mt-1 text-xs italic text-[#8A948B]">Não informado</div>
+                                    {% endif %}
+                                </div>
+                                <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-7">
+                                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Inscrição Estadual</dt>
+                                        <dd class="mt-1 font-mono text-xs font-medium text-[#17211A]">{{ item.farm.state_registration|default:"Não informada" }}</dd>
+                                    </div>
+                                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Município / UF</dt>
+                                        <dd class="mt-1 text-xs font-medium text-[#17211A]">
+                                            {% if item.farm.municipality %}{{ item.farm.municipality }}/{{ item.farm.state_uf }}{% else %}<span class="font-normal italic text-[#8A948B]">Não informado</span>{% endif %}
+                                        </dd>
+                                    </div>
+                                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Talhões / Área</dt>
+                                        <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
+                                            {{ item.plots_count }} <span class="font-normal text-[#5C685E]">talh{{ item.plots_count|pluralize:"ão,ões" }}</span>
+                                            {% if item.total_area_ha %}
+                                                <span class="font-normal text-[#8A948B]">·</span> {{ item.total_area_ha|floatformat:2 }} ha
+                                            {% endif %}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </div>
+
+                            <!-- Resumo das bases públicas -->
+                            <div>
+                                <div class="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Verificação nas bases públicas</div>
+                                <dl class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                                    <div class="rounded-lg border {% if item.ibama_overlap_ha > 0 %}border-red-200 bg-red-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">IBAMA · Embargo</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.ibama_overlap_ha > 0 %}text-red-700{% elif item.last_checked_at %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                            {% if item.ibama_overlap_ha > 0 %}{{ item.ibama_overlap_ha|floatformat:2 }} ha{% elif item.last_checked_at %}Nada consta{% else %}Sem análise{% endif %}
+                                        </dd>
+                                    </div>
+                                    <div class="rounded-lg border {% if item.prodes_overlap_ha > 0 %}border-amber-200 bg-amber-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">PRODES · Desmat.</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.prodes_overlap_ha > 0 %}text-amber-800{% elif item.last_checked_at %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                            {% if item.prodes_overlap_ha > 0 %}{{ item.prodes_overlap_ha|floatformat:2 }} ha{% elif item.last_checked_at %}Nada consta{% else %}Sem análise{% endif %}
+                                        </dd>
+                                    </div>
+                                    <div class="rounded-lg border {% if item.indigenous_overlap_ha > 0 %}border-red-200 bg-red-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">FUNAI · Terra Indíg.</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.indigenous_overlap_ha > 0 %}text-red-700{% elif item.last_checked_at %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                            {% if item.indigenous_overlap_ha > 0 %}{{ item.indigenous_overlap_ha|floatformat:2 }} ha{% elif item.last_checked_at %}Nada consta{% else %}Sem análise{% endif %}
+                                        </dd>
+                                    </div>
+                                    <div class="rounded-lg border {% if item.conservation_overlap_ha > 0 %}border-amber-200 bg-amber-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">ICMBio · Unid. Cons.</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.conservation_overlap_ha > 0 %}text-amber-800{% elif item.last_checked_at %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                            {% if item.conservation_overlap_ha > 0 %}{{ item.conservation_overlap_ha|floatformat:2 }} ha{% elif item.last_checked_at %}Nada consta{% else %}Sem análise{% endif %}
+                                        </dd>
+                                    </div>
+                                </dl>
+                            </div>
+
+                            <!-- Talhões vinculados com compliance e link para o Geomonitoramento -->
+                            {% if item.plots %}
+                                <div class="border-t border-[#E2E5DE] pt-4">
+                                    <div class="mb-2 flex items-center justify-between gap-2">
+                                        <span class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Talhões da propriedade</span>
+                                        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">{{ item.plots|length }}</span>
+                                    </div>
+                                    <div class="overflow-x-auto rounded-lg border border-[#E2E5DE]">
+                                        <table class="w-full min-w-[900px] table-fixed divide-y divide-[#E2E5DE] text-xs">
+                                            <thead class="bg-slate-50 text-[11px] font-semibold text-[#5C685E]">
+                                                <tr>
+                                                    <th class="w-1/6 px-4 py-2.5 text-left">Talhão</th>
+                                                    <th class="w-1/6 px-4 py-2.5 text-center">Área</th>
+                                                    <th class="w-1/6 px-4 py-2.5 text-center">Compliance</th>
+                                                    <th class="w-1/6 px-4 py-2.5 text-center">Bases públicas</th>
+                                                    <th class="w-1/6 px-4 py-2.5 text-center">CARs cruzados</th>
+                                                    <th class="w-1/6 px-4 py-2.5 text-right">Ação</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody class="divide-y divide-[#E2E5DE] bg-white">
+                                                {% for plot_row in item.plots %}
+                                                    <tr>
+                                                        <td class="px-4 py-2.5 font-semibold text-[#17211A]">{{ plot_row.plot.name }}</td>
+                                                        <td class="px-4 py-2.5 text-center tabular-nums text-[#5C685E]">
+                                                            {% if plot_row.plot.area_ha %}{{ plot_row.plot.area_ha|floatformat:2 }} ha{% else %}—{% endif %}
+                                                        </td>
+                                                        <td class="px-4 py-2.5 text-center">
+                                                            <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold
+                                                                {% if plot_row.status == 'clean' %}bg-[#E9F2EC] text-[#1E6B3C]
+                                                                {% elif plot_row.status == 'warning' %}bg-amber-50 text-amber-800
+                                                                {% elif plot_row.status == 'blocked' %}bg-red-50 text-red-700
+                                                                {% else %}bg-slate-100 text-slate-600{% endif %}">
+                                                                {{ plot_row.status_label }}
+                                                            </span>
+                                                            {% if plot_row.checked_at %}
+                                                                <div class="mt-0.5 text-[10px] text-[#8A948B]">{{ plot_row.checked_at|date:"d/m/Y" }}</div>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td class="px-4 py-2.5 text-center text-[11px]">
+                                                            {% if not plot_row.checked_at %}
+                                                                <span class="text-[#8A948B]">Pendente</span>
+                                                            {% elif not plot_row.has_public_overlap %}
+                                                                <span class="font-medium text-[#1E6B3C]">Sem sobreposição</span>
+                                                            {% else %}
+                                                                <div class="flex flex-wrap justify-center gap-1">
+                                                                    {% if plot_row.ibama_overlap_ha > 0 %}<span class="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-700">IBAMA {{ plot_row.ibama_overlap_ha|floatformat:2 }} ha</span>{% endif %}
+                                                                    {% if plot_row.prodes_overlap_ha > 0 %}<span class="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">PRODES {{ plot_row.prodes_overlap_ha|floatformat:2 }} ha</span>{% endif %}
+                                                                    {% if plot_row.indigenous_overlap_ha > 0 %}<span class="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-700">TI {{ plot_row.indigenous_overlap_ha|floatformat:2 }} ha</span>{% endif %}
+                                                                    {% if plot_row.conservation_overlap_ha > 0 %}<span class="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">UC {{ plot_row.conservation_overlap_ha|floatformat:2 }} ha</span>{% endif %}
+                                                                </div>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td class="px-4 py-2.5 text-center text-[11px] tabular-nums text-[#5C685E]">
+                                                            {% if plot_row.car_hits %}
+                                                                {{ plot_row.car_hits|length }} CAR{{ plot_row.car_hits|pluralize:"s" }}
+                                                            {% else %}
+                                                                <span class="text-[#8A948B]">—</span>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td class="px-4 py-2.5 text-right">
+                                                            {% if item.farm.company_id == company.pk %}
+                                                                <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=plot_row.plot.pk %}"
+                                                                   class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#17211A] hover:bg-[#F9FAF7]">
+                                                                    <span>Ver detalhes do talhão</span>
+                                                                    <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-[#5C685E]" aria-hidden="true"></i>
+                                                                </a>
+                                                            {% else %}
+                                                                <span class="text-[11px] text-[#8A948B]">—</span>
+                                                            {% endif %}
+                                                        </td>
+                                                    </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            {% endif %}
+
+                            <!-- CARs nos talhões (SICAR) -->
+                            {% if item.car_hits %}
+                                <div class="border-t border-[#E2E5DE] pt-4">
+                                    <div class="mb-2 flex items-center justify-between gap-2">
+                                        <span class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">CARs nos talhões (SICAR)</span>
+                                        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">{{ item.car_hits|length }}</span>
+                                    </div>
+                                    <ul class="grid grid-cols-1 gap-1.5 lg:grid-cols-2">
+                                        {% for hit in item.car_hits %}
+                                            <li class="flex items-center justify-between gap-2 rounded-md border border-[#E2E5DE] bg-white px-2.5 py-1.5">
+                                                <span class="break-all font-mono text-[11px] text-[#17211A] select-all">{{ hit.car_code }}</span>
+                                                <span class="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-slate-700">{{ hit.overlap_ha|floatformat:2 }} ha</span>
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                </div>
+                            {% endif %}
+
+                            <!-- Vínculos -->
+                            <div class="flex flex-wrap items-center gap-1.5 border-t border-[#E2E5DE] pt-3">
+                                <span class="mr-1 text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Vínculo</span>
+                                {% for src in item.sources %}
+                                    <span class="inline-flex items-center rounded-md border border-[#D4DDD6] bg-white px-2 py-0.5 text-[11px] font-medium text-[#3B473E]">{{ src }}</span>
                                 {% endfor %}
                             </div>
-                        {% endif %}
-                        <div class="text-[11px] text-[#8A948B]">
-                            Vínculo: {{ item.sources|join:" · " }}
                         </div>
                     </div>
                 {% endfor %}
