@@ -258,6 +258,18 @@ class TradingContractForm(forms.ModelForm):
         ("other", "Outra regra"),
     ]
 
+    ptax_rule = forms.ChoiceField(
+        label=_("Regra PTAX"),
+        choices=PTAX_RULE_CHOICES,
+        required=False,
+        initial="PTAX venda D-1",
+    )
+    ptax_other = forms.CharField(
+        label=_("Outra regra PTAX"),
+        max_length=120,
+        required=False,
+        widget=forms.TextInput(attrs={"placeholder": "Descreva a regra de câmbio"}),
+    )
     formula_cbot_month = forms.ChoiceField(
         label=_("Mês vencimento CBOT"),
         choices=CBOT_MONTH_CHOICES,
@@ -364,6 +376,7 @@ class TradingContractForm(forms.ModelForm):
             "currency",
             "pricing_type",
             "price_per_bag",
+            "ptax_rule",
             "fixing_deadline",
             "pricing_formula_template",
             "pricing_formula_notes",
@@ -431,12 +444,30 @@ class TradingContractForm(forms.ModelForm):
             .select_related("participant")
             .order_by("name")
         )
+        if self.instance.pk and self.instance.ptax_rule:
+            preset_ptax_values = {val for val, _ in self.PTAX_RULE_CHOICES if val != "other"}
+            if self.instance.ptax_rule in preset_ptax_values:
+                self.initial["ptax_rule"] = self.instance.ptax_rule
+            else:
+                self.initial["ptax_rule"] = "other"
+                self.initial["ptax_other"] = self.instance.ptax_rule
         if self.instance.pk and isinstance(self.instance.pricing_formula_params, dict):
             for key, value in self.instance.pricing_formula_params.items():
                 field_name = f"formula_{key}"
                 if field_name in self.fields:
                     self.initial.setdefault(field_name, value)
         _apply_tailwind_widgets(self)
+
+    def _resolve_ptax_rule(self, cleaned_data: dict, rule_field: str, other_field: str) -> str:
+        """Resolve a preset or custom PTAX rule field pair and validate custom text when needed."""
+        ptax_rule = (cleaned_data.get(rule_field) or "").strip()
+        ptax_other = (cleaned_data.get(other_field) or "").strip()
+        if ptax_rule == "other":
+            if not ptax_other:
+                self.add_error(other_field, _("Descreva a regra PTAX."))
+                return ""
+            return ptax_other
+        return ptax_rule
 
     def clean(self) -> dict:
         cleaned_data = super().clean()
@@ -494,9 +525,17 @@ class TradingContractForm(forms.ModelForm):
                     TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER
                 )
         pricing_type = cleaned_data.get("pricing_type")
+        currency = cleaned_data.get("currency")
         if pricing_type == TradingContract.PricingType.FIXED:
             if not cleaned_data.get("price_per_bag"):
                 self.add_error("price_per_bag", _("Informe o preço travado por saca."))
+            if currency == Currency.USD:
+                resolved_ptax = self._resolve_ptax_rule(cleaned_data, "ptax_rule", "ptax_other")
+                cleaned_data["ptax_rule"] = resolved_ptax
+                self.instance.ptax_rule = resolved_ptax
+            else:
+                cleaned_data["ptax_rule"] = ""
+                self.instance.ptax_rule = ""
             cleaned_data["pricing_formula_template"] = ""
             cleaned_data["pricing_formula_notes"] = ""
             self.instance.pricing_formula_params = {}
@@ -504,6 +543,8 @@ class TradingContractForm(forms.ModelForm):
 
         cleaned_data["price_per_bag"] = None
         self.instance.price_per_bag = None
+        cleaned_data["ptax_rule"] = ""
+        self.instance.ptax_rule = ""
 
         template = cleaned_data.get("pricing_formula_template") or ""
         if not template:
@@ -533,8 +574,12 @@ class TradingContractForm(forms.ModelForm):
                 self.add_error("formula_port", _("Selecione o porto de referência."))
             elif port == "Outro" and not port_other:
                 self.add_error("formula_port_other", _("Informe o nome do porto."))
-            if ptax_rule == "other" and not ptax_other:
-                self.add_error("formula_ptax_other", _("Descreva a regra PTAX."))
+            ptax_display = self._resolve_ptax_rule(
+                cleaned_data, "formula_ptax_rule", "formula_ptax_other"
+            )
+            if currency == Currency.USD and ptax_display:
+                cleaned_data["ptax_rule"] = ptax_display
+                self.instance.ptax_rule = ptax_display
 
             cbot_label = f"{cbot_month}/{cbot_year}" if cbot_month and cbot_year else ""
             prem_str = f"{prem_val:+} {prem_unit}" if prem_val is not None else "prêmio a fixar"
@@ -548,7 +593,7 @@ class TradingContractForm(forms.ModelForm):
                 freight_str = freight_unit
                 freight_val_str = ""
 
-            ptax_display = ptax_other if ptax_rule == "other" else ptax_rule
+            ptax_display = ptax_display or ""
 
             port_display = port_other if port == "Outro" else port
             params = {

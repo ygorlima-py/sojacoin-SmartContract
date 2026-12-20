@@ -703,10 +703,13 @@ class BarterViewTests(TestCase):
                 "currency": Currency.USD,
                 "pricing_type": TradingContract.PricingType.FIXED,
                 "price_per_bag": "22.50",
+                "ptax_rule": "PTAX venda D-1",
                 "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
             },
         )
         self.assertEqual(resp.status_code, 302)
+        usd_contract = TradingContract.objects.get(company=self.company, contract_number="CCV-USD-01")
+        self.assertEqual(usd_contract.ptax_rule, "PTAX venda D-1")
         contract_detail_url = resp["Location"]
 
         # Allocate BRL order to USD contract -> should show currency mismatch warning
@@ -723,6 +726,7 @@ class BarterViewTests(TestCase):
         )
         detail_resp = self.client.get(contract_detail_url)
         self.assertContains(detail_resp, "descasamento de moeda")
+        self.assertContains(detail_resp, "Regra PTAX: PTAX venda D-1")
 
         # Record settlement in BRL with PTAX
         self.assertEqual(
@@ -742,6 +746,80 @@ class BarterViewTests(TestCase):
         )
         detail_resp = self.client.get(contract_detail_url)
         self.assertContains(detail_resp, "PTAX: 5,5000")
+
+        # Verify custom "other" PTAX rule on fixed USD contract and clearing on BRL
+        bad_other = self.client.post(
+            reverse("barter:contract_create", kwargs={"company_id": self.company.pk}),
+            {
+                "participant": self.participant.pk,
+                "trading_name": "Amaggi",
+                "trading_cnpj": "77294254000194",
+                "contract_number": "CCV-USD-OTHER-BAD",
+                "delivery_location": "Sorriso - MT",
+                "crop_year": "2026/2027",
+                "total_contract_kg": "60000",
+                "assigned_to_revenda_kg": "60000",
+                "freight_mode": TradingContract.FreightMode.CIF,
+                "currency": Currency.USD,
+                "pricing_type": TradingContract.PricingType.FIXED,
+                "price_per_bag": "22.50",
+                "ptax_rule": "other",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertEqual(bad_other.status_code, 200)
+        self.assertContains(bad_other, "Descreva a regra PTAX.")
+
+        ok_other = self.client.post(
+            reverse("barter:contract_create", kwargs={"company_id": self.company.pk}),
+            {
+                "participant": self.participant.pk,
+                "trading_name": "Amaggi",
+                "trading_cnpj": "77294254000194",
+                "contract_number": "CCV-USD-OTHER-OK",
+                "delivery_location": "Sorriso - MT",
+                "crop_year": "2026/2027",
+                "total_contract_kg": "60000",
+                "assigned_to_revenda_kg": "60000",
+                "freight_mode": TradingContract.FreightMode.CIF,
+                "currency": Currency.USD,
+                "pricing_type": TradingContract.PricingType.FIXED,
+                "price_per_bag": "22.50",
+                "ptax_rule": "other",
+                "ptax_other": "PTAX compra fechamento D-2",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertEqual(ok_other.status_code, 302)
+        custom_contract = TradingContract.objects.get(
+            company=self.company, contract_number="CCV-USD-OTHER-OK"
+        )
+        self.assertEqual(custom_contract.ptax_rule, "PTAX compra fechamento D-2")
+
+        ok_brl = self.client.post(
+            reverse("barter:contract_create", kwargs={"company_id": self.company.pk}),
+            {
+                "participant": self.participant.pk,
+                "trading_name": "Amaggi",
+                "trading_cnpj": "77294254000194",
+                "contract_number": "CCV-BRL-NO-PTAX",
+                "delivery_location": "Sorriso - MT",
+                "crop_year": "2026/2027",
+                "total_contract_kg": "60000",
+                "assigned_to_revenda_kg": "60000",
+                "freight_mode": TradingContract.FreightMode.CIF,
+                "currency": Currency.BRL,
+                "pricing_type": TradingContract.PricingType.FIXED,
+                "price_per_bag": "120.00",
+                "ptax_rule": "PTAX venda D-1",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertEqual(ok_brl.status_code, 302)
+        brl_contract = TradingContract.objects.get(
+            company=self.company, contract_number="CCV-BRL-NO-PTAX"
+        )
+        self.assertEqual(brl_contract.ptax_rule, "")
 
     def test_formula_pricing_fob_and_delivery_window_validation(self) -> None:
         self.client.force_login(self.user)

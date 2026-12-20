@@ -657,6 +657,9 @@ class TradingContract(TimestampedModel):
     price_per_bag = models.DecimalField(
         _("Preço por saca"), max_digits=12, decimal_places=2, null=True, blank=True
     )
+    ptax_rule = models.CharField(
+        _("Regra PTAX"), max_length=120, blank=True
+    )
     fixing_deadline = models.DateField(
         _("Prazo limite de fixação"), null=True, blank=True
     )
@@ -737,6 +740,16 @@ class TradingContract(TimestampedModel):
     @property
     def total_contract_bags(self) -> Decimal:
         return kg_to_bags(self.total_contract_kg)
+
+    @property
+    def total_contract_value(self) -> Decimal | None:
+        """Gross contract value based on total_contract_kg and price_per_bag (None when to-be-fixed)."""
+        if not self.price_per_bag or not self.total_contract_kg:
+            return None
+        return (
+            (Decimal(self.total_contract_kg) / Decimal(KG_PER_BAG))
+            * self.price_per_bag
+        ).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     @property
     def assigned_to_revenda_bags(self) -> Decimal:

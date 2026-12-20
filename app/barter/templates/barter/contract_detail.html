@@ -34,12 +34,12 @@
                 <p class="text-xs text-[#5C685E]">Dados comerciais, entrega e vigência do CCV {{ contract.contract_number }}.</p>
             </div>
         </div>
-        <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
                 <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Titular</dt>
                 <dd class="mt-1 text-xs font-semibold text-[#17211A]">
                     {% if contract.holder_display and contract.holder_display != "-" %}
-                        {{ contract.holder_display }}{% if contract.contract_holder == "revenda" %} (Revenda){% endif %}
+                        {{ contract.holder_display }}
                     {% else %}
                         <span class="font-normal italic text-[#8A948B]">Não informado</span>
                     {% endif %}
@@ -60,10 +60,31 @@
                 <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">{{ contract.crop_year }}</dd>
             </div>
             <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Volume total</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
+                    {{ contract.total_contract_bags|floatformat:"g" }} sc
+                    <span class="font-normal text-[#5C685E]">({{ contract.total_contract_kg|floatformat:"0g" }} kg)</span>
+                </dd>
+            </div>
+            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
                 <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Preço / Moeda</dt>
                 <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
-                    {% if contract.price_per_bag %}{{ contract.currency_symbol }} {{ contract.price_per_bag|floatformat:2 }}/sc{% else %}Preço a fixar{% endif %}
+                    {% if contract.price_per_bag %}{{ contract.currency_symbol }} {{ contract.price_per_bag|floatformat:"2g" }}/sc{% else %}Preço a fixar{% endif %}
                     <span class="font-normal text-[#5C685E]">({{ contract.currency }})</span>
+                    {% if contract.ptax_rule %}
+                        <div class="mt-0.5 text-[11px] font-normal text-[#5C685E]">Regra PTAX: {{ contract.ptax_rule }}</div>
+                    {% endif %}
+                </dd>
+            </div>
+            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Valor total do contrato</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
+                    {% if contract.total_contract_value is not None %}
+                        {{ contract.currency_symbol }} {{ contract.total_contract_value|floatformat:"2g" }}
+                        <span class="font-normal text-[#5C685E]">({{ contract.currency }})</span>
+                    {% else %}
+                        <span class="font-normal italic text-[#8A948B]">A fixar</span>
+                    {% endif %}
                 </dd>
             </div>
             <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
@@ -81,13 +102,13 @@
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Cedido à revenda</div>
+            <div class="text-xs font-medium text-[#5C685E]">Cedido à {{contract.company.legal_name}}</div>
             <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ contract.assigned_to_revenda_bags }} sc</div>
             <div class="text-xs tabular-nums text-[#8A948B]">{{ contract.assigned_to_revenda_kg }} kg de {{ contract.total_contract_kg }} kg</div>
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
             <div class="text-xs font-medium text-[#5C685E]">Entregue na balança</div>
-            <div class="mt-1 text-xl font-bold tabular-nums text-sky-700">{{ contract.delivered_physical_kg }} kg</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ contract.delivered_physical_kg }} kg</div>
             <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
                 <div class="h-full rounded-full bg-sky-600" style="width: {{ physical_pct }}%"></div>
             </div>
@@ -97,7 +118,7 @@
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
             <div class="text-xs font-medium text-[#5C685E]">Liquidado (TED/PIX)</div>
-            <div class="mt-1 text-xl font-bold tabular-nums text-[#1E6B3C]">{{ contract.settled_financial_kg }} kg</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ contract.settled_financial_kg }} kg</div>
             <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
                 <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ financial_pct }}%"></div>
             </div>

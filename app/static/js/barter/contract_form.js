@@ -45,6 +45,9 @@
     const freightValueWrapper = document.getElementById("freight-value-wrapper");
     const ptaxRuleSelect = getField("data-ptax-rule-id", "id_formula_ptax_rule");
     const ptaxOtherWrapper = document.getElementById("ptax-other-wrapper");
+    const fixedPtaxRuleSelect = getField("data-fixed-ptax-rule-id", "id_ptax_rule");
+    const fixedPtaxWrapper = document.getElementById("fixed-ptax-wrapper");
+    const fixedPtaxOtherWrapper = document.getElementById("fixed-ptax-other-wrapper");
 
     const volumeUnitSelect = getField("data-volume-unit-id", "id_volume_unit");
     const totalInput = getField("data-total-kg-id", "id_total_contract_kg");
@@ -238,6 +241,17 @@
         }
     }
 
+    function syncFixedPtaxFields() {
+        const isUsd = Boolean(currencySelect && currencySelect.value === "USD");
+        if (fixedPtaxWrapper) {
+            fixedPtaxWrapper.classList.toggle("hidden", !isUsd);
+        }
+        if (fixedPtaxOtherWrapper) {
+            const isOther = isUsd && Boolean(fixedPtaxRuleSelect && fixedPtaxRuleSelect.value === "other");
+            fixedPtaxOtherWrapper.classList.toggle("hidden", !isOther);
+        }
+    }
+
     function syncPricingFields() {
         if (!pricingSelect || !formulaWrapper) return;
         const isFormula = pricingSelect.value === "formula";
@@ -245,6 +259,7 @@
         if (fixedPriceWrapper) {
             fixedPriceWrapper.classList.toggle("hidden", isFormula);
         }
+        syncFixedPtaxFields();
     }
 
     function syncCbotSubFields() {
@@ -370,7 +385,9 @@
     if (portSelect) portSelect.addEventListener("change", syncCbotSubFields);
     if (freightUnitSelect) freightUnitSelect.addEventListener("change", syncCbotSubFields);
     if (ptaxRuleSelect) ptaxRuleSelect.addEventListener("change", syncCbotSubFields);
+    if (fixedPtaxRuleSelect) fixedPtaxRuleSelect.addEventListener("change", syncFixedPtaxFields);
     syncCbotSubFields();
+    syncFixedPtaxFields();
 
     if (pricingSelect) {
         pricingSelect.addEventListener("change", function () {
@@ -410,6 +427,7 @@
         if (currencySelect) {
             currencySelect.addEventListener("change", function () {
                 applyPriceMask();
+                syncFixedPtaxFields();
                 updateContractCalc();
             });
         }
@@ -420,7 +438,10 @@
             }
         });
     } else if (currencySelect) {
-        currencySelect.addEventListener("change", updateContractCalc);
+        currencySelect.addEventListener("change", function () {
+            syncFixedPtaxFields();
+            updateContractCalc();
+        });
     }
     if (totalInput) totalInput.addEventListener("input", updateContractCalc);
     if (assignedInput) assignedInput.addEventListener("input", updateContractCalc);
