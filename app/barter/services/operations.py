@@ -347,3 +347,36 @@ def recalculate_overdue_statuses(*, company_id: int, as_of: date | None = None) 
             cprs_updated += 1
 
     return {"orders_defaulted": orders_updated, "cprs_overdue": cprs_updated}
+
+
+def get_barter_order_cancel_block_reason(order: BarterOrder) -> str | None:
+    """Return a user-facing reason blocking cancellation, or None if cancelable."""
+
+    if order.status == BarterOrder.Status.CANCELED:
+        return _("Este pedido já está cancelado.")
+    if order.status == BarterOrder.Status.SETTLED:
+        return _("Pedidos já liquidados não podem ser cancelados.")
+    if (
+        order.delivered_physical_kg > 0
+        or order.settled_financial_kg > 0
+        or order.own_unit_deliveries.exists()
+        or order.trading_deliveries.exists()
+        or order.settlement_allocations.exists()
+    ):
+        return _("Não é possível cancelar um pedido com entregas ou liquidações registradas.")
+    if order.trading_allocations.exists():
+        return _("Este pedido está alocado em contrato na Trading e não pode ser cancelado.")
+    return None
+
+
+@transaction.atomic
+def cancel_barter_order(*, order: BarterOrder) -> BarterOrder:
+    """Cancel a BarterOrder while preserving its database record and history."""
+
+    locked_order = BarterOrder.objects.select_for_update().get(pk=order.pk)
+    block_reason = get_barter_order_cancel_block_reason(locked_order)
+    if block_reason:
+        raise ValidationError(block_reason)
+    locked_order.status = BarterOrder.Status.CANCELED
+    locked_order.save(update_fields=["status", "updated_at"])
+    return locked_order

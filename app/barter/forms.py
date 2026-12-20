@@ -149,6 +149,27 @@ class BarterOrderForm(forms.ModelForm):
             label=_("Safra"),
             choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
         )
+        self.commercial_fields_locked = bool(
+            self.instance.pk
+            and (
+                self.instance.delivered_physical_kg > 0
+                or self.instance.settled_financial_kg > 0
+                or self.instance.own_unit_deliveries.exists()
+                or self.instance.trading_deliveries.exists()
+                or self.instance.settlement_allocations.exists()
+                or self.instance.trading_allocations.exists()
+            )
+        )
+        if self.commercial_fields_locked:
+            for locked_field in (
+                "participant",
+                "delivery_mode",
+                "delivery_unit",
+                "currency",
+                "locked_bags",
+                "locked_price_per_bag",
+            ):
+                self.fields[locked_field].disabled = True
         _apply_tailwind_widgets(self)
 
     def clean_order_document(self):
@@ -871,6 +892,27 @@ class CPRForm(forms.ModelForm):
             label=_("Safra"),
             choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
         )
+        self.commercial_fields_locked = bool(
+            self.instance.pk
+            and (
+                self.instance.delivered_physical_kg > 0
+                or self.instance.settled_financial_kg > 0
+                or self.instance.own_unit_deliveries.exists()
+                or self.instance.trading_deliveries.exists()
+                or self.instance.settlement_allocations.exists()
+                or self.instance.trading_allocations.exists()
+            )
+        )
+        if self.commercial_fields_locked:
+            for locked_field in (
+                "participant",
+                "delivery_mode",
+                "delivery_unit",
+                "currency",
+                "locked_bags",
+                "locked_price_per_bag",
+            ):
+                self.fields[locked_field].disabled = True
         _apply_tailwind_widgets(self)
 
 

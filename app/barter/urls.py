@@ -3,10 +3,12 @@
 from django.urls import path
 
 from barter.views import (
+    BarterOrderCancelView,
     BarterOrderCreateView,
     BarterOrderDetailView,
     BarterOrderDocumentView,
     BarterOrderListView,
+    BarterOrderUpdateView,
     CPRCreateView,
     CPRDetailView,
     CPRListView,
@@ -44,6 +46,16 @@ urlpatterns = [
         "company/<int:company_id>/orders/<int:order_id>/document/",
         BarterOrderDocumentView.as_view(),
         name="order_document",
+    ),
+    path(
+        "company/<int:company_id>/orders/<int:order_id>/edit/",
+        BarterOrderUpdateView.as_view(),
+        name="order_edit",
+    ),
+    path(
+        "company/<int:company_id>/orders/<int:order_id>/cancel/",
+        BarterOrderCancelView.as_view(),
+        name="order_cancel",
     ),
     path(
         "company/<int:company_id>/contracts/",

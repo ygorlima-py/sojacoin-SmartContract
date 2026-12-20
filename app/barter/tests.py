@@ -708,6 +708,19 @@ class BarterViewTests(TestCase):
         self.assertContains(orders_resp, "US$ 22500")
         self.assertContains(orders_resp, "R$ 60000")
 
+        usd_detail_resp = self.client.get(
+            reverse("barter:order_detail", kwargs={"company_id": self.company.pk, "order_id": usd_order.pk})
+        )
+        self.assertEqual(usd_detail_resp.status_code, 200)
+        self.assertContains(usd_detail_resp, "Valor do pedido")
+        self.assertContains(usd_detail_resp, "US$ 22.500,00")
+
+        brl_detail_resp = self.client.get(
+            reverse("barter:order_detail", kwargs={"company_id": self.company.pk, "order_id": brl_order.pk})
+        )
+        self.assertEqual(brl_detail_resp.status_code, 200)
+        self.assertContains(brl_detail_resp, "R$ 60.000,00")
+
         # Create a USD TradingContract
         resp = self.client.post(
             reverse("barter:contract_create", kwargs={"company_id": self.company.pk}),
@@ -1337,3 +1350,144 @@ class BarterViewTests(TestCase):
                 kwargs={"company_id": self.other_company.pk, "order_id": order.pk},
             )
             self.assertIn(self.client.get(other_doc_url).status_code, (403, 404))
+
+    def test_order_update_and_cancel_views(self) -> None:
+        self.client.force_login(self.user)
+        order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-EDIT-01",
+            crop_year="2026/2027",
+            package_description="Descrição inicial",
+            currency=Currency.BRL,
+            package_value=Decimal("60000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=30_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=timezone.localdate() + timedelta(days=60),
+            created_by=self.user,
+        )
+
+        edit_url = reverse(
+            "barter:order_edit",
+            kwargs={"company_id": self.company.pk, "order_id": order.pk},
+        )
+        cancel_url = reverse(
+            "barter:order_cancel",
+            kwargs={"company_id": self.company.pk, "order_id": order.pk},
+        )
+        detail_url = reverse(
+            "barter:order_detail",
+            kwargs={"company_id": self.company.pk, "order_id": order.pk},
+        )
+
+        # Cross-company isolation on edit and cancel
+        self.assertIn(
+            self.client.get(
+                reverse(
+                    "barter:order_edit",
+                    kwargs={"company_id": self.other_company.pk, "order_id": order.pk},
+                )
+            ).status_code,
+            (403, 404),
+        )
+        self.assertIn(
+            self.client.post(
+                reverse(
+                    "barter:order_cancel",
+                    kwargs={"company_id": self.other_company.pk, "order_id": order.pk},
+                )
+            ).status_code,
+            (403, 404),
+        )
+
+        # GET edit form succeeds and pre-populates locked_bags
+        edit_get = self.client.get(edit_url)
+        self.assertEqual(edit_get.status_code, 200)
+        self.assertContains(edit_get, "Atualizar pedido")
+
+        # POST update recalculates locked_kg and package_value
+        new_due = (timezone.localdate() + timedelta(days=90)).isoformat()
+        edit_post = self.client.post(
+            edit_url,
+            {
+                "order_number": "PED-EDIT-01B",
+                "participant": self.participant.pk,
+                "crop_year": "2026/2027",
+                "due_date": new_due,
+                "delivery_mode": BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+                "currency": Currency.BRL,
+                "locked_bags": "800",
+                "locked_price_per_bag": "130.00",
+                "package_description": "Descrição atualizada",
+            },
+        )
+        self.assertRedirects(edit_post, detail_url)
+        order.refresh_from_db()
+        self.assertEqual(order.order_number, "PED-EDIT-01B")
+        self.assertEqual(order.locked_kg, 48_000)
+        self.assertEqual(order.package_value, Decimal("104000.00"))
+        self.assertEqual(order.package_description, "Descrição atualizada")
+
+        # Allocate order to a contract -> commercial fields lock on edit, and cancel is blocked
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-LOCK-01",
+            delivery_location="Vilhena/RO",
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            currency=Currency.BRL,
+            price_per_bag=Decimal("120.00"),
+            created_by=self.user,
+        )
+        alloc = TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=30_000,
+        )
+
+        # Cancel fails while allocated
+        blocked_cancel = self.client.post(cancel_url)
+        self.assertRedirects(blocked_cancel, detail_url)
+        order.refresh_from_db()
+        self.assertEqual(order.status, BarterOrder.Status.ACTIVE)
+
+        # Commercial fields stay locked even if tampered in POST; metadata still updates
+        locked_edit_get = self.client.get(edit_url)
+        self.assertTrue(locked_edit_get.context["form"].commercial_fields_locked)
+        locked_edit_post = self.client.post(
+            edit_url,
+            {
+                "order_number": "PED-EDIT-01B",
+                "participant": self.participant.pk,
+                "crop_year": "2026/2027",
+                "due_date": new_due,
+                "delivery_mode": BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+                "currency": Currency.USD,
+                "locked_bags": "100",
+                "locked_price_per_bag": "50.00",
+                "package_description": "Somente observação alterada",
+            },
+        )
+        self.assertRedirects(locked_edit_post, detail_url)
+        order.refresh_from_db()
+        self.assertEqual(order.currency, Currency.BRL)
+        self.assertEqual(order.locked_kg, 48_000)
+        self.assertEqual(order.package_description, "Somente observação alterada")
+
+        # Remove allocation -> cancel GET is 405, POST cancels preserving record
+        alloc.delete()
+        self.assertEqual(self.client.get(cancel_url).status_code, 405)
+        ok_cancel = self.client.post(cancel_url)
+        self.assertRedirects(ok_cancel, detail_url)
+        order.refresh_from_db()
+        self.assertEqual(order.status, BarterOrder.Status.CANCELED)
+
+        # Canceled order cannot be edited or canceled again
+        self.assertRedirects(self.client.get(edit_url), detail_url)
+        self.assertRedirects(self.client.post(edit_url, {}), detail_url)
+        self.assertRedirects(self.client.post(cancel_url), detail_url)

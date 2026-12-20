@@ -41,6 +41,8 @@ from barter.models import (
 )
 from barter.services import (
     attach_delivery_nfe,
+    cancel_barter_order,
+    get_barter_order_cancel_block_reason,
     link_receipt_to_barter_order,
     record_trading_delivery,
     record_trading_settlement,
@@ -323,8 +325,8 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
         return ctx
 
 
-class BarterOrderCreateView(ActiveCompanyRequiredMixin, CreateView):
-    """Create a new BarterOrder for the active company."""
+class _BarterOrderFormMixin(ActiveCompanyRequiredMixin):
+    """Shared form wiring and company-scoped farm context for BarterOrder create/update views."""
 
     model = BarterOrder
     form_class = BarterOrderForm
@@ -348,6 +350,16 @@ class BarterOrderCreateView(ActiveCompanyRequiredMixin, CreateView):
         }
         return ctx
 
+    def get_success_url(self) -> str:
+        return reverse(
+            "barter:order_detail",
+            kwargs={"company_id": self.company.pk, "order_id": self.object.pk},
+        )
+
+
+class BarterOrderCreateView(_BarterOrderFormMixin, CreateView):
+    """Create a new BarterOrder for the active company."""
+
     def form_valid(self, form: BarterOrderForm) -> HttpResponse:
         form.instance.company = self.company
         form.instance.created_by = self.request.user
@@ -355,11 +367,49 @@ class BarterOrderCreateView(ActiveCompanyRequiredMixin, CreateView):
         messages.success(self.request, _("Pedido em barter cadastrado com sucesso."))
         return response
 
-    def get_success_url(self) -> str:
-        return reverse(
-            "barter:order_detail",
-            kwargs={"company_id": self.company.pk, "order_id": self.object.pk},
-        )
+
+class BarterOrderUpdateView(_BarterOrderFormMixin, UpdateView):
+    """Update an existing BarterOrder while locking commercial fields after movements."""
+
+    pk_url_kwarg = "order_id"
+
+    def get_queryset(self):
+        return BarterOrder.objects.filter(company=self.company)
+
+    def _guard_immutable_order(self) -> HttpResponse | None:
+        if self.object.status in (BarterOrder.Status.CANCELED, BarterOrder.Status.SETTLED):
+            messages.error(
+                self.request,
+                _("Pedidos cancelados ou liquidados não podem ser editados."),
+            )
+            return redirect(
+                "barter:order_detail",
+                company_id=self.company.pk,
+                order_id=self.object.pk,
+            )
+        return None
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        self.object = self.get_object()
+        blocked = self._guard_immutable_order()
+        if blocked is not None:
+            return blocked
+        return self.render_to_response(self.get_context_data())
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        self.object = self.get_object()
+        blocked = self._guard_immutable_order()
+        if blocked is not None:
+            return blocked
+        form = self.get_form()
+        if form.is_valid():
+            return self.form_valid(form)
+        return self.form_invalid(form)
+
+    def form_valid(self, form: BarterOrderForm) -> HttpResponse:
+        response = super().form_valid(form)
+        messages.success(self.request, _("Pedido em barter atualizado com sucesso."))
+        return response
 
 
 class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
@@ -433,9 +483,39 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
                 "physical_pct": _pct(order.delivered_physical_kg, order.locked_kg),
                 "financial_pct": _pct(order.settled_financial_kg, order.locked_kg),
                 "available_receipts": available_receipts,
+                "cancel_block_reason": get_barter_order_cancel_block_reason(order),
+                "can_edit_order": order.status
+                not in (BarterOrder.Status.CANCELED, BarterOrder.Status.SETTLED),
             }
         )
         return ctx
+
+
+class BarterOrderCancelView(ActiveCompanyRequiredMixin, View):
+    """Cancel an open BarterOrder while preserving its historical record."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        order_id: int,
+    ) -> HttpResponse:
+        order = get_object_or_404(BarterOrder, pk=order_id, company=self.company)
+        try:
+            cancel_barter_order(order=order)
+            messages.success(
+                request,
+                _("Pedido em barter cancelado com sucesso (histórico preservado)."),
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect(
+            "barter:order_detail",
+            company_id=self.company.pk,
+            order_id=order.pk,
+        )
 
 
 class BarterOrderDocumentView(ActiveCompanyRequiredMixin, View):
