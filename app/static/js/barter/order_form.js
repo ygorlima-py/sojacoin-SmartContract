@@ -114,6 +114,23 @@
     if (priceInput) priceInput.addEventListener("input", updateCalculations);
     updateCalculations();
 
+    const descInput = getField("data-description-id", "id_package_description");
+    const descCounter = document.getElementById("package-description-counter");
+
+    function updateDescriptionCounter() {
+        if (!descInput || !descCounter) return;
+        const maxLen = parseInt(descInput.getAttribute("maxlength") || "500", 10) || 500;
+        const len = descInput.value.length;
+        descCounter.textContent = len + " / " + maxLen;
+        descCounter.classList.toggle("text-red-600", len >= maxLen);
+        descCounter.classList.toggle("text-[#8A948B]", len < maxLen);
+    }
+
+    if (descInput) {
+        descInput.addEventListener("input", updateDescriptionCounter);
+        updateDescriptionCounter();
+    }
+
     window.BarterUI.initDropzone({
         fileInput: getField("data-document-id", "id_order_document"),
         dropzone: document.getElementById("order-dropzone"),

@@ -529,8 +529,29 @@ class BarterViewTests(TestCase):
         other_url = reverse("barter:orders_list", kwargs={"company_id": self.other_company.pk})
         self.assertIn(self.client.get(other_url).status_code, (403, 404))
 
-        # Create order via POST.
+        # Reject package_description exceeding 500 characters.
         create_order_url = reverse("barter:order_create", kwargs={"company_id": self.company.pk})
+        too_long_resp = self.client.post(
+            create_order_url,
+            {
+                "order_number": "PED-UI-LONG",
+                "participant": self.participant.pk,
+                "crop_year": "2026/2027",
+                "delivery_mode": BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+                "currency": "BRL",
+                "locked_price_per_bag": "120.00",
+                "locked_bags": "1000",
+                "due_date": (timezone.localdate() + timedelta(days=60)).isoformat(),
+                "package_description": "x" * 501,
+            },
+        )
+        self.assertEqual(too_long_resp.status_code, 200)
+        self.assertIn("package_description", too_long_resp.context["form"].errors)
+        self.assertFalse(
+            BarterOrder.objects.filter(company=self.company, order_number="PED-UI-LONG").exists()
+        )
+
+        # Create order via POST.
         resp = self.client.post(
             create_order_url,
             {
@@ -1268,3 +1289,51 @@ class BarterViewTests(TestCase):
         self.assertEqual(contract.trading_name, "Amaggi Exportação")
         self.assertEqual(contract.trading_cnpj, "77294254000194")
         self.assertEqual(contract.delivery_location, "Armazém Vilhena (Vilhena/RO)")
+
+    def test_order_document_view_and_link(self) -> None:
+        with tempfile.TemporaryDirectory() as media_dir, override_settings(
+            MEDIA_ROOT=Path(media_dir)
+        ):
+            pdf_bytes = b"%PDF-1.4\n%test-order-doc\n"
+            order = BarterOrder.objects.create(
+                company=self.company,
+                participant=self.participant,
+                order_number="PED-DOC-01",
+                crop_year="2026/2027",
+                package_description="Pacote com PDF",
+                order_document=SimpleUploadedFile(
+                    "pedido.pdf", pdf_bytes, content_type="application/pdf"
+                ),
+                currency=Currency.BRL,
+                package_value=Decimal("120000.00"),
+                locked_price_per_bag=Decimal("120.00"),
+                locked_kg=60_000,
+                delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+                due_date=timezone.localdate() + timedelta(days=60),
+                created_by=self.user,
+            )
+
+            self.client.force_login(self.user)
+            detail_url = reverse(
+                "barter:order_detail",
+                kwargs={"company_id": self.company.pk, "order_id": order.pk},
+            )
+            doc_url = reverse(
+                "barter:order_document",
+                kwargs={"company_id": self.company.pk, "order_id": order.pk},
+            )
+            detail_resp = self.client.get(detail_url)
+            self.assertEqual(detail_resp.status_code, 200)
+            self.assertContains(detail_resp, f'href="{doc_url}"')
+
+            doc_resp = self.client.get(doc_url)
+            self.assertEqual(doc_resp.status_code, 200)
+            self.assertEqual(doc_resp["Content-Type"], "application/pdf")
+            self.assertEqual(doc_resp["Cache-Control"], "private, no-store")
+            self.assertEqual(b"".join(doc_resp.streaming_content), pdf_bytes)
+
+            other_doc_url = reverse(
+                "barter:order_document",
+                kwargs={"company_id": self.other_company.pk, "order_id": order.pk},
+            )
+            self.assertIn(self.client.get(other_doc_url).status_code, (403, 404))

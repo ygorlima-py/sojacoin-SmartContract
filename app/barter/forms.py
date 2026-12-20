@@ -110,7 +110,11 @@ class BarterOrderForm(forms.ModelForm):
                 attrs={"step": "0.01", "min": "0.01", "placeholder": "Ex.: 120.00"}
             ),
             "package_description": forms.Textarea(
-                attrs={"rows": 3, "placeholder": "Opcional: detalhes dos insumos (fertilizantes, defensivos, sementes)..."}
+                attrs={
+                    "rows": 3,
+                    "maxlength": 500,
+                    "placeholder": "Opcional: detalhes dos insumos (fertilizantes, defensivos, sementes)...",
+                }
             ),
             "order_document": forms.FileInput(
                 attrs={"accept": ".pdf,image/jpeg,image/png,image/webp"}

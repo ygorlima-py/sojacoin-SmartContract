@@ -122,8 +122,8 @@
                                     Armazém próprio
                                 </span>
                             {% else %}
-                                <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-800">
-                                    <i class="fa-solid fa-handshake text-[10px]" aria-hidden="true"></i>
+                                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-xs font-medium text-[#5C685E]">
+                                    <i class="fa-solid fa-handshake text-[10px] text-[#8A948B]" aria-hidden="true"></i>
                                     Trading externa
                                 </span>
                             {% endif %}
@@ -152,11 +152,11 @@
                         </td>
                         <td class="px-4 py-3.5">
                             <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold
-                                {% if order.status == settled %}bg-[#E9F2EC] text-[#1E6B3C]
-                                {% elif order.status == partial_delivery %}bg-sky-50 text-sky-700
-                                {% elif order.status == defaulted %}bg-red-50 text-red-700
-                                {% elif order.status == canceled %}bg-slate-100 text-slate-600
-                                {% else %}bg-amber-50 text-amber-800{% endif %}">
+                                {% if order.status == 'active' or order.status == 'settled' %}bg-[#E9F2EC] text-[#1E6B3C]
+                                {% elif order.status == 'partial_delivery' %}bg-sky-50 text-sky-700
+                                {% elif order.status == 'defaulted' %}bg-red-50 text-red-700
+                                {% elif order.status == 'canceled' %}bg-slate-100 text-slate-600
+                                {% else %}bg-[#F9FAF7] text-[#5C685E] border border-[#E2E5DE]{% endif %}">
                                 {{ order.get_status_display }}
                             </span>
                         </td>

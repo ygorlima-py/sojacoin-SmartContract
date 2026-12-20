@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import logging
+import re
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Q, Sum
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
 from django.utils.translation import gettext as _
@@ -46,6 +49,16 @@ from companies.rules.company_access import ActiveCompanyRequiredMixin
 from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
 from participants.models import Participant
 from receipts.models import Receipt
+
+logger = logging.getLogger(__name__)
+
+_ORDER_DOC_CONTENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
 
 
 def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any]]:
@@ -423,6 +436,42 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
             }
         )
         return ctx
+
+
+class BarterOrderDocumentView(ActiveCompanyRequiredMixin, View):
+    """Stream a private BarterOrder attachment inline for authorized company users."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        order_id: int,
+    ) -> FileResponse:
+        order = get_object_or_404(BarterOrder, pk=order_id, company=self.company)
+        if not order.order_document:
+            raise Http404("Este pedido não possui documento anexado.")
+
+        try:
+            doc_file = order.order_document.open("rb")
+        except OSError as error:
+            logger.exception("A private BarterOrder document is missing from storage.")
+            raise Http404("O documento deste pedido não está disponível no armazenamento.") from error
+
+        ext = Path(order.order_document.name).suffix.lower()
+        content_type = _ORDER_DOC_CONTENT_TYPES.get(ext, "application/octet-stream")
+        safe_number = re.sub(r"[^A-Za-z0-9._-]+", "-", order.order_number).strip("-") or str(order.pk)
+        response = FileResponse(
+            doc_file,
+            content_type=content_type,
+            as_attachment=ext not in _ORDER_DOC_CONTENT_TYPES,
+            filename=f"pedido-{safe_number}{ext}",
+        )
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        response["X-Frame-Options"] = "SAMEORIGIN"
+        response["Content-Security-Policy"] = "frame-ancestors 'self'"
+        response["Referrer-Policy"] = "no-referrer"
+        return response
 
 
 class TradingContractListView(ActiveCompanyRequiredMixin, ListView):

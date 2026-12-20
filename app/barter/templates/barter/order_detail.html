@@ -38,7 +38,16 @@
             </div>
             <div class="mt-1 text-xs text-[#8A948B]">Vencimento: {{ order.due_date|date:"d/m/Y" }}</div>
             {% if order.order_document %}
-                <div class="mt-1 text-xs font-medium text-[#1E6B3C]"><i class="fa-solid fa-paperclip mr-1" aria-hidden="true"></i>Documento anexado</div>
+                <div class="mt-1.5">
+                    <a href="{% url 'barter:order_document' company_id=company.pk order_id=order.pk %}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E6B3C] hover:underline">
+                        <i class="fa-solid fa-paperclip" aria-hidden="true"></i>
+                        <span>Documento anexado</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[10px]" aria-hidden="true"></i>
+                    </a>
+                </div>
             {% endif %}
         </div>
     </div>
