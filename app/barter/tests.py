@@ -167,6 +167,38 @@ class BarterWorkflowTests(TestCase):
                 allocated_kg=61_000,
             )
 
+        # Split the 60,000 kg order across two contracts: 40,000 + 25,000 must fail; 40,000 + 20,000 succeeds.
+        contract_2 = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Cargill",
+            trading_cnpj="60498706000157",
+            contract_number="CCV-101",
+            delivery_location="Sorriso - MT",
+            crop_year="2025/2026",
+            total_contract_kg=90_000,
+            assigned_to_revenda_kg=60_000,
+            price_per_bag=Decimal("120.00"),
+            created_by=self.user,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=40_000,
+        )
+        with self.assertRaises(ValidationError):
+            TradingContractAllocation.objects.create(
+                trading_contract=contract_2,
+                barter_order=order,
+                allocated_kg=25_000,
+            )
+        alloc_2 = TradingContractAllocation.objects.create(
+            trading_contract=contract_2,
+            barter_order=order,
+            allocated_kg=20_000,
+        )
+        self.assertEqual(alloc_2.allocated_kg, 20_000)
+
     def test_two_stage_triangular_delivery_nfe_and_settlement_with_cpr_priority(self) -> None:
         order = self._create_order(order_number="PED-TRI", locked_kg=60_000)
         cpr_high = CPR.objects.create(

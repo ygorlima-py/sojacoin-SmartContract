@@ -923,6 +923,23 @@ class TradingContractAllocation(TimestampedModel):
                         )
                     }
                 )
+            order_allocated = (
+                TradingContractAllocation.objects.filter(
+                    barter_order_id=self.barter_order_id
+                )
+                .exclude(pk=self.pk)
+                .exclude(trading_contract__status=TradingContract.Status.CANCELED)
+                .aggregate(total=models.Sum("allocated_kg"))["total"]
+                or 0
+            )
+            if order_allocated + self.allocated_kg > self.barter_order.locked_kg:
+                raise ValidationError(
+                    {
+                        "allocated_kg": _(
+                            "A soma alocada deste pedido entre contratos não pode ultrapassar o volume travado do pedido."
+                        )
+                    }
+                )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.full_clean()
