@@ -1840,7 +1840,7 @@ class BarterViewTests(TestCase):
         self.assertNotContains(get_resp, "NF-e (opcional)")
         self.assertNotContains(get_resp, ">Fazenda / CAR</th>")
         self.assertContains(get_resp, ">Fazenda</th>")
-        self.assertContains(get_resp, "js/barter/utils.js")
+        self.assertContains(get_resp, "barter/utils.js")
 
         invalid_resp = self.client.post(
             detail_url,
