@@ -24,7 +24,10 @@ from barter.views import (
     TradingDeliveryDetailView,
     TradingDeliveryDocumentView,
     TradingDeliveryUpdateView,
+    TradingSettlementDeleteView,
+    TradingSettlementDetailView,
     TradingSettlementDocumentView,
+    TradingSettlementUpdateView,
     TradingQuickCreateView,
     TradingWarehouseUpdateView,
     WarehouseQuickCreateView,
@@ -97,6 +100,21 @@ urlpatterns = [
         "company/<int:company_id>/contracts/<int:contract_id>/deliveries/<int:delivery_id>/document/<str:doc_kind>/",
         TradingDeliveryDocumentView.as_view(),
         name="contract_delivery_document",
+    ),
+    path(
+        "company/<int:company_id>/contracts/<int:contract_id>/settlements/<int:settlement_id>/",
+        TradingSettlementDetailView.as_view(),
+        name="contract_settlement_detail",
+    ),
+    path(
+        "company/<int:company_id>/contracts/<int:contract_id>/settlements/<int:settlement_id>/edit/",
+        TradingSettlementUpdateView.as_view(),
+        name="contract_settlement_edit",
+    ),
+    path(
+        "company/<int:company_id>/contracts/<int:contract_id>/settlements/<int:settlement_id>/delete/",
+        TradingSettlementDeleteView.as_view(),
+        name="contract_settlement_delete",
     ),
     path(
         "company/<int:company_id>/contracts/<int:contract_id>/settlements/<int:settlement_id>/proof/",

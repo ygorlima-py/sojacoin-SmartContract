@@ -23,6 +23,7 @@ from barter.models import (
     TradingContract,
     TradingContractAllocation,
     TradingDelivery,
+    TradingSettlement,
     TradingWarehouse,
     kg_to_bags,
 )
@@ -2359,6 +2360,26 @@ class BarterViewTests(TestCase):
         after_resp = self.client.get(detail_url)
         self.assertContains(after_resp, settlement_proof_url)
         self.assertNotContains(after_resp, "Liquidação parcial 500 sacas")
+        self.assertContains(after_resp, "Total liquidado")
+        self.assertContains(after_resp, "30.000 kg (500,00 sc)")
+        self.assertContains(after_resp, "R$ 58.500,00")
+
+        # Second settlement updates footer totals dynamically
+        self.assertRedirects(
+            self.client.post(
+                detail_url,
+                {
+                    "action": "record_settlement",
+                    "settled_at": timezone.localdate().isoformat(),
+                    "settled_bags": "250",
+                    "net_received_brl": "30000.00",
+                },
+            ),
+            detail_url,
+        )
+        after_second_resp = self.client.get(detail_url)
+        self.assertContains(after_second_resp, "45.000 kg (750,00 sc)")
+        self.assertContains(after_second_resp, "R$ 88.500,00")
         proof_resp = self.client.get(settlement_proof_url)
         self.assertEqual(proof_resp.status_code, 200)
         b"".join(proof_resp.streaming_content)
@@ -2372,3 +2393,215 @@ class BarterViewTests(TestCase):
             },
         )
         self.assertIn(self.client.get(other_settlement_proof_url).status_code, (403, 404))
+
+    def test_contract_settlement_htmx_detail_edit_and_delete_modals(self) -> None:
+        self.client.force_login(self.user)
+        order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-SET-MODAL-01",
+            crop_year="2026/2027",
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            currency=Currency.BRL,
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            package_value=Decimal("120000.00"),
+            due_date=timezone.localdate() + timedelta(days=30),
+            created_by=self.user,
+        )
+        cpr = CPR.objects.create(
+            company=self.company,
+            participant=self.participant,
+            cpr_number="CPR-SET-MODAL-01",
+            crop_year="2026/2027",
+            initial_kg=60_000,
+            due_date=timezone.localdate() + timedelta(days=45),
+            priority=1,
+            created_by=self.user,
+        )
+        cpr.orders.add(order)
+
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi Exportações",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-SET-MODAL-01",
+            delivery_location="Cerejeiras - RO",
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            price_per_bag=Decimal("120.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            created_by=self.user,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=60_000,
+        )
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        proof_pdf = SimpleUploadedFile(
+            "ted_inicial.pdf", b"%PDF-1.4\n%ted-init\n", content_type="application/pdf"
+        )
+        self.client.post(
+            detail_url,
+            {
+                "action": "record_settlement",
+                "settled_at": timezone.localdate().isoformat(),
+                "settled_bags": "1000",
+                "net_received_brl": "120000.00",
+                "payment_proof": proof_pdf,
+                "notes": "Liquidação integral inicial",
+            },
+        )
+        settlement = contract.settlements.get(settled_kg=60_000)
+        contract.refresh_from_db()
+        order.refresh_from_db()
+        cpr.refresh_from_db()
+        self.assertEqual(contract.status, TradingContract.Status.SETTLED)
+        self.assertEqual(order.status, BarterOrder.Status.SETTLED)
+        self.assertEqual(cpr.status, CPR.Status.SETTLED)
+
+        set_detail_url = reverse(
+            "barter:contract_settlement_detail",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "settlement_id": settlement.pk,
+            },
+        )
+        set_edit_url = reverse(
+            "barter:contract_settlement_edit",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "settlement_id": settlement.pk,
+            },
+        )
+        set_delete_url = reverse(
+            "barter:contract_settlement_delete",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "settlement_id": settlement.pk,
+            },
+        )
+
+        # Contract page links settlement row to detail modal via HTMX GET
+        page_resp = self.client.get(detail_url)
+        self.assertContains(page_resp, 'data-settlement-row')
+        self.assertContains(page_resp, f'hx-get="{set_detail_url}"')
+
+        # Detail modal GET returns blocked fields + Editar and Excluir triggers
+        detail_modal = self.client.get(set_detail_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(detail_modal.status_code, 200)
+        self.assertContains(detail_modal, 'id="settlement-detail-modal"')
+        self.assertContains(detail_modal, 'id="edit-settlement-modal-btn"')
+        self.assertContains(detail_modal, f'hx-get="{set_edit_url}"')
+        self.assertContains(detail_modal, 'id="delete-settlement-modal-btn"')
+        self.assertContains(detail_modal, f'hx-get="{set_delete_url}"')
+        self.assertTrue(
+            detail_modal.context["settlement_form"].fields["net_received_brl"].disabled
+        )
+
+        # Edit modal GET unlocks fields into #settlement-edit-form with dropzone and Cancelar
+        edit_modal = self.client.get(set_edit_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(edit_modal.status_code, 200)
+        self.assertContains(edit_modal, 'id="settlement-edit-form"')
+        self.assertContains(edit_modal, 'id="settlement-edit-proof-dropzone"')
+        self.assertContains(edit_modal, f'hx-get="{set_detail_url}"')
+        self.assertFalse(
+            edit_modal.context["settlement_form"].fields["net_received_brl"].disabled
+        )
+
+        # Invalid over-settlement POST stays on modal with errors without mutating balances
+        bad_edit = self.client.post(
+            set_edit_url,
+            {
+                "settled_at": timezone.localdate().isoformat(),
+                "settled_bags": "1200",
+                "net_received_brl": "144000.00",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(bad_edit.status_code, 200)
+        self.assertContains(bad_edit, 'id="settlement-edit-form"')
+        settlement.refresh_from_db()
+        self.assertEqual(settlement.settled_kg, 60_000)
+
+        # Valid HTMX edit reduces volume (1000 -> 500 sc), keeps proof, and resyncs contract/order/CPR
+        ok_edit = self.client.post(
+            set_edit_url,
+            {
+                "settled_at": timezone.localdate().isoformat(),
+                "settled_bags": "500",
+                "net_received_brl": "60000.00",
+                "notes": "Ajustado para 500 sc",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(ok_edit.status_code, 204)
+        self.assertEqual(ok_edit["HX-Redirect"], detail_url)
+
+        settlement.refresh_from_db()
+        contract.refresh_from_db()
+        order.refresh_from_db()
+        cpr.refresh_from_db()
+        self.assertEqual(settlement.settled_kg, 30_000)
+        self.assertEqual(settlement.net_received_brl, Decimal("60000.00"))
+        self.assertEqual(settlement.notes, "Ajustado para 500 sc")
+        self.assertTrue(bool(settlement.payment_proof))
+        self.assertEqual(contract.settled_financial_kg, 30_000)
+        self.assertEqual(contract.status, TradingContract.Status.PARTIAL_DELIVERY)
+        self.assertEqual(order.settled_financial_kg, 30_000)
+        self.assertEqual(order.status, BarterOrder.Status.PARTIAL_DELIVERY)
+        self.assertEqual(cpr.settled_kg, 30_000)
+        self.assertEqual(cpr.status, CPR.Status.PARTIAL)
+
+        # Delete confirmation modal GET shows Portuguese prompt + Cancelar + Confirmar
+        confirm_modal = self.client.get(set_delete_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(confirm_modal.status_code, 200)
+        self.assertContains(
+            confirm_modal, "Tem certeza que deseja excluir esta liquidação?"
+        )
+        self.assertContains(confirm_modal, f'hx-get="{set_detail_url}"')
+        self.assertContains(confirm_modal, "Cancelar")
+        self.assertContains(confirm_modal, "Confirmar")
+        self.assertContains(confirm_modal, f'hx-post="{set_delete_url}"')
+
+        # Cross-company access blocked on all endpoints
+        for url_name in (
+            "barter:contract_settlement_detail",
+            "barter:contract_settlement_edit",
+            "barter:contract_settlement_delete",
+        ):
+            other_url = reverse(
+                url_name,
+                kwargs={
+                    "company_id": self.other_company.pk,
+                    "contract_id": contract.pk,
+                    "settlement_id": settlement.pk,
+                },
+            )
+            self.assertIn(self.client.get(other_url).status_code, (403, 404))
+            self.assertIn(self.client.post(other_url, {}).status_code, (403, 404))
+
+        # Confirmed HTMX delete rolls back contract, order, and CPR cleanly
+        del_post = self.client.post(set_delete_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(del_post.status_code, 204)
+        self.assertEqual(del_post["HX-Redirect"], detail_url)
+        self.assertFalse(TradingSettlement.objects.filter(pk=settlement.pk).exists())
+
+        contract.refresh_from_db()
+        order.refresh_from_db()
+        cpr.refresh_from_db()
+        self.assertEqual(contract.settled_financial_kg, 0)
+        self.assertEqual(contract.status, TradingContract.Status.ACTIVE)
+        self.assertEqual(order.settled_financial_kg, 0)
+        self.assertEqual(order.status, BarterOrder.Status.ACTIVE)
+        self.assertEqual(cpr.settled_kg, 0)
+        self.assertEqual(cpr.status, CPR.Status.OPEN)

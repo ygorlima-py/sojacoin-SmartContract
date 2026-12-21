@@ -160,51 +160,83 @@
         );
     }
 
-    // 3. Delivery detail modal loaded via HTMX GET when clicking a row in Entregas na Trading
-    document.addEventListener("click", function (e) {
-        const row = e.target.closest("tr[data-delivery-row]");
-        if (!row) return;
-        if (e.target.closest("a, button")) return;
-        const trigger = row.querySelector("[data-delivery-detail-trigger]");
-        if (trigger) trigger.click();
-    });
+    // 3. HTMX detail/edit/delete modals for Entregas na Trading & Liquidações Financeiras
+    function bindHtmxRowModal(opts) {
+        document.addEventListener("click", function (e) {
+            const row = e.target.closest("tr[" + opts.rowAttr + "]");
+            if (row && !e.target.closest("a, button")) {
+                const trigger = row.querySelector("[" + opts.triggerAttr + "]");
+                if (trigger) trigger.click();
+                return;
+            }
+            if (e.target.closest("[" + opts.closeAttr + "]")) {
+                closeModal();
+                return;
+            }
+            const modal = document.getElementById(opts.modalId);
+            if (modal && e.target === modal) {
+                closeModal();
+            }
+        });
 
-    function closeDeliveryDetailModal() {
-        const container = document.getElementById("delivery-detail-modal-container");
-        if (container) container.innerHTML = "";
+        function closeModal() {
+            const container = document.getElementById(opts.containerId);
+            if (container) container.innerHTML = "";
+        }
+
+        document.body.addEventListener("htmx:afterSwap", function (event) {
+            if (!event.target || event.target.id !== opts.containerId) return;
+            const modal = document.getElementById(opts.modalId);
+            if (!modal) return;
+            const editForm = document.getElementById(opts.editFormId);
+            if (editForm) {
+                if (opts.onEditFormMount) opts.onEditFormMount(editForm);
+                const firstFocus = editForm.querySelector("select, input:not([type='hidden']):not([type='file'])");
+                if (firstFocus) firstFocus.focus();
+                return;
+            }
+            const firstClose = modal.querySelector("[" + opts.closeAttr + "]");
+            if (firstClose) firstClose.focus();
+        });
+
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && document.getElementById(opts.modalId)) {
+                closeModal();
+            }
+        });
     }
 
-    document.addEventListener("click", function (e) {
-        if (e.target.closest("[data-close-delivery-detail-modal]")) {
-            closeDeliveryDetailModal();
-            return;
-        }
-        const detailModal = document.getElementById("delivery-detail-modal");
-        if (detailModal && e.target === detailModal) {
-            closeDeliveryDetailModal();
-        }
-    });
-
-    document.body.addEventListener("htmx:afterSwap", function (event) {
-        if (!event.target || event.target.id !== "delivery-detail-modal-container") return;
-        const modal = document.getElementById("delivery-detail-modal");
-        if (!modal) return;
-        const editForm = document.getElementById("delivery-edit-form");
-        if (editForm) {
+    bindHtmxRowModal({
+        rowAttr: "data-delivery-row",
+        triggerAttr: "data-delivery-detail-trigger",
+        closeAttr: "data-close-delivery-detail-modal",
+        containerId: "delivery-detail-modal-container",
+        modalId: "delivery-detail-modal",
+        editFormId: "delivery-edit-form",
+        onEditFormMount: function (editForm) {
             bindDropzone(editForm, "data-romaneio-doc-id", "romaneio_document", "delivery-edit-romaneio");
             bindDropzone(editForm, "data-nfe-doc-id", "nfe_document", "delivery-edit-nfe");
             bindBagsKgPreview(editForm, "delivered_bags", "delivery-edit-kg-output");
-            const firstFocus = editForm.querySelector("select, input:not([type='hidden']):not([type='file'])");
-            if (firstFocus) firstFocus.focus();
-            return;
-        }
-        const firstClose = modal.querySelector("[data-close-delivery-detail-modal]");
-        if (firstClose) firstClose.focus();
+        },
     });
 
-    document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape" && document.getElementById("delivery-detail-modal")) {
-            closeDeliveryDetailModal();
-        }
+    bindHtmxRowModal({
+        rowAttr: "data-settlement-row",
+        triggerAttr: "data-settlement-detail-trigger",
+        closeAttr: "data-close-settlement-detail-modal",
+        containerId: "settlement-detail-modal-container",
+        modalId: "settlement-detail-modal",
+        editFormId: "settlement-edit-form",
+        onEditFormMount: function (editForm) {
+            bindDropzone(editForm, "data-payment-proof-id", "payment_proof", "settlement-edit-proof");
+            bindBagsKgPreview(editForm, "settled_bags", "settlement-edit-kg-output");
+            if (window.BarterUI && window.BarterUI.bindCurrencyMask) {
+                window.BarterUI.bindCurrencyMask(
+                    editForm,
+                    editForm.querySelector('[name="net_received_brl"]'),
+                    { currencyCode: "BRL", allowZero: false }
+                );
+            }
+        },
     });
 })();

@@ -43,12 +43,15 @@ from barter.services import (
     cancel_barter_order,
     delete_trading_contract_allocation,
     delete_trading_delivery,
+    delete_trading_settlement,
     get_barter_order_cancel_block_reason,
     get_trading_delivery_delete_block_reason,
+    get_trading_settlement_delete_block_reason,
     link_receipt_to_barter_order,
     record_trading_delivery,
     record_trading_settlement,
     update_trading_delivery,
+    update_trading_settlement,
 )
 from companies.rules.company_access import ActiveCompanyRequiredMixin
 from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
@@ -923,11 +926,19 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
             for alloc in contract.allocations.all()
             if alloc.barter_order.currency != contract.currency
         ]
+        settlements_list = list(contract.settlements.all())
+        settlements_total_kg = sum(s.settled_kg for s in settlements_list)
+        settlements_total_brl = sum(
+            (s.net_received_brl for s in settlements_list), Decimal("0.00")
+        )
         ctx.update(
             {
                 "currency_mismatch_orders": currency_mismatch_orders,
                 "origin_farms_summary": _build_origin_farms_summary(contract),
                 "alloc_order_caps": ctx["alloc_form"].order_available_caps,
+                "settlements_total_kg": settlements_total_kg,
+                "settlements_total_bags": kg_to_bags(settlements_total_kg),
+                "settlements_total_brl": settlements_total_brl,
                 "physical_pct": _pct(
                     contract.delivered_physical_kg, contract.assigned_to_revenda_kg
                 ),
@@ -1220,6 +1231,226 @@ class TradingSettlementDocumentView(ActiveCompanyRequiredMixin, View):
             content_types=_ORDER_DOC_CONTENT_TYPES,
             missing_message="Esta liquidação não possui comprovante anexado.",
             unavailable_message="O comprovante desta liquidação não está disponível no armazenamento.",
+        )
+
+
+def _get_contract_and_settlement(
+    company: Any, contract_id: int, settlement_id: int
+) -> tuple[TradingContract, TradingSettlement]:
+    contract = get_object_or_404(TradingContract, pk=contract_id, company=company)
+    settlement = get_object_or_404(
+        TradingSettlement.objects.prefetch_related("deliveries"),
+        pk=settlement_id,
+        trading_contract=contract,
+    )
+    return contract, settlement
+
+
+def _render_settlement_detail_modal(
+    request: HttpRequest,
+    *,
+    company: Any,
+    contract: TradingContract,
+    settlement: TradingSettlement,
+    settlement_form: TradingSettlementForm,
+    is_editing: bool,
+) -> HttpResponse:
+    return render(
+        request,
+        "barter/_settlement_detail_modal.html",
+        {
+            "company": company,
+            "contract": contract,
+            "settlement": settlement,
+            "settlement_form": settlement_form,
+            "is_editing": is_editing,
+            "proof_filename": (
+                Path(settlement.payment_proof.name).name
+                if settlement.payment_proof
+                else ""
+            ),
+        },
+    )
+
+
+def _htmx_contract_redirect(
+    request: HttpRequest, *, company_id: int, contract_id: int
+) -> HttpResponse:
+    detail_url = reverse(
+        "barter:contract_detail",
+        kwargs={"company_id": company_id, "contract_id": contract_id},
+    )
+    if _is_htmx_request(request):
+        resp = HttpResponse(status=204)
+        resp["HX-Redirect"] = detail_url
+        return resp
+    return redirect(detail_url)
+
+
+class TradingSettlementDetailView(ActiveCompanyRequiredMixin, View):
+    """Render read-only modal with a TradingSettlement's fields on GET."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        settlement_id: int,
+    ) -> HttpResponse:
+        contract, settlement = _get_contract_and_settlement(
+            self.company, contract_id, settlement_id
+        )
+        settlement_form = TradingSettlementForm(
+            instance=settlement,
+            trading_contract=contract,
+            read_only=True,
+            auto_id="id_settlement_view_%s",
+        )
+        return _render_settlement_detail_modal(
+            request,
+            company=self.company,
+            contract=contract,
+            settlement=settlement,
+            settlement_form=settlement_form,
+            is_editing=False,
+        )
+
+
+class TradingSettlementUpdateView(ActiveCompanyRequiredMixin, View):
+    """Switch settlement modal to edit mode on GET and persist updates via HTMX POST."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        settlement_id: int,
+    ) -> HttpResponse:
+        contract, settlement = _get_contract_and_settlement(
+            self.company, contract_id, settlement_id
+        )
+        can_edit = contract.status != TradingContract.Status.CANCELED
+        settlement_form = TradingSettlementForm(
+            instance=settlement,
+            trading_contract=contract,
+            read_only=not can_edit,
+            auto_id="id_settlement_edit_%s" if can_edit else "id_settlement_view_%s",
+        )
+        return _render_settlement_detail_modal(
+            request,
+            company=self.company,
+            contract=contract,
+            settlement=settlement,
+            settlement_form=settlement_form,
+            is_editing=can_edit,
+        )
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        settlement_id: int,
+    ) -> HttpResponse:
+        contract, settlement = _get_contract_and_settlement(
+            self.company, contract_id, settlement_id
+        )
+        settlement_form = TradingSettlementForm(
+            request.POST,
+            request.FILES,
+            instance=settlement,
+            trading_contract=contract,
+            auto_id="id_settlement_edit_%s",
+        )
+        if settlement_form.is_valid():
+            cd = settlement_form.cleaned_data
+            try:
+                update_trading_settlement(
+                    settlement=settlement,
+                    settled_at=cd["settled_at"],
+                    settled_kg=cd["settled_kg"],
+                    net_received_brl=cd["net_received_brl"],
+                    ptax_rate=cd.get("ptax_rate"),
+                    deliveries=cd.get("deliveries") or (),
+                    payment_proof=request.FILES.get("payment_proof"),
+                    notes=cd.get("notes", ""),
+                )
+                messages.success(request, _("Liquidação atualizada com sucesso."))
+                return _htmx_contract_redirect(
+                    request, company_id=self.company.pk, contract_id=contract.pk
+                )
+            except ValidationError as exc:
+                _attach_validation_errors(settlement_form, exc)
+
+        return _render_settlement_detail_modal(
+            request,
+            company=self.company,
+            contract=contract,
+            settlement=settlement,
+            settlement_form=settlement_form,
+            is_editing=True,
+        )
+
+
+class TradingSettlementDeleteView(ActiveCompanyRequiredMixin, View):
+    """Render HTMX confirmation modal on GET and delete TradingSettlement on POST."""
+
+    def _render_confirm(
+        self,
+        request: HttpRequest,
+        *,
+        contract: TradingContract,
+        settlement: TradingSettlement,
+        block_reason: str | None = None,
+    ) -> HttpResponse:
+        reason = block_reason or get_trading_settlement_delete_block_reason(settlement)
+        return render(
+            request,
+            "barter/_settlement_delete_confirm_modal.html",
+            {
+                "company": self.company,
+                "contract": contract,
+                "settlement": settlement,
+                "block_reason": reason,
+            },
+        )
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        settlement_id: int,
+    ) -> HttpResponse:
+        contract, settlement = _get_contract_and_settlement(
+            self.company, contract_id, settlement_id
+        )
+        return self._render_confirm(request, contract=contract, settlement=settlement)
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        settlement_id: int,
+    ) -> HttpResponse:
+        contract, settlement = _get_contract_and_settlement(
+            self.company, contract_id, settlement_id
+        )
+        try:
+            delete_trading_settlement(settlement=settlement)
+        except ValidationError as exc:
+            reason = exc.messages[0] if getattr(exc, "messages", None) else str(exc)
+            return self._render_confirm(
+                request,
+                contract=contract,
+                settlement=settlement,
+                block_reason=reason,
+            )
+
+        messages.success(request, _("Liquidação excluída com sucesso."))
+        return _htmx_contract_redirect(
+            request, company_id=self.company.pk, contract_id=contract.pk
         )
 
 

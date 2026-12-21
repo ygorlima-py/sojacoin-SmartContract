@@ -986,7 +986,7 @@ class TradingSettlementForm(forms.ModelForm):
             "notes",
         )
         widgets = {
-            "settled_at": forms.DateInput(attrs={"type": "date"}),
+            "settled_at": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
             "settled_kg": forms.NumberInput(
                 attrs={"min": "1", "step": "1", "placeholder": "Ex.: 30000"}
             ),
@@ -996,11 +996,20 @@ class TradingSettlementForm(forms.ModelForm):
             "notes": forms.Textarea(attrs={"rows": 2}),
         }
 
-    def __init__(self, *args, trading_contract: TradingContract, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        trading_contract: TradingContract,
+        read_only: bool = False,
+        **kwargs,
+    ) -> None:
         self.trading_contract = trading_contract
+        self.read_only = read_only
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
         self.fields["settled_kg"].required = False
+        if self.instance.pk:
+            self.initial.setdefault("settled_bags", self.instance.settled_bags)
         if trading_contract.currency != Currency.USD:
             self.fields.pop("ptax_rate", None)
         self.fields["deliveries"].queryset = TradingDelivery.objects.filter(
@@ -1010,6 +1019,12 @@ class TradingSettlementForm(forms.ModelForm):
         self.fields["deliveries"].widget.attrs.update(
             {"class": "h-4 w-4 shrink-0 rounded border-[#D4DDD6] accent-[#1E6B3C]"}
         )
+        if read_only:
+            for field in self.fields.values():
+                field.disabled = True
+                css = field.widget.attrs.get("class", "")
+                if css:
+                    field.widget.attrs["class"] = css.replace("bg-white", "bg-[#F9FAF7]")
 
     def clean_payment_proof(self):
         return _validate_upload_extension(

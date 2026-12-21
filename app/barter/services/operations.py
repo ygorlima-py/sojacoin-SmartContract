@@ -265,56 +265,14 @@ def delete_trading_delivery(*, delivery: TradingDelivery) -> None:
     )
 
 
-@transaction.atomic
-def record_trading_settlement(
+def _apply_settlement_allocations(
+    contract: TradingContract,
+    settlement: TradingSettlement,
     *,
-    trading_contract: TradingContract,
-    settled_at: date,
     settled_kg: int,
-    net_received_brl: Decimal,
-    created_by: Any,
-    ptax_rate: Decimal | None = None,
-    deliveries: Iterable[TradingDelivery] = (),
-    payment_proof: Any = None,
-    notes: str = "",
-) -> TradingSettlement:
-    """Record a TED/PIX settlement from a Trading and abate allocated BarterOrders and CPRs."""
-
-    contract = TradingContract.objects.select_for_update().get(pk=trading_contract.pk)
-    if contract.status == TradingContract.Status.CANCELED:
-        raise ValidationError(_("Não é possível liquidar um contrato cancelado."))
-    if settled_kg <= 0:
-        raise ValidationError({"settled_kg": _("O volume liquidado em kg deve ser positivo.")})
-    if contract.settled_financial_kg + settled_kg > contract.assigned_to_revenda_kg:
-        raise ValidationError(
-            {
-                "settled_kg": _(
-                    "O volume liquidado acumulado ultrapassa o volume cedido à revenda neste contrato."
-                )
-            }
-        )
-
-    delivery_list = list(deliveries)
-    for item in delivery_list:
-        if item.trading_contract_id != contract.pk:
-            raise ValidationError(
-                _("Todos os romaneios vinculados à liquidação devem pertencer ao mesmo contrato.")
-            )
-
-    settlement = TradingSettlement(
-        trading_contract=contract,
-        settled_at=settled_at,
-        settled_kg=settled_kg,
-        net_received_brl=net_received_brl,
-        ptax_rate=ptax_rate,
-        notes=notes,
-        created_by=created_by,
-    )
-    if payment_proof is not None:
-        settlement.payment_proof = payment_proof
-    settlement.save()
-    if delivery_list:
-        settlement.deliveries.set(delivery_list)
+    settled_at: date,
+) -> None:
+    """Apply a TradingSettlement's volume to allocated BarterOrders and priority-ordered CPRs."""
 
     allocations = (
         TradingContractAllocation.objects.select_for_update()
@@ -346,7 +304,6 @@ def record_trading_settlement(
         affected_order_ids.append(order.pk)
         remaining_order_kg -= delta
 
-    # Abate linked CPRs in priority order (same priority-queue semantics as GuaranteesModule).
     if affected_order_ids:
         cpr_filters = {
             "company_id": contract.company_id,
@@ -383,11 +340,203 @@ def record_trading_settlement(
             cpr.save()
             remaining_cpr_kg -= delta
 
-    contract.settled_financial_kg += settled_kg
+
+def _revert_settlement_allocations(settlement: TradingSettlement) -> None:
+    """Reverse all BarterOrder and CPR abatements created by a TradingSettlement."""
+
+    for order_alloc in (
+        settlement.order_allocations.select_for_update()
+        .select_related("barter_order")
+    ):
+        order = BarterOrder.objects.select_for_update().get(pk=order_alloc.barter_order_id)
+        order.settled_financial_kg = max(
+            0, order.settled_financial_kg - order_alloc.settled_kg
+        )
+        _sync_order_status(order)
+        order.save()
+    settlement.order_allocations.all().delete()
+
+    for cpr_alloc in (
+        settlement.cpr_allocations.select_for_update().select_related("cpr")
+    ):
+        cpr = CPR.objects.select_for_update().get(pk=cpr_alloc.cpr_id)
+        cpr.settled_kg = max(0, cpr.settled_kg - cpr_alloc.settled_kg)
+        _sync_cpr_status(cpr)
+        cpr.save()
+    settlement.cpr_allocations.all().delete()
+
+
+def _validate_settlement_deliveries(
+    contract: TradingContract, deliveries: Iterable[TradingDelivery]
+) -> list[TradingDelivery]:
+    delivery_list = list(deliveries)
+    for item in delivery_list:
+        if item.trading_contract_id != contract.pk:
+            raise ValidationError(
+                _("Todos os romaneios vinculados à liquidação devem pertencer ao mesmo contrato.")
+            )
+    return delivery_list
+
+
+@transaction.atomic
+def record_trading_settlement(
+    *,
+    trading_contract: TradingContract,
+    settled_at: date,
+    settled_kg: int,
+    net_received_brl: Decimal,
+    created_by: Any,
+    ptax_rate: Decimal | None = None,
+    deliveries: Iterable[TradingDelivery] = (),
+    payment_proof: Any = None,
+    notes: str = "",
+) -> TradingSettlement:
+    """Record a TED/PIX settlement from a Trading and abate allocated BarterOrders and CPRs."""
+
+    contract = TradingContract.objects.select_for_update().get(pk=trading_contract.pk)
+    if contract.status == TradingContract.Status.CANCELED:
+        raise ValidationError(_("Não é possível liquidar um contrato cancelado."))
+    if settled_kg <= 0:
+        raise ValidationError({"settled_kg": _("O volume liquidado em kg deve ser positivo.")})
+    if contract.settled_financial_kg + settled_kg > contract.assigned_to_revenda_kg:
+        raise ValidationError(
+            {
+                "settled_kg": _(
+                    "O volume liquidado acumulado ultrapassa o volume cedido à revenda neste contrato."
+                )
+            }
+        )
+
+    delivery_list = _validate_settlement_deliveries(contract, deliveries)
+
+    settlement = TradingSettlement(
+        trading_contract=contract,
+        settled_at=settled_at,
+        settled_kg=settled_kg,
+        net_received_brl=net_received_brl,
+        ptax_rate=ptax_rate,
+        notes=notes,
+        created_by=created_by,
+    )
+    if payment_proof is not None:
+        settlement.payment_proof = payment_proof
+    settlement.save()
+    if delivery_list:
+        settlement.deliveries.set(delivery_list)
+
+    _apply_settlement_allocations(
+        contract, settlement, settled_kg=settled_kg, settled_at=settled_at
+    )
+
+    contract.settled_financial_kg = (
+        contract.settlements.aggregate(total=Sum("settled_kg"))["total"] or 0
+    )
     _sync_contract_status(contract)
     contract.save()
 
     return settlement
+
+
+@transaction.atomic
+def update_trading_settlement(
+    *,
+    settlement: TradingSettlement,
+    settled_at: date,
+    settled_kg: int,
+    net_received_brl: Decimal,
+    ptax_rate: Decimal | None = None,
+    deliveries: Iterable[TradingDelivery] = (),
+    payment_proof: Any = None,
+    notes: str = "",
+) -> TradingSettlement:
+    """Update a TradingSettlement and resynchronize contract, order, and CPR balances."""
+
+    contract = TradingContract.objects.select_for_update().get(
+        pk=settlement.trading_contract_id
+    )
+    if contract.status == TradingContract.Status.CANCELED:
+        raise ValidationError(_("Não é possível editar liquidação de contrato cancelado."))
+    if settled_kg <= 0:
+        raise ValidationError({"settled_kg": _("O volume liquidado em kg deve ser positivo.")})
+
+    other_settled_kg = (
+        contract.settlements.exclude(pk=settlement.pk).aggregate(
+            total=Sum("settled_kg")
+        )["total"]
+        or 0
+    )
+    if other_settled_kg + settled_kg > contract.assigned_to_revenda_kg:
+        raise ValidationError(
+            {
+                "settled_kg": _(
+                    "O volume liquidado acumulado ultrapassa o volume cedido à revenda neste contrato."
+                )
+            }
+        )
+
+    delivery_list = _validate_settlement_deliveries(contract, deliveries)
+    locked_settlement = TradingSettlement.objects.select_for_update().get(
+        pk=settlement.pk
+    )
+    _revert_settlement_allocations(locked_settlement)
+
+    locked_settlement.settled_at = settled_at
+    locked_settlement.settled_kg = settled_kg
+    locked_settlement.net_received_brl = net_received_brl
+    locked_settlement.ptax_rate = ptax_rate
+    locked_settlement.notes = notes
+    if payment_proof is not None:
+        locked_settlement.payment_proof = payment_proof
+    locked_settlement.save()
+    locked_settlement.deliveries.set(delivery_list)
+
+    _apply_settlement_allocations(
+        contract, locked_settlement, settled_kg=settled_kg, settled_at=settled_at
+    )
+
+    contract.settled_financial_kg = (
+        contract.settlements.aggregate(total=Sum("settled_kg"))["total"] or 0
+    )
+    _sync_contract_status(contract)
+    contract.save()
+
+    return locked_settlement
+
+
+def get_trading_settlement_delete_block_reason(
+    settlement: TradingSettlement,
+) -> str | None:
+    """Return a user-facing reason blocking settlement deletion, or None if deletable."""
+
+    if settlement.trading_contract.status == TradingContract.Status.CANCELED:
+        return _("Não é possível excluir liquidação de contrato cancelado.")
+    return None
+
+
+@transaction.atomic
+def delete_trading_settlement(*, settlement: TradingSettlement) -> None:
+    """Delete a TradingSettlement and roll back contract, order, and CPR abatements."""
+
+    contract = TradingContract.objects.select_for_update().get(
+        pk=settlement.trading_contract_id
+    )
+    locked_settlement = (
+        TradingSettlement.objects.select_for_update()
+        .select_related("trading_contract")
+        .get(pk=settlement.pk)
+    )
+    block_reason = get_trading_settlement_delete_block_reason(locked_settlement)
+    if block_reason:
+        raise ValidationError(block_reason)
+
+    _revert_settlement_allocations(locked_settlement)
+    locked_settlement.delete()
+
+    contract.settled_financial_kg = (
+        contract.settlements.aggregate(total=Sum("settled_kg"))["total"] or 0
+    )
+    _sync_contract_status(contract)
+    contract.save()
 
 
 @transaction.atomic
