@@ -1789,3 +1789,60 @@ class BarterViewTests(TestCase):
             htmx_resp.context["alloc_order_caps"][str(order.pk)]["available_kg"],
             60_000,
         )
+
+        # Blocked when contract ends or has deliveries/settlements (HTMX + standard POST)
+        alloc_locked = TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=30_000,
+        )
+        locked_delete_url = reverse(
+            "barter:contract_allocation_delete",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "allocation_id": alloc_locked.pk,
+            },
+        )
+        for ended_status in (
+            TradingContract.Status.DELIVERED,
+            TradingContract.Status.SETTLED,
+            TradingContract.Status.CANCELED,
+        ):
+            contract.status = ended_status
+            contract.save(update_fields=["status", "updated_at"])
+            blocked_htmx = self.client.post(locked_delete_url, HTTP_HX_REQUEST="true")
+            self.assertEqual(blocked_htmx.status_code, 200)
+            self.assertEqual(blocked_htmx.context["alloc_feedback_kind"], "error")
+            self.assertTrue(
+                TradingContractAllocation.objects.filter(pk=alloc_locked.pk).exists()
+            )
+            blocked_post = self.client.post(locked_delete_url)
+            self.assertRedirects(blocked_post, detail_url)
+            self.assertTrue(
+                TradingContractAllocation.objects.filter(pk=alloc_locked.pk).exists()
+            )
+
+        # Blocked once a delivery occurs on an otherwise active contract
+        contract.status = TradingContract.Status.ACTIVE
+        contract.save(update_fields=["status", "updated_at"])
+        record_trading_delivery(
+            trading_contract=contract,
+            romaneio_number="ROM-BLOCK-DEL",
+            delivered_at=timezone.now(),
+            gross_weight_kg=25_000,
+            tare_kg=10_000,
+            created_by=self.user,
+        )
+        blocked_after_delivery = self.client.post(
+            locked_delete_url, HTTP_HX_REQUEST="true"
+        )
+        self.assertEqual(blocked_after_delivery.status_code, 200)
+        self.assertEqual(blocked_after_delivery.context["alloc_feedback_kind"], "error")
+        self.assertContains(
+            blocked_after_delivery,
+            "entregas registradas",
+        )
+        self.assertTrue(
+            TradingContractAllocation.objects.filter(pk=alloc_locked.pk).exists()
+        )

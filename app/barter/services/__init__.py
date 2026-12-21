@@ -3,7 +3,9 @@
 from .operations import (
     attach_delivery_nfe,
     cancel_barter_order,
+    delete_trading_contract_allocation,
     get_barter_order_cancel_block_reason,
+    get_contract_allocation_delete_block_reason,
     recalculate_overdue_statuses,
     record_trading_delivery,
     record_trading_settlement,
@@ -17,7 +19,9 @@ from .own_unit import (
 __all__ = [
     "attach_delivery_nfe",
     "cancel_barter_order",
+    "delete_trading_contract_allocation",
     "get_barter_order_cancel_block_reason",
+    "get_contract_allocation_delete_block_reason",
     "link_receipt_to_barter_order",
     "recalculate_overdue_statuses",
     "record_trading_delivery",

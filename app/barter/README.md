@@ -71,6 +71,21 @@ Under **Option B**:
 - Contract data: `trading_name`, `trading_cnpj`, `contract_number` (CCV), `delivery_location`, `crop_year`, `total_contract_kg`, `assigned_to_revenda_kg`, `price_per_bag_brl`.
 - Legal & fiscal: `assignment_type` (`IRREVOCABLE_PAYMENT_ORDER` | `CPR_ENDORSEMENT`), `withholding_notes` (Funrural, FETHAB/MT, FITHA/RO), `assignment_document` (PDF).
 
+#### Allocation Limits & Removal Guard Rules (`TradingContractAllocation`)
+- **Allocation capacity invariants (`TradingContractAllocation.clean` in `models.py`):**
+  - **Contract cap:** The sum of `allocated_kg` across all allocations on a `TradingContract` cannot exceed `trading_contract.assigned_to_revenda_kg`.
+  - **Order cap across contracts:** An order may be split across multiple contracts (uniqueness is enforced per `(trading_contract, barter_order)`), and the sum of `allocated_kg` for the same `BarterOrder` across non-canceled contracts cannot exceed `barter_order.locked_kg`.
+  - **Bag entry & HTMX (`TradingContractAllocationForm`, `TradingContractDetailView`):** Users allocate in bags (`sc`, converted to `kg` at `60 kg/sc` with `ROUND_HALF_UP`), auto-filled from the remaining available balance, updating `#contract-allocations-card` via HTMX (`_contract_allocations_card.html`).
+- **Allocation deletion access & business lock (`TradingContractAllocationDeleteView` in `views.py`, `get_contract_allocation_delete_block_reason` & `delete_trading_contract_allocation` in `services/operations.py`):**
+  - **Access & isolation:** Accepts `POST` only (`405` on `GET`), protected by `ActiveCompanyRequiredMixin` (active authenticated user, active `CompanyMembership` for `company_id`, active `Company`) and company-scoped `get_object_or_404` checks on both `TradingContract` and `TradingContractAllocation` (returning `404` across companies). Only the `TradingContractAllocation` link row is deleted; `BarterOrder` and `TradingContract` records are preserved.
+  - **Transactional guard (`transaction.atomic()` + `select_for_update()` on `TradingContract` and `TradingContractAllocation`):** Removal is blocked with `ValidationError` whenever the contract has ended or already has operational movements:
+    1. `contract.status == TradingContract.Status.CANCELED` (`canceled`)
+    2. `contract.status == TradingContract.Status.SETTLED` (`settled`)
+    3. `contract.status == TradingContract.Status.DELIVERED` (`delivered`)
+    4. `contract.delivered_physical_kg > 0` or `contract.deliveries.exists()` (physical deliveries/romaneios already recorded)
+    5. `contract.settled_financial_kg > 0` or `contract.settlements.exists()` (financial settlements already recorded)
+  - On rejection, HTMX requests re-render `#contract-allocations-card` with the localized error message (`alloc_feedback_kind="error"`); standard POST requests flash `messages.error` and redirect to `barter:contract_detail`.
+
 ### 4.4 `TradingDelivery` (Romaneio & NF-e na Trading)
 - Links: `trading_contract`.
 - Weighing ticket: `romaneio_number` (unique per trading/contract), `delivered_at`, `truck_plate`, `gross_weight_kg`, `tare_kg`, `moisture_deduction_kg`, `impurity_deduction_kg`, `damaged_deduction_kg`, `other_deductions_kg`, `net_weight_kg`, `romaneio_document`.

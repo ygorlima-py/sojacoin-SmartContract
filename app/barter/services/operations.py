@@ -380,3 +380,48 @@ def cancel_barter_order(*, order: BarterOrder) -> BarterOrder:
     locked_order.status = BarterOrder.Status.CANCELED
     locked_order.save(update_fields=["status", "updated_at"])
     return locked_order
+
+
+def get_contract_allocation_delete_block_reason(
+    allocation: TradingContractAllocation,
+) -> str | None:
+    """Return a user-facing reason blocking allocation removal, or None if removable."""
+
+    contract = allocation.trading_contract
+    if contract.status == TradingContract.Status.CANCELED:
+        return _("Não é possível remover a alocação de um contrato cancelado.")
+    if contract.status == TradingContract.Status.SETTLED:
+        return _(
+            "Não é possível remover a alocação após o contrato ser liquidado."
+        )
+    if contract.status == TradingContract.Status.DELIVERED:
+        return _(
+            "Não é possível remover a alocação após a entrega física total do contrato."
+        )
+    if contract.delivered_physical_kg > 0 or contract.deliveries.exists():
+        return _(
+            "Não é possível remover a alocação porque o contrato já possui entregas registradas."
+        )
+    if contract.settled_financial_kg > 0 or contract.settlements.exists():
+        return _(
+            "Não é possível remover a alocação porque o contrato já possui liquidações registradas."
+        )
+    return None
+
+
+@transaction.atomic
+def delete_trading_contract_allocation(
+    *, allocation: TradingContractAllocation
+) -> None:
+    """Remove a TradingContractAllocation only if the contract has not ended or moved."""
+
+    TradingContract.objects.select_for_update().get(pk=allocation.trading_contract_id)
+    locked_allocation = (
+        TradingContractAllocation.objects.select_for_update()
+        .select_related("trading_contract")
+        .get(pk=allocation.pk)
+    )
+    block_reason = get_contract_allocation_delete_block_reason(locked_allocation)
+    if block_reason:
+        raise ValidationError(block_reason)
+    locked_allocation.delete()

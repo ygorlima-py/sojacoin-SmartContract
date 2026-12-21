@@ -43,6 +43,7 @@ from barter.models import (
 from barter.services import (
     attach_delivery_nfe,
     cancel_barter_order,
+    delete_trading_contract_allocation,
     get_barter_order_cancel_block_reason,
     link_receipt_to_barter_order,
     record_trading_delivery,
@@ -996,7 +997,14 @@ class TradingContractAllocationDeleteView(ActiveCompanyRequiredMixin, View):
         allocation = get_object_or_404(
             TradingContractAllocation, pk=allocation_id, trading_contract=contract
         )
-        allocation.delete()
+        try:
+            delete_trading_contract_allocation(allocation=allocation)
+            feedback_message = _("Alocação removida do contrato com sucesso.")
+            feedback_kind = "success"
+        except ValidationError as exc:
+            feedback_message = "; ".join(exc.messages)
+            feedback_kind = "error"
+
         if _is_htmx_request(request):
             refreshed = (
                 TradingContract.objects.filter(pk=contract.pk, company=self.company)
@@ -1011,10 +1019,14 @@ class TradingContractAllocationDeleteView(ActiveCompanyRequiredMixin, View):
                 company=self.company,
                 contract=refreshed,
                 alloc_form=fresh_form,
-                feedback_message=_("Alocação removida do contrato com sucesso."),
-                feedback_kind="success",
+                feedback_message=feedback_message,
+                feedback_kind=feedback_kind,
             )
-        messages.success(request, _("Alocação removida do contrato com sucesso."))
+
+        if feedback_kind == "error":
+            messages.error(request, feedback_message)
+        else:
+            messages.success(request, feedback_message)
         return redirect(
             "barter:contract_detail",
             company_id=self.company.pk,
