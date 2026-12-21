@@ -167,17 +167,21 @@
         if (container) container.innerHTML = "";
     }
 
+    document.addEventListener("click", function (e) {
+        if (e.target.closest("[data-close-delivery-detail-modal]")) {
+            closeDeliveryDetailModal();
+            return;
+        }
+        const detailModal = document.getElementById("delivery-detail-modal");
+        if (detailModal && e.target === detailModal) {
+            closeDeliveryDetailModal();
+        }
+    });
+
     document.body.addEventListener("htmx:afterSwap", function (event) {
         if (!event.target || event.target.id !== "delivery-detail-modal-container") return;
         const modal = document.getElementById("delivery-detail-modal");
         if (!modal) return;
-
-        modal.querySelectorAll("[data-close-delivery-detail-modal]").forEach(function (btn) {
-            btn.addEventListener("click", closeDeliveryDetailModal);
-        });
-        modal.addEventListener("click", function (e) {
-            if (e.target === modal) closeDeliveryDetailModal();
-        });
         const firstClose = modal.querySelector("[data-close-delivery-detail-modal]");
         if (firstClose) firstClose.focus();
     });
