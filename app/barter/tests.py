@@ -244,17 +244,12 @@ class BarterWorkflowTests(TestCase):
             allocated_kg=60_000,
         )
 
-        # Truck 1: 42,000 gross - 10,500 tare - 1,500 deductions = 30,000 net (500 bags), no NF-e yet.
+        # Delivery 1: 30,000 net kg (500 bags), no NF-e yet.
         delivery_1 = record_trading_delivery(
             trading_contract=contract,
             romaneio_number="ROM-001",
             delivered_at=timezone.now(),
-            truck_plate="ABC1D23",
-            gross_weight_kg=42_000,
-            tare_kg=10_500,
-            moisture_deduction_kg=1_000,
-            impurity_deduction_kg=300,
-            damaged_deduction_kg=200,
+            net_weight_kg=30_000,
             created_by=self.user,
         )
         self.assertEqual(delivery_1.net_weight_kg, 30_000)
@@ -271,14 +266,13 @@ class BarterWorkflowTests(TestCase):
         self.assertEqual(cpr_high.status, CPR.Status.OPEN)
         self.assertEqual(contract.status, TradingContract.Status.PARTIAL_DELIVERY)
 
-        # Duplicate romaneio must fail.
+        # Duplicate non-empty romaneio must fail.
         with self.assertRaises(ValidationError):
             record_trading_delivery(
                 trading_contract=contract,
                 romaneio_number="ROM-001",
                 delivered_at=timezone.now(),
-                gross_weight_kg=20_000,
-                tare_kg=5_000,
+                net_weight_kg=15_000,
                 created_by=self.user,
             )
 
@@ -301,13 +295,12 @@ class BarterWorkflowTests(TestCase):
         delivery_1.refresh_from_db()
         self.assertEqual(delivery_1.fiscal_status, TradingDelivery.FiscalStatus.MATCHED)
 
-        # Truck 2: delivers 40,000 net kg (exceeds assigned 60,000 -> 10,000 kg producer surplus).
+        # Delivery 2: delivers 40,000 net kg (exceeds assigned 60,000 -> 10,000 kg producer surplus).
         delivery_2 = record_trading_delivery(
             trading_contract=contract,
             romaneio_number="ROM-002",
             delivered_at=timezone.now(),
-            gross_weight_kg=50_000,
-            tare_kg=10_000,
+            net_weight_kg=40_000,
             nfe_access_key="6" * 44,
             nfe_number="1002",
             nfe_contract_ref="CCV-45090",
@@ -649,12 +642,7 @@ class BarterViewTests(TestCase):
                     "action": "record_delivery",
                     "romaneio_number": "ROM-UI-1",
                     "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
-                    "gross_weight_kg": "70000",
-                    "tare_kg": "10000",
-                    "moisture_deduction_kg": "0",
-                    "impurity_deduction_kg": "0",
-                    "damaged_deduction_kg": "0",
-                    "other_deductions_kg": "0",
+                    "net_weight_kg": "60000",
                     "nfe_access_key": "7" * 44,
                     "nfe_number": "9001",
                     "nfe_contract_ref": "CCV-UI-99",
@@ -1179,12 +1167,7 @@ class BarterViewTests(TestCase):
                     "barter_order": order2.pk,
                     "romaneio_number": "ROM-VO-01",
                     "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
-                    "gross_weight_kg": "40000",
-                    "tare_kg": "10000",
-                    "moisture_deduction_kg": "0",
-                    "impurity_deduction_kg": "0",
-                    "damaged_deduction_kg": "0",
-                    "other_deductions_kg": "0",
+                    "net_weight_kg": "30000",
                     "nfe_operation_mode": TradingDelivery.NfeOperationMode.ORDER_SALE,
                     "nfe_access_key": "1" * 44,
                     "nfe_number": "1001",
@@ -1830,8 +1813,7 @@ class BarterViewTests(TestCase):
             trading_contract=contract,
             romaneio_number="ROM-BLOCK-DEL",
             delivered_at=timezone.now(),
-            gross_weight_kg=25_000,
-            tare_kg=10_000,
+            net_weight_kg=15_000,
             created_by=self.user,
         )
         blocked_after_delivery = self.client.post(
@@ -1883,8 +1865,7 @@ class BarterViewTests(TestCase):
                 "action": "record_delivery",
                 "romaneio_number": "ROM-INVALID",
                 "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
-                "gross_weight_kg": "10000",
-                "tare_kg": "12000",
+                "net_weight_kg": "0",
             },
         )
         self.assertEqual(invalid_resp.status_code, 200)
@@ -1902,12 +1883,7 @@ class BarterViewTests(TestCase):
                 "action": "record_delivery",
                 "romaneio_number": "ROM-DROP-01",
                 "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
-                "gross_weight_kg": "35000",
-                "tare_kg": "10000",
-                "moisture_deduction_kg": "0",
-                "impurity_deduction_kg": "0",
-                "damaged_deduction_kg": "0",
-                "other_deductions_kg": "0",
+                "net_weight_kg": "25000",
                 "nfe_access_key": "8" * 44,
                 "nfe_number": "1234",
                 "nfe_contract_ref": "CCV-MODAL-01",
@@ -1919,3 +1895,16 @@ class BarterViewTests(TestCase):
         delivery = contract.deliveries.get(romaneio_number="ROM-DROP-01")
         self.assertTrue(bool(delivery.romaneio_document))
         self.assertTrue(bool(delivery.nfe_document))
+
+        # Blank romaneio_number (e.g. consolidated statement) is allowed multiple times
+        for vol in ("12000", "8000"):
+            blank_resp = self.client.post(
+                detail_url,
+                {
+                    "action": "record_delivery",
+                    "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                    "net_weight_kg": vol,
+                },
+            )
+            self.assertRedirects(blank_resp, detail_url)
+        self.assertEqual(contract.deliveries.filter(romaneio_number="").count(), 2)

@@ -412,9 +412,7 @@
                 <thead class="bg-[#F9FAF7] text-[#5C685E]">
                     <tr>
                         <th class="px-3 py-2 text-left">Romaneio / Origem</th>
-                        <th class="px-3 py-2 text-right">Bruto / Tara</th>
-                        <th class="px-3 py-2 text-right">Descontos</th>
-                        <th class="px-3 py-2 text-right">Líquido</th>
+                        <th class="px-3 py-2 text-right">Volume líquido</th>
                         <th class="px-3 py-2 text-left">NF-e / Contrato</th>
                         <th class="px-3 py-2 text-left">Situação Fiscal</th>
                     </tr>
@@ -423,8 +421,8 @@
                     {% for d in contract.deliveries.all %}
                     <tr>
                         <td class="px-3 py-2.5">
-                            <div class="font-semibold text-[#17211A]">{{ d.romaneio_number }}</div>
-                            <div class="text-[#8A948B]">{{ d.delivered_at|date:"d/m/Y H:i" }} {% if d.truck_plate %}· {{ d.truck_plate }}{% endif %}</div>
+                            <div class="font-semibold text-[#17211A]">{{ d.romaneio_number|default:"Entrega consolidada" }}</div>
+                            <div class="text-[#8A948B]">{{ d.delivered_at|date:"d/m/Y H:i" }}</div>
                             {% if d.barter_order or d.farm_property %}
                                 <div class="mt-0.5 text-[11px] text-[#5C685E]">
                                     {% if d.barter_order %}Ped. {{ d.barter_order.order_number }}{% endif %}
@@ -433,8 +431,6 @@
                                 </div>
                             {% endif %}
                         </td>
-                        <td class="px-3 py-2.5 text-right tabular-nums">{{ d.gross_weight_kg }} / {{ d.tare_kg }} kg</td>
-                        <td class="px-3 py-2.5 text-right tabular-nums">{{ d.total_deductions_kg }} kg</td>
                         <td class="px-3 py-2.5 text-right font-semibold tabular-nums text-[#17211A]">{{ d.net_weight_kg }} kg ({{ d.net_bags }} sc)</td>
                         <td class="px-3 py-2.5">
                             <div class="text-[11px] font-medium text-[#5C685E]">{{ d.get_nfe_operation_mode_display }}</div>
@@ -475,7 +471,7 @@
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="6" class="px-3 py-4 text-center text-[#8A948B]">Nenhum romaneio registrado neste contrato.</td></tr>
+                    <tr><td colspan="4" class="px-3 py-4 text-center text-[#8A948B]">Nenhum romaneio registrado neste contrato.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -573,15 +569,29 @@
             <input type="hidden" name="action" value="record_delivery">
             {% with form=delivery_form %}{% include "barter/_form_errors.html" %}{% endwith %}
 
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                    <label for="{{ delivery_form.barter_order.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.barter_order.label }}</label>
+                    {{ delivery_form.barter_order }}
+                </div>
+                <div>
+                    <label for="{{ delivery_form.farm_property.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.farm_property.label }}</label>
+                    {{ delivery_form.farm_property }}
+                </div>
+            </div>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {% for field in delivery_form %}
-                    {% if field.name != "romaneio_document" and field.name != "nfe_operation_mode" and field.name != "nfe_access_key" and field.name != "nfe_number" and field.name != "nfe_contract_ref" and field.name != "nfe_document" and field.name != "secondary_nfe_access_key" and field.name != "secondary_nfe_number" and field.name != "secondary_nfe_document" %}
-                    <div>
-                        <label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ field.label }}</label>
-                        {{ field }}
-                    </div>
-                    {% endif %}
-                {% endfor %}
+                <div>
+                    <label for="{{ delivery_form.romaneio_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.romaneio_number.label }}</label>
+                    {{ delivery_form.romaneio_number }}
+                </div>
+                <div>
+                    <label for="{{ delivery_form.delivered_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.delivered_at.label }}</label>
+                    {{ delivery_form.delivered_at }}
+                </div>
+                <div>
+                    <label for="{{ delivery_form.net_weight_kg.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.net_weight_kg.label }}</label>
+                    {{ delivery_form.net_weight_kg }}
+                </div>
             </div>
 
             {% include "barter/_dropzone_field.html" with field=delivery_form.romaneio_document prefix="delivery-romaneio" title="Arraste o PDF ou foto do romaneio aqui" hint="(PDF, JPG, PNG — opcional)" aria_label="Anexar documento do romaneio" %}

@@ -793,13 +793,7 @@ class TradingDeliveryForm(forms.ModelForm):
             "farm_property",
             "romaneio_number",
             "delivered_at",
-            "truck_plate",
-            "gross_weight_kg",
-            "tare_kg",
-            "moisture_deduction_kg",
-            "impurity_deduction_kg",
-            "damaged_deduction_kg",
-            "other_deductions_kg",
+            "net_weight_kg",
             "romaneio_document",
             "nfe_operation_mode",
             "nfe_access_key",
@@ -812,6 +806,12 @@ class TradingDeliveryForm(forms.ModelForm):
         )
         widgets = {
             "delivered_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
+            "romaneio_number": forms.TextInput(
+                attrs={"placeholder": "Opcional: nº do romaneio ou extrato"}
+            ),
+            "net_weight_kg": forms.NumberInput(
+                attrs={"min": "1", "step": "1", "placeholder": "Ex.: 30000"}
+            ),
             "romaneio_document": forms.FileInput(
                 attrs={"accept": ".pdf,image/jpeg,image/png,image/webp"}
             ),
@@ -856,6 +856,7 @@ class TradingDeliveryForm(forms.ModelForm):
             farms_qs = farms_qs.filter(participant_id=trading_contract.participant_id)
         self.fields["farm_property"].queryset = farms_qs
         self.fields["farm_property"].required = False
+        self.fields["romaneio_number"].required = False
         self.fields["nfe_operation_mode"].required = False
         self.fields["farm_property"].label_from_instance = lambda farm: (
             f"{farm.name}"

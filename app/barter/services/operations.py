@@ -71,18 +71,12 @@ def _sync_contract_status(contract: TradingContract) -> None:
 def record_trading_delivery(
     *,
     trading_contract: TradingContract,
-    romaneio_number: str,
     delivered_at: datetime,
-    gross_weight_kg: int,
-    tare_kg: int,
+    net_weight_kg: int,
     created_by: Any,
+    romaneio_number: str = "",
     barter_order: BarterOrder | None = None,
     farm_property: Any = None,
-    truck_plate: str = "",
-    moisture_deduction_kg: int = 0,
-    impurity_deduction_kg: int = 0,
-    damaged_deduction_kg: int = 0,
-    other_deductions_kg: int = 0,
     romaneio_document: Any = None,
     nfe_operation_mode: str = TradingDelivery.NfeOperationMode.DIRECT,
     nfe_access_key: str = "",
@@ -94,7 +88,7 @@ def record_trading_delivery(
     secondary_nfe_document: Any = None,
     xml_document: Any = None,
 ) -> TradingDelivery:
-    """Record a Trading weighing ticket and update physical balances (without settling debt)."""
+    """Record a Trading delivery/statement and update physical balances (without settling debt)."""
 
     contract = TradingContract.objects.select_for_update().get(pk=trading_contract.pk)
     if contract.status == TradingContract.Status.CANCELED:
@@ -106,13 +100,7 @@ def record_trading_delivery(
         farm_property=farm_property,
         romaneio_number=romaneio_number,
         delivered_at=delivered_at,
-        truck_plate=truck_plate,
-        gross_weight_kg=gross_weight_kg,
-        tare_kg=tare_kg,
-        moisture_deduction_kg=moisture_deduction_kg,
-        impurity_deduction_kg=impurity_deduction_kg,
-        damaged_deduction_kg=damaged_deduction_kg,
-        other_deductions_kg=other_deductions_kg,
+        net_weight_kg=net_weight_kg,
         nfe_operation_mode=nfe_operation_mode or TradingDelivery.NfeOperationMode.DIRECT,
         nfe_access_key=nfe_access_key,
         nfe_number=nfe_number,

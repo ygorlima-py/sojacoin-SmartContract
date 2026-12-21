@@ -88,7 +88,7 @@ Under **Option B**:
 
 ### 4.4 `TradingDelivery` (Romaneio & NF-e na Trading)
 - Links: `trading_contract`.
-- Weighing ticket: `romaneio_number` (unique per trading/contract), `delivered_at`, `truck_plate`, `gross_weight_kg`, `tare_kg`, `moisture_deduction_kg`, `impurity_deduction_kg`, `damaged_deduction_kg`, `other_deductions_kg`, `net_weight_kg`, `romaneio_document`.
+- Delivery / statement: `romaneio_number` (optional, unique per trading/contract when provided), `delivered_at`, `net_weight_kg`, `romaneio_document`.
 - Fiscal matching: `nfe_access_key` (44 digits, unique), `nfe_number`, `nfe_contract_ref`, `nfe_document`, `xml_document`.
 - Validation rule: Flags `CONTRACT_MISMATCH` or `PENDING_NFE` if `nfe_access_key` is missing or `nfe_contract_ref != trading_contract.contract_number`.
 

@@ -983,24 +983,11 @@ class TradingDelivery(TimestampedModel):
         related_name="trading_deliveries",
         verbose_name=_("Fazenda / CAR de origem"),
     )
-    romaneio_number = models.CharField(_("Número do romaneio"), max_length=64)
+    romaneio_number = models.CharField(
+        _("Número do romaneio / referência"), max_length=64, blank=True
+    )
     delivered_at = models.DateTimeField(_("Data da entrega"))
-    truck_plate = models.CharField(_("Placa do caminhão"), max_length=16, blank=True)
-    gross_weight_kg = models.PositiveBigIntegerField(_("Peso bruto (kg)"))
-    tare_kg = models.PositiveBigIntegerField(_("Tara (kg)"))
-    moisture_deduction_kg = models.PositiveBigIntegerField(
-        _("Desconto de umidade (kg)"), default=0
-    )
-    impurity_deduction_kg = models.PositiveBigIntegerField(
-        _("Desconto de impurezas (kg)"), default=0
-    )
-    damaged_deduction_kg = models.PositiveBigIntegerField(
-        _("Desconto de avariados (kg)"), default=0
-    )
-    other_deductions_kg = models.PositiveBigIntegerField(_("Outros descontos (kg)"), default=0)
-    net_weight_kg = models.PositiveBigIntegerField(
-        _("Peso líquido limpo e seco (kg)"), editable=False
-    )
+    net_weight_kg = models.PositiveBigIntegerField(_("Volume líquido entregue (kg)"))
     romaneio_document = models.FileField(
         _("Romaneio (PDF/Imagem)"),
         upload_to=barter_document_upload_path,
@@ -1061,6 +1048,7 @@ class TradingDelivery(TimestampedModel):
         constraints = [
             models.UniqueConstraint(
                 fields=("trading_contract", "romaneio_number"),
+                condition=~Q(romaneio_number=""),
                 name="uniq_romaneio_per_trading_contract",
             ),
             models.UniqueConstraint(
@@ -1071,22 +1059,12 @@ class TradingDelivery(TimestampedModel):
         ]
 
     @property
-    def total_deductions_kg(self) -> int:
-        return (
-            self.moisture_deduction_kg
-            + self.impurity_deduction_kg
-            + self.damaged_deduction_kg
-            + self.other_deductions_kg
-        )
-
-    @property
     def net_bags(self) -> Decimal:
         return kg_to_bags(self.net_weight_kg)
 
     def clean(self) -> None:
         super().clean()
         self.romaneio_number = (self.romaneio_number or "").strip()
-        self.truck_plate = (self.truck_plate or "").strip().upper()
         self.nfe_access_key = (self.nfe_access_key or "").strip()
         self.nfe_number = (self.nfe_number or "").strip()
         self.nfe_contract_ref = (self.nfe_contract_ref or "").strip()
@@ -1120,16 +1098,10 @@ class TradingDelivery(TimestampedModel):
                     }
                 )
 
-        if not self.romaneio_number:
-            raise ValidationError({"romaneio_number": _("Informe o número do romaneio.")})
-        if self.gross_weight_kg <= self.tare_kg:
-            raise ValidationError({"gross_weight_kg": _("O peso bruto deve ser maior que a tara.")})
-        gross_net_of_tare = self.gross_weight_kg - self.tare_kg
-        if gross_net_of_tare <= self.total_deductions_kg:
+        if not self.net_weight_kg or self.net_weight_kg <= 0:
             raise ValidationError(
-                _("Os descontos devem ser menores que o peso líquido da tara.")
+                {"net_weight_kg": _("O volume líquido entregue deve ser positivo.")}
             )
-        self.net_weight_kg = gross_net_of_tare - self.total_deductions_kg
 
         if self.nfe_access_key:
             if len(self.nfe_access_key) != 44 or not self.nfe_access_key.isdigit():
@@ -1154,7 +1126,8 @@ class TradingDelivery(TimestampedModel):
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:
-        return f"Romaneio {self.romaneio_number} ({self.net_weight_kg} kg)"
+        label = self.romaneio_number or _("Extrato")
+        return f"Entrega {label} ({self.net_weight_kg} kg)"
 
 
 class TradingSettlement(TimestampedModel):
