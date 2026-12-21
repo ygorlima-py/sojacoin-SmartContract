@@ -1661,6 +1661,20 @@ class BarterViewTests(TestCase):
         self.assertContains(htmx_ok, "Pedido PED-HTMX-01")
         self.assertContains(htmx_ok, "Alocado: 15000 kg")
         self.assertContains(htmx_ok, "Pedido alocado ao contrato com sucesso.")
+        alloc_obj = TradingContractAllocation.objects.get(
+            trading_contract=contract, barter_order=order
+        )
+        self.assertContains(
+            htmx_ok,
+            reverse(
+                "barter:contract_allocation_delete",
+                kwargs={
+                    "company_id": self.company.pk,
+                    "contract_id": contract.pk,
+                    "allocation_id": alloc_obj.pk,
+                },
+            ),
+        )
         self.assertEqual(
             htmx_ok.context["alloc_order_caps"][str(order.pk)]["available_kg"],
             45_000,
@@ -1680,3 +1694,98 @@ class BarterViewTests(TestCase):
         self.assertTemplateUsed(htmx_err, "barter/_contract_allocations_card.html")
         self.assertNotContains(htmx_err, "<html")
         self.assertTrue(htmx_err.context["alloc_form"].errors)
+
+    def test_contract_allocation_delete_view(self) -> None:
+        self.client.force_login(self.user)
+        order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-DEL-01",
+            crop_year="2026/2027",
+            currency=Currency.BRL,
+            package_value=Decimal("120000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=timezone.localdate() + timedelta(days=60),
+            created_by=self.user,
+        )
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-DEL-01",
+            delivery_location="Vilhena/RO",
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            currency=Currency.BRL,
+            price_per_bag=Decimal("120.00"),
+            created_by=self.user,
+        )
+        alloc = TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=30_000,
+        )
+        delete_url = reverse(
+            "barter:contract_allocation_delete",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "allocation_id": alloc.pk,
+            },
+        )
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+
+        # GET rejected (405) and cross-company rejected (403/404)
+        self.assertEqual(self.client.get(delete_url).status_code, 405)
+        self.assertIn(
+            self.client.post(
+                reverse(
+                    "barter:contract_allocation_delete",
+                    kwargs={
+                        "company_id": self.other_company.pk,
+                        "contract_id": contract.pk,
+                        "allocation_id": alloc.pk,
+                    },
+                )
+            ).status_code,
+            (403, 404),
+        )
+
+        # Standard POST deletes allocation and redirects
+        post_resp = self.client.post(delete_url)
+        self.assertRedirects(post_resp, detail_url)
+        self.assertFalse(TradingContractAllocation.objects.filter(pk=alloc.pk).exists())
+
+        # HTMX POST deletes allocation and returns updated partial card
+        alloc_htmx = TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=30_000,
+        )
+        htmx_delete_url = reverse(
+            "barter:contract_allocation_delete",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "allocation_id": alloc_htmx.pk,
+            },
+        )
+        htmx_resp = self.client.post(htmx_delete_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(htmx_resp.status_code, 200)
+        self.assertTemplateUsed(htmx_resp, "barter/_contract_allocations_card.html")
+        self.assertNotContains(htmx_resp, "<html")
+        self.assertContains(htmx_resp, "Alocação removida do contrato com sucesso.")
+        self.assertFalse(
+            TradingContractAllocation.objects.filter(pk=alloc_htmx.pk).exists()
+        )
+        self.assertEqual(
+            htmx_resp.context["alloc_order_caps"][str(order.pk)]["available_kg"],
+            60_000,
+        )

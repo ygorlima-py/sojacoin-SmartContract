@@ -21,13 +21,31 @@
 
     <div class="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
         {% for alloc in contract.allocations.all %}
-            <a href="{% url 'barter:order_detail' company_id=company.pk order_id=alloc.barter_order_id %}" class="flex items-center justify-between rounded-lg border border-[#E2E5DE] p-3 hover:bg-[#F9FAF7]">
-                <div>
-                    <div class="text-sm font-semibold text-[#1E6B3C]">Pedido {{ alloc.barter_order.order_number }}</div>
-                    <div class="text-xs text-[#5C685E]">Liquidado: {{ alloc.barter_order.settled_financial_kg }} / {{ alloc.barter_order.locked_kg }} kg</div>
+            <div class="rounded-lg border border-[#E2E5DE] p-3 transition hover:bg-[#F9FAF7]">
+                <div class="flex items-start justify-between gap-2">
+                    <a href="{% url 'barter:order_detail' company_id=company.pk order_id=alloc.barter_order_id %}" class="text-sm font-semibold text-[#1E6B3C] hover:underline">
+                        Pedido {{ alloc.barter_order.order_number }}
+                    </a>
+                    <form method="post"
+                          action="{% url 'barter:contract_allocation_delete' company_id=company.pk contract_id=contract.pk allocation_id=alloc.pk %}"
+                          hx-post="{% url 'barter:contract_allocation_delete' company_id=company.pk contract_id=contract.pk allocation_id=alloc.pk %}"
+                          hx-target="#contract-allocations-card"
+                          hx-swap="outerHTML"
+                          hx-disabled-elt="find button[type='submit']">
+                        {% csrf_token %}
+                        <button type="submit"
+                                class="inline-flex cursor-pointer items-center gap-1 rounded bg-[#A33C2E] px-2 py-0.5 text-[11px] font-semibold text-white transition hover:bg-[#8B3125] disabled:opacity-60"
+                                title="Remover pedido do contrato">
+                            <i class="fa-solid fa-xmark text-[10px]" aria-hidden="true"></i>
+                            <span>Remover</span>
+                        </button>
+                    </form>
                 </div>
-                <div class="text-xs font-semibold tabular-nums text-[#17211A]">Alocado: {{ alloc.allocated_kg }} kg</div>
-            </a>
+                <div class="mt-1.5 flex items-center justify-between gap-3">
+                    <span class="text-xs text-[#5C685E]">Liquidado: {{ alloc.barter_order.settled_financial_kg }} / {{ alloc.barter_order.locked_kg }} kg</span>
+                    <span class="text-xs font-semibold tabular-nums text-[#17211A]">Alocado: {{ alloc.allocated_kg }} kg</span>
+                </div>
+            </div>
         {% empty %}
             <p class="text-xs text-[#8A948B]">Nenhum pedido alocado ainda.</p>
         {% endfor %}

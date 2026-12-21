@@ -34,6 +34,7 @@ from barter.models import (
     Currency,
     TradingCompany,
     TradingContract,
+    TradingContractAllocation,
     TradingDelivery,
     TradingSettlement,
     TradingWarehouse,
@@ -59,6 +60,31 @@ def _is_htmx_request(request: HttpRequest) -> bool:
     """Return whether the incoming request expects an HTMX partial swap."""
 
     return request.headers.get("HX-Request", "").lower() == "true"
+
+
+def _render_contract_allocations_card(
+    request: HttpRequest,
+    *,
+    company: Any,
+    contract: TradingContract,
+    alloc_form: TradingContractAllocationForm,
+    feedback_message: str = "",
+    feedback_kind: str = "success",
+) -> HttpResponse:
+    """Render the HTMX partial card for a TradingContract's allocated BarterOrders."""
+
+    return render(
+        request,
+        "barter/_contract_allocations_card.html",
+        {
+            "company": company,
+            "contract": contract,
+            "alloc_form": alloc_form,
+            "alloc_order_caps": alloc_form.order_available_caps,
+            "alloc_feedback_message": feedback_message,
+            "alloc_feedback_kind": feedback_kind,
+        },
+    )
 
 _ORDER_DOC_CONTENT_TYPES = {
     ".pdf": "application/pdf",
@@ -773,19 +799,13 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                     fresh_form = TradingContractAllocationForm(
                         trading_contract=refreshed, auto_id="id_alloc_%s"
                     )
-                    return render(
+                    return _render_contract_allocations_card(
                         request,
-                        "barter/_contract_allocations_card.html",
-                        {
-                            "company": self.company,
-                            "contract": refreshed,
-                            "alloc_form": fresh_form,
-                            "alloc_order_caps": fresh_form.order_available_caps,
-                            "alloc_feedback_message": _(
-                                "Pedido alocado ao contrato com sucesso."
-                            ),
-                            "alloc_feedback_kind": "success",
-                        },
+                        company=self.company,
+                        contract=refreshed,
+                        alloc_form=fresh_form,
+                        feedback_message=_("Pedido alocado ao contrato com sucesso."),
+                        feedback_kind="success",
                     )
                 messages.success(request, _("Pedido alocado ao contrato com sucesso."))
                 return redirect(
@@ -794,15 +814,11 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                     contract_id=self.object.pk,
                 )
             if _is_htmx_request(request):
-                return render(
+                return _render_contract_allocations_card(
                     request,
-                    "barter/_contract_allocations_card.html",
-                    {
-                        "company": self.company,
-                        "contract": self.object,
-                        "alloc_form": alloc_form,
-                        "alloc_order_caps": alloc_form.order_available_caps,
-                    },
+                    company=self.company,
+                    contract=self.object,
+                    alloc_form=alloc_form,
                 )
             return self.render_to_response(self.get_context_data(alloc_form=alloc_form))
 
@@ -960,6 +976,50 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
             }
         )
         return ctx
+
+
+class TradingContractAllocationDeleteView(ActiveCompanyRequiredMixin, View):
+    """Remove a BarterOrder allocation from a company-scoped TradingContract."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        allocation_id: int,
+    ) -> HttpResponse:
+        contract = get_object_or_404(
+            TradingContract, pk=contract_id, company=self.company
+        )
+        allocation = get_object_or_404(
+            TradingContractAllocation, pk=allocation_id, trading_contract=contract
+        )
+        allocation.delete()
+        if _is_htmx_request(request):
+            refreshed = (
+                TradingContract.objects.filter(pk=contract.pk, company=self.company)
+                .prefetch_related("allocations__barter_order__participant")
+                .get()
+            )
+            fresh_form = TradingContractAllocationForm(
+                trading_contract=refreshed, auto_id="id_alloc_%s"
+            )
+            return _render_contract_allocations_card(
+                request,
+                company=self.company,
+                contract=refreshed,
+                alloc_form=fresh_form,
+                feedback_message=_("Alocação removida do contrato com sucesso."),
+                feedback_kind="success",
+            )
+        messages.success(request, _("Alocação removida do contrato com sucesso."))
+        return redirect(
+            "barter:contract_detail",
+            company_id=self.company.pk,
+            contract_id=contract.pk,
+        )
 
 
 class CPRListView(ActiveCompanyRequiredMixin, ListView):
