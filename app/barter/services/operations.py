@@ -79,6 +79,7 @@ def record_trading_delivery(
     romaneio_document: Any = None,
     nfe_number: str = "",
     nfe_document: Any = None,
+    notes: str = "",
 ) -> TradingDelivery:
     """Record a Trading delivery/statement and update physical balances (without settling debt)."""
 
@@ -93,6 +94,7 @@ def record_trading_delivery(
         delivered_at=delivered_at,
         net_weight_kg=net_weight_kg,
         nfe_number=nfe_number,
+        notes=notes,
         created_by=created_by,
     )
     if romaneio_document is not None:

@@ -842,6 +842,7 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                         romaneio_document=cd.get("romaneio_document"),
                         nfe_number=cd.get("nfe_number", ""),
                         nfe_document=cd.get("nfe_document"),
+                        notes=cd.get("notes", ""),
                         created_by=request.user,
                     )
                     messages.success(request, _("Entrega registrada com sucesso."))

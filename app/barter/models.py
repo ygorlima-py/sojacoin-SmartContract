@@ -977,11 +977,13 @@ class TradingDelivery(TimestampedModel):
         blank=True,
     )
     nfe_number = models.CharField(_("Número da NF-e"), max_length=32, blank=True)
+    
     nfe_document = models.FileField(
         _("Arquivo da NF-e (PDF/XML)"),
         upload_to=barter_document_upload_path,
         blank=True,
     )
+    notes = models.CharField(_("Observações"), max_length=500, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
@@ -1009,6 +1011,7 @@ class TradingDelivery(TimestampedModel):
         super().clean()
         self.romaneio_number = (self.romaneio_number or "").strip()
         self.nfe_number = (self.nfe_number or "").strip()
+        self.notes = (self.notes or "").strip()
 
         if self.farm_property_id and self.trading_contract_id:
             if self.farm_property.company_id != self.trading_contract.company_id:

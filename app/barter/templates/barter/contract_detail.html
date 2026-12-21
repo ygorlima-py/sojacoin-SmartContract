@@ -397,9 +397,14 @@
     <!-- Entregas na Trading -->
     <div class="rounded-xl border border-[#E2E5DE] bg-white p-5 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h2 class="text-sm font-semibold text-[#17211A]">Entregas na Trading</h2>
-                <p class="text-xs text-[#5C685E]">Controle do volume entregue e comprovantes do contrato.</p>
+            <div class="flex items-center gap-2.5">
+                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                    <i class="fa-solid fa-truck-ramp-box text-sm" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <h2 class="text-sm font-semibold text-[#17211A]">Entregas na Trading</h2>
+                    <p class="text-xs text-[#5C685E]">Controle do volume entregue e comprovantes do contrato.</p>
+                </div>
             </div>
             <button type="button" id="open-delivery-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F]">
                 <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
@@ -417,6 +422,7 @@
                         {% if contract.contract_holder == "revenda" %}
                         <th class="px-3 py-2 text-left">NF-e (opcional)</th>
                         {% endif %}
+                        <th class="px-3 py-2 text-left">Observações</th>
                         <th class="px-3 py-2 text-left">Comprovante</th>
                     </tr>
                 </thead>
@@ -450,6 +456,9 @@
                             {% endif %}
                         </td>
                         {% endif %}
+                        <td class="px-3 py-2.5 max-w-sm break-words text-[#5C685E]">
+                            {% if d.notes %}{{ d.notes }}{% else %}<span class="text-[#8A948B]">—</span>{% endif %}
+                        </td>
                         <td class="px-3 py-2.5">
                             {% if d.romaneio_document %}
                                 <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=d.pk doc_kind='proof' %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
@@ -462,7 +471,7 @@
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="{% if contract.contract_holder == 'revenda' %}5{% else %}4{% endif %}" class="px-3 py-4 text-center text-[#8A948B]">Nenhuma entrega registrada neste contrato.</td></tr>
+                    <tr><td colspan="{% if contract.contract_holder == 'revenda' %}6{% else %}5{% endif %}" class="px-3 py-4 text-center text-[#8A948B]">Nenhuma entrega registrada neste contrato.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -577,6 +586,11 @@
             </div>
 
             {% include "barter/_dropzone_field.html" with field=delivery_form.romaneio_document prefix="delivery-romaneio" title="Arraste o extrato da trading (PDF/Excel) ou foto do romaneio aqui" hint="(PDF, XLSX, XLS, CSV, JPG, PNG — opcional)" aria_label="Anexar documento comprobatório" %}
+
+            <div>
+                <label for="{{ delivery_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.notes.label }}</label>
+                {{ delivery_form.notes }}
+            </div>
 
             {% if delivery_form.nfe_number or delivery_form.nfe_document %}
             <div class="space-y-3 border-t border-[#E2E5DE] pt-3">

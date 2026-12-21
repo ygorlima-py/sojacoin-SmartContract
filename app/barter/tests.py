@@ -1871,6 +1871,18 @@ class BarterViewTests(TestCase):
         self.assertEqual(bad_ext_resp.status_code, 200)
         self.assertIn("romaneio_document", bad_ext_resp.context["delivery_form"].errors)
 
+        too_long_notes_resp = self.client.post(
+            detail_url,
+            {
+                "action": "record_delivery",
+                "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                "delivered_bags": "100",
+                "notes": "n" * 501,
+            },
+        )
+        self.assertEqual(too_long_notes_resp.status_code, 200)
+        self.assertIn("notes", too_long_notes_resp.context["delivery_form"].errors)
+
         excel_file = SimpleUploadedFile(
             "extrato_amaggi.xlsx",
             b"PK\x03\x04dummy-xlsx",
@@ -1884,11 +1896,13 @@ class BarterViewTests(TestCase):
                 "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
                 "delivered_bags": "500",
                 "romaneio_document": excel_file,
+                "notes": "Extrato quinzenal enviado por João/Amaggi",
             },
         )
         self.assertRedirects(valid_resp, detail_url)
         delivery = contract.deliveries.get(romaneio_number="Extrato 15/03")
         self.assertEqual(delivery.net_weight_kg, 30_000)
+        self.assertEqual(delivery.notes, "Extrato quinzenal enviado por João/Amaggi")
         self.assertTrue(bool(delivery.romaneio_document))
 
         proof_url = reverse(
@@ -1902,6 +1916,7 @@ class BarterViewTests(TestCase):
         )
         after_resp = self.client.get(detail_url)
         self.assertContains(after_resp, proof_url)
+        self.assertContains(after_resp, "Extrato quinzenal enviado por João/Amaggi")
         proof_resp = self.client.get(proof_url)
         self.assertEqual(proof_resp.status_code, 200)
         b"".join(proof_resp.streaming_content)

@@ -815,6 +815,7 @@ class TradingDeliveryForm(forms.ModelForm):
             "romaneio_document",
             "nfe_number",
             "nfe_document",
+            "notes",
         )
         widgets = {
             "delivered_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
@@ -830,6 +831,13 @@ class TradingDeliveryForm(forms.ModelForm):
             "nfe_number": forms.TextInput(attrs={"placeholder": "Opcional: nº da NF-e"}),
             "nfe_document": forms.FileInput(
                 attrs={"accept": ".pdf,.xml,application/pdf,application/xml"}
+            ),
+            "notes": forms.Textarea(
+                attrs={
+                    "rows": 2,
+                    "maxlength": 500,
+                    "placeholder": "Opcional: observações (máx. 500 caracteres)...",
+                }
             ),
         }
 
@@ -852,6 +860,7 @@ class TradingDeliveryForm(forms.ModelForm):
         self.fields["farm_property"].required = False
         self.fields["romaneio_number"].required = False
         self.fields["net_weight_kg"].required = False
+        self.fields["notes"].required = False
         self.fields["romaneio_document"].label = _("Comprovante (PDF, Excel ou foto)")
         self.fields["farm_property"].label_from_instance = lambda farm: (
             f"{farm.name}"
