@@ -413,36 +413,49 @@
         </div>
 
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-[#E2E5DE] text-xs">
+            <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-xs">
+                <colgroup>
+                    {% if contract.contract_holder == "revenda" %}
+                    <col style="width: 24%;">
+                    <col style="width: 22%;">
+                    <col style="width: 20%;">
+                    <col style="width: 18%;">
+                    <col style="width: 16%;">
+                    {% else %}
+                    <col style="width: 28%;">
+                    <col style="width: 28%;">
+                    <col style="width: 24%;">
+                    <col style="width: 20%;">
+                    {% endif %}
+                </colgroup>
                 <thead class="bg-[#F9FAF7] text-[#5C685E]">
                     <tr>
-                        <th class="px-3 py-2 text-left">Referência / Data</th>
-                        <th class="px-3 py-2 text-left">Fazenda / CAR</th>
-                        <th class="px-3 py-2 text-right">Volume abatido</th>
+                        <th class="px-5 py-3 text-left">Referência / Data</th>
+                        <th class="px-5 py-3 text-left">Fazenda</th>
+                        <th class="px-5 py-3 text-left">Volume abatido</th>
                         {% if contract.contract_holder == "revenda" %}
-                        <th class="px-3 py-2 text-left">NF-e (opcional)</th>
+                        <th class="px-5 py-3 text-left">NF-e (opcional)</th>
                         {% endif %}
-                        <th class="px-3 py-2 text-left">Observações</th>
-                        <th class="px-3 py-2 text-left">Comprovante</th>
+                        <th class="px-5 py-3 text-right">Comprovante</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-[#E2E5DE]">
                     {% for d in contract.deliveries.all %}
-                    <tr>
-                        <td class="px-3 py-2.5">
+                    <tr class="transition hover:bg-[#F9FAF7]">
+                        <td class="px-5 py-3.5">
                             <div class="font-semibold text-[#17211A]">{{ d.romaneio_number|default:"Entrega consolidada" }}</div>
                             <div class="text-[#8A948B]">{{ d.delivered_at|date:"d/m/Y H:i" }}</div>
                         </td>
-                        <td class="px-3 py-2.5 text-[#5C685E]">
+                        <td class="px-5 py-3.5 text-[#5C685E]">
                             {% if d.farm_property %}
-                                {{ d.farm_property.name }}{% if d.farm_property.car_code %} <span class="text-[#8A948B]">({{ d.farm_property.car_code }})</span>{% endif %}
+                                {{ d.farm_property.name }}
                             {% else %}
                                 <span class="text-[#8A948B]">—</span>
                             {% endif %}
                         </td>
-                        <td class="px-3 py-2.5 text-right font-semibold tabular-nums text-[#17211A]">{{ d.net_weight_kg }} kg ({{ d.net_bags }} sc)</td>
+                        <td class="px-5 py-3.5 font-semibold tabular-nums text-[#17211A]">{{ d.net_weight_kg }} kg ({{ d.net_bags }} sc)</td>
                         {% if contract.contract_holder == "revenda" %}
-                        <td class="px-3 py-2.5">
+                        <td class="px-5 py-3.5">
                             {% if d.nfe_number %}
                                 <span class="font-medium text-[#17211A]">NF {{ d.nfe_number }}</span>
                             {% endif %}
@@ -456,10 +469,7 @@
                             {% endif %}
                         </td>
                         {% endif %}
-                        <td class="px-3 py-2.5 max-w-sm break-words text-[#5C685E]">
-                            {% if d.notes %}{{ d.notes }}{% else %}<span class="text-[#8A948B]">—</span>{% endif %}
-                        </td>
-                        <td class="px-3 py-2.5">
+                        <td class="px-5 py-3.5 text-right whitespace-nowrap">
                             {% if d.romaneio_document %}
                                 <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=d.pk doc_kind='proof' %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
                                     <i class="fa-solid fa-paperclip text-[11px]" aria-hidden="true"></i>
@@ -471,7 +481,7 @@
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="{% if contract.contract_holder == 'revenda' %}6{% else %}5{% endif %}" class="px-3 py-4 text-center text-[#8A948B]">Nenhuma entrega registrada neste contrato.</td></tr>
+                    <tr><td colspan="{% if contract.contract_holder == 'revenda' %}5{% else %}4{% endif %}" class="px-5 py-4 text-center text-[#8A948B]">Nenhuma entrega registrada neste contrato.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -480,9 +490,15 @@
 
     <!-- Liquidações Financeiras TED/PIX -->
     <div class="rounded-xl border border-[#E2E5DE] bg-white p-5 space-y-5">
-        <div>
-            <h2 class="text-sm font-semibold text-[#17211A]">Liquidações Financeiras (TED/PIX da Trading → Revenda)</h2>
-            <p class="text-xs text-[#5C685E]">Somente a liquidação financeira recebida pela revenda dá baixa definitiva nos pedidos e CPRs.</p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-semibold text-[#17211A]">Liquidações Financeiras (TED/PIX da Trading → Revenda)</h2>
+                <p class="text-xs text-[#5C685E]">Somente a liquidação financeira recebida pela revenda dá baixa definitiva nos pedidos e CPRs.</p>
+            </div>
+            <button type="button" id="open-settlement-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F]">
+                <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
+                <span>Registrar pagamento</span>
+            </button>
         </div>
 
         <div class="overflow-x-auto">
@@ -490,50 +506,45 @@
                 <thead class="bg-[#F9FAF7] text-[#5C685E]">
                     <tr>
                         <th class="px-3 py-2 text-left">Data</th>
-                        <th class="px-3 py-2 text-left">Referência TED/PIX</th>
                         <th class="px-3 py-2 text-right">Volume liquidado</th>
                         <th class="px-3 py-2 text-right">Valor bruto</th>
                         <th class="px-3 py-2 text-right">Retenções</th>
                         <th class="px-3 py-2 text-right">Líquido recebido</th>
+                        <th class="px-3 py-2 text-left">Observações</th>
+                        <th class="px-3 py-2 text-left">Comprovante</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-[#E2E5DE]">
                     {% for s in contract.settlements.all %}
                     <tr>
-                        <td class="px-3 py-2">{{ s.settled_at|date:"d/m/Y" }}</td>
-                        <td class="px-3 py-2 font-medium text-[#17211A]">
-                            {{ s.payment_reference|default:"-" }}
+                        <td class="px-3 py-2">
+                            <div class="font-medium text-[#17211A]">{{ s.settled_at|date:"d/m/Y" }}</div>
                             {% if s.ptax_rate %}<div class="text-[11px] font-normal text-[#5C685E]">PTAX: {{ s.ptax_rate }}</div>{% endif %}
                         </td>
                         <td class="px-3 py-2 text-right tabular-nums">{{ s.settled_kg }} kg ({{ s.settled_bags }} sc)</td>
                         <td class="px-3 py-2 text-right tabular-nums">R$ {{ s.gross_amount_brl|floatformat:2 }}</td>
                         <td class="px-3 py-2 text-right tabular-nums text-amber-800">R$ {{ s.withholdings_brl|floatformat:2 }}</td>
                         <td class="px-3 py-2 text-right font-semibold tabular-nums text-[#1E6B3C]">R$ {{ s.net_received_brl|floatformat:2 }}</td>
+                        <td class="px-3 py-2 max-w-sm break-words text-[#5C685E]">
+                            {% if s.notes %}{{ s.notes }}{% else %}<span class="text-[#8A948B]">—</span>{% endif %}
+                        </td>
+                        <td class="px-3 py-2">
+                            {% if s.payment_proof %}
+                                <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=s.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
+                                    <i class="fa-solid fa-paperclip text-[11px]" aria-hidden="true"></i>
+                                    <span>Abrir comprovante</span>
+                                </a>
+                            {% else %}
+                                <span class="text-[#8A948B]">Sem anexo</span>
+                            {% endif %}
+                        </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="6" class="px-3 py-4 text-center text-[#8A948B]">Nenhuma liquidação financeira registrada ainda.</td></tr>
+                    <tr><td colspan="7" class="px-3 py-4 text-center text-[#8A948B]">Nenhuma liquidação financeira registrada ainda.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
         </div>
-
-        <details class="rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] p-4" {% if settlement_form.errors %}open{% endif %}>
-            <summary class="cursor-pointer text-xs font-semibold text-[#1E6B3C]">+ Registrar liquidação TED/PIX recebida</summary>
-            <form method="post" enctype="multipart/form-data" class="mt-4 space-y-4">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="record_settlement">
-                {% with form=settlement_form %}{% include "barter/_form_errors.html" %}{% endwith %}
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    {% for field in settlement_form %}
-                        <div class="{% if field.name == deliveries or field.name == notes %}sm:col-span-3{% endif %}">
-                            <label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ field.label }}</label>
-                            {{ field }}
-                        </div>
-                    {% endfor %}
-                </div>
-                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Confirmar liquidação e abater CPRs</button>
-            </form>
-        </details>
     </div>
 </div>
 
@@ -610,6 +621,83 @@
             <div class="flex items-center justify-end gap-2 border-t border-[#E2E5DE] pt-3">
                 <button type="button" data-close-delivery-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Cancelar</button>
                 <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Salvar entrega</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Registrar liquidação TED/PIX -->
+<div id="settlement-modal"
+     data-open-on-load="{% if settlement_form.errors %}1{% else %}0{% endif %}"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-xs"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="settlement-modal-title">
+    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xl">
+        <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-[#E2E5DE] pb-2.5">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-money-bill-transfer text-sm text-[#1E6B3C]" aria-hidden="true"></i>
+                <h2 id="settlement-modal-title" class="text-sm font-semibold text-[#17211A]">Registrar liquidação TED/PIX</h2>
+            </div>
+            <button type="button" data-close-settlement-modal class="cursor-pointer rounded-md p-1 text-[#5C685E] transition hover:bg-[#F9FAF7] hover:text-[#17211A]" aria-label="Fechar">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <form id="settlement-form"
+              method="post"
+              enctype="multipart/form-data"
+              class="space-y-4"
+              data-payment-proof-id="{{ settlement_form.payment_proof.id_for_label }}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="record_settlement">
+            {% with form=settlement_form %}{% include "barter/_form_errors.html" %}{% endwith %}
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                    <label for="{{ settlement_form.settled_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.settled_at.label }}</label>
+                    {{ settlement_form.settled_at }}
+                </div>
+                <div>
+                    <label for="{{ settlement_form.settled_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.settled_bags.label }}</label>
+                    {{ settlement_form.settled_bags }}
+                    <p class="mt-1 text-[11px] tabular-nums text-[#5C685E]">Equivalente: <strong id="settlement-kg-output" class="text-[#17211A]">0 kg</strong></p>
+                </div>
+                <div>
+                    <label for="{{ settlement_form.gross_amount_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.gross_amount_brl.label }}</label>
+                    {{ settlement_form.gross_amount_brl }}
+                </div>
+                <div>
+                    <label for="{{ settlement_form.withholdings_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.withholdings_brl.label }}</label>
+                    {{ settlement_form.withholdings_brl }}
+                </div>
+                {% if settlement_form.ptax_rate %}
+                <div class="sm:col-span-2">
+                    <label for="{{ settlement_form.ptax_rate.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.ptax_rate.label }}</label>
+                    {{ settlement_form.ptax_rate }}
+                </div>
+                {% endif %}
+            </div>
+
+            {% include "barter/_dropzone_field.html" with field=settlement_form.payment_proof prefix="settlement-proof" title="Arraste o comprovante TED/PIX (PDF ou imagem) aqui" hint="(PDF, JPG, PNG — opcional)" aria_label="Anexar comprovante de pagamento" %}
+
+            {% if settlement_form.deliveries.field.queryset.exists %}
+            <div>
+                <label class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.deliveries.label }}</label>
+                <div class="max-h-32 overflow-y-auto rounded-lg border border-[#D4DDD6] bg-[#F9FAF7] p-2.5 text-xs text-[#17211A]">
+                    {{ settlement_form.deliveries }}
+                </div>
+            </div>
+            {% endif %}
+
+            <div>
+                <label for="{{ settlement_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.notes.label }}</label>
+                {{ settlement_form.notes }}
+            </div>
+
+            <div class="flex items-center justify-end gap-2 border-t border-[#E2E5DE] pt-3">
+                <button type="button" data-close-settlement-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Cancelar</button>
+                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Confirmar liquidação e abater CPRs</button>
             </div>
         </form>
     </div>

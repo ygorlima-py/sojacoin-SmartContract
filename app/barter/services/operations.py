@@ -148,7 +148,6 @@ def record_trading_settlement(
     withholdings_brl: Decimal = Decimal("0.00"),
     ptax_rate: Decimal | None = None,
     deliveries: Iterable[TradingDelivery] = (),
-    payment_reference: str = "",
     payment_proof: Any = None,
     notes: str = "",
 ) -> TradingSettlement:
@@ -182,7 +181,6 @@ def record_trading_settlement(
         gross_amount_brl=gross_amount_brl,
         withholdings_brl=withholdings_brl,
         ptax_rate=ptax_rate,
-        payment_reference=payment_reference,
         notes=notes,
         created_by=created_by,
     )

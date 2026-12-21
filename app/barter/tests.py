@@ -298,7 +298,6 @@ class BarterWorkflowTests(TestCase):
             gross_amount_brl=Decimal("80000.00"),
             withholdings_brl=Decimal("2400.00"),
             deliveries=[delivery_1, delivery_2],
-            payment_reference="TED-99881",
             created_by=self.user,
         )
         self.assertEqual(settlement_1.net_received_brl, Decimal("77600.00"))
@@ -329,7 +328,6 @@ class BarterWorkflowTests(TestCase):
             settled_kg=20_000,
             gross_amount_brl=Decimal("40000.00"),
             withholdings_brl=Decimal("1200.00"),
-            payment_reference="TED-99882",
             created_by=self.user,
         )
         contract.refresh_from_db()
@@ -632,7 +630,6 @@ class BarterViewTests(TestCase):
                     "settled_kg": "60000",
                     "gross_amount_brl": "120000.00",
                     "withholdings_brl": "3600.00",
-                    "payment_reference": "TED-UI-1",
                 },
             ).status_code,
             302,
@@ -766,7 +763,6 @@ class BarterViewTests(TestCase):
                     "gross_amount_brl": "61875.00",
                     "withholdings_brl": "0.00",
                     "ptax_rate": "5.5000",
-                    "payment_reference": "TED-PTAX-1",
                 },
             ).status_code,
             302,
@@ -1842,6 +1838,8 @@ class BarterViewTests(TestCase):
         # Producer-held triangular barter hides Revenda NF-e fields & dropzone
         self.assertNotContains(get_resp, 'id="delivery-nfe-dropzone"')
         self.assertNotContains(get_resp, "NF-e (opcional)")
+        self.assertNotContains(get_resp, ">Fazenda / CAR</th>")
+        self.assertContains(get_resp, ">Fazenda</th>")
         self.assertContains(get_resp, "js/barter/utils.js")
 
         invalid_resp = self.client.post(
@@ -1916,7 +1914,7 @@ class BarterViewTests(TestCase):
         )
         after_resp = self.client.get(detail_url)
         self.assertContains(after_resp, proof_url)
-        self.assertContains(after_resp, "Extrato quinzenal enviado por João/Amaggi")
+        self.assertNotContains(after_resp, "Extrato quinzenal enviado por João/Amaggi")
         proof_resp = self.client.get(proof_url)
         self.assertEqual(proof_resp.status_code, 200)
         b"".join(proof_resp.streaming_content)
@@ -1944,3 +1942,124 @@ class BarterViewTests(TestCase):
             )
             self.assertRedirects(blank_resp, detail_url)
         self.assertEqual(contract.deliveries.filter(romaneio_number="").count(), 2)
+
+    def test_contract_settlement_modal_bags_and_drag_and_drop_proof(self) -> None:
+        self.client.force_login(self.user)
+        order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-SET-01",
+            crop_year="2026/2027",
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            currency=Currency.BRL,
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            package_value=Decimal("120000.00"),
+            due_date=timezone.localdate() + timedelta(days=30),
+            created_by=self.user,
+        )
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi Exportações",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-SET-01",
+            delivery_location="Cerejeiras - RO",
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            price_per_bag=Decimal("120.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            created_by=self.user,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=60_000,
+        )
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        get_resp = self.client.get(detail_url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'id="open-settlement-modal-btn"')
+        self.assertContains(get_resp, "Registrar pagamento")
+        self.assertContains(get_resp, 'id="settlement-modal"')
+        self.assertContains(get_resp, "Registrar liquidação TED/PIX")
+        self.assertContains(get_resp, 'data-open-on-load="0"')
+        self.assertContains(get_resp, 'id="settlement-proof-dropzone"')
+        self.assertContains(get_resp, 'id="id_settlement_notes"')
+
+        invalid_resp = self.client.post(
+            detail_url,
+            {
+                "action": "record_settlement",
+                "settled_at": timezone.localdate().isoformat(),
+                "settled_bags": "0",
+                "gross_amount_brl": "60000.00",
+            },
+        )
+        self.assertEqual(invalid_resp.status_code, 200)
+        self.assertContains(invalid_resp, 'data-open-on-load="1"')
+
+        bad_proof = SimpleUploadedFile(
+            "comprovante.exe", b"MZ", content_type="application/octet-stream"
+        )
+        bad_proof_resp = self.client.post(
+            detail_url,
+            {
+                "action": "record_settlement",
+                "settled_at": timezone.localdate().isoformat(),
+                "settled_bags": "500",
+                "gross_amount_brl": "60000.00",
+                "payment_proof": bad_proof,
+            },
+        )
+        self.assertEqual(bad_proof_resp.status_code, 200)
+        self.assertIn("payment_proof", bad_proof_resp.context["settlement_form"].errors)
+
+        proof_pdf = SimpleUploadedFile(
+            "ted_amaggi.pdf", b"%PDF-1.4\n%ted\n", content_type="application/pdf"
+        )
+        valid_resp = self.client.post(
+            detail_url,
+            {
+                "action": "record_settlement",
+                "settled_at": timezone.localdate().isoformat(),
+                "settled_bags": "500",
+                "gross_amount_brl": "60000.00",
+                "withholdings_brl": "1500.00",
+                "payment_proof": proof_pdf,
+                "notes": "Liquidação parcial 500 sacas",
+            },
+        )
+        self.assertRedirects(valid_resp, detail_url)
+        settlement = contract.settlements.get(settled_kg=30_000)
+        self.assertEqual(settlement.net_received_brl, Decimal("58500.00"))
+        self.assertTrue(bool(settlement.payment_proof))
+
+        settlement_proof_url = reverse(
+            "barter:contract_settlement_document",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "settlement_id": settlement.pk,
+            },
+        )
+        after_resp = self.client.get(detail_url)
+        self.assertContains(after_resp, settlement_proof_url)
+        self.assertContains(after_resp, "Liquidação parcial 500 sacas")
+        proof_resp = self.client.get(settlement_proof_url)
+        self.assertEqual(proof_resp.status_code, 200)
+        b"".join(proof_resp.streaming_content)
+
+        other_settlement_proof_url = reverse(
+            "barter:contract_settlement_document",
+            kwargs={
+                "company_id": self.other_company.pk,
+                "contract_id": contract.pk,
+                "settlement_id": settlement.pk,
+            },
+        )
+        self.assertIn(self.client.get(other_settlement_proof_url).status_code, (403, 404))

@@ -77,6 +77,36 @@ def _validate_upload_extension(doc, allowed_exts: set[str], error_message: str):
     return doc
 
 
+def _resolve_bags_or_kg(
+    form: forms.BaseForm,
+    cleaned_data: dict[str, Any],
+    *,
+    bags_field: str,
+    kg_field: str,
+    empty_error: str,
+) -> None:
+    """Populate integer kg on cleaned_data/instance from a bags field or fallback kg field."""
+
+    bags = cleaned_data.get(bags_field)
+    kg = cleaned_data.get(kg_field)
+    if bags is not None:
+        computed_kg = int(
+            (bags * Decimal(KG_PER_BAG)).to_integral_value(rounding=ROUND_HALF_UP)
+        )
+        if computed_kg <= 0:
+            form.add_error(
+                bags_field,
+                _("A quantidade de sacas deve resultar em ao menos 1 kg."),
+            )
+        else:
+            cleaned_data[kg_field] = computed_kg
+            setattr(form.instance, kg_field, computed_kg)
+    elif kg and kg > 0:
+        setattr(form.instance, kg_field, kg)
+    else:
+        form.add_error(bags_field, empty_error)
+
+
 def get_crop_year_choices(current_value: str = "") -> list[tuple[str, str]]:
     """Return dynamic crop-year options (e.g. '2026/2027'), retiring the prior cycle in May."""
     today = timezone.localdate()
@@ -892,36 +922,33 @@ class TradingDeliveryForm(forms.ModelForm):
 
     def clean(self) -> dict[str, Any]:
         cleaned_data = super().clean()
-        bags = cleaned_data.get("delivered_bags")
-        kg = cleaned_data.get("net_weight_kg")
-
-        if bags is not None:
-            computed_kg = int(
-                (bags * Decimal(KG_PER_BAG)).to_integral_value(rounding=ROUND_HALF_UP)
-            )
-            if computed_kg <= 0:
-                self.add_error(
-                    "delivered_bags",
-                    _("A quantidade de sacas deve resultar em ao menos 1 kg."),
-                )
-            else:
-                cleaned_data["net_weight_kg"] = computed_kg
-                self.instance.net_weight_kg = computed_kg
-        elif kg and kg > 0:
-            self.instance.net_weight_kg = kg
-        else:
-            self.add_error("delivered_bags", _("Informe o volume entregue em sacas."))
-
+        _resolve_bags_or_kg(
+            self,
+            cleaned_data,
+            bags_field="delivered_bags",
+            kg_field="net_weight_kg",
+            empty_error=_("Informe o volume entregue em sacas."),
+        )
         return cleaned_data
 
 
 class TradingSettlementForm(forms.ModelForm):
-    """Register a TED/PIX settlement from a Trading to abate orders and CPRs."""
+    """Register a TED/PIX settlement (entered in bags or kg) to abate orders and CPRs."""
 
+    settled_bags = forms.DecimalField(
+        label=_("Volume liquidado (sacas)"),
+        min_value=Decimal("0.01"),
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "min": "0.01", "placeholder": "Ex.: 500"}
+        ),
+    )
     deliveries = forms.ModelMultipleChoiceField(
         queryset=TradingDelivery.objects.none(),
         required=False,
-        label=_("Romaneios liquidados (opcional)"),
+        label=_("Entregas vinculadas (opcional)"),
         widget=forms.CheckboxSelectMultiple,
     )
 
@@ -933,13 +960,18 @@ class TradingSettlementForm(forms.ModelForm):
             "gross_amount_brl",
             "withholdings_brl",
             "ptax_rate",
-            "payment_reference",
             "payment_proof",
             "deliveries",
             "notes",
         )
         widgets = {
             "settled_at": forms.DateInput(attrs={"type": "date"}),
+            "settled_kg": forms.NumberInput(
+                attrs={"min": "1", "step": "1", "placeholder": "Ex.: 30000"}
+            ),
+            "payment_proof": forms.FileInput(
+                attrs={"accept": ".pdf,image/jpeg,image/png,image/webp"}
+            ),
             "notes": forms.Textarea(attrs={"rows": 2}),
         }
 
@@ -947,12 +979,31 @@ class TradingSettlementForm(forms.ModelForm):
         self.trading_contract = trading_contract
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
+        self.fields["settled_kg"].required = False
         if trading_contract.currency != Currency.USD:
             self.fields.pop("ptax_rate", None)
         self.fields["deliveries"].queryset = TradingDelivery.objects.filter(
             trading_contract=trading_contract
         ).order_by("-delivered_at", "-pk")
         _apply_tailwind_widgets(self)
+
+    def clean_payment_proof(self):
+        return _validate_upload_extension(
+            self.cleaned_data.get("payment_proof"),
+            ALLOWED_ORDER_DOC_EXTS,
+            _("Envie um arquivo PDF ou imagem (JPG, PNG ou WEBP)."),
+        )
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        _resolve_bags_or_kg(
+            self,
+            cleaned_data,
+            bags_field="settled_bags",
+            kg_field="settled_kg",
+            empty_error=_("Informe o volume liquidado em sacas."),
+        )
+        return cleaned_data
 
 
 class CPRForm(forms.ModelForm):

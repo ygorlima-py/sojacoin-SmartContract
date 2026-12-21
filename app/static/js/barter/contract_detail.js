@@ -60,62 +60,57 @@
         }
     });
 
-    // 2. Delivery modal, bags-to-kg preview, and drag-and-drop uploads
-    const deliveryModal = document.getElementById("delivery-modal");
-    const openDeliveryBtn = document.getElementById("open-delivery-modal-btn");
-    const deliveryForm = document.getElementById("delivery-form");
+    // 2. Shared helpers for modal forms, drag-and-drop uploads, and bags-to-kg previews
+    function initFormModal(opts) {
+        const modal = document.getElementById(opts.modalId);
+        const openBtn = document.getElementById(opts.openBtnId);
+        if (!modal) return null;
+        const form = modal.querySelector("form");
 
-    function setDeliveryModalOpen(open) {
-        if (!deliveryModal) return;
-        deliveryModal.classList.toggle("hidden", !open);
-        deliveryModal.classList.toggle("flex", open);
-        if (open && deliveryForm) {
-            const firstFocus = deliveryForm.querySelector("select, input:not([type='hidden']):not([type='file'])");
-            if (firstFocus) firstFocus.focus();
+        function setOpen(open) {
+            modal.classList.toggle("hidden", !open);
+            modal.classList.toggle("flex", open);
+            if (open && form) {
+                const firstFocus = form.querySelector("select, input:not([type='hidden']):not([type='file'])");
+                if (firstFocus) firstFocus.focus();
+            }
         }
-    }
 
-    if (openDeliveryBtn) {
-        openDeliveryBtn.addEventListener("click", function () {
-            setDeliveryModalOpen(true);
-        });
-    }
+        if (openBtn) {
+            openBtn.addEventListener("click", function () {
+                setOpen(true);
+            });
+        }
 
-    if (deliveryModal) {
-        deliveryModal.querySelectorAll("[data-close-delivery-modal]").forEach(function (btn) {
+        modal.querySelectorAll("[" + opts.closeAttr + "]").forEach(function (btn) {
             btn.addEventListener("click", function () {
-                setDeliveryModalOpen(false);
+                setOpen(false);
             });
         });
 
-        deliveryModal.addEventListener("click", function (e) {
-            if (e.target === deliveryModal) {
-                setDeliveryModalOpen(false);
+        modal.addEventListener("click", function (e) {
+            if (e.target === modal) {
+                setOpen(false);
             }
         });
 
         document.addEventListener("keydown", function (e) {
-            if (e.key === "Escape" && !deliveryModal.classList.contains("hidden")) {
-                setDeliveryModalOpen(false);
+            if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+                setOpen(false);
             }
         });
 
-        if (deliveryModal.getAttribute("data-open-on-load") === "1") {
-            setDeliveryModalOpen(true);
+        if (modal.getAttribute("data-open-on-load") === "1") {
+            setOpen(true);
         }
+        return form;
     }
 
-    if (!deliveryForm) return;
-
-    const getDeliveryField = function (attr, nameFallback) {
-        const id = deliveryForm.getAttribute(attr);
-        return (id && document.getElementById(id)) || deliveryForm.querySelector('[name="' + nameFallback + '"]');
-    };
-
-    const bindDeliveryDropzone = function (attr, nameFallback, prefix) {
-        if (!window.BarterUI || !window.BarterUI.initDropzone) return;
+    function bindDropzone(form, attr, nameFallback, prefix) {
+        if (!form || !window.BarterUI || !window.BarterUI.initDropzone) return;
         const dropzone = document.getElementById(prefix + "-dropzone");
-        const fileInput = getDeliveryField(attr, nameFallback);
+        const id = form.getAttribute(attr);
+        const fileInput = (id && document.getElementById(id)) || form.querySelector('[name="' + nameFallback + '"]');
         if (!dropzone || !fileInput) return;
         window.BarterUI.initDropzone({
             fileInput: fileInput,
@@ -125,21 +120,36 @@
             clearBtn: document.getElementById(prefix + "-file-clear"),
             dragClasses: ["border-[#1E6B3C]", "bg-[#F9FAF7]"],
         });
-    };
-
-    bindDeliveryDropzone("data-romaneio-doc-id", "romaneio_document", "delivery-romaneio");
-    bindDeliveryDropzone("data-nfe-doc-id", "nfe_document", "delivery-nfe");
-
-    const deliveredBagsInput = deliveryForm.querySelector('[name="delivered_bags"]');
-    const deliveryKgOutput = document.getElementById("delivery-kg-output");
-    const updateDeliveryKg = function () {
-        if (!deliveryKgOutput) return;
-        const bags = parseFloat((deliveredBagsInput && deliveredBagsInput.value) || "0") || 0;
-        const kg = Math.round(bags * 60);
-        deliveryKgOutput.textContent = intFormatter.format(kg) + " kg";
-    };
-    if (deliveredBagsInput) {
-        deliveredBagsInput.addEventListener("input", updateDeliveryKg);
-        updateDeliveryKg();
     }
+
+    function bindBagsKgPreview(form, bagsName, outputId) {
+        if (!form) return;
+        const bagsInput = form.querySelector('[name="' + bagsName + '"]');
+        const kgOutput = document.getElementById(outputId);
+        if (!bagsInput || !kgOutput) return;
+        const update = function () {
+            const bags = parseFloat(bagsInput.value || "0") || 0;
+            const kg = Math.round(bags * 60);
+            kgOutput.textContent = intFormatter.format(kg) + " kg";
+        };
+        bagsInput.addEventListener("input", update);
+        update();
+    }
+
+    const deliveryForm = initFormModal({
+        modalId: "delivery-modal",
+        openBtnId: "open-delivery-modal-btn",
+        closeAttr: "data-close-delivery-modal",
+    });
+    bindDropzone(deliveryForm, "data-romaneio-doc-id", "romaneio_document", "delivery-romaneio");
+    bindDropzone(deliveryForm, "data-nfe-doc-id", "nfe_document", "delivery-nfe");
+    bindBagsKgPreview(deliveryForm, "delivered_bags", "delivery-kg-output");
+
+    const settlementForm = initFormModal({
+        modalId: "settlement-modal",
+        openBtnId: "open-settlement-modal-btn",
+        closeAttr: "data-close-settlement-modal",
+    });
+    bindDropzone(settlementForm, "data-payment-proof-id", "payment_proof", "settlement-proof");
+    bindBagsKgPreview(settlementForm, "settled_bags", "settlement-kg-output");
 })();

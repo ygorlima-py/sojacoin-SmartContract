@@ -1085,11 +1085,8 @@ class TradingSettlement(TimestampedModel):
         blank=True,
         help_text=_("Opcional para contratos em dólar: taxa PTAX usada na conversão para R$."),
     )
-    payment_reference = models.CharField(
-        _("Comprovante / ID TED/PIX"), max_length=128, blank=True
-    )
     payment_proof = models.FileField(
-        _("Comprovante de pagamento (PDF)"),
+        _("Comprovante de pagamento (PDF/Imagem)"),
         upload_to=barter_document_upload_path,
         blank=True,
     )

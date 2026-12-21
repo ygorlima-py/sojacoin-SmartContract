@@ -859,7 +859,10 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
 
         if action == "record_settlement":
             settlement_form = TradingSettlementForm(
-                request.POST, request.FILES, trading_contract=self.object
+                request.POST,
+                request.FILES,
+                trading_contract=self.object,
+                auto_id="id_settlement_%s",
             )
             if settlement_form.is_valid():
                 cd = settlement_form.cleaned_data
@@ -872,7 +875,6 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                         withholdings_brl=cd.get("withholdings_brl") or 0,
                         ptax_rate=cd.get("ptax_rate"),
                         deliveries=cd.get("deliveries") or (),
-                        payment_reference=cd.get("payment_reference", ""),
                         payment_proof=cd.get("payment_proof"),
                         notes=cd.get("notes", ""),
                         created_by=request.user,
@@ -910,7 +912,9 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
         ctx.setdefault("delivery_form", TradingDeliveryForm(trading_contract=contract))
         ctx.setdefault(
             "settlement_form",
-            TradingSettlementForm(trading_contract=contract),
+            TradingSettlementForm(
+                trading_contract=contract, auto_id="id_settlement_%s"
+            ),
         )
         currency_mismatch_orders = [
             alloc.barter_order
@@ -965,6 +969,31 @@ class TradingDeliveryDocumentView(ActiveCompanyRequiredMixin, View):
             content_types=_DELIVERY_DOC_CONTENT_TYPES,
             missing_message="Esta entrega não possui o documento solicitado.",
             unavailable_message="O documento desta entrega não está disponível no armazenamento.",
+        )
+
+
+class TradingSettlementDocumentView(ActiveCompanyRequiredMixin, View):
+    """Serve a private TradingSettlement payment proof attachment to company members."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        settlement_id: int,
+    ) -> FileResponse:
+        contract = get_object_or_404(
+            TradingContract, pk=contract_id, company=self.company
+        )
+        settlement = get_object_or_404(
+            TradingSettlement, pk=settlement_id, trading_contract=contract
+        )
+        return _stream_private_document(
+            settlement.payment_proof,
+            download_stem=f"liquidacao-{contract.contract_number}-{settlement.pk}",
+            content_types=_ORDER_DOC_CONTENT_TYPES,
+            missing_message="Esta liquidação não possui comprovante anexado.",
+            unavailable_message="O comprovante desta liquidação não está disponível no armazenamento.",
         )
 
 
