@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Editar Armazém — SojaCoin{% endblock %}
+{% block page_title %}Editar Armazém{% endblock %}
+{% block page_subtitle %}
+    <p class="text-xs text-[#5C685E]">{{ warehouse.trading_company.name }} · {{ warehouse.name }}</p>
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-3xl">
+    {% include "barter/_form_errors.html" %}
+    <form method="post" class="space-y-5">
+        {% csrf_token %}
+        <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+            <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                <i class="fa-solid fa-warehouse text-sm text-[#3B473E]" aria-hidden="true"></i>
+                <h2 class="text-sm font-semibold text-[#17211A]">Dados do Armazém</h2>
+            </div>
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                    <label for="{{ form.name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ form.name.label }} <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.name }}
+                    {% if form.name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.name.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div>
+                    <label for="{{ form.city.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ form.city.label }} <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.city }}
+                    {% if form.city.errors %}<p class="mt-1 text-xs text-red-600">{{ form.city.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div>
+                    <label for="{{ form.state.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ form.state.label }} <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.state }}
+                    {% if form.state.errors %}<p class="mt-1 text-xs text-red-600">{{ form.state.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div class="sm:col-span-2">
+                    <label for="{{ form.address.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ form.address.label }} <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.address }}
+                    {% if form.address.errors %}<p class="mt-1 text-xs text-red-600">{{ form.address.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div>
+                    <label for="{{ form.branch_cnpj.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ form.branch_cnpj.label }} <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.branch_cnpj }}
+                    {% if form.branch_cnpj.errors %}<p class="mt-1 text-xs text-red-600">{{ form.branch_cnpj.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div>
+                    <label for="{{ form.cda_code.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ form.cda_code.label }}
+                    </label>
+                    {{ form.cda_code }}
+                    {% if form.cda_code.errors %}<p class="mt-1 text-xs text-red-600">{{ form.cda_code.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div>
+                    <label for="{{ form.state_registration.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ form.state_registration.label }} <span class="text-red-600">*</span>
+                    </label>
+                    {{ form.state_registration }}
+                    {% if form.state_registration.errors %}<p class="mt-1 text-xs text-red-600">{{ form.state_registration.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div>
+                    <label for="{{ form.latitude.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ form.latitude.label }}
+                    </label>
+                    {{ form.latitude }}
+                    {% if form.latitude.errors %}<p class="mt-1 text-xs text-red-600">{{ form.latitude.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div>
+                    <label for="{{ form.longitude.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                        {{ form.longitude.label }}
+                    </label>
+                    {{ form.longitude }}
+                    {% if form.longitude.errors %}<p class="mt-1 text-xs text-red-600">{{ form.longitude.errors|join:", " }}</p>{% endif %}
+                </div>
+                <div class="sm:col-span-2 border-t border-[#E2E5DE] pt-3">
+                    <p class="mb-3 text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">Contato da unidade</p>
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div class="sm:col-span-2">
+                            <label for="{{ form.contact_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.contact_name.label }}
+                            </label>
+                            {{ form.contact_name }}
+                            {% if form.contact_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.contact_name.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.contact_phone.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.contact_phone.label }}
+                            </label>
+                            {{ form.contact_phone }}
+                            {% if form.contact_phone.errors %}<p class="mt-1 text-xs text-red-600">{{ form.contact_phone.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.contact_email.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.contact_email.label }}
+                            </label>
+                            {{ form.contact_email }}
+                            {% if form.contact_email.errors %}<p class="mt-1 text-xs text-red-600">{{ form.contact_email.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+                </div>
+                <div class="sm:col-span-2">
+                    <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#17211A]">
+                        {{ form.is_active }}
+                        <span>Armazém ativo para novos contratos</span>
+                    </label>
+                </div>
+            </div>
+        </section>
+
+        <div class="flex items-center justify-end gap-3">
+            <a href="{% url 'barter:trading_detail' company_id=company.pk trading_id=warehouse.trading_company_id %}" class="rounded-lg border border-[#D4DDD6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5C685E] transition hover:bg-[#F9FAF7]">Cancelar</a>
+            <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
+                Salvar alterações
+            </button>
+        </div>
+    </form>
+</div>
+
+<script src="{% static 'barter/utils.js' %}" defer></script>
+{% endblock %}

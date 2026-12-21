@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}CPR {{ cpr.cpr_number }} — SojaCoin{% endblock %}
+{% block page_title %}CPR {{ cpr.cpr_number }}{% endblock %}
+{% block page_subtitle %}
+    <p class="text-xs text-[#5C685E]">Emitente: {{ cpr.participant.name }} · Safra {{ cpr.crop_year }} · Prioridade #{{ cpr.priority }}</p>
+{% endblock %}
+{% block header_actions %}
+    <a href="{% url 'barter:cprs_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A]">Voltar</a>
+{% endblock %}
+{% block content %}
+<div class="space-y-6">
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
+            <div class="text-xs font-medium text-[#5C685E]">Volume inicial</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ cpr.initial_bags }} sc</div>
+            <div class="text-xs tabular-nums text-[#8A948B]">{{ cpr.initial_kg }} kg</div>
+        </div>
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
+            <div class="text-xs font-medium text-[#5C685E]">Saldo em aberto</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-amber-700">{{ cpr.outstanding_bags }} sc</div>
+            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
+                <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ settled_pct }}%"></div>
+            </div>
+        </div>
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
+            <div class="text-xs font-medium text-[#5C685E]">Situação</div>
+            <div class="mt-2"><span class="inline-flex rounded-full bg-[#E9F2EC] px-2.5 py-1 text-xs font-semibold text-[#1E6B3C]">{{ cpr.get_status_display }}</span></div>
+            <div class="mt-1 text-xs text-[#8A948B]">Vencimento: {{ cpr.due_date|date:"d/m/Y" }}</div>
+        </div>
+    </div>
+
+    <div class="rounded-xl border border-[#E2E5DE] bg-white p-5">
+        <h2 class="text-sm font-semibold text-[#17211A]">Pedidos garantidos por esta CPR</h2>
+        <div class="mt-3 space-y-2">
+            {% for order in cpr.orders.all %}
+                <a href="{% url 'barter:order_detail' company_id=company.pk order_id=order.pk %}" class="flex items-center justify-between rounded-lg border border-[#E2E5DE] p-3 hover:bg-[#F9FAF7]">
+                    <span class="text-sm font-semibold text-[#1E6B3C]">Pedido {{ order.order_number }}</span>
+                    <span class="text-xs tabular-nums text-[#5C685E]">{{ order.settled_financial_bags }} / {{ order.locked_bags }} sc</span>
+                </a>
+            {% empty %}
+                <p class="text-xs text-[#8A948B]">Nenhum pedido vinculado.</p>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+<div>
+    <label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ field.label }}</label>
+    <div class="sr-only">
+        {{ field }}
+    </div>
+    <div id="{{ prefix }}-dropzone"
+         tabindex="0"
+         role="button"
+         aria-label="{{ aria_label|default:field.label }}"
+         class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#D4DDD6] bg-white px-4 py-4 text-center transition hover:border-[#5C685E] hover:bg-[#F9FAF7] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+        <div class="flex h-8 w-8 items-center justify-center rounded-full bg-[#EEF1EC] text-[#3B473E]">
+            <i class="fa-solid fa-cloud-arrow-up text-sm" aria-hidden="true"></i>
+        </div>
+        <p class="mt-1.5 text-xs font-semibold text-[#17211A]">{{ title }}</p>
+        <p class="mt-0.5 text-[11px] text-[#5C685E]">ou <span class="font-semibold text-[#1E6B3C] underline">clique para selecionar</span> {{ hint }}</p>
+        <div id="{{ prefix }}-file-preview" class="mt-2 hidden items-center gap-2 rounded-lg border border-[#CFE3D6] bg-white px-2.5 py-1 text-xs font-medium text-[#17211A]">
+            <i class="fa-solid fa-file-circle-check text-[#1E6B3C]" aria-hidden="true"></i>
+            <span id="{{ prefix }}-file-name"></span>
+            <button type="button" id="{{ prefix }}-file-clear" class="ml-1 cursor-pointer text-red-600 hover:text-red-800" title="Remover arquivo">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+    {% if field.errors %}<p class="mt-1 text-xs text-red-600">{{ field.errors|join:", " }}</p>{% endif %}
+</div>

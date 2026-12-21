@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Pedido {{ order.order_number }} — SojaCoin{% endblock %}
+{% block page_title %}Pedido {{ order.order_number }}{% endblock %}
+{% block page_subtitle %}
+    <p class="text-xs text-[#5C685E]">{{ order.participant.name }} · Safra {{ order.crop_year }} · {{ order.get_delivery_mode_display }}</p>
+{% endblock %}
+
+{% block header_actions %}
+    <a href="{% url 'barter:orders_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">Voltar</a>
+{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
+            <div class="text-xs font-medium text-[#5C685E]">Volume travado</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ order.locked_bags|floatformat:"g" }} sc</div>
+            <div class="text-xs tabular-nums text-[#8A948B]">{{ order.locked_kg|floatformat:"0g" }} kg · {{ order.currency_symbol }} {{ order.locked_price_per_bag|floatformat:"2g" }}/sc</div>
+        </div>
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
+            <div class="text-xs font-medium text-[#5C685E]">Valor do pedido</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ order.currency_symbol }} {{ order.package_value|floatformat:"2g" }}</div>
+            <div class="text-xs text-[#8A948B]">{{ order.get_currency_display }}</div>
+        </div>
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
+            <div class="text-xs font-medium text-[#5C685E]">Entregue físico</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ order.delivered_physical_bags }} sc</div>
+            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
+                <div class="h-full rounded-full bg-sky-600" style="width: {{ physical_pct }}%"></div>
+            </div>
+        </div>
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
+            <div class="text-xs font-medium text-[#5C685E]">Liquidado financeiro</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ order.settled_financial_bags }} sc</div>
+            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
+                <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ financial_pct }}%"></div>
+            </div>
+        </div>
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
+            <div class="text-xs font-medium text-[#5C685E]">Situação</div>
+            <div class="mt-2">
+                <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold
+                    {% if order.status == 'active' or order.status == 'settled' %}bg-[#E9F2EC] text-[#1E6B3C]
+                    {% elif order.status == 'partial_delivery' %}bg-sky-50 text-sky-700
+                    {% elif order.status == 'defaulted' %}bg-red-50 text-red-700
+                    {% elif order.status == 'canceled' %}border border-red-200 bg-white text-red-700
+                    {% else %}border border-[#E2E5DE] bg-[#F9FAF7] text-[#5C685E]{% endif %}">
+                    {{ order.get_status_display }}
+                </span>
+            </div>
+            <div class="mt-1 text-xs text-[#8A948B]">Vencimento: {{ order.due_date|date:"d/m/Y" }}</div>
+            {% if order.order_document %}
+                <div class="mt-1.5">
+                    <a href="{% url 'barter:order_document' company_id=company.pk order_id=order.pk %}"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E6B3C] hover:underline">
+                        <i class="fa-solid fa-paperclip" aria-hidden="true"></i>
+                        <span>Documento anexado</span>
+                        <i class="fa-solid fa-arrow-up-right-from-square text-[10px]" aria-hidden="true"></i>
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if order.delivery_mode == "own_unit" %}
+    <div class="rounded-xl border border-[#E2E5DE] bg-white p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-semibold text-[#17211A]">Entregas no Armazém Próprio ({{ order.delivery_unit.name }})</h2>
+                <p class="text-xs text-[#5C685E]">Recebimentos confirmados atualizam o físico; lotes de SJC concluídos liquidam o pedido e as CPRs.</p>
+            </div>
+            {% if available_receipts and order.status != 'canceled' %}
+            <form method="post" class="flex items-center gap-2">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="link_receipt">
+                <select name="receipt_id" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-1.5 text-xs text-[#18241C]">
+                    {% for rec in available_receipts %}
+                        <option value="{{ rec.pk }}">Recebimento #{{ rec.pk }} ({{ rec.weighing_ticket.net_weight_kg|default:"sem pesagem" }} kg)</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#17552F]">Vincular recebimento</button>
+            </form>
+            {% endif %}
+        </div>
+        <div class="mt-4 overflow-x-auto">
+            <table class="min-w-full divide-y divide-[#E2E5DE] text-xs">
+                <thead class="bg-[#F9FAF7] text-[#5C685E]">
+                    <tr>
+                        <th class="px-3 py-2 text-left">Recebimento</th>
+                        <th class="px-3 py-2 text-right">Volume alocado</th>
+                        <th class="px-3 py-2 text-left">Físico aplicado</th>
+                        <th class="px-3 py-2 text-left">Liquidado por SJC</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E2E5DE]">
+                    {% for item in order.own_unit_deliveries.all %}
+                    <tr>
+                        <td class="px-3 py-2 font-medium">#{{ item.receipt_id }}</td>
+                        <td class="px-3 py-2 text-right tabular-nums">{{ item.allocated_kg }} kg</td>
+                        <td class="px-3 py-2">{% if item.physical_applied %}Sim{% else %}Aguardando confirmação{% endif %}</td>
+                        <td class="px-3 py-2">{% if item.financial_settled %}Sim (Lote #{{ item.issuance_batch_id|default:"-" }}){% else %}Aguardando emissão SJC{% endif %}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="4" class="px-3 py-4 text-center text-[#8A948B]">Nenhum recebimento vinculado ainda.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-5">
+            <h2 class="text-sm font-semibold text-[#17211A]">Contratos na Trading alocados</h2>
+            <div class="mt-3 space-y-2">
+                {% for alloc in order.trading_allocations.all %}
+                    <a href="{% url 'barter:contract_detail' company_id=company.pk contract_id=alloc.trading_contract_id %}" class="flex items-center justify-between rounded-lg border border-[#E2E5DE] p-3 transition hover:bg-[#F9FAF7]">
+                        <div>
+                            <div class="text-sm font-semibold text-[#1E6B3C]">CCV {{ alloc.trading_contract.contract_number }} — {{ alloc.trading_contract.trading_name }}</div>
+                            <div class="text-xs text-[#5C685E]">{{ alloc.trading_contract.delivery_location }}</div>
+                        </div>
+                        <div class="text-right text-xs font-semibold tabular-nums text-[#17211A]">{{ alloc.allocated_kg }} kg</div>
+                    </a>
+                {% empty %}
+                    <p class="text-xs text-[#8A948B]">Nenhum contrato na Trading alocado a este pedido.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-5">
+            <h2 class="text-sm font-semibold text-[#17211A]">CPRs de Garantia vinculadas</h2>
+            <div class="mt-3 space-y-2">
+                {% for cpr in order.cprs.all %}
+                    <a href="{% url 'barter:cpr_detail' company_id=company.pk cpr_id=cpr.pk %}" class="flex items-center justify-between rounded-lg border border-[#E2E5DE] p-3 transition hover:bg-[#F9FAF7]">
+                        <div>
+                            <div class="text-sm font-semibold text-[#17211A]">CPR {{ cpr.cpr_number }} (Prioridade {{ cpr.priority }})</div>
+                            <div class="text-xs text-[#5C685E]">{{ cpr.get_status_display }} · Venc. {{ cpr.due_date|date:"d/m/Y" }}</div>
+                        </div>
+                        <div class="text-right text-xs tabular-nums">
+                            <div class="font-semibold text-[#17211A]">Saldo: {{ cpr.outstanding_bags }} sc</div>
+                            <div class="text-[#8A948B]">Inicial: {{ cpr.initial_bags }} sc</div>
+                        </div>
+                    </a>
+                {% empty %}
+                    <p class="text-xs text-[#8A948B]">Nenhuma CPR vinculada a este pedido.</p>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    {% if can_edit_order or not cancel_block_reason %}
+        <div class="flex flex-wrap items-center justify-end gap-2.5">
+            {% if can_edit_order %}
+                <a href="{% url 'barter:order_edit' company_id=company.pk order_id=order.pk %}" class="inline-flex items-center gap-1.5 rounded-lg border border-[#D4DDD6] bg-white px-3.5 py-2 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+                    <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
+                    <span>Editar pedido</span>
+                </a>
+            {% endif %}
+            {% if not cancel_block_reason %}
+                <button type="button" id="open-cancel-order-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50">
+                    <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                    <span>Cancelar pedido</span>
+                </button>
+            {% endif %}
+        </div>
+    {% endif %}
+</div>
+
+{% if not cancel_block_reason %}
+<!-- Modal: Confirmar cancelamento do pedido -->
+<div id="cancel-order-modal"
+     class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="cancel-order-modal-title">
+    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#E5C5C0] bg-white text-[15px] text-[#A33C2E]" aria-hidden="true">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </span>
+                <div>
+                    <h3 id="cancel-order-modal-title" class="text-[15px] font-semibold text-[#17211A]">
+                        Confirmar cancelamento do pedido
+                    </h3>
+                    <p class="mt-0.5 text-[12px] text-[#657268]">
+                        O histórico será preservado, mas esta ação não pode ser desfeita.
+                    </p>
+                </div>
+            </div>
+            <button
+                type="button"
+                data-close-cancel-order-modal
+                aria-label="Fechar janela de confirmação"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <dl class="mt-4 divide-y divide-[#ECEFEA] rounded-[10px] border border-[#E2E5DE] bg-white px-4 text-[12.5px]">
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">Pedido</dt>
+                <dd class="truncate font-semibold text-[#17211A]">{{ order.order_number }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">Produtor</dt>
+                <dd class="truncate font-semibold text-[#17211A]">{{ order.participant.name }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">Volume / Valor</dt>
+                <dd class="font-semibold tabular-nums text-[#17211A]">{{ order.locked_bags|floatformat:"g" }} sc · {{ order.currency_symbol }} {{ order.package_value|floatformat:"2g" }}</dd>
+            </div>
+        </dl>
+
+        <form method="post" action="{% url 'barter:order_cancel' company_id=company.pk order_id=order.pk %}" class="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            {% csrf_token %}
+            <button
+                type="button"
+                data-close-cancel-order-modal
+                class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                Voltar
+            </button>
+            <button
+                type="submit"
+                class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#A33C2E] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#8B3125] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A33C2E]/40"
+            >
+                <i class="fa-solid fa-ban text-[12px]" aria-hidden="true"></i>
+                <span>Confirmar cancelamento</span>
+            </button>
+        </form>
+    </div>
+</div>
+<script src="{% static 'barter/order_detail.js' %}" defer></script>
+{% endif %}
+{% endblock %}

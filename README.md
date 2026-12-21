@@ -17,6 +17,7 @@ SojaCoin connects soybean warehouse operations to an EVM blockchain. The applica
    - **Request:** A redemption request is prepared for the holder (or public link), who signs `requestRedemption` via MetaMask to lock SJC in escrow.
    - **Warehouse authorization & completion:** An authorizer wallet calls `authorizeWithdrawal`, reserving physical unit inventory. A **distinct** completer wallet uploads the return NF-e PDF (with optional OCR extraction for the 44-digit access key and net kg, and uniqueness enforcement on NF-e key/hash) and optional weighing ticket PDF, calling `completeWithdrawal` to burn delivered SJC, reduce unit inventory, and return any remainder SJC as change to the holder.
    - **Cancellations & arbitration:** Pending requests can be canceled locally before chain submission or on-chain via `cancelRequest` (by the holder or an authorized operator with a mandatory reason). Authorized withdrawals can be canceled before delivery via `cancelAuthorizedWithdrawal` (requiring a mandatory audit reason and returning 100% of SJC). Backend logic and routes are also implemented for `resolveAsArbitrator` after the 7-day `WITHDRAWAL_PERIOD` window (arbitration UI pending).
+7. **Geospatial & satellite monitoring (`geomonitoring`):** Off-chain farm and field-plot monitoring per company using PostGIS and Google Earth Engine. Tracks local socioenvironmental compliance (IBAMA, SICAR/CAR, PRODES, FUNAI, ICMBio), weekly Sentinel-2 optical indices (`NDVI`, `NDMI`, `NDRE`, `EVI`, `BSI`, `NBR`), Sentinel-1 SAR radar, annual MapBiomas / EUDR land-use history, multi-season comparisons, and on-demand pixel-level vigor maps queued asynchronously via Celery and Redis (with `django-celery-beat` schedules managed in Django Admin).
 
 PDF files are stored privately by the application in `app/private_media/`. The smart contracts store Keccak-256 hashes of PDFs and NF-e access keys rather than raw PDF bytes.
 
@@ -27,6 +28,7 @@ PDF files are stored privately by the application in `app/private_media/`. The s
 - [Foundry](https://getfoundry.sh/introduction/installation/) for Anvil and contract tests.
 - A browser with MetaMask or another compatible browser wallet. Use separate test accounts for the contract owner/company administrator, receiver, issuer, auditor, withdrawal authorizer, withdrawal completer, and participant.
 - Optional: `OPENROUTER_API_KEY` and `OPENROUTER_OCR_MODEL` in `app/.env` to enable PDF OCR extraction on weighing tickets and NF-e documents.
+- Optional (for geospatial monitoring): Docker / PostgreSQL + PostGIS, Redis + Celery worker/beat, and Google Earth Engine service account credentials (`GEE_SERVICE_ACCOUNT_EMAIL`, `GEE_PRIVATE_KEY_PATH`) in `app/.env`.
 - Git to clone the repository.
 
 ## Run the application
@@ -107,7 +109,8 @@ Contract changes require compiling and updating the application's packaged ABI a
 - [`app/blockchain/`](app/blockchain/README.md) — networks, contract deployments, and transaction lifecycle.
 - [`app/companies/`](app/companies/README.md) — companies, units, invitations, staff roles, and unit wallet permissions.
 - [`app/dashboard/`](app/dashboard/README.md) — company overview metrics and operational shortcuts.
-- [`app/integrations/`](app/integrations/) — OpenRouter structured PDF OCR extraction for tickets and NF-e files.
+- [`app/geomonitoring/`](app/geomonitoring/README.md) — off-chain PostGIS compliance, Sentinel-2/SAR satellite monitoring, MapBiomas/EUDR history, on-demand GEE vigor tile maps, and Celery/Beat background jobs.
+- [`app/integrations/`](app/integrations/) — OpenRouter structured PDF OCR extraction and Google Earth Engine satellite/tile connectors.
 - [`app/issuance_batches/`](app/issuance_batches/README.md) — receipt-backed batches and token issuance.
 - [`app/participants/`](app/participants/README.md) — participant registration, terms, and public acceptance links.
 - [`app/receipts/`](app/receipts/README.md) — soybean load receipts, documents, and on-chain registration.

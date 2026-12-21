@@ -93,6 +93,7 @@ INSTALLED_APPS = [
     'dashboard.apps.DashboardConfig',
     'redemptions.apps.RedemptionsConfig',
     'geomonitoring.apps.GeomonitoringConfig',
+    'barter.apps.BarterConfig',
     'config.apps.DjangoCeleryBeatConfig',
 ]
 
