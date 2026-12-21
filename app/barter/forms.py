@@ -63,6 +63,18 @@ def _apply_tailwind_widgets(form: forms.BaseForm) -> None:
 
 
 ALLOWED_ORDER_DOC_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
+ALLOWED_DELIVERY_DOC_EXTS = ALLOWED_ORDER_DOC_EXTS | {".xlsx", ".xls", ".csv"}
+ALLOWED_NFE_DOC_EXTS = {".pdf", ".xml"}
+
+
+def _validate_upload_extension(doc, allowed_exts: set[str], error_message: str):
+    """Validate uploaded file suffix when a filename is present."""
+
+    if doc and hasattr(doc, "name"):
+        name_lower = doc.name.lower()
+        if not any(name_lower.endswith(ext) for ext in allowed_exts):
+            raise ValidationError(error_message)
+    return doc
 
 
 def get_crop_year_choices(current_value: str = "") -> list[tuple[str, str]]:
@@ -156,7 +168,6 @@ class BarterOrderForm(forms.ModelForm):
                 self.instance.delivered_physical_kg > 0
                 or self.instance.settled_financial_kg > 0
                 or self.instance.own_unit_deliveries.exists()
-                or self.instance.trading_deliveries.exists()
                 or self.instance.settlement_allocations.exists()
                 or self.instance.trading_allocations.exists()
             )
@@ -174,14 +185,11 @@ class BarterOrderForm(forms.ModelForm):
         _apply_tailwind_widgets(self)
 
     def clean_order_document(self):
-        doc = self.cleaned_data.get("order_document")
-        if doc and hasattr(doc, "name"):
-            name_lower = doc.name.lower()
-            if not any(name_lower.endswith(ext) for ext in ALLOWED_ORDER_DOC_EXTS):
-                raise ValidationError(
-                    _("Envie um arquivo PDF ou imagem (JPG, PNG ou WEBP).")
-                )
-        return doc
+        return _validate_upload_extension(
+            self.cleaned_data.get("order_document"),
+            ALLOWED_ORDER_DOC_EXTS,
+            _("Envie um arquivo PDF ou imagem (JPG, PNG ou WEBP)."),
+        )
 
     def clean(self) -> dict:
         cleaned_data = super().clean()
@@ -784,25 +792,29 @@ class TradingContractAllocationForm(forms.ModelForm):
 
 
 class TradingDeliveryForm(forms.ModelForm):
-    """Register a physical truck delivery (romaneio), origin farm/order, and NF-e(s) on a TradingContract."""
+    """Register a physical delivery or Trading statement (in bags or kg) and optional Revenda NF-e."""
+
+    delivered_bags = forms.DecimalField(
+        label=_("Volume entregue (sacas)"),
+        min_value=Decimal("0.01"),
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "min": "0.01", "placeholder": "Ex.: 500"}
+        ),
+    )
 
     class Meta:
         model = TradingDelivery
         fields = (
-            "barter_order",
             "farm_property",
             "romaneio_number",
             "delivered_at",
             "net_weight_kg",
             "romaneio_document",
-            "nfe_operation_mode",
-            "nfe_access_key",
             "nfe_number",
-            "nfe_contract_ref",
             "nfe_document",
-            "secondary_nfe_access_key",
-            "secondary_nfe_number",
-            "secondary_nfe_document",
         )
         widgets = {
             "delivered_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
@@ -813,11 +825,11 @@ class TradingDeliveryForm(forms.ModelForm):
                 attrs={"min": "1", "step": "1", "placeholder": "Ex.: 30000"}
             ),
             "romaneio_document": forms.FileInput(
-                attrs={"accept": ".pdf,image/jpeg,image/png,image/webp"}
+                attrs={"accept": ".pdf,.xlsx,.xls,.csv,image/jpeg,image/png,image/webp"}
             ),
-            "nfe_document": forms.FileInput(attrs={"accept": ".pdf,application/pdf"}),
-            "secondary_nfe_document": forms.FileInput(
-                attrs={"accept": ".pdf,application/pdf"}
+            "nfe_number": forms.TextInput(attrs={"placeholder": "Opcional: nº da NF-e"}),
+            "nfe_document": forms.FileInput(
+                attrs={"accept": ".pdf,.xml,application/pdf,application/xml"}
             ),
         }
 
@@ -825,24 +837,6 @@ class TradingDeliveryForm(forms.ModelForm):
         self.trading_contract = trading_contract
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
-
-        orders_qs = (
-            BarterOrder.objects.filter(
-                company_id=trading_contract.company_id,
-                delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
-            )
-            .select_related("participant", "farm_property")
-            .exclude(status=BarterOrder.Status.CANCELED)
-            .order_by("due_date", "order_number")
-        )
-        if trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER:
-            orders_qs = orders_qs.filter(participant_id=trading_contract.participant_id)
-        self.fields["barter_order"].queryset = orders_qs
-        self.fields["barter_order"].required = False
-        self.fields["barter_order"].label_from_instance = (
-            lambda obj: f"{obj.order_number} — {obj.participant.name}"
-            + (f" ({obj.farm_property.name})" if obj.farm_property_id else "")
-        )
 
         farms_qs = (
             FarmProperty.objects.filter(company_id=trading_contract.company_id)
@@ -857,45 +851,59 @@ class TradingDeliveryForm(forms.ModelForm):
         self.fields["farm_property"].queryset = farms_qs
         self.fields["farm_property"].required = False
         self.fields["romaneio_number"].required = False
-        self.fields["nfe_operation_mode"].required = False
+        self.fields["net_weight_kg"].required = False
+        self.fields["romaneio_document"].label = _("Comprovante (PDF, Excel ou foto)")
         self.fields["farm_property"].label_from_instance = lambda farm: (
             f"{farm.name}"
             + (f" · CAR {farm.car_code}" if farm.car_code else "")
             + (f" ({farm.participant.name})" if farm.participant_id else "")
         )
+
+        if trading_contract.contract_holder != TradingContract.ContractHolder.REVENDA:
+            self.fields.pop("nfe_number", None)
+            self.fields.pop("nfe_document", None)
+        else:
+            self.fields["nfe_document"].label = _("NF-e / DANFE (PDF ou XML)")
+
         _apply_tailwind_widgets(self)
 
-    def clean_nfe_operation_mode(self):
-        return (
-            self.cleaned_data.get("nfe_operation_mode")
-            or TradingDelivery.NfeOperationMode.DIRECT
+    def clean_romaneio_document(self):
+        return _validate_upload_extension(
+            self.cleaned_data.get("romaneio_document"),
+            ALLOWED_DELIVERY_DOC_EXTS,
+            _("Envie um arquivo PDF, planilha (XLSX, XLS, CSV) ou imagem (JPG, PNG, WEBP)."),
         )
 
+    def clean_nfe_document(self):
+        return _validate_upload_extension(
+            self.cleaned_data.get("nfe_document"),
+            ALLOWED_NFE_DOC_EXTS,
+            _("Envie o arquivo da NF-e em PDF ou XML."),
+        )
 
-class AttachDeliveryNFeForm(forms.Form):
-    """Attach or fix NF-e reference on an existing TradingDelivery."""
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        bags = cleaned_data.get("delivered_bags")
+        kg = cleaned_data.get("net_weight_kg")
 
-    nfe_access_key = forms.CharField(
-        label=_("Chave de acesso da NF-e (44 dígitos)"),
-        max_length=44,
-    )
-    nfe_number = forms.CharField(
-        label=_("Número da NF-e"),
-        max_length=32,
-        required=False,
-    )
-    nfe_contract_ref = forms.CharField(
-        label=_("Contrato informado na NF-e"),
-        max_length=64,
-    )
-    nfe_document = forms.FileField(
-        label=_("DANFE (PDF)"),
-        required=False,
-    )
+        if bags is not None:
+            computed_kg = int(
+                (bags * Decimal(KG_PER_BAG)).to_integral_value(rounding=ROUND_HALF_UP)
+            )
+            if computed_kg <= 0:
+                self.add_error(
+                    "delivered_bags",
+                    _("A quantidade de sacas deve resultar em ao menos 1 kg."),
+                )
+            else:
+                cleaned_data["net_weight_kg"] = computed_kg
+                self.instance.net_weight_kg = computed_kg
+        elif kg and kg > 0:
+            self.instance.net_weight_kg = kg
+        else:
+            self.add_error("delivered_bags", _("Informe o volume entregue em sacas."))
 
-    def __init__(self, *args, **kwargs) -> None:
-        super().__init__(*args, **kwargs)
-        _apply_tailwind_widgets(self)
+        return cleaned_data
 
 
 class TradingSettlementForm(forms.ModelForm):
@@ -979,27 +987,6 @@ class CPRForm(forms.ModelForm):
             label=_("Safra"),
             choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
         )
-        self.commercial_fields_locked = bool(
-            self.instance.pk
-            and (
-                self.instance.delivered_physical_kg > 0
-                or self.instance.settled_financial_kg > 0
-                or self.instance.own_unit_deliveries.exists()
-                or self.instance.trading_deliveries.exists()
-                or self.instance.settlement_allocations.exists()
-                or self.instance.trading_allocations.exists()
-            )
-        )
-        if self.commercial_fields_locked:
-            for locked_field in (
-                "participant",
-                "delivery_mode",
-                "delivery_unit",
-                "currency",
-                "locked_bags",
-                "locked_price_per_bag",
-            ):
-                self.fields[locked_field].disabled = True
         _apply_tailwind_widgets(self)
 
 

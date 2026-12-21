@@ -91,11 +91,9 @@ class TradingDeliveryAdmin(admin.ModelAdmin):
         "delivered_at",
         "net_weight_kg",
         "nfe_number",
-        "fiscal_status",
     )
-    list_filter = ("fiscal_status", "trading_contract__company")
-    search_fields = ("romaneio_number", "nfe_access_key", "nfe_contract_ref")
-    readonly_fields = ("fiscal_status",)
+    list_filter = ("trading_contract__company",)
+    search_fields = ("romaneio_number", "nfe_number", "trading_contract__contract_number")
 
 
 @admin.register(TradingSettlement)

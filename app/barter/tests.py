@@ -27,7 +27,6 @@ from barter.models import (
     kg_to_bags,
 )
 from barter.services import (
-    attach_delivery_nfe,
     link_receipt_to_barter_order,
     recalculate_overdue_statuses,
     record_trading_delivery,
@@ -244,7 +243,7 @@ class BarterWorkflowTests(TestCase):
             allocated_kg=60_000,
         )
 
-        # Delivery 1: 30,000 net kg (500 bags), no NF-e yet.
+        # Delivery 1: 30,000 net kg (500 bags).
         delivery_1 = record_trading_delivery(
             trading_contract=contract,
             romaneio_number="ROM-001",
@@ -253,7 +252,6 @@ class BarterWorkflowTests(TestCase):
             created_by=self.user,
         )
         self.assertEqual(delivery_1.net_weight_kg, 30_000)
-        self.assertEqual(delivery_1.fiscal_status, TradingDelivery.FiscalStatus.PENDING_NFE)
 
         order.refresh_from_db()
         cpr_high.refresh_from_db()
@@ -276,37 +274,15 @@ class BarterWorkflowTests(TestCase):
                 created_by=self.user,
             )
 
-        # Attach mismatched NF-e first, then correct contract ref.
-        attach_delivery_nfe(
-            delivery=delivery_1,
-            nfe_access_key="5" * 44,
-            nfe_number="1001",
-            nfe_contract_ref="CCV-ERRADO",
-        )
-        delivery_1.refresh_from_db()
-        self.assertEqual(delivery_1.fiscal_status, TradingDelivery.FiscalStatus.CONTRACT_MISMATCH)
-
-        attach_delivery_nfe(
-            delivery=delivery_1,
-            nfe_access_key="5" * 44,
-            nfe_number="1001",
-            nfe_contract_ref="CCV-45090",
-        )
-        delivery_1.refresh_from_db()
-        self.assertEqual(delivery_1.fiscal_status, TradingDelivery.FiscalStatus.MATCHED)
-
         # Delivery 2: delivers 40,000 net kg (exceeds assigned 60,000 -> 10,000 kg producer surplus).
         delivery_2 = record_trading_delivery(
             trading_contract=contract,
             romaneio_number="ROM-002",
             delivered_at=timezone.now(),
             net_weight_kg=40_000,
-            nfe_access_key="6" * 44,
-            nfe_number="1002",
-            nfe_contract_ref="CCV-45090",
             created_by=self.user,
         )
-        self.assertEqual(delivery_2.fiscal_status, TradingDelivery.FiscalStatus.MATCHED)
+        self.assertEqual(delivery_2.net_weight_kg, 40_000)
         contract.refresh_from_db()
         order.refresh_from_db()
         self.assertEqual(contract.delivered_physical_kg, 70_000)
@@ -642,10 +618,7 @@ class BarterViewTests(TestCase):
                     "action": "record_delivery",
                     "romaneio_number": "ROM-UI-1",
                     "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
-                    "net_weight_kg": "60000",
-                    "nfe_access_key": "7" * 44,
-                    "nfe_number": "9001",
-                    "nfe_contract_ref": "CCV-UI-99",
+                    "delivered_bags": "1000",
                 },
             ).status_code,
             302,
@@ -1158,39 +1131,50 @@ class BarterViewTests(TestCase):
                 302,
             )
 
-        # Register Venda a Ordem delivery citing order2 without manually choosing farm_property
+        # Register delivery for Revenda-owned contract with farm + optional NF-e number and PDF
+        nfe_doc = SimpleUploadedFile(
+            "nfe-revenda.pdf", b"%PDF-1.4\n%nfe\n", content_type="application/pdf"
+        )
         self.assertEqual(
             self.client.post(
                 detail_url,
                 {
                     "action": "record_delivery",
-                    "barter_order": order2.pk,
-                    "romaneio_number": "ROM-VO-01",
+                    "farm_property": farm2.pk,
+                    "romaneio_number": "ROM-REV-01",
                     "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
-                    "net_weight_kg": "30000",
-                    "nfe_operation_mode": TradingDelivery.NfeOperationMode.ORDER_SALE,
-                    "nfe_access_key": "1" * 44,
-                    "nfe_number": "1001",
-                    "nfe_contract_ref": "CCV-REV-01",
-                    "secondary_nfe_access_key": "2" * 44,
-                    "secondary_nfe_number": "2001",
+                    "delivered_bags": "500",
+                    "nfe_number": "2001",
+                    "nfe_document": nfe_doc,
                 },
             ).status_code,
             302,
         )
-        delivery = TradingDelivery.objects.get(trading_contract=contract, romaneio_number="ROM-VO-01")
+        delivery = TradingDelivery.objects.get(trading_contract=contract, romaneio_number="ROM-REV-01")
         self.assertEqual(delivery.farm_property_id, farm2.pk)
-        self.assertEqual(delivery.nfe_operation_mode, TradingDelivery.NfeOperationMode.ORDER_SALE)
+        self.assertEqual(delivery.net_weight_kg, 30_000)
+        self.assertEqual(delivery.nfe_number, "2001")
 
         detail_resp = self.client.get(detail_url)
         self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, 'id="delivery-nfe-dropzone"')
         self.assertContains(detail_resp, "Fazenda Santa Maria")
         self.assertContains(detail_resp, "Fazenda Esperança")
         self.assertContains(detail_resp, "MT-5107925-AAAA1111")
         self.assertContains(detail_resp, "MT-5107925-VIZINHO")
         self.assertContains(detail_resp, "MT-5107925-BBBB2222")
-        self.assertContains(detail_resp, "Venda à Ordem")
-        self.assertContains(detail_resp, "2001")
+        self.assertContains(detail_resp, "NF 2001")
+        nfe_doc_url = reverse(
+            "barter:contract_delivery_document",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery.pk,
+                "doc_kind": "nfe",
+            },
+        )
+        self.assertContains(detail_resp, nfe_doc_url)
+        self.assertEqual(self.client.get(nfe_doc_url).status_code, 200)
 
 
     def test_trading_company_and_warehouse_crud_and_contract_sync(self):
@@ -1855,8 +1839,9 @@ class BarterViewTests(TestCase):
         self.assertContains(get_resp, 'id="delivery-modal"')
         self.assertContains(get_resp, 'data-open-on-load="0"')
         self.assertContains(get_resp, 'id="delivery-romaneio-dropzone"')
-        self.assertContains(get_resp, 'id="delivery-nfe-dropzone"')
-        self.assertContains(get_resp, 'id="delivery-secondary-nfe-dropzone"')
+        # Producer-held triangular barter hides Revenda NF-e fields & dropzone
+        self.assertNotContains(get_resp, 'id="delivery-nfe-dropzone"')
+        self.assertNotContains(get_resp, "NF-e (opcional)")
         self.assertContains(get_resp, "js/barter/utils.js")
 
         invalid_resp = self.client.post(
@@ -1865,45 +1850,81 @@ class BarterViewTests(TestCase):
                 "action": "record_delivery",
                 "romaneio_number": "ROM-INVALID",
                 "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
-                "net_weight_kg": "0",
+                "delivered_bags": "0",
             },
         )
         self.assertEqual(invalid_resp.status_code, 200)
         self.assertContains(invalid_resp, 'data-open-on-load="1"')
 
-        romaneio_file = SimpleUploadedFile(
-            "romaneio.pdf", b"%PDF-1.4\n%romaneio\n", content_type="application/pdf"
+        bad_ext_file = SimpleUploadedFile(
+            "malware.exe", b"MZ", content_type="application/octet-stream"
         )
-        nfe_file = SimpleUploadedFile(
-            "danfe.pdf", b"%PDF-1.4\n%danfe\n", content_type="application/pdf"
+        bad_ext_resp = self.client.post(
+            detail_url,
+            {
+                "action": "record_delivery",
+                "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                "delivered_bags": "100",
+                "romaneio_document": bad_ext_file,
+            },
+        )
+        self.assertEqual(bad_ext_resp.status_code, 200)
+        self.assertIn("romaneio_document", bad_ext_resp.context["delivery_form"].errors)
+
+        excel_file = SimpleUploadedFile(
+            "extrato_amaggi.xlsx",
+            b"PK\x03\x04dummy-xlsx",
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
         valid_resp = self.client.post(
             detail_url,
             {
                 "action": "record_delivery",
-                "romaneio_number": "ROM-DROP-01",
+                "romaneio_number": "Extrato 15/03",
                 "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
-                "net_weight_kg": "25000",
-                "nfe_access_key": "8" * 44,
-                "nfe_number": "1234",
-                "nfe_contract_ref": "CCV-MODAL-01",
-                "romaneio_document": romaneio_file,
-                "nfe_document": nfe_file,
+                "delivered_bags": "500",
+                "romaneio_document": excel_file,
             },
         )
         self.assertRedirects(valid_resp, detail_url)
-        delivery = contract.deliveries.get(romaneio_number="ROM-DROP-01")
+        delivery = contract.deliveries.get(romaneio_number="Extrato 15/03")
+        self.assertEqual(delivery.net_weight_kg, 30_000)
         self.assertTrue(bool(delivery.romaneio_document))
-        self.assertTrue(bool(delivery.nfe_document))
+
+        proof_url = reverse(
+            "barter:contract_delivery_document",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery.pk,
+                "doc_kind": "proof",
+            },
+        )
+        after_resp = self.client.get(detail_url)
+        self.assertContains(after_resp, proof_url)
+        proof_resp = self.client.get(proof_url)
+        self.assertEqual(proof_resp.status_code, 200)
+        b"".join(proof_resp.streaming_content)
+
+        other_proof_url = reverse(
+            "barter:contract_delivery_document",
+            kwargs={
+                "company_id": self.other_company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery.pk,
+                "doc_kind": "proof",
+            },
+        )
+        self.assertIn(self.client.get(other_proof_url).status_code, (403, 404))
 
         # Blank romaneio_number (e.g. consolidated statement) is allowed multiple times
-        for vol in ("12000", "8000"):
+        for bags in ("200", "150"):
             blank_resp = self.client.post(
                 detail_url,
                 {
                     "action": "record_delivery",
                     "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
-                    "net_weight_kg": vol,
+                    "delivered_bags": bags,
                 },
             )
             self.assertRedirects(blank_resp, detail_url)

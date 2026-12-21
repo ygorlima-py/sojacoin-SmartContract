@@ -18,7 +18,6 @@ from django.utils.translation import gettext as _
 from django.views.generic import CreateView, DetailView, ListView, UpdateView, View
 
 from barter.forms import (
-    AttachDeliveryNFeForm,
     BarterOrderForm,
     CPRForm,
     TradingCompanyForm,
@@ -41,7 +40,6 @@ from barter.models import (
     kg_to_bags,
 )
 from barter.services import (
-    attach_delivery_nfe,
     cancel_barter_order,
     delete_trading_contract_allocation,
     get_barter_order_cancel_block_reason,
@@ -95,6 +93,52 @@ _ORDER_DOC_CONTENT_TYPES = {
     ".webp": "image/webp",
 }
 
+_DELIVERY_DOC_CONTENT_TYPES = {
+    **_ORDER_DOC_CONTENT_TYPES,
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".xls": "application/vnd.ms-excel",
+    ".csv": "text/csv",
+    ".xml": "application/xml",
+}
+
+_INLINE_DOC_EXTS = frozenset(_ORDER_DOC_CONTENT_TYPES.keys())
+
+
+def _stream_private_document(
+    file_field: Any,
+    *,
+    download_stem: str,
+    content_types: dict[str, str],
+    missing_message: str,
+    unavailable_message: str,
+) -> FileResponse:
+    """Open a private FileField and stream it safely with private cache headers."""
+
+    if not file_field:
+        raise Http404(missing_message)
+
+    try:
+        doc_file = file_field.open("rb")
+    except OSError as error:
+        logger.exception("A private barter document is missing from storage.")
+        raise Http404(unavailable_message) from error
+
+    ext = Path(file_field.name).suffix.lower()
+    content_type = content_types.get(ext, "application/octet-stream")
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "-", download_stem).strip("-") or "documento"
+    response = FileResponse(
+        doc_file,
+        content_type=content_type,
+        as_attachment=ext not in _INLINE_DOC_EXTS,
+        filename=f"{safe_stem}{ext}",
+    )
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    response["X-Frame-Options"] = "SAMEORIGIN"
+    response["Content-Security-Policy"] = "frame-ancestors 'self'"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
 
 def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any]]:
     """Aggregate deduplicated origin farms, official CARs, plot compliance, and SICAR hits."""
@@ -134,7 +178,8 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
         )
     
     for delivery in contract.deliveries.all():
-        _register(delivery.farm_property, f"Romaneio {delivery.romaneio_number}")
+        ref_label = delivery.romaneio_number or delivery.delivered_at.strftime("%d/%m/%Y")
+        _register(delivery.farm_property, f"Entrega {ref_label}")
 
     if not farms_by_id:
         return []
@@ -564,34 +609,17 @@ class BarterOrderDocumentView(ActiveCompanyRequiredMixin, View):
         order_id: int,
     ) -> FileResponse:
         order = get_object_or_404(BarterOrder, pk=order_id, company=self.company)
-        if not order.order_document:
-            raise Http404("Este pedido não possui documento anexado.")
-
-        try:
-            doc_file = order.order_document.open("rb")
-        except OSError as error:
-            logger.exception("A private BarterOrder document is missing from storage.")
-            raise Http404("O documento deste pedido não está disponível no armazenamento.") from error
-
-        ext = Path(order.order_document.name).suffix.lower()
-        content_type = _ORDER_DOC_CONTENT_TYPES.get(ext, "application/octet-stream")
-        safe_number = re.sub(r"[^A-Za-z0-9._-]+", "-", order.order_number).strip("-") or str(order.pk)
-        response = FileResponse(
-            doc_file,
-            content_type=content_type,
-            as_attachment=ext not in _ORDER_DOC_CONTENT_TYPES,
-            filename=f"pedido-{safe_number}{ext}",
+        return _stream_private_document(
+            order.order_document,
+            download_stem=f"pedido-{order.order_number or order.pk}",
+            content_types=_ORDER_DOC_CONTENT_TYPES,
+            missing_message="Este pedido não possui documento anexado.",
+            unavailable_message="O documento deste pedido não está disponível no armazenamento.",
         )
-        response["Cache-Control"] = "private, no-store"
-        response["X-Content-Type-Options"] = "nosniff"
-        response["X-Frame-Options"] = "SAMEORIGIN"
-        response["Content-Security-Policy"] = "frame-ancestors 'self'"
-        response["Referrer-Policy"] = "no-referrer"
-        return response
 
 
 class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
-    """List external Trading contracts (CCV + assignment) with fiscal alert counts."""
+    """List external Trading contracts (CCV + assignment)."""
 
     model = TradingContract
     template_name = "barter/contracts_list.html"
@@ -601,23 +629,7 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
         qs = (
             TradingContract.objects.filter(company=self.company)
             .select_related("participant")
-            .annotate(
-                deliveries_count=Count("deliveries", distinct=True),
-                pending_nfe_count=Count(
-                    "deliveries",
-                    filter=Q(
-                        deliveries__fiscal_status=TradingDelivery.FiscalStatus.PENDING_NFE
-                    ),
-                    distinct=True,
-                ),
-                mismatch_nfe_count=Count(
-                    "deliveries",
-                    filter=Q(
-                        deliveries__fiscal_status=TradingDelivery.FiscalStatus.CONTRACT_MISMATCH
-                    ),
-                    distinct=True,
-                ),
-            )
+            .annotate(deliveries_count=Count("deliveries", distinct=True))
             .order_by("-created_at", "-pk")
         )
         q = (self.request.GET.get("q") or "").strip()
@@ -664,13 +676,6 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
             ).aggregate(total=Sum("net_received_brl"))["total"]
             or Decimal("0.00")
         )
-        fiscal_alerts = TradingDelivery.objects.filter(
-            trading_contract__company=self.company,
-            fiscal_status__in=(
-                TradingDelivery.FiscalStatus.PENDING_NFE,
-                TradingDelivery.FiscalStatus.CONTRACT_MISMATCH,
-            ),
-        ).count()
 
         contracts = list(ctx["contracts"])
         for contract in contracts:
@@ -705,7 +710,6 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
                     "assigned_brl": assigned_brl.quantize(Decimal("0.01")),
                     "assigned_usd": assigned_usd.quantize(Decimal("0.01")),
                     "settled_brl": settled_brl,
-                    "fiscal_alerts": fiscal_alerts,
                 },
             }
         )
@@ -777,7 +781,6 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                 "origin_farms__participant",
                 "allocations__barter_order__participant",
                 "allocations__barter_order__farm_property__participant",
-                "deliveries__barter_order__participant",
                 "deliveries__farm_property__participant",
                 "settlements__deliveries",
                 "settlements__order_allocations__barter_order",
@@ -832,24 +835,16 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                 try:
                     record_trading_delivery(
                         trading_contract=self.object,
-                        barter_order=cd.get("barter_order"),
                         farm_property=cd.get("farm_property"),
                         romaneio_number=cd.get("romaneio_number", ""),
                         delivered_at=cd["delivered_at"],
                         net_weight_kg=cd["net_weight_kg"],
                         romaneio_document=cd.get("romaneio_document"),
-                        nfe_operation_mode=cd.get("nfe_operation_mode")
-                        or TradingDelivery.NfeOperationMode.DIRECT,
-                        nfe_access_key=cd.get("nfe_access_key", ""),
                         nfe_number=cd.get("nfe_number", ""),
-                        nfe_contract_ref=cd.get("nfe_contract_ref", ""),
                         nfe_document=cd.get("nfe_document"),
-                        secondary_nfe_access_key=cd.get("secondary_nfe_access_key", ""),
-                        secondary_nfe_number=cd.get("secondary_nfe_number", ""),
-                        secondary_nfe_document=cd.get("secondary_nfe_document"),
                         created_by=request.user,
                     )
-                    messages.success(request, _("Romaneio registrado com sucesso."))
+                    messages.success(request, _("Entrega registrada com sucesso."))
                     return redirect(
                         "barter:contract_detail",
                         company_id=self.company.pk,
@@ -859,36 +854,6 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                     _attach_validation_errors(delivery_form, exc)
             return self.render_to_response(
                 self.get_context_data(delivery_form=delivery_form)
-            )
-
-        if action == "attach_nfe":
-            delivery_id = request.POST.get("delivery_id")
-            delivery = get_object_or_404(
-                TradingDelivery, pk=delivery_id, trading_contract=self.object
-            )
-            nfe_form = AttachDeliveryNFeForm(request.POST, request.FILES)
-            if nfe_form.is_valid():
-                cd = nfe_form.cleaned_data
-                try:
-                    attach_delivery_nfe(
-                        delivery=delivery,
-                        nfe_access_key=cd["nfe_access_key"],
-                        nfe_number=cd.get("nfe_number", ""),
-                        nfe_contract_ref=cd["nfe_contract_ref"],
-                        nfe_document=cd.get("nfe_document"),
-                    )
-                    messages.success(request, _("NF-e vinculada ao romaneio."))
-                    return redirect(
-                        "barter:contract_detail",
-                        company_id=self.company.pk,
-                        contract_id=self.object.pk,
-                    )
-                except ValidationError as exc:
-                    _attach_validation_errors(nfe_form, exc)
-            return self.render_to_response(
-                self.get_context_data(
-                    nfe_form=nfe_form, nfe_delivery_id=delivery.pk
-                )
             )
 
         if action == "record_settlement":
@@ -942,7 +907,6 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
             ),
         )
         ctx.setdefault("delivery_form", TradingDeliveryForm(trading_contract=contract))
-        ctx.setdefault("nfe_form", AttachDeliveryNFeForm())
         ctx.setdefault(
             "settlement_form",
             TradingSettlementForm(trading_contract=contract),
@@ -952,15 +916,10 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
             for alloc in contract.allocations.all()
             if alloc.barter_order.currency != contract.currency
         ]
-        order_farm_map = {
-            str(order.pk): str(order.farm_property_id or "")
-            for order in ctx["delivery_form"].fields["barter_order"].queryset
-        }
         ctx.update(
             {
                 "currency_mismatch_orders": currency_mismatch_orders,
                 "origin_farms_summary": _build_origin_farms_summary(contract),
-                "order_farm_map": order_farm_map,
                 "alloc_order_caps": ctx["alloc_form"].order_available_caps,
                 "physical_pct": _pct(
                     contract.delivered_physical_kg, contract.assigned_to_revenda_kg
@@ -971,6 +930,41 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
             }
         )
         return ctx
+
+
+class TradingDeliveryDocumentView(ActiveCompanyRequiredMixin, View):
+    """Serve a private TradingDelivery proof or NF-e attachment to company members."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        delivery_id: int,
+        doc_kind: str,
+    ) -> FileResponse:
+        contract = get_object_or_404(
+            TradingContract, pk=contract_id, company=self.company
+        )
+        delivery = get_object_or_404(
+            TradingDelivery, pk=delivery_id, trading_contract=contract
+        )
+        if doc_kind == "proof":
+            file_field = delivery.romaneio_document
+            stem = f"entrega-{delivery.romaneio_number or delivery.pk}"
+        elif doc_kind == "nfe":
+            file_field = delivery.nfe_document
+            stem = f"nfe-{delivery.nfe_number or delivery.pk}"
+        else:
+            raise Http404("Tipo de documento inválido.")
+
+        return _stream_private_document(
+            file_field,
+            download_stem=stem,
+            content_types=_DELIVERY_DOC_CONTENT_TYPES,
+            missing_message="Esta entrega não possui o documento solicitado.",
+            unavailable_message="O documento desta entrega não está disponível no armazenamento.",
+        )
 
 
 class TradingContractAllocationDeleteView(ActiveCompanyRequiredMixin, View):

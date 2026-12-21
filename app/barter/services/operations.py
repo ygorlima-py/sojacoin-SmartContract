@@ -75,18 +75,10 @@ def record_trading_delivery(
     net_weight_kg: int,
     created_by: Any,
     romaneio_number: str = "",
-    barter_order: BarterOrder | None = None,
     farm_property: Any = None,
     romaneio_document: Any = None,
-    nfe_operation_mode: str = TradingDelivery.NfeOperationMode.DIRECT,
-    nfe_access_key: str = "",
     nfe_number: str = "",
-    nfe_contract_ref: str = "",
     nfe_document: Any = None,
-    secondary_nfe_access_key: str = "",
-    secondary_nfe_number: str = "",
-    secondary_nfe_document: Any = None,
-    xml_document: Any = None,
 ) -> TradingDelivery:
     """Record a Trading delivery/statement and update physical balances (without settling debt)."""
 
@@ -96,27 +88,17 @@ def record_trading_delivery(
 
     delivery = TradingDelivery(
         trading_contract=contract,
-        barter_order=barter_order,
         farm_property=farm_property,
         romaneio_number=romaneio_number,
         delivered_at=delivered_at,
         net_weight_kg=net_weight_kg,
-        nfe_operation_mode=nfe_operation_mode or TradingDelivery.NfeOperationMode.DIRECT,
-        nfe_access_key=nfe_access_key,
         nfe_number=nfe_number,
-        nfe_contract_ref=nfe_contract_ref,
-        secondary_nfe_access_key=secondary_nfe_access_key,
-        secondary_nfe_number=secondary_nfe_number,
         created_by=created_by,
     )
     if romaneio_document is not None:
         delivery.romaneio_document = romaneio_document
     if nfe_document is not None:
         delivery.nfe_document = nfe_document
-    if secondary_nfe_document is not None:
-        delivery.secondary_nfe_document = secondary_nfe_document
-    if xml_document is not None:
-        delivery.xml_document = xml_document
     delivery.save()
 
     # Track physical progress up to the assigned quota on allocated BarterOrders.
@@ -151,31 +133,6 @@ def record_trading_delivery(
             remaining_to_allocate -= delta
 
     return delivery
-
-
-@transaction.atomic
-def attach_delivery_nfe(
-    *,
-    delivery: TradingDelivery,
-    nfe_access_key: str,
-    nfe_contract_ref: str,
-    nfe_number: str = "",
-    nfe_document: Any = None,
-    xml_document: Any = None,
-) -> TradingDelivery:
-    """Attach or update NF-e metadata on an existing TradingDelivery and refresh fiscal status."""
-
-    locked = TradingDelivery.objects.select_for_update().get(pk=delivery.pk)
-    locked.nfe_access_key = nfe_access_key
-    locked.nfe_contract_ref = nfe_contract_ref
-    if nfe_number:
-        locked.nfe_number = nfe_number
-    if nfe_document is not None:
-        locked.nfe_document = nfe_document
-    if xml_document is not None:
-        locked.xml_document = xml_document
-    locked.save()
-    return locked
 
 
 @transaction.atomic
@@ -348,7 +305,6 @@ def get_barter_order_cancel_block_reason(order: BarterOrder) -> str | None:
         order.delivered_physical_kg > 0
         or order.settled_financial_kg > 0
         or order.own_unit_deliveries.exists()
-        or order.trading_deliveries.exists()
         or order.settlement_allocations.exists()
     ):
         return _("Não é possível cancelar um pedido com entregas ou liquidações registradas.")

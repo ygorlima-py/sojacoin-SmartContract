@@ -60,7 +60,7 @@
         }
     });
 
-    // 2. Delivery modal, drag-and-drop uploads, farm auto-fill and order-sale secondary NF-e toggle
+    // 2. Delivery modal, bags-to-kg preview, and drag-and-drop uploads
     const deliveryModal = document.getElementById("delivery-modal");
     const openDeliveryBtn = document.getElementById("open-delivery-modal-btn");
     const deliveryForm = document.getElementById("delivery-form");
@@ -114,9 +114,12 @@
 
     const bindDeliveryDropzone = function (attr, nameFallback, prefix) {
         if (!window.BarterUI || !window.BarterUI.initDropzone) return;
+        const dropzone = document.getElementById(prefix + "-dropzone");
+        const fileInput = getDeliveryField(attr, nameFallback);
+        if (!dropzone || !fileInput) return;
         window.BarterUI.initDropzone({
-            fileInput: getDeliveryField(attr, nameFallback),
-            dropzone: document.getElementById(prefix + "-dropzone"),
+            fileInput: fileInput,
+            dropzone: dropzone,
             preview: document.getElementById(prefix + "-file-preview"),
             fileNameEl: document.getElementById(prefix + "-file-name"),
             clearBtn: document.getElementById(prefix + "-file-clear"),
@@ -126,40 +129,17 @@
 
     bindDeliveryDropzone("data-romaneio-doc-id", "romaneio_document", "delivery-romaneio");
     bindDeliveryDropzone("data-nfe-doc-id", "nfe_document", "delivery-nfe");
-    bindDeliveryDropzone("data-secondary-nfe-doc-id", "secondary_nfe_document", "delivery-secondary-nfe");
 
-    const orderSelect = getDeliveryField("data-order-id", "barter_order");
-    const farmSelect = getDeliveryField("data-farm-id", "farm_property");
-    const nfeModeSelect = getDeliveryField("data-nfe-mode-id", "nfe_operation_mode");
-    const secondaryWrapper = document.getElementById("secondary-nfe-fields");
-
-    let orderFarmMap = {};
-    const mapScript = document.getElementById("order-farm-map");
-    if (mapScript && mapScript.textContent) {
-        try {
-            orderFarmMap = JSON.parse(mapScript.textContent) || {};
-        } catch (_err) {
-            orderFarmMap = {};
-        }
-    }
-
-    function syncSecondaryNfeVisibility() {
-        if (!nfeModeSelect || !secondaryWrapper) return;
-        const isOrderSale = nfeModeSelect.value === "order_sale";
-        secondaryWrapper.classList.toggle("hidden", !isOrderSale);
-    }
-
-    if (orderSelect && farmSelect) {
-        orderSelect.addEventListener("change", function () {
-            const mappedFarmId = orderFarmMap[orderSelect.value];
-            if (mappedFarmId) {
-                farmSelect.value = mappedFarmId;
-            }
-        });
-    }
-
-    if (nfeModeSelect) {
-        nfeModeSelect.addEventListener("change", syncSecondaryNfeVisibility);
-        syncSecondaryNfeVisibility();
+    const deliveredBagsInput = deliveryForm.querySelector('[name="delivered_bags"]');
+    const deliveryKgOutput = document.getElementById("delivery-kg-output");
+    const updateDeliveryKg = function () {
+        if (!deliveryKgOutput) return;
+        const bags = parseFloat((deliveredBagsInput && deliveredBagsInput.value) || "0") || 0;
+        const kg = Math.round(bags * 60);
+        deliveryKgOutput.textContent = intFormatter.format(kg) + " kg";
+    };
+    if (deliveredBagsInput) {
+        deliveredBagsInput.addEventListener("input", updateDeliveryKg);
+        updateDeliveryKg();
     }
 })();

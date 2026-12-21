@@ -86,11 +86,10 @@ Under **Option B**:
     5. `contract.settled_financial_kg > 0` or `contract.settlements.exists()` (financial settlements already recorded)
   - On rejection, HTMX requests re-render `#contract-allocations-card` with the localized error message (`alloc_feedback_kind="error"`); standard POST requests flash `messages.error` and redirect to `barter:contract_detail`.
 
-### 4.4 `TradingDelivery` (Romaneio & NF-e na Trading)
-- Links: `trading_contract`.
-- Delivery / statement: `romaneio_number` (optional, unique per trading/contract when provided), `delivered_at`, `net_weight_kg`, `romaneio_document`.
-- Fiscal matching: `nfe_access_key` (44 digits, unique), `nfe_number`, `nfe_contract_ref`, `nfe_document`, `xml_document`.
-- Validation rule: Flags `CONTRACT_MISMATCH` or `PENDING_NFE` if `nfe_access_key` is missing or `nfe_contract_ref != trading_contract.contract_number`.
+### 4.4 `TradingDelivery` (Entregas & Extratos na Trading)
+- Links: `trading_contract`, optional `farm_property`.
+- Delivery / statement: `romaneio_number` (optional, unique per trading/contract when provided), `delivered_at`, `net_weight_kg`, `romaneio_document` (PDF, Excel/CSV, or image).
+- Optional Revenda NF-e fields (shown only when `contract_holder == REVENDA`): `nfe_number`, `nfe_document`.
 
 ### 4.5 `TradingSettlement` (Liquidação Financeira TED/PIX)
 - Links: `trading_contract`, `deliveries` (M2M to `TradingDelivery` batch), `barter_order` / `cpr` allocations.

@@ -1,7 +1,6 @@
 """Domain services for commercial barter orders, CPRs, own-unit sync, and trading settlements."""
 
 from .operations import (
-    attach_delivery_nfe,
     cancel_barter_order,
     delete_trading_contract_allocation,
     get_barter_order_cancel_block_reason,
@@ -17,7 +16,6 @@ from .own_unit import (
 )
 
 __all__ = [
-    "attach_delivery_nfe",
     "cancel_barter_order",
     "delete_trading_contract_allocation",
     "get_barter_order_cancel_block_reason",

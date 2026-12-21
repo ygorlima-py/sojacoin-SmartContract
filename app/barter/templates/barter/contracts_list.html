@@ -2,14 +2,14 @@
 {% block title %}Contratos Trading — SojaCoin{% endblock %}
 {% block page_title %}Contratos na Trading (CCV + Cessão){% endblock %}
 {% block page_subtitle %}
-    <p class="text-xs text-[#5C685E]">Acompanhamento de entregas em tradings externas, conferência de NF-e e liquidações TED/PIX para a revenda.</p>
+    <p class="text-xs text-[#5C685E]">Acompanhamento de entregas em tradings externas e liquidações TED/PIX para a revenda.</p>
 {% endblock %}
 
 
 
 {% block content %}
 <div class="space-y-6">
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
             <div class="text-xs font-medium text-[#5C685E]">Volume cedido à revenda</div>
             <div class="mt-2 text-2xl font-bold tabular-nums text-[#17211A]">{{ kpis.assigned_bags }} sc</div>
@@ -24,11 +24,6 @@
             <div class="text-xs font-medium text-[#5C685E]">Saldo a liquidar (sacas)</div>
             <div class="mt-2 text-2xl font-bold tabular-nums text-[#1E6B3C]">{{ kpis.pending_financial_bags }} sc</div>
             <div class="mt-1 text-xs text-[#8A948B]">Já pago pela trading: {{ kpis.settled_bags }} sc · R$ {{ kpis.settled_brl|floatformat:2 }}</div>
-        </div>
-        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
-            <div class="text-xs font-medium text-[#5C685E]">Pendências fiscais (NF-e)</div>
-            <div class="mt-2 text-2xl font-bold tabular-nums {% if kpis.fiscal_alerts %}text-amber-700{% else %}text-[#17211A]{% endif %}">{{ kpis.fiscal_alerts }}</div>
-            <div class="mt-1 text-xs text-[#8A948B]">Romaneios sem NF-e ou contrato divergente</div>
         </div>
     </div>
 

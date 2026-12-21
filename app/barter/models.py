@@ -950,30 +950,13 @@ class TradingContractAllocation(TimestampedModel):
 
 
 class TradingDelivery(TimestampedModel):
-    """Physical truck delivery (romaneio) and NF-e matching at an external Trading."""
-
-    class FiscalStatus(models.TextChoices):
-        PENDING_NFE = "pending_nfe", _("NF-e pendente")
-        MATCHED = "matched", _("NF-e vinculada ao contrato")
-        CONTRACT_MISMATCH = "contract_mismatch", _("Divergência de contrato na NF-e")
-
-    class NfeOperationMode(models.TextChoices):
-        DIRECT = "direct", _("NF-e Direta (Produtor → Trading)")
-        ORDER_SALE = "order_sale", _("Venda à Ordem (Produtor → Revenda → Trading)")
+    """Physical delivery, trading statement, and optional Revenda NF-e on a TradingContract."""
 
     trading_contract = models.ForeignKey(
         TradingContract,
         on_delete=models.PROTECT,
         related_name="deliveries",
         verbose_name=_("Contrato na trading"),
-    )
-    barter_order = models.ForeignKey(
-        BarterOrder,
-        on_delete=models.PROTECT,
-        null=True,
-        blank=True,
-        related_name="trading_deliveries",
-        verbose_name=_("Pedido em barter de origem"),
     )
     farm_property = models.ForeignKey(
         FarmProperty,
@@ -984,55 +967,20 @@ class TradingDelivery(TimestampedModel):
         verbose_name=_("Fazenda / CAR de origem"),
     )
     romaneio_number = models.CharField(
-        _("Número do romaneio / referência"), max_length=64, blank=True
+        _("Nº do romaneio / referência"), max_length=64, blank=True
     )
     delivered_at = models.DateTimeField(_("Data da entrega"))
     net_weight_kg = models.PositiveBigIntegerField(_("Volume líquido entregue (kg)"))
     romaneio_document = models.FileField(
-        _("Romaneio (PDF/Imagem)"),
+        _("Documento comprobatório (PDF/Planilha/Imagem)"),
         upload_to=barter_document_upload_path,
         blank=True,
-    )
-    nfe_access_key = models.CharField(
-        _("Chave de acesso da NF-e"), max_length=44, blank=True
     )
     nfe_number = models.CharField(_("Número da NF-e"), max_length=32, blank=True)
-    nfe_contract_ref = models.CharField(
-        _("Contrato informado na NF-e"), max_length=64, blank=True
-    )
-    nfe_operation_mode = models.CharField(
-        _("Operação fiscal da NF-e"),
-        max_length=16,
-        choices=NfeOperationMode.choices,
-        default=NfeOperationMode.DIRECT,
-    )
     nfe_document = models.FileField(
-        _("DANFE (PDF)"),
+        _("Arquivo da NF-e (PDF/XML)"),
         upload_to=barter_document_upload_path,
         blank=True,
-    )
-    secondary_nfe_access_key = models.CharField(
-        _("Chave da 2ª NF-e (Venda à Ordem)"), max_length=44, blank=True
-    )
-    secondary_nfe_number = models.CharField(
-        _("Número da 2ª NF-e"), max_length=32, blank=True
-    )
-    secondary_nfe_document = models.FileField(
-        _("DANFE da 2ª NF-e (PDF)"),
-        upload_to=barter_document_upload_path,
-        blank=True,
-    )
-    xml_document = models.FileField(
-        _("XML da NF-e"),
-        upload_to=barter_document_upload_path,
-        blank=True,
-    )
-    fiscal_status = models.CharField(
-        _("Situação fiscal"),
-        max_length=24,
-        choices=FiscalStatus.choices,
-        default=FiscalStatus.PENDING_NFE,
-        editable=False,
     )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -1043,18 +991,13 @@ class TradingDelivery(TimestampedModel):
 
     class Meta:
         ordering = ("-delivered_at", "-pk")
-        verbose_name = _("entrega na trading (romaneio)")
-        verbose_name_plural = _("entregas na trading (romaneios)")
+        verbose_name = _("entrega na trading")
+        verbose_name_plural = _("entregas na trading")
         constraints = [
             models.UniqueConstraint(
                 fields=("trading_contract", "romaneio_number"),
                 condition=~Q(romaneio_number=""),
                 name="uniq_romaneio_per_trading_contract",
-            ),
-            models.UniqueConstraint(
-                fields=("nfe_access_key",),
-                condition=~Q(nfe_access_key=""),
-                name="uniq_non_empty_trading_nfe_access_key",
             ),
         ]
 
@@ -1065,19 +1008,7 @@ class TradingDelivery(TimestampedModel):
     def clean(self) -> None:
         super().clean()
         self.romaneio_number = (self.romaneio_number or "").strip()
-        self.nfe_access_key = (self.nfe_access_key or "").strip()
         self.nfe_number = (self.nfe_number or "").strip()
-        self.nfe_contract_ref = (self.nfe_contract_ref or "").strip()
-        self.secondary_nfe_access_key = (self.secondary_nfe_access_key or "").strip()
-        self.secondary_nfe_number = (self.secondary_nfe_number or "").strip()
-
-        if self.barter_order_id and self.trading_contract_id:
-            if self.barter_order.company_id != self.trading_contract.company_id:
-                raise ValidationError(
-                    {"barter_order": _("O pedido de origem deve pertencer à mesma empresa.")}
-                )
-            if not self.farm_property_id and self.barter_order.farm_property_id:
-                self.farm_property_id = self.barter_order.farm_property_id
 
         if self.farm_property_id and self.trading_contract_id:
             if self.farm_property.company_id != self.trading_contract.company_id:
@@ -1085,41 +1016,10 @@ class TradingDelivery(TimestampedModel):
                     {"farm_property": _("A fazenda de origem deve pertencer à mesma empresa.")}
                 )
 
-        if self.secondary_nfe_access_key:
-            if (
-                len(self.secondary_nfe_access_key) != 44
-                or not self.secondary_nfe_access_key.isdigit()
-            ):
-                raise ValidationError(
-                    {
-                        "secondary_nfe_access_key": _(
-                            "A chave de acesso da 2ª NF-e deve ter 44 dígitos."
-                        )
-                    }
-                )
-
         if not self.net_weight_kg or self.net_weight_kg <= 0:
             raise ValidationError(
                 {"net_weight_kg": _("O volume líquido entregue deve ser positivo.")}
             )
-
-        if self.nfe_access_key:
-            if len(self.nfe_access_key) != 44 or not self.nfe_access_key.isdigit():
-                raise ValidationError(
-                    {"nfe_access_key": _("A chave de acesso da NF-e deve ter 44 dígitos.")}
-                )
-            if (
-                self.nfe_contract_ref
-                and self.trading_contract_id
-                and self.nfe_contract_ref != self.trading_contract.contract_number
-            ):
-                self.fiscal_status = self.FiscalStatus.CONTRACT_MISMATCH
-            elif self.nfe_contract_ref:
-                self.fiscal_status = self.FiscalStatus.MATCHED
-            else:
-                self.fiscal_status = self.FiscalStatus.CONTRACT_MISMATCH
-        else:
-            self.fiscal_status = self.FiscalStatus.PENDING_NFE
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.full_clean()
