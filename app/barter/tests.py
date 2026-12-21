@@ -1977,6 +1977,154 @@ class BarterViewTests(TestCase):
             self.assertRedirects(blank_resp, detail_url)
         self.assertEqual(contract.deliveries.filter(romaneio_number="").count(), 2)
 
+    def test_contract_delivery_edit_htmx_modal_and_physical_balance_sync(self) -> None:
+        self.client.force_login(self.user)
+        order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-EDIT-DEL-01",
+            crop_year="2026/2027",
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            currency=Currency.BRL,
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            package_value=Decimal("120000.00"),
+            due_date=timezone.localdate() + timedelta(days=30),
+            created_by=self.user,
+        )
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi Exportações",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-EDIT-DEL-01",
+            delivery_location="Cerejeiras - RO",
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            price_per_bag=Decimal("120.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            created_by=self.user,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=60_000,
+        )
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        proof_file = SimpleUploadedFile(
+            "romaneio_inicial.pdf",
+            b"%PDF-1.4 initial",
+            content_type="application/pdf",
+        )
+        self.client.post(
+            detail_url,
+            {
+                "action": "record_delivery",
+                "romaneio_number": "ROM-INIT",
+                "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                "delivered_bags": "1000",
+                "romaneio_document": proof_file,
+                "notes": "Entrega inicial",
+            },
+        )
+        delivery = contract.deliveries.get(romaneio_number="ROM-INIT")
+        contract.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(contract.delivered_physical_kg, 60_000)
+        self.assertEqual(contract.status, TradingContract.Status.DELIVERED)
+        self.assertEqual(order.delivered_physical_kg, 60_000)
+        self.assertEqual(order.status, BarterOrder.Status.PARTIAL_DELIVERY)
+
+        delivery_detail_url = reverse(
+            "barter:contract_delivery_detail",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery.pk,
+            },
+        )
+        delivery_edit_url = reverse(
+            "barter:contract_delivery_edit",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery.pk,
+            },
+        )
+
+        # Read-only GET exposes Editar HTMX trigger and blocked fields
+        view_resp = self.client.get(delivery_detail_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(view_resp.status_code, 200)
+        self.assertContains(view_resp, 'id="edit-delivery-modal-btn"')
+        self.assertContains(view_resp, f'hx-get="{delivery_edit_url}"')
+        self.assertNotContains(view_resp, 'id="delivery-edit-form"')
+
+        # Edit GET unlocks fields into #delivery-edit-form with dropzone and Cancelar link back
+        edit_get_resp = self.client.get(delivery_edit_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(edit_get_resp.status_code, 200)
+        self.assertContains(edit_get_resp, 'id="delivery-edit-form"')
+        self.assertContains(edit_get_resp, 'id="delivery-edit-romaneio-dropzone"')
+        self.assertContains(edit_get_resp, f'hx-get="{delivery_detail_url}"')
+        self.assertFalse(edit_get_resp.context["delivery_form"].fields["delivered_bags"].disabled)
+
+        # Invalid edit POST returns 200 with modal errors and keeps original values
+        invalid_resp = self.client.post(
+            delivery_edit_url,
+            {
+                "romaneio_number": "ROM-INIT",
+                "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                "delivered_bags": "0",
+                "notes": "Invalida",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(invalid_resp.status_code, 200)
+        self.assertContains(invalid_resp, 'id="delivery-edit-form"')
+        self.assertIn("delivered_bags", invalid_resp.context["delivery_form"].errors)
+        delivery.refresh_from_db()
+        self.assertEqual(delivery.net_weight_kg, 60_000)
+
+        # Valid HTMX POST reduces volume (1000 -> 400 sc), keeps existing proof, and resyncs contract/order
+        valid_resp = self.client.post(
+            delivery_edit_url,
+            {
+                "romaneio_number": "ROM-REVISADO",
+                "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                "delivered_bags": "400",
+                "notes": "Volume corrigido após conferência",
+            },
+            HTTP_HX_REQUEST="true",
+        )
+        self.assertEqual(valid_resp.status_code, 204)
+        self.assertEqual(valid_resp["HX-Redirect"], detail_url)
+
+        delivery.refresh_from_db()
+        contract.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(delivery.romaneio_number, "ROM-REVISADO")
+        self.assertEqual(delivery.net_weight_kg, 24_000)
+        self.assertEqual(delivery.notes, "Volume corrigido após conferência")
+        self.assertTrue(bool(delivery.romaneio_document))
+        self.assertEqual(contract.delivered_physical_kg, 24_000)
+        self.assertEqual(contract.status, TradingContract.Status.PARTIAL_DELIVERY)
+        self.assertEqual(order.delivered_physical_kg, 24_000)
+
+        # Cross-company GET/POST are rejected
+        other_edit_url = reverse(
+            "barter:contract_delivery_edit",
+            kwargs={
+                "company_id": self.other_company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery.pk,
+            },
+        )
+        self.assertIn(self.client.get(other_edit_url).status_code, (403, 404))
+        self.assertIn(self.client.post(other_edit_url, {}).status_code, (403, 404))
+
     def test_contract_settlement_modal_bags_and_drag_and_drop_proof(self) -> None:
         self.client.force_login(self.user)
         order = BarterOrder.objects.create(

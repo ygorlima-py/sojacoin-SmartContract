@@ -182,6 +182,15 @@
         if (!event.target || event.target.id !== "delivery-detail-modal-container") return;
         const modal = document.getElementById("delivery-detail-modal");
         if (!modal) return;
+        const editForm = document.getElementById("delivery-edit-form");
+        if (editForm) {
+            bindDropzone(editForm, "data-romaneio-doc-id", "romaneio_document", "delivery-edit-romaneio");
+            bindDropzone(editForm, "data-nfe-doc-id", "nfe_document", "delivery-edit-nfe");
+            bindBagsKgPreview(editForm, "delivered_bags", "delivery-edit-kg-output");
+            const firstFocus = editForm.querySelector("select, input:not([type='hidden']):not([type='file'])");
+            if (firstFocus) firstFocus.focus();
+            return;
+        }
         const firstClose = modal.querySelector("[data-close-delivery-detail-modal]");
         if (firstClose) firstClose.focus();
     });

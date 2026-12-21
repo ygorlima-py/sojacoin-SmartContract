@@ -8,6 +8,7 @@ from typing import Any, Iterable
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -67,6 +68,56 @@ def _sync_contract_status(contract: TradingContract) -> None:
         contract.status = TradingContract.Status.ACTIVE
 
 
+def _sync_contract_orders_physical_delta(
+    contract: TradingContract,
+    *,
+    old_contract_kg: int,
+    new_contract_kg: int,
+) -> None:
+    """Propagate contract physical-delivery changes to allocated BarterOrders."""
+
+    old_capped = min(old_contract_kg, contract.assigned_to_revenda_kg)
+    new_capped = min(new_contract_kg, contract.assigned_to_revenda_kg)
+    delta = new_capped - old_capped
+    if delta == 0:
+        return
+
+    base_qs = (
+        TradingContractAllocation.objects.select_for_update()
+        .select_related("barter_order")
+        .filter(trading_contract=contract)
+    )
+    if delta > 0:
+        remaining = delta
+        for alloc in base_qs.order_by("barter_order__due_date", "barter_order__pk"):
+            if remaining <= 0:
+                break
+            order = BarterOrder.objects.select_for_update().get(pk=alloc.barter_order_id)
+            order_cap = min(alloc.allocated_kg, order.pending_physical_kg)
+            if order_cap <= 0:
+                continue
+            step = min(remaining, order_cap)
+            order.delivered_physical_kg += step
+            _sync_order_status(order)
+            order.save()
+            remaining -= step
+        return
+
+    remaining = -delta
+    for alloc in base_qs.order_by("-barter_order__due_date", "-barter_order__pk"):
+        if remaining <= 0:
+            break
+        order = BarterOrder.objects.select_for_update().get(pk=alloc.barter_order_id)
+        reducible = min(alloc.allocated_kg, order.delivered_physical_kg)
+        if reducible <= 0:
+            continue
+        step = min(remaining, reducible)
+        order.delivered_physical_kg -= step
+        _sync_order_status(order)
+        order.save()
+        remaining -= step
+
+
 @transaction.atomic
 def record_trading_delivery(
     *,
@@ -103,38 +154,70 @@ def record_trading_delivery(
         delivery.nfe_document = nfe_document
     delivery.save()
 
-    # Track physical progress up to the assigned quota on allocated BarterOrders.
-    remaining_for_revenda = max(
-        0, contract.assigned_to_revenda_kg - contract.delivered_physical_kg
+    old_kg = contract.delivered_physical_kg
+    contract.delivered_physical_kg = (
+        contract.deliveries.aggregate(total=Sum("net_weight_kg"))["total"] or 0
     )
-    allocatable_kg = min(delivery.net_weight_kg, remaining_for_revenda)
-
-    contract.delivered_physical_kg += delivery.net_weight_kg
     _sync_contract_status(contract)
     contract.save()
 
-    if allocatable_kg > 0:
-        allocations = (
-            TradingContractAllocation.objects.select_for_update()
-            .select_related("barter_order")
-            .filter(trading_contract=contract)
-            .order_by("barter_order__due_date", "barter_order__pk")
-        )
-        remaining_to_allocate = allocatable_kg
-        for alloc in allocations:
-            if remaining_to_allocate <= 0:
-                break
-            order = BarterOrder.objects.select_for_update().get(pk=alloc.barter_order_id)
-            order_cap = min(alloc.allocated_kg, order.pending_physical_kg)
-            if order_cap <= 0:
-                continue
-            delta = min(remaining_to_allocate, order_cap)
-            order.delivered_physical_kg += delta
-            _sync_order_status(order)
-            order.save()
-            remaining_to_allocate -= delta
+    _sync_contract_orders_physical_delta(
+        contract, old_contract_kg=old_kg, new_contract_kg=contract.delivered_physical_kg
+    )
 
     return delivery
+
+
+@transaction.atomic
+def update_trading_delivery(
+    *,
+    delivery: TradingDelivery,
+    delivered_at: datetime,
+    net_weight_kg: int,
+    romaneio_number: str = "",
+    farm_property: Any = None,
+    romaneio_document: Any = None,
+    nfe_number: str = "",
+    nfe_document: Any = None,
+    notes: str = "",
+) -> TradingDelivery:
+    """Update a TradingDelivery and resynchronize contract and order physical balances."""
+
+    contract = TradingContract.objects.select_for_update().get(
+        pk=delivery.trading_contract_id
+    )
+    if contract.status == TradingContract.Status.CANCELED:
+        raise ValidationError(_("Não é possível editar entrega em contrato cancelado."))
+
+    locked_delivery = TradingDelivery.objects.select_for_update().get(pk=delivery.pk)
+    locked_delivery.farm_property = farm_property
+    locked_delivery.romaneio_number = romaneio_number
+    locked_delivery.delivered_at = delivered_at
+    locked_delivery.net_weight_kg = net_weight_kg
+    locked_delivery.notes = notes
+    if contract.contract_holder == TradingContract.ContractHolder.REVENDA:
+        locked_delivery.nfe_number = nfe_number
+    if romaneio_document is not None:
+        locked_delivery.romaneio_document = romaneio_document
+    if (
+        nfe_document is not None
+        and contract.contract_holder == TradingContract.ContractHolder.REVENDA
+    ):
+        locked_delivery.nfe_document = nfe_document
+    locked_delivery.save()
+
+    old_kg = contract.delivered_physical_kg
+    contract.delivered_physical_kg = (
+        contract.deliveries.aggregate(total=Sum("net_weight_kg"))["total"] or 0
+    )
+    _sync_contract_status(contract)
+    contract.save()
+
+    _sync_contract_orders_physical_delta(
+        contract, old_contract_kg=old_kg, new_contract_kg=contract.delivered_physical_kg
+    )
+
+    return locked_delivery
 
 
 @transaction.atomic

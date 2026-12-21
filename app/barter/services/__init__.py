@@ -8,6 +8,7 @@ from .operations import (
     recalculate_overdue_statuses,
     record_trading_delivery,
     record_trading_settlement,
+    update_trading_delivery,
 )
 from .own_unit import (
     link_receipt_to_barter_order,
@@ -26,4 +27,5 @@ __all__ = [
     "record_trading_settlement",
     "sync_completed_batch_to_barter",
     "sync_confirmed_receipt_to_barter",
+    "update_trading_delivery",
 ]

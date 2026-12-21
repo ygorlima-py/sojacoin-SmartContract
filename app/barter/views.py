@@ -46,6 +46,7 @@ from barter.services import (
     link_receipt_to_barter_order,
     record_trading_delivery,
     record_trading_settlement,
+    update_trading_delivery,
 )
 from companies.rules.company_access import ActiveCompanyRequiredMixin
 from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
@@ -937,6 +938,50 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
         return ctx
 
 
+def _get_contract_and_delivery(
+    company: Any, contract_id: int, delivery_id: int
+) -> tuple[TradingContract, TradingDelivery]:
+    contract = get_object_or_404(TradingContract, pk=contract_id, company=company)
+    delivery = get_object_or_404(
+        TradingDelivery.objects.select_related("farm_property"),
+        pk=delivery_id,
+        trading_contract=contract,
+    )
+    return contract, delivery
+
+
+def _render_delivery_detail_modal(
+    request: HttpRequest,
+    *,
+    company: Any,
+    contract: TradingContract,
+    delivery: TradingDelivery,
+    delivery_form: TradingDeliveryForm,
+    is_editing: bool,
+) -> HttpResponse:
+    return render(
+        request,
+        "barter/_delivery_detail_modal.html",
+        {
+            "company": company,
+            "contract": contract,
+            "delivery": delivery,
+            "delivery_form": delivery_form,
+            "is_editing": is_editing,
+            "romaneio_filename": (
+                Path(delivery.romaneio_document.name).name
+                if delivery.romaneio_document
+                else ""
+            ),
+            "nfe_filename": (
+                Path(delivery.nfe_document.name).name
+                if delivery.nfe_document
+                else ""
+            ),
+        },
+    )
+
+
 class TradingDeliveryDetailView(ActiveCompanyRequiredMixin, View):
     """Render read-only modal with a TradingDelivery's fields on GET."""
 
@@ -947,13 +992,8 @@ class TradingDeliveryDetailView(ActiveCompanyRequiredMixin, View):
         contract_id: int,
         delivery_id: int,
     ) -> HttpResponse:
-        contract = get_object_or_404(
-            TradingContract, pk=contract_id, company=self.company
-        )
-        delivery = get_object_or_404(
-            TradingDelivery.objects.select_related("farm_property"),
-            pk=delivery_id,
-            trading_contract=contract,
+        contract, delivery = _get_contract_and_delivery(
+            self.company, contract_id, delivery_id
         )
         delivery_form = TradingDeliveryForm(
             instance=delivery,
@@ -961,25 +1001,96 @@ class TradingDeliveryDetailView(ActiveCompanyRequiredMixin, View):
             read_only=True,
             auto_id="id_delivery_view_%s",
         )
-        return render(
+        return _render_delivery_detail_modal(
             request,
-            "barter/_delivery_detail_modal.html",
-            {
-                "company": self.company,
-                "contract": contract,
-                "delivery": delivery,
-                "delivery_form": delivery_form,
-                "romaneio_filename": (
-                    Path(delivery.romaneio_document.name).name
-                    if delivery.romaneio_document
-                    else ""
-                ),
-                "nfe_filename": (
-                    Path(delivery.nfe_document.name).name
-                    if delivery.nfe_document
-                    else ""
-                ),
-            },
+            company=self.company,
+            contract=contract,
+            delivery=delivery,
+            delivery_form=delivery_form,
+            is_editing=False,
+        )
+
+
+class TradingDeliveryUpdateView(ActiveCompanyRequiredMixin, View):
+    """Switch delivery modal to edit mode on GET and persist updates via HTMX POST."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        delivery_id: int,
+    ) -> HttpResponse:
+        contract, delivery = _get_contract_and_delivery(
+            self.company, contract_id, delivery_id
+        )
+        can_edit = contract.status != TradingContract.Status.CANCELED
+        delivery_form = TradingDeliveryForm(
+            instance=delivery,
+            trading_contract=contract,
+            read_only=not can_edit,
+            auto_id="id_delivery_edit_%s" if can_edit else "id_delivery_view_%s",
+        )
+        return _render_delivery_detail_modal(
+            request,
+            company=self.company,
+            contract=contract,
+            delivery=delivery,
+            delivery_form=delivery_form,
+            is_editing=can_edit,
+        )
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        delivery_id: int,
+    ) -> HttpResponse:
+        contract, delivery = _get_contract_and_delivery(
+            self.company, contract_id, delivery_id
+        )
+        delivery_form = TradingDeliveryForm(
+            request.POST,
+            request.FILES,
+            instance=delivery,
+            trading_contract=contract,
+            auto_id="id_delivery_edit_%s",
+        )
+        if delivery_form.is_valid():
+            cd = delivery_form.cleaned_data
+            try:
+                update_trading_delivery(
+                    delivery=delivery,
+                    farm_property=cd.get("farm_property"),
+                    romaneio_number=cd.get("romaneio_number", ""),
+                    delivered_at=cd["delivered_at"],
+                    net_weight_kg=cd["net_weight_kg"],
+                    romaneio_document=request.FILES.get("romaneio_document"),
+                    nfe_number=cd.get("nfe_number", ""),
+                    nfe_document=request.FILES.get("nfe_document"),
+                    notes=cd.get("notes", ""),
+                )
+                messages.success(request, _("Entrega atualizada com sucesso."))
+                detail_url = reverse(
+                    "barter:contract_detail",
+                    kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+                )
+                if _is_htmx_request(request):
+                    resp = HttpResponse(status=204)
+                    resp["HX-Redirect"] = detail_url
+                    return resp
+                return redirect(detail_url)
+            except ValidationError as exc:
+                _attach_validation_errors(delivery_form, exc)
+
+        return _render_delivery_detail_modal(
+            request,
+            company=self.company,
+            contract=contract,
+            delivery=delivery,
+            delivery_form=delivery_form,
+            is_editing=True,
         )
 
 

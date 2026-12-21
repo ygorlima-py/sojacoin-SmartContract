@@ -6,9 +6,9 @@
     <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xl">
         <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-[#E2E5DE] pb-2.5">
             <div class="flex items-center gap-2">
-                <i class="fa-solid fa-scale-balanced text-sm text-[#1E6B3C]" aria-hidden="true"></i>
+                <i class="fa-solid {% if is_editing %}fa-pen-to-square{% else %}fa-scale-balanced{% endif %} text-sm text-[#1E6B3C]" aria-hidden="true"></i>
                 <h2 id="delivery-detail-modal-title" class="text-sm font-semibold text-[#17211A]">
-                    Detalhes da entrega{% if delivery.romaneio_number %} · {{ delivery.romaneio_number }}{% endif %}
+                    {% if is_editing %}Editar entrega{% else %}Detalhes da entrega{% endif %}{% if delivery.romaneio_number %} · {{ delivery.romaneio_number }}{% endif %}
                 </h2>
             </div>
             <button type="button" data-close-delivery-detail-modal class="cursor-pointer rounded-md p-1 text-[#5C685E] transition hover:bg-[#F9FAF7] hover:text-[#17211A]" aria-label="Fechar">
@@ -16,7 +16,23 @@
             </button>
         </div>
 
+        {% if is_editing %}
+        <form id="delivery-edit-form"
+              method="post"
+              enctype="multipart/form-data"
+              hx-post="{% url 'barter:contract_delivery_edit' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
+              hx-encoding="multipart/form-data"
+              hx-target="#delivery-detail-modal-container"
+              hx-swap="innerHTML"
+              class="space-y-4"
+              data-romaneio-doc-id="{{ delivery_form.romaneio_document.id_for_label }}"
+              {% if delivery_form.nfe_document %}data-nfe-doc-id="{{ delivery_form.nfe_document.id_for_label }}"{% endif %}>
+            {% csrf_token %}
+            {% with form=delivery_form %}{% include "barter/_form_errors.html" %}{% endwith %}
+        {% else %}
         <div class="space-y-4">
+        {% endif %}
+
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                     <label for="{{ delivery_form.delivered_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.delivered_at.label }}</label>
@@ -25,7 +41,7 @@
                 <div>
                     <label for="{{ delivery_form.delivered_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.delivered_bags.label }}</label>
                     {{ delivery_form.delivered_bags }}
-                    <p class="mt-1 text-[11px] tabular-nums text-[#5C685E]">Equivalente: <strong class="text-[#17211A]">{{ delivery.net_weight_kg }} kg</strong></p>
+                    <p class="mt-1 text-[11px] tabular-nums text-[#5C685E]">Equivalente: <strong {% if is_editing %}id="delivery-edit-kg-output"{% endif %} class="text-[#17211A]">{{ delivery.net_weight_kg }} kg</strong></p>
                 </div>
                 <div>
                     <label for="{{ delivery_form.romaneio_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.romaneio_number.label }}</label>
@@ -37,6 +53,18 @@
                 </div>
             </div>
 
+            {% if is_editing %}
+                {% if delivery.romaneio_document %}
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] px-3 py-2 text-xs">
+                    <span class="inline-flex items-center gap-2 text-[#5C685E]">
+                        <i class="fa-solid fa-file-circle-check text-[#1E6B3C]" aria-hidden="true"></i>
+                        <span>Anexo atual: <strong class="text-[#17211A]">{{ romaneio_filename }}</strong></span>
+                    </span>
+                    <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk doc_kind='proof' %}" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#1E6B3C] hover:underline">Abrir documento</a>
+                </div>
+                {% endif %}
+                {% include "barter/_dropzone_field.html" with field=delivery_form.romaneio_document prefix="delivery-edit-romaneio" title="Arraste um novo extrato/romaneio para substituir" hint="(PDF, XLSX, XLS, CSV, JPG, PNG — opcional)" aria_label="Anexar documento comprobatório" %}
+            {% else %}
             <div>
                 <span class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.romaneio_document.label }}</span>
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[#D4DDD6] bg-[#F9FAF7] px-4 py-3 text-xs">
@@ -54,6 +82,7 @@
                     {% endif %}
                 </div>
             </div>
+            {% endif %}
 
             <div>
                 <label for="{{ delivery_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.notes.label }}</label>
@@ -70,30 +99,72 @@
                 </div>
                 {% endif %}
                 {% if delivery_form.nfe_document %}
-                <div>
-                    <span class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.nfe_document.label }}</span>
-                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[#D4DDD6] bg-[#F9FAF7] px-4 py-3 text-xs">
+                    {% if is_editing %}
                         {% if delivery.nfe_document %}
-                            <span class="inline-flex items-center gap-2 font-medium text-[#17211A]">
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] px-3 py-2 text-xs">
+                            <span class="inline-flex items-center gap-2 text-[#5C685E]">
                                 <i class="fa-solid fa-file-invoice text-[#1E6B3C]" aria-hidden="true"></i>
-                                <span>{{ nfe_filename }}</span>
+                                <span>NF-e atual: <strong class="text-[#17211A]">{{ nfe_filename }}</strong></span>
                             </span>
-                            <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk doc_kind='nfe' %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
-                                <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
-                                <span>Abrir NF-e</span>
-                            </a>
-                        {% else %}
-                            <span class="text-[#8A948B]">Nenhuma NF-e anexada.</span>
+                            <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk doc_kind='nfe' %}" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#1E6B3C] hover:underline">Abrir NF-e</a>
+                        </div>
                         {% endif %}
+                        {% include "barter/_dropzone_field.html" with field=delivery_form.nfe_document prefix="delivery-edit-nfe" title="Arraste um novo PDF ou XML da NF-e para substituir" hint="(PDF ou XML — opcional)" aria_label="Anexar arquivo da NF-e" %}
+                    {% else %}
+                    <div>
+                        <span class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.nfe_document.label }}</span>
+                        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[#D4DDD6] bg-[#F9FAF7] px-4 py-3 text-xs">
+                            {% if delivery.nfe_document %}
+                                <span class="inline-flex items-center gap-2 font-medium text-[#17211A]">
+                                    <i class="fa-solid fa-file-invoice text-[#1E6B3C]" aria-hidden="true"></i>
+                                    <span>{{ nfe_filename }}</span>
+                                </span>
+                                <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk doc_kind='nfe' %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
+                                    <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
+                                    <span>Abrir NF-e</span>
+                                </a>
+                            {% else %}
+                                <span class="text-[#8A948B]">Nenhuma NF-e anexada.</span>
+                            {% endif %}
+                        </div>
                     </div>
-                </div>
+                    {% endif %}
                 {% endif %}
             </div>
             {% endif %}
 
-            <div class="flex items-center justify-end border-t border-[#E2E5DE] pt-3">
+            <div class="flex items-center justify-end gap-2 border-t border-[#E2E5DE] pt-3">
+                {% if is_editing %}
+                <button type="button"
+                        hx-get="{% url 'barter:contract_delivery_detail' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
+                        hx-target="#delivery-detail-modal-container"
+                        hx-swap="innerHTML"
+                        class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">
+                    Cancelar
+                </button>
+                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">
+                    Salvar alterações
+                </button>
+                {% else %}
                 <button type="button" data-close-delivery-detail-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Fechar</button>
+                {% if contract.status != "canceled" %}
+                <button type="button"
+                        id="edit-delivery-modal-btn"
+                        hx-get="{% url 'barter:contract_delivery_edit' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
+                        hx-target="#delivery-detail-modal-container"
+                        hx-swap="innerHTML"
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">
+                    <i class="fa-solid fa-pen-to-square text-[11px]" aria-hidden="true"></i>
+                    <span>Editar</span>
+                </button>
+                {% endif %}
+                {% endif %}
             </div>
+
+        {% if is_editing %}
+        </form>
+        {% else %}
         </div>
+        {% endif %}
     </div>
 </div>
