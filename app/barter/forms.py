@@ -6,7 +6,7 @@ from decimal import Decimal, ROUND_HALF_UP
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -848,7 +848,10 @@ class TradingDeliveryForm(forms.ModelForm):
             "notes",
         )
         widgets = {
-            "delivered_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
+            "delivered_at": forms.DateTimeInput(
+                format="%Y-%m-%dT%H:%M",
+                attrs={"type": "datetime-local"},
+            ),
             "romaneio_number": forms.TextInput(
                 attrs={"placeholder": "Opcional: nº do romaneio ou extrato"}
             ),
@@ -871,8 +874,15 @@ class TradingDeliveryForm(forms.ModelForm):
             ),
         }
 
-    def __init__(self, *args, trading_contract: TradingContract, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        trading_contract: TradingContract,
+        read_only: bool = False,
+        **kwargs,
+    ) -> None:
         self.trading_contract = trading_contract
+        self.read_only = read_only
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
 
@@ -885,7 +895,10 @@ class TradingDeliveryForm(forms.ModelForm):
             trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER
             and trading_contract.participant_id
         ):
-            farms_qs = farms_qs.filter(participant_id=trading_contract.participant_id)
+            filter_q = Q(participant_id=trading_contract.participant_id)
+            if self.instance.pk and self.instance.farm_property_id:
+                filter_q |= Q(pk=self.instance.farm_property_id)
+            farms_qs = farms_qs.filter(filter_q)
         self.fields["farm_property"].queryset = farms_qs
         self.fields["farm_property"].required = False
         self.fields["romaneio_number"].required = False
@@ -898,6 +911,9 @@ class TradingDeliveryForm(forms.ModelForm):
             + (f" ({farm.participant.name})" if farm.participant_id else "")
         )
 
+        if self.instance.pk:
+            self.initial.setdefault("delivered_bags", self.instance.net_bags)
+
         if trading_contract.contract_holder != TradingContract.ContractHolder.REVENDA:
             self.fields.pop("nfe_number", None)
             self.fields.pop("nfe_document", None)
@@ -905,6 +921,12 @@ class TradingDeliveryForm(forms.ModelForm):
             self.fields["nfe_document"].label = _("NF-e / DANFE (PDF ou XML)")
 
         _apply_tailwind_widgets(self)
+        if read_only:
+            for field in self.fields.values():
+                field.disabled = True
+                css = field.widget.attrs.get("class", "")
+                if css:
+                    field.widget.attrs["class"] = css.replace("bg-white", "bg-[#F9FAF7]")
 
     def clean_romaneio_document(self):
         return _validate_upload_extension(

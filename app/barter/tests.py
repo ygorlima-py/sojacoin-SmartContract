@@ -1915,6 +1915,40 @@ class BarterViewTests(TestCase):
         after_resp = self.client.get(detail_url)
         self.assertContains(after_resp, proof_url)
         self.assertNotContains(after_resp, "Extrato quinzenal enviado por João/Amaggi")
+
+        delivery_detail_url = reverse(
+            "barter:contract_delivery_detail",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery.pk,
+            },
+        )
+        self.assertContains(after_resp, f'hx-get="{delivery_detail_url}"')
+        delivery_modal_resp = self.client.get(
+            delivery_detail_url, HTTP_HX_REQUEST="true"
+        )
+        self.assertEqual(delivery_modal_resp.status_code, 200)
+        self.assertContains(delivery_modal_resp, 'id="delivery-detail-modal"')
+        self.assertContains(delivery_modal_resp, "Extrato 15/03")
+        self.assertContains(delivery_modal_resp, "30000 kg")
+        self.assertContains(delivery_modal_resp, "500.00")
+        self.assertContains(
+            delivery_modal_resp, "Extrato quinzenal enviado por João/Amaggi"
+        )
+        self.assertContains(delivery_modal_resp, proof_url)
+        self.assertNotContains(delivery_modal_resp, "Nota Fiscal (opcional")
+
+        other_delivery_detail_url = reverse(
+            "barter:contract_delivery_detail",
+            kwargs={
+                "company_id": self.other_company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery.pk,
+            },
+        )
+        self.assertIn(self.client.get(other_delivery_detail_url).status_code, (403, 404))
+
         proof_resp = self.client.get(proof_url)
         self.assertEqual(proof_resp.status_code, 200)
         b"".join(proof_resp.streaming_content)

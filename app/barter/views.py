@@ -937,6 +937,52 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
         return ctx
 
 
+class TradingDeliveryDetailView(ActiveCompanyRequiredMixin, View):
+    """Render read-only modal with a TradingDelivery's fields on GET."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        delivery_id: int,
+    ) -> HttpResponse:
+        contract = get_object_or_404(
+            TradingContract, pk=contract_id, company=self.company
+        )
+        delivery = get_object_or_404(
+            TradingDelivery.objects.select_related("farm_property"),
+            pk=delivery_id,
+            trading_contract=contract,
+        )
+        delivery_form = TradingDeliveryForm(
+            instance=delivery,
+            trading_contract=contract,
+            read_only=True,
+            auto_id="id_delivery_view_%s",
+        )
+        return render(
+            request,
+            "barter/_delivery_detail_modal.html",
+            {
+                "company": self.company,
+                "contract": contract,
+                "delivery": delivery,
+                "delivery_form": delivery_form,
+                "romaneio_filename": (
+                    Path(delivery.romaneio_document.name).name
+                    if delivery.romaneio_document
+                    else ""
+                ),
+                "nfe_filename": (
+                    Path(delivery.nfe_document.name).name
+                    if delivery.nfe_document
+                    else ""
+                ),
+            },
+        )
+
+
 class TradingDeliveryDocumentView(ActiveCompanyRequiredMixin, View):
     """Serve a private TradingDelivery proof or NF-e attachment to company members."""
 

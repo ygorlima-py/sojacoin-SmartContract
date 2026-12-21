@@ -441,9 +441,16 @@
                 </thead>
                 <tbody class="divide-y divide-[#E2E5DE]">
                     {% for d in contract.deliveries.all %}
-                    <tr class="transition hover:bg-[#F9FAF7]">
+                    <tr class="cursor-pointer transition hover:bg-[#F9FAF7]" data-delivery-row>
                         <td class="px-5 py-3.5">
-                            <div class="font-semibold text-[#17211A]">{{ d.romaneio_number|default:"Entrega consolidada" }}</div>
+                            <button type="button"
+                                    hx-get="{% url 'barter:contract_delivery_detail' company_id=company.pk contract_id=contract.pk delivery_id=d.pk %}"
+                                    hx-target="#delivery-detail-modal-container"
+                                    hx-swap="innerHTML"
+                                    data-delivery-detail-trigger
+                                    class="cursor-pointer text-left font-semibold text-[#1E6B3C] hover:underline">
+                                {{ d.romaneio_number|default:"Entrega consolidada" }}
+                            </button>
                             <div class="text-[#8A948B]">{{ d.delivered_at|date:"d/m/Y H:i" }}</div>
                         </td>
                         <td class="px-5 py-3.5 text-[#5C685E]">
@@ -625,6 +632,8 @@
         </form>
     </div>
 </div>
+
+<div id="delivery-detail-modal-container"></div>
 
 <!-- Modal: Registrar liquidação TED/PIX -->
 <div id="settlement-modal"

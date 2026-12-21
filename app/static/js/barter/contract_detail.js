@@ -152,4 +152,39 @@
     });
     bindDropzone(settlementForm, "data-payment-proof-id", "payment_proof", "settlement-proof");
     bindBagsKgPreview(settlementForm, "settled_bags", "settlement-kg-output");
+
+    // 3. Delivery detail modal loaded via HTMX GET when clicking a row in Entregas na Trading
+    document.addEventListener("click", function (e) {
+        const row = e.target.closest("tr[data-delivery-row]");
+        if (!row) return;
+        if (e.target.closest("a, button")) return;
+        const trigger = row.querySelector("[data-delivery-detail-trigger]");
+        if (trigger) trigger.click();
+    });
+
+    function closeDeliveryDetailModal() {
+        const container = document.getElementById("delivery-detail-modal-container");
+        if (container) container.innerHTML = "";
+    }
+
+    document.body.addEventListener("htmx:afterSwap", function (event) {
+        if (!event.target || event.target.id !== "delivery-detail-modal-container") return;
+        const modal = document.getElementById("delivery-detail-modal");
+        if (!modal) return;
+
+        modal.querySelectorAll("[data-close-delivery-detail-modal]").forEach(function (btn) {
+            btn.addEventListener("click", closeDeliveryDetailModal);
+        });
+        modal.addEventListener("click", function (e) {
+            if (e.target === modal) closeDeliveryDetailModal();
+        });
+        const firstClose = modal.querySelector("[data-close-delivery-detail-modal]");
+        if (firstClose) firstClose.focus();
+    });
+
+    document.addEventListener("keydown", function (e) {
+        if (e.key === "Escape" && document.getElementById("delivery-detail-modal")) {
+            closeDeliveryDetailModal();
+        }
+    });
 })();
