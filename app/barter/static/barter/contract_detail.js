@@ -152,6 +152,18 @@
     });
     bindDropzone(settlementForm, "data-payment-proof-id", "payment_proof", "settlement-proof");
     bindBagsKgPreview(settlementForm, "settled_bags", "settlement-kg-output");
+    if (settlementForm && window.BarterUI && window.BarterUI.bindCurrencyMask) {
+        window.BarterUI.bindCurrencyMask(
+            settlementForm,
+            settlementForm.querySelector('[name="gross_amount_brl"]'),
+            { currencyCode: "BRL", allowZero: false }
+        );
+        window.BarterUI.bindCurrencyMask(
+            settlementForm,
+            settlementForm.querySelector('[name="withholdings_brl"]'),
+            { currencyCode: "BRL", allowZero: true }
+        );
+    }
 
     // 3. Delivery detail modal loaded via HTMX GET when clicking a row in Entregas na Trading
     document.addEventListener("click", function (e) {

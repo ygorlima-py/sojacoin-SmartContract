@@ -136,6 +136,44 @@
         return parseFloat(raw) || 0;
     }
 
+    function bindCurrencyMask(form, input, opts) {
+        if (!form || !input || input.dataset.currencyMaskBound === "1") return;
+        input.dataset.currencyMaskBound = "1";
+        const options = opts || {};
+        const currencyCode = options.currencyCode || "BRL";
+        const allowZero = Boolean(options.allowZero);
+
+        input.type = "text";
+        input.setAttribute("inputmode", "numeric");
+
+        if (input.value) {
+            const initialNum = parseFloat(String(input.value).replace(",", "."));
+            if (!isNaN(initialNum)) {
+                input.value = formatCurrencyInput(
+                    String(Math.round(initialNum * 100)),
+                    currencyCode
+                );
+            }
+        }
+
+        input.addEventListener("input", function () {
+            input.value = formatCurrencyInput(input.value, currencyCode);
+        });
+
+        form.addEventListener("submit", function () {
+            if (input.value) {
+                const numericVal = parseCurrencyInput(input.value);
+                if (numericVal > 0 || allowZero) {
+                    input.value = numericVal.toFixed(2);
+                } else {
+                    input.value = "";
+                }
+            } else if (allowZero) {
+                input.value = "0.00";
+            }
+        });
+    }
+
     global.BarterUI = {
         formatMoney: formatMoney,
         initDropzone: initDropzone,
@@ -143,5 +181,6 @@
         initCnpjMasks: initCnpjMasks,
         formatCurrencyInput: formatCurrencyInput,
         parseCurrencyInput: parseCurrencyInput,
+        bindCurrencyMask: bindCurrencyMask,
     };
 })(window);
