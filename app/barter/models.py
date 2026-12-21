@@ -1062,20 +1062,10 @@ class TradingSettlement(TimestampedModel):
     )
     settled_at = models.DateField(_("Data da liquidação"))
     settled_kg = models.PositiveBigIntegerField(_("Volume liquidado (kg)"))
-    gross_amount_brl = models.DecimalField(
-        _("Valor bruto (R$)"), max_digits=14, decimal_places=2
-    )
-    withholdings_brl = models.DecimalField(
-        _("Retenções descontadas (R$)"),
-        max_digits=14,
-        decimal_places=2,
-        default=Decimal("0.00"),
-    )
     net_received_brl = models.DecimalField(
-        _("Valor líquido recebido (R$)"),
+        _("Valor recebido (R$)"),
         max_digits=14,
         decimal_places=2,
-        editable=False,
     )
     ptax_rate = models.DecimalField(
         _("PTAX aplicada (R$/US$)"),
@@ -1111,23 +1101,14 @@ class TradingSettlement(TimestampedModel):
         super().clean()
         if not self.settled_kg or self.settled_kg <= 0:
             raise ValidationError({"settled_kg": _("O volume liquidado em kg deve ser positivo.")})
-        if self.gross_amount_brl is None or self.gross_amount_brl <= 0:
+        if self.net_received_brl is None or self.net_received_brl <= 0:
             raise ValidationError(
-                {"gross_amount_brl": _("O valor bruto deve ser maior que zero.")}
-            )
-        if self.withholdings_brl is None or self.withholdings_brl < 0:
-            raise ValidationError(
-                {"withholdings_brl": _("As retenções não podem ser negativas.")}
-            )
-        if self.withholdings_brl > self.gross_amount_brl:
-            raise ValidationError(
-                {"withholdings_brl": _("As retenções não podem exceder o valor bruto.")}
+                {"net_received_brl": _("O valor recebido deve ser maior que zero.")}
             )
         if self.ptax_rate is not None and self.ptax_rate <= 0:
             raise ValidationError(
                 {"ptax_rate": _("A taxa PTAX deve ser maior que zero.")}
             )
-        self.net_received_brl = self.gross_amount_brl - self.withholdings_brl
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.full_clean()

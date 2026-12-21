@@ -295,8 +295,7 @@ class BarterWorkflowTests(TestCase):
             trading_contract=contract,
             settled_at=timezone.localdate(),
             settled_kg=40_000,
-            gross_amount_brl=Decimal("80000.00"),
-            withholdings_brl=Decimal("2400.00"),
+            net_received_brl=Decimal("77600.00"),
             deliveries=[delivery_1, delivery_2],
             created_by=self.user,
         )
@@ -317,7 +316,7 @@ class BarterWorkflowTests(TestCase):
                 trading_contract=contract,
                 settled_at=timezone.localdate(),
                 settled_kg=25_000,
-                gross_amount_brl=Decimal("50000.00"),
+                net_received_brl=Decimal("50000.00"),
                 created_by=self.user,
             )
 
@@ -326,8 +325,7 @@ class BarterWorkflowTests(TestCase):
             trading_contract=contract,
             settled_at=timezone.localdate(),
             settled_kg=20_000,
-            gross_amount_brl=Decimal("40000.00"),
-            withholdings_brl=Decimal("1200.00"),
+            net_received_brl=Decimal("38800.00"),
             created_by=self.user,
         )
         contract.refresh_from_db()
@@ -628,8 +626,7 @@ class BarterViewTests(TestCase):
                     "action": "record_settlement",
                     "settled_at": timezone.localdate().isoformat(),
                     "settled_kg": "60000",
-                    "gross_amount_brl": "120000.00",
-                    "withholdings_brl": "3600.00",
+                    "net_received_brl": "116400.00",
                 },
             ).status_code,
             302,
@@ -760,8 +757,7 @@ class BarterViewTests(TestCase):
                     "action": "record_settlement",
                     "settled_at": timezone.localdate().isoformat(),
                     "settled_kg": "30000",
-                    "gross_amount_brl": "61875.00",
-                    "withholdings_brl": "0.00",
+                    "net_received_brl": "61875.00",
                     "ptax_rate": "5.5000",
                 },
             ).status_code,
@@ -2183,8 +2179,7 @@ class BarterViewTests(TestCase):
                 "action": "record_settlement",
                 "settled_at": timezone.localdate().strftime("%Y-%m-%d"),
                 "settled_bags": "400",
-                "gross_amount_brl": "48000.00",
-                "withholdings_brl": "0.00",
+                "net_received_brl": "48000.00",
                 "deliveries": [str(delivery_keep.pk)],
             },
         )
@@ -2311,7 +2306,7 @@ class BarterViewTests(TestCase):
                 "action": "record_settlement",
                 "settled_at": timezone.localdate().isoformat(),
                 "settled_bags": "0",
-                "gross_amount_brl": "60000.00",
+                "net_received_brl": "60000.00",
             },
         )
         self.assertEqual(invalid_resp.status_code, 200)
@@ -2326,7 +2321,7 @@ class BarterViewTests(TestCase):
                 "action": "record_settlement",
                 "settled_at": timezone.localdate().isoformat(),
                 "settled_bags": "500",
-                "gross_amount_brl": "60000.00",
+                "net_received_brl": "60000.00",
                 "payment_proof": bad_proof,
             },
         )
@@ -2342,8 +2337,7 @@ class BarterViewTests(TestCase):
                 "action": "record_settlement",
                 "settled_at": timezone.localdate().isoformat(),
                 "settled_bags": "500",
-                "gross_amount_brl": "60000.00",
-                "withholdings_brl": "1500.00",
+                "net_received_brl": "58500.00",
                 "payment_proof": proof_pdf,
                 "notes": "Liquidação parcial 500 sacas",
             },
@@ -2351,6 +2345,7 @@ class BarterViewTests(TestCase):
         self.assertRedirects(valid_resp, detail_url)
         settlement = contract.settlements.get(settled_kg=30_000)
         self.assertEqual(settlement.net_received_brl, Decimal("58500.00"))
+        self.assertEqual(settlement.notes, "Liquidação parcial 500 sacas")
         self.assertTrue(bool(settlement.payment_proof))
 
         settlement_proof_url = reverse(
@@ -2363,7 +2358,7 @@ class BarterViewTests(TestCase):
         )
         after_resp = self.client.get(detail_url)
         self.assertContains(after_resp, settlement_proof_url)
-        self.assertContains(after_resp, "Liquidação parcial 500 sacas")
+        self.assertNotContains(after_resp, "Liquidação parcial 500 sacas")
         proof_resp = self.client.get(settlement_proof_url)
         self.assertEqual(proof_resp.status_code, 200)
         b"".join(proof_resp.streaming_content)

@@ -102,13 +102,10 @@ class TradingSettlementAdmin(admin.ModelAdmin):
         "trading_contract",
         "settled_at",
         "settled_kg",
-        "gross_amount_brl",
-        "withholdings_brl",
         "net_received_brl",
     )
     list_filter = ("trading_contract__company", "settled_at")
     search_fields = ("trading_contract__contract_number",)
-    readonly_fields = ("net_received_brl",)
     inlines = (SettlementOrderAllocationInline, SettlementCPRAllocationInline)
 
 

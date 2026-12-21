@@ -509,33 +509,31 @@
         </div>
 
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-[#E2E5DE] text-xs">
+            <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-xs">
+                <colgroup>
+                    <col style="width: 24%;">
+                    <col style="width: 28%;">
+                    <col style="width: 28%;">
+                    <col style="width: 20%;">
+                </colgroup>
                 <thead class="bg-[#F9FAF7] text-[#5C685E]">
                     <tr>
-                        <th class="px-3 py-2 text-left">Data</th>
-                        <th class="px-3 py-2 text-right">Volume liquidado</th>
-                        <th class="px-3 py-2 text-right">Valor bruto</th>
-                        <th class="px-3 py-2 text-right">Retenções</th>
-                        <th class="px-3 py-2 text-right">Líquido recebido</th>
-                        <th class="px-3 py-2 text-left">Observações</th>
-                        <th class="px-3 py-2 text-left">Comprovante</th>
+                        <th class="px-5 py-3 text-left">Data</th>
+                        <th class="px-5 py-3 text-left">Volume liquidado</th>
+                        <th class="px-5 py-3 text-left">Valor recebido</th>
+                        <th class="px-5 py-3 text-right">Comprovante</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-[#E2E5DE]">
                     {% for s in contract.settlements.all %}
-                    <tr>
-                        <td class="px-3 py-2">
+                    <tr class="transition hover:bg-[#F9FAF7]">
+                        <td class="px-5 py-3.5">
                             <div class="font-medium text-[#17211A]">{{ s.settled_at|date:"d/m/Y" }}</div>
                             {% if s.ptax_rate %}<div class="text-[11px] font-normal text-[#5C685E]">PTAX: {{ s.ptax_rate }}</div>{% endif %}
                         </td>
-                        <td class="px-3 py-2 text-right tabular-nums">{{ s.settled_kg }} kg ({{ s.settled_bags }} sc)</td>
-                        <td class="px-3 py-2 text-right tabular-nums">R$ {{ s.gross_amount_brl|floatformat:2 }}</td>
-                        <td class="px-3 py-2 text-right tabular-nums text-amber-800">R$ {{ s.withholdings_brl|floatformat:2 }}</td>
-                        <td class="px-3 py-2 text-right font-semibold tabular-nums text-[#1E6B3C]">R$ {{ s.net_received_brl|floatformat:2 }}</td>
-                        <td class="px-3 py-2 max-w-sm break-words text-[#5C685E]">
-                            {% if s.notes %}{{ s.notes }}{% else %}<span class="text-[#8A948B]">—</span>{% endif %}
-                        </td>
-                        <td class="px-3 py-2">
+                        <td class="px-5 py-3.5 tabular-nums">{{ s.settled_kg }} kg ({{ s.settled_bags }} sc)</td>
+                        <td class="px-5 py-3.5 font-semibold tabular-nums text-[#1E6B3C]">R$ {{ s.net_received_brl|floatformat:"2g" }}</td>
+                        <td class="px-5 py-3.5 text-right whitespace-nowrap">
                             {% if s.payment_proof %}
                                 <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=s.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
                                     <i class="fa-solid fa-paperclip text-[11px]" aria-hidden="true"></i>
@@ -547,7 +545,7 @@
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="7" class="px-3 py-4 text-center text-[#8A948B]">Nenhuma liquidação financeira registrada ainda.</td></tr>
+                    <tr><td colspan="4" class="px-5 py-4 text-center text-[#8A948B]">Nenhuma liquidação financeira registrada ainda.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -673,15 +671,11 @@
                     <p class="mt-1 text-[11px] tabular-nums text-[#5C685E]">Equivalente: <strong id="settlement-kg-output" class="text-[#17211A]">0 kg</strong></p>
                 </div>
                 <div>
-                    <label for="{{ settlement_form.gross_amount_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.gross_amount_brl.label }}</label>
-                    {{ settlement_form.gross_amount_brl }}
-                </div>
-                <div>
-                    <label for="{{ settlement_form.withholdings_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.withholdings_brl.label }}</label>
-                    {{ settlement_form.withholdings_brl }}
+                    <label for="{{ settlement_form.net_received_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.net_received_brl.label }}</label>
+                    {{ settlement_form.net_received_brl }}
                 </div>
                 {% if settlement_form.ptax_rate %}
-                <div class="sm:col-span-2">
+                <div>
                     <label for="{{ settlement_form.ptax_rate.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.ptax_rate.label }}</label>
                     {{ settlement_form.ptax_rate }}
                 </div>

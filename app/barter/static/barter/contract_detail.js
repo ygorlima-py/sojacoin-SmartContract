@@ -155,13 +155,8 @@
     if (settlementForm && window.BarterUI && window.BarterUI.bindCurrencyMask) {
         window.BarterUI.bindCurrencyMask(
             settlementForm,
-            settlementForm.querySelector('[name="gross_amount_brl"]'),
+            settlementForm.querySelector('[name="net_received_brl"]'),
             { currencyCode: "BRL", allowZero: false }
-        );
-        window.BarterUI.bindCurrencyMask(
-            settlementForm,
-            settlementForm.querySelector('[name="withholdings_brl"]'),
-            { currencyCode: "BRL", allowZero: true }
         );
     }
 

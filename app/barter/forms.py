@@ -979,8 +979,7 @@ class TradingSettlementForm(forms.ModelForm):
         fields = (
             "settled_at",
             "settled_kg",
-            "gross_amount_brl",
-            "withholdings_brl",
+            "net_received_brl",
             "ptax_rate",
             "payment_proof",
             "deliveries",

@@ -93,7 +93,7 @@ Under **Option B**:
 
 ### 4.5 `TradingSettlement` (Liquidação Financeira TED/PIX)
 - Links: `trading_contract`, `deliveries` (M2M to `TradingDelivery` batch), `barter_order` / `cpr` allocations.
-- Financial data: `settled_at`, `gross_amount_brl`, `withholdings_brl` (Funrural/FETHAB/FITHA/other), `net_received_brl`, `settled_kg`, `payment_proof` (PDF).
+- Financial data: `settled_at`, `net_received_brl`, `settled_kg`, `payment_proof` (PDF/image).
 
 ---
 
