@@ -396,9 +396,15 @@
 
     <!-- Romaneios e NF-e -->
     <div class="rounded-xl border border-[#E2E5DE] bg-white p-5 space-y-5">
-        <div>
-            <h2 class="text-sm font-semibold text-[#17211A]">Entregas na Balança da Trading (Romaneios & NF-e)</h2>
-            <p class="text-xs text-[#5C685E]">Cada caminhão abate o saldo físico; a NF-e precisa referenciar exatamente o CCV {{ contract.contract_number }}.</p>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-semibold text-[#17211A]">Entregas na Balança da Trading (Romaneios & NF-e)</h2>
+                <p class="text-xs text-[#5C685E]">Cada caminhão abate o saldo físico; a NF-e precisa referenciar exatamente o CCV {{ contract.contract_number }}.</p>
+            </div>
+            <button type="button" id="open-delivery-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F]">
+                <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
+                <span>Registrar romaneio</span>
+            </button>
         </div>
 
         <div class="overflow-x-auto">
@@ -474,49 +480,6 @@
                 </tbody>
             </table>
         </div>
-
-        <details class="rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] p-4" {% if delivery_form.errors %}open{% endif %}>
-            <summary class="cursor-pointer text-xs font-semibold text-[#1E6B3C]">+ Registrar novo romaneio de entrega</summary>
-            <form id="delivery-form"
-                  method="post"
-                  enctype="multipart/form-data"
-                  class="mt-4 space-y-4"
-                  data-order-id="{{ delivery_form.barter_order.id_for_label }}"
-                  data-farm-id="{{ delivery_form.farm_property.id_for_label }}"
-                  data-nfe-mode-id="{{ delivery_form.nfe_operation_mode.id_for_label }}">
-                {% csrf_token %}
-                <input type="hidden" name="action" value="record_delivery">
-                {% with form=delivery_form %}{% include "barter/_form_errors.html" %}{% endwith %}
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    {% for field in delivery_form %}
-                        {% if field.name != "secondary_nfe_access_key" and field.name != "secondary_nfe_number" and field.name != "secondary_nfe_document" %}
-                        <div>
-                            <label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ field.label }}</label>
-                            {{ field }}
-                        </div>
-                        {% endif %}
-                    {% endfor %}
-                </div>
-                <div id="secondary-nfe-fields" class="hidden rounded-lg border border-[#D4DDD6] bg-white p-3">
-                    <div class="mb-2 text-xs font-semibold text-[#17211A]">2ª NF-e — Venda à Ordem (opcional: revenda → trading)</div>
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                        <div>
-                            <label for="{{ delivery_form.secondary_nfe_access_key.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.secondary_nfe_access_key.label }}</label>
-                            {{ delivery_form.secondary_nfe_access_key }}
-                        </div>
-                        <div>
-                            <label for="{{ delivery_form.secondary_nfe_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.secondary_nfe_number.label }}</label>
-                            {{ delivery_form.secondary_nfe_number }}
-                        </div>
-                        <div>
-                            <label for="{{ delivery_form.secondary_nfe_document.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.secondary_nfe_document.label }}</label>
-                            {{ delivery_form.secondary_nfe_document }}
-                        </div>
-                    </div>
-                </div>
-                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Registrar romaneio</button>
-            </form>
-        </details>
     </div>
 
     <!-- Liquidações Financeiras TED/PIX -->
@@ -577,7 +540,100 @@
         </details>
     </div>
 </div>
+
+<!-- Modal: Registrar novo romaneio de entrega -->
+<div id="delivery-modal"
+     data-open-on-load="{% if delivery_form.errors %}1{% else %}0{% endif %}"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-xs"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="delivery-modal-title">
+    <div class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xl">
+        <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-[#E2E5DE] pb-2.5">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-scale-balanced text-sm text-[#1E6B3C]" aria-hidden="true"></i>
+                <h2 id="delivery-modal-title" class="text-sm font-semibold text-[#17211A]">Registrar novo romaneio de entrega</h2>
+            </div>
+            <button type="button" data-close-delivery-modal class="cursor-pointer rounded-md p-1 text-[#5C685E] transition hover:bg-[#F9FAF7] hover:text-[#17211A]" aria-label="Fechar">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <form id="delivery-form"
+              method="post"
+              enctype="multipart/form-data"
+              class="space-y-4"
+              data-order-id="{{ delivery_form.barter_order.id_for_label }}"
+              data-farm-id="{{ delivery_form.farm_property.id_for_label }}"
+              data-nfe-mode-id="{{ delivery_form.nfe_operation_mode.id_for_label }}"
+              data-romaneio-doc-id="{{ delivery_form.romaneio_document.id_for_label }}"
+              data-nfe-doc-id="{{ delivery_form.nfe_document.id_for_label }}"
+              data-secondary-nfe-doc-id="{{ delivery_form.secondary_nfe_document.id_for_label }}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="record_delivery">
+            {% with form=delivery_form %}{% include "barter/_form_errors.html" %}{% endwith %}
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                {% for field in delivery_form %}
+                    {% if field.name != "romaneio_document" and field.name != "nfe_operation_mode" and field.name != "nfe_access_key" and field.name != "nfe_number" and field.name != "nfe_contract_ref" and field.name != "nfe_document" and field.name != "secondary_nfe_access_key" and field.name != "secondary_nfe_number" and field.name != "secondary_nfe_document" %}
+                    <div>
+                        <label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ field.label }}</label>
+                        {{ field }}
+                    </div>
+                    {% endif %}
+                {% endfor %}
+            </div>
+
+            {% include "barter/_dropzone_field.html" with field=delivery_form.romaneio_document prefix="delivery-romaneio" title="Arraste o PDF ou foto do romaneio aqui" hint="(PDF, JPG, PNG — opcional)" aria_label="Anexar documento do romaneio" %}
+
+            <div class="space-y-3 border-t border-[#E2E5DE] pt-3">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">Dados da NF-e</p>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="{{ delivery_form.nfe_operation_mode.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.nfe_operation_mode.label }}</label>
+                        {{ delivery_form.nfe_operation_mode }}
+                    </div>
+                    <div>
+                        <label for="{{ delivery_form.nfe_access_key.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.nfe_access_key.label }}</label>
+                        {{ delivery_form.nfe_access_key }}
+                    </div>
+                    <div>
+                        <label for="{{ delivery_form.nfe_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.nfe_number.label }}</label>
+                        {{ delivery_form.nfe_number }}
+                    </div>
+                    <div>
+                        <label for="{{ delivery_form.nfe_contract_ref.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.nfe_contract_ref.label }}</label>
+                        {{ delivery_form.nfe_contract_ref }}
+                    </div>
+                </div>
+                {% include "barter/_dropzone_field.html" with field=delivery_form.nfe_document prefix="delivery-nfe" title="Arraste o PDF da DANFE aqui" hint="(PDF opcional)" aria_label="Anexar DANFE em PDF" %}
+            </div>
+
+            <div id="secondary-nfe-fields" class="hidden space-y-3 rounded-lg border border-[#D4DDD6] bg-[#F9FAF7] p-3">
+                <div class="text-xs font-semibold text-[#17211A]">2ª NF-e — Venda à Ordem (opcional: revenda → trading)</div>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                        <label for="{{ delivery_form.secondary_nfe_access_key.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.secondary_nfe_access_key.label }}</label>
+                        {{ delivery_form.secondary_nfe_access_key }}
+                    </div>
+                    <div>
+                        <label for="{{ delivery_form.secondary_nfe_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.secondary_nfe_number.label }}</label>
+                        {{ delivery_form.secondary_nfe_number }}
+                    </div>
+                </div>
+                {% include "barter/_dropzone_field.html" with field=delivery_form.secondary_nfe_document prefix="delivery-secondary-nfe" title="Arraste o PDF da DANFE da 2ª NF-e aqui" hint="(PDF opcional)" aria_label="Anexar DANFE da 2ª NF-e em PDF" %}
+            </div>
+
+            <div class="flex items-center justify-end gap-2 border-t border-[#E2E5DE] pt-3">
+                <button type="button" data-close-delivery-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Cancelar</button>
+                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Registrar romaneio</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 {{ order_farm_map|json_script:"order-farm-map" }}
 <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg" crossorigin="anonymous" defer></script>
+<script src="{% static 'js/barter/utils.js' %}" defer></script>
 <script src="{% static 'js/barter/contract_detail.js' %}" defer></script>
 {% endblock %}

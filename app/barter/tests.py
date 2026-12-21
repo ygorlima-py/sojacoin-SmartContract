@@ -1846,3 +1846,76 @@ class BarterViewTests(TestCase):
         self.assertTrue(
             TradingContractAllocation.objects.filter(pk=alloc_locked.pk).exists()
         )
+
+    def test_contract_delivery_modal_and_drag_and_drop_upload(self) -> None:
+        self.client.force_login(self.user)
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi Exportações",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-MODAL-01",
+            delivery_location="Cerejeiras - RO",
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            price_per_bag=Decimal("120.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            created_by=self.user,
+        )
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        get_resp = self.client.get(detail_url)
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'id="open-delivery-modal-btn"')
+        self.assertContains(get_resp, 'id="delivery-modal"')
+        self.assertContains(get_resp, 'data-open-on-load="0"')
+        self.assertContains(get_resp, 'id="delivery-romaneio-dropzone"')
+        self.assertContains(get_resp, 'id="delivery-nfe-dropzone"')
+        self.assertContains(get_resp, 'id="delivery-secondary-nfe-dropzone"')
+        self.assertContains(get_resp, "js/barter/utils.js")
+
+        invalid_resp = self.client.post(
+            detail_url,
+            {
+                "action": "record_delivery",
+                "romaneio_number": "ROM-INVALID",
+                "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                "gross_weight_kg": "10000",
+                "tare_kg": "12000",
+            },
+        )
+        self.assertEqual(invalid_resp.status_code, 200)
+        self.assertContains(invalid_resp, 'data-open-on-load="1"')
+
+        romaneio_file = SimpleUploadedFile(
+            "romaneio.pdf", b"%PDF-1.4\n%romaneio\n", content_type="application/pdf"
+        )
+        nfe_file = SimpleUploadedFile(
+            "danfe.pdf", b"%PDF-1.4\n%danfe\n", content_type="application/pdf"
+        )
+        valid_resp = self.client.post(
+            detail_url,
+            {
+                "action": "record_delivery",
+                "romaneio_number": "ROM-DROP-01",
+                "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                "gross_weight_kg": "35000",
+                "tare_kg": "10000",
+                "moisture_deduction_kg": "0",
+                "impurity_deduction_kg": "0",
+                "damaged_deduction_kg": "0",
+                "other_deductions_kg": "0",
+                "nfe_access_key": "8" * 44,
+                "nfe_number": "1234",
+                "nfe_contract_ref": "CCV-MODAL-01",
+                "romaneio_document": romaneio_file,
+                "nfe_document": nfe_file,
+            },
+        )
+        self.assertRedirects(valid_resp, detail_url)
+        delivery = contract.deliveries.get(romaneio_number="ROM-DROP-01")
+        self.assertTrue(bool(delivery.romaneio_document))
+        self.assertTrue(bool(delivery.nfe_document))

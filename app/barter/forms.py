@@ -812,6 +812,13 @@ class TradingDeliveryForm(forms.ModelForm):
         )
         widgets = {
             "delivered_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
+            "romaneio_document": forms.FileInput(
+                attrs={"accept": ".pdf,image/jpeg,image/png,image/webp"}
+            ),
+            "nfe_document": forms.FileInput(attrs={"accept": ".pdf,application/pdf"}),
+            "secondary_nfe_document": forms.FileInput(
+                attrs={"accept": ".pdf,application/pdf"}
+            ),
         }
 
     def __init__(self, *args, trading_contract: TradingContract, **kwargs) -> None:
