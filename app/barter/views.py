@@ -42,7 +42,9 @@ from barter.models import (
 from barter.services import (
     cancel_barter_order,
     delete_trading_contract_allocation,
+    delete_trading_delivery,
     get_barter_order_cancel_block_reason,
+    get_trading_delivery_delete_block_reason,
     link_receipt_to_barter_order,
     record_trading_delivery,
     record_trading_settlement,
@@ -1092,6 +1094,74 @@ class TradingDeliveryUpdateView(ActiveCompanyRequiredMixin, View):
             delivery_form=delivery_form,
             is_editing=True,
         )
+
+
+class TradingDeliveryDeleteView(ActiveCompanyRequiredMixin, View):
+    """Render HTMX confirmation modal on GET and delete TradingDelivery on POST."""
+
+    def _render_confirm(
+        self,
+        request: HttpRequest,
+        *,
+        contract: TradingContract,
+        delivery: TradingDelivery,
+        block_reason: str | None = None,
+    ) -> HttpResponse:
+        reason = block_reason or get_trading_delivery_delete_block_reason(delivery)
+        return render(
+            request,
+            "barter/_delivery_delete_confirm_modal.html",
+            {
+                "company": self.company,
+                "contract": contract,
+                "delivery": delivery,
+                "block_reason": reason,
+            },
+        )
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        delivery_id: int,
+    ) -> HttpResponse:
+        contract, delivery = _get_contract_and_delivery(
+            self.company, contract_id, delivery_id
+        )
+        return self._render_confirm(request, contract=contract, delivery=delivery)
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+        delivery_id: int,
+    ) -> HttpResponse:
+        contract, delivery = _get_contract_and_delivery(
+            self.company, contract_id, delivery_id
+        )
+        try:
+            delete_trading_delivery(delivery=delivery)
+        except ValidationError as exc:
+            reason = exc.messages[0] if getattr(exc, "messages", None) else str(exc)
+            return self._render_confirm(
+                request,
+                contract=contract,
+                delivery=delivery,
+                block_reason=reason,
+            )
+
+        messages.success(request, _("Entrega excluída com sucesso."))
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        if _is_htmx_request(request):
+            resp = HttpResponse(status=204)
+            resp["HX-Redirect"] = detail_url
+            return resp
+        return redirect(detail_url)
 
 
 class TradingDeliveryDocumentView(ActiveCompanyRequiredMixin, View):

@@ -220,6 +220,51 @@ def update_trading_delivery(
     return locked_delivery
 
 
+def get_trading_delivery_delete_block_reason(
+    delivery: TradingDelivery,
+) -> str | None:
+    """Return a user-facing reason blocking delivery deletion, or None if deletable."""
+
+    contract = delivery.trading_contract
+    if contract.status == TradingContract.Status.CANCELED:
+        return _("Não é possível excluir entrega de contrato cancelado.")
+    if delivery.settlements.exists():
+        return _(
+            "Não é possível excluir uma entrega já vinculada a uma liquidação financeira."
+        )
+    return None
+
+
+@transaction.atomic
+def delete_trading_delivery(*, delivery: TradingDelivery) -> None:
+    """Delete a TradingDelivery if unlinked from settlements and resync physical balances."""
+
+    contract = TradingContract.objects.select_for_update().get(
+        pk=delivery.trading_contract_id
+    )
+    locked_delivery = (
+        TradingDelivery.objects.select_for_update()
+        .select_related("trading_contract")
+        .get(pk=delivery.pk)
+    )
+    block_reason = get_trading_delivery_delete_block_reason(locked_delivery)
+    if block_reason:
+        raise ValidationError(block_reason)
+
+    locked_delivery.delete()
+
+    old_kg = contract.delivered_physical_kg
+    contract.delivered_physical_kg = (
+        contract.deliveries.aggregate(total=Sum("net_weight_kg"))["total"] or 0
+    )
+    _sync_contract_status(contract)
+    contract.save()
+
+    _sync_contract_orders_physical_delta(
+        contract, old_contract_kg=old_kg, new_contract_kg=contract.delivered_physical_kg
+    )
+
+
 @transaction.atomic
 def record_trading_settlement(
     *,

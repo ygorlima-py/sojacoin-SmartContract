@@ -1008,6 +1008,9 @@ class TradingSettlementForm(forms.ModelForm):
             trading_contract=trading_contract
         ).order_by("-delivered_at", "-pk")
         _apply_tailwind_widgets(self)
+        self.fields["deliveries"].widget.attrs.update(
+            {"class": "h-4 w-4 shrink-0 rounded border-[#D4DDD6] accent-[#1E6B3C]"}
+        )
 
     def clean_payment_proof(self):
         return _validate_upload_extension(

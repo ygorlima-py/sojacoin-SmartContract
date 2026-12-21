@@ -2125,6 +2125,138 @@ class BarterViewTests(TestCase):
         self.assertIn(self.client.get(other_edit_url).status_code, (403, 404))
         self.assertIn(self.client.post(other_edit_url, {}).status_code, (403, 404))
 
+    def test_contract_delivery_delete_htmx_confirm_modal_and_guards(self) -> None:
+        self.client.force_login(self.user)
+        order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-DEL-01",
+            crop_year="2026/2027",
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            currency=Currency.BRL,
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            package_value=Decimal("120000.00"),
+            due_date=timezone.localdate() + timedelta(days=30),
+            created_by=self.user,
+        )
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi Exportações",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-DEL-01",
+            delivery_location="Cerejeiras - RO",
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            price_per_bag=Decimal("120.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            created_by=self.user,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=60_000,
+        )
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        for rom, bags in (("ROM-KEEP", "400"), ("ROM-DROP", "600")):
+            self.client.post(
+                detail_url,
+                {
+                    "action": "record_delivery",
+                    "romaneio_number": rom,
+                    "delivered_at": timezone.now().strftime("%Y-%m-%dT%H:%M"),
+                    "delivered_bags": bags,
+                },
+            )
+        delivery_keep = contract.deliveries.get(romaneio_number="ROM-KEEP")
+        delivery_drop = contract.deliveries.get(romaneio_number="ROM-DROP")
+
+        # Link delivery_keep to a settlement -> deletion must be blocked
+        self.client.post(
+            detail_url,
+            {
+                "action": "record_settlement",
+                "settled_at": timezone.localdate().strftime("%Y-%m-%d"),
+                "settled_bags": "400",
+                "gross_amount_brl": "48000.00",
+                "withholdings_brl": "0.00",
+                "deliveries": [str(delivery_keep.pk)],
+            },
+        )
+        keep_delete_url = reverse(
+            "barter:contract_delivery_delete",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery_keep.pk,
+            },
+        )
+        blocked_get = self.client.get(keep_delete_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(blocked_get.status_code, 200)
+        self.assertContains(blocked_get, "vinculada a uma liquidação financeira")
+        self.assertNotContains(blocked_get, 'id="delivery-delete-form"')
+        blocked_post = self.client.post(keep_delete_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(blocked_post.status_code, 200)
+        self.assertTrue(TradingDelivery.objects.filter(pk=delivery_keep.pk).exists())
+
+        # Unlinked delivery: detail modal triggers delete confirmation modal with Cancelar + Confirmar
+        drop_detail_url = reverse(
+            "barter:contract_delivery_detail",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery_drop.pk,
+            },
+        )
+        drop_delete_url = reverse(
+            "barter:contract_delivery_delete",
+            kwargs={
+                "company_id": self.company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery_drop.pk,
+            },
+        )
+        detail_modal = self.client.get(drop_detail_url, HTTP_HX_REQUEST="true")
+        self.assertContains(detail_modal, 'id="delete-delivery-modal-btn"')
+        self.assertContains(detail_modal, f'hx-get="{drop_delete_url}"')
+
+        confirm_modal = self.client.get(drop_delete_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(confirm_modal.status_code, 200)
+        self.assertContains(confirm_modal, "Tem certeza que deseja excluir esta entrega?")
+        self.assertContains(confirm_modal, f'hx-get="{drop_detail_url}"')
+        self.assertContains(confirm_modal, "Cancelar")
+        self.assertContains(confirm_modal, "Confirmar")
+        self.assertContains(confirm_modal, f'hx-post="{drop_delete_url}"')
+
+        # Cross-company GET/POST rejected
+        other_delete_url = reverse(
+            "barter:contract_delivery_delete",
+            kwargs={
+                "company_id": self.other_company.pk,
+                "contract_id": contract.pk,
+                "delivery_id": delivery_drop.pk,
+            },
+        )
+        self.assertIn(self.client.get(other_delete_url).status_code, (403, 404))
+        self.assertIn(self.client.post(other_delete_url, {}).status_code, (403, 404))
+
+        # Confirmed HTMX POST deletes delivery and rolls back physical balances
+        confirm_post = self.client.post(drop_delete_url, HTTP_HX_REQUEST="true")
+        self.assertEqual(confirm_post.status_code, 204)
+        self.assertEqual(confirm_post["HX-Redirect"], detail_url)
+        self.assertFalse(TradingDelivery.objects.filter(pk=delivery_drop.pk).exists())
+
+        contract.refresh_from_db()
+        order.refresh_from_db()
+        self.assertEqual(contract.delivered_physical_kg, 24_000)
+        self.assertEqual(contract.status, TradingContract.Status.PARTIAL_DELIVERY)
+        self.assertEqual(order.delivered_physical_kg, 24_000)
+
     def test_contract_settlement_modal_bags_and_drag_and_drop_proof(self) -> None:
         self.client.force_login(self.user)
         order = BarterOrder.objects.create(

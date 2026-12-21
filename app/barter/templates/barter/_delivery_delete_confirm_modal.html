@@ -1,0 +1,68 @@
+<div id="delivery-detail-modal"
+     class="fixed inset-0 z-50 flex items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-xs"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="delivery-delete-modal-title">
+    <div class="w-full max-w-md rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <div class="flex items-start gap-3">
+                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-50 text-[#A33C2E]">
+                    <i class="fa-solid fa-trash-can text-sm" aria-hidden="true"></i>
+                </div>
+                <div>
+                    <h2 id="delivery-delete-modal-title" class="text-sm font-semibold text-[#17211A]">Excluir entrega</h2>
+                    <p class="mt-1 text-xs text-[#5C685E]">Tem certeza que deseja excluir esta entrega?</p>
+                </div>
+            </div>
+            <button type="button" data-close-delivery-detail-modal class="cursor-pointer rounded-md p-1 text-[#5C685E] transition hover:bg-[#F9FAF7] hover:text-[#17211A]" aria-label="Fechar">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <dl class="mt-4 divide-y divide-[#ECEFEA] rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] px-4 text-xs">
+            <div class="flex items-center justify-between gap-3 py-2">
+                <dt class="text-[#5C685E]">Referência</dt>
+                <dd class="font-semibold text-[#17211A]">{{ delivery.romaneio_number|default:"Entrega consolidada" }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3 py-2">
+                <dt class="text-[#5C685E]">Data</dt>
+                <dd class="font-medium text-[#17211A]">{{ delivery.delivered_at|date:"d/m/Y H:i" }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3 py-2">
+                <dt class="text-[#5C685E]">Volume abatido</dt>
+                <dd class="font-semibold tabular-nums text-[#17211A]">{{ delivery.net_weight_kg }} kg ({{ delivery.net_bags }} sc)</dd>
+            </div>
+        </dl>
+
+        {% if block_reason %}
+        <div role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-medium text-red-900">
+            {{ block_reason }}
+        </div>
+        {% endif %}
+
+        <div class="mt-5 flex items-center justify-end gap-2 border-t border-[#E2E5DE] pt-3">
+            <button type="button"
+                    hx-get="{% url 'barter:contract_delivery_detail' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
+                    hx-target="#delivery-detail-modal-container"
+                    hx-swap="innerHTML"
+                    class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">
+                Cancelar
+            </button>
+            {% if not block_reason %}
+            <form id="delivery-delete-form"
+                  method="post"
+                  action="{% url 'barter:contract_delivery_delete' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
+                  hx-post="{% url 'barter:contract_delivery_delete' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
+                  hx-target="#delivery-detail-modal-container"
+                  hx-swap="innerHTML">
+                {% csrf_token %}
+                <button type="submit"
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#A33C2E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#8B3125]">
+                    <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
+                    <span>Confirmar</span>
+                </button>
+            </form>
+            {% endif %}
+        </div>
+    </div>
+</div>

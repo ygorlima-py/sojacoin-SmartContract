@@ -133,7 +133,7 @@
             </div>
             {% endif %}
 
-            <div class="flex items-center justify-end gap-2 border-t border-[#E2E5DE] pt-3">
+            <div class="flex items-center {% if is_editing or contract.status == 'canceled' %}justify-end gap-2{% else %}justify-between gap-2{% endif %} border-t border-[#E2E5DE] pt-3">
                 {% if is_editing %}
                 <button type="button"
                         hx-get="{% url 'barter:contract_delivery_detail' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
@@ -146,18 +146,31 @@
                     Salvar alterações
                 </button>
                 {% else %}
-                <button type="button" data-close-delivery-detail-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Fechar</button>
                 {% if contract.status != "canceled" %}
                 <button type="button"
-                        id="edit-delivery-modal-btn"
-                        hx-get="{% url 'barter:contract_delivery_edit' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
+                        id="delete-delivery-modal-btn"
+                        hx-get="{% url 'barter:contract_delivery_delete' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
                         hx-target="#delivery-detail-modal-container"
                         hx-swap="innerHTML"
-                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">
-                    <i class="fa-solid fa-pen-to-square text-[11px]" aria-hidden="true"></i>
-                    <span>Editar</span>
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#A33C2E] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#8B3125]">
+                    <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
+                    <span>Excluir</span>
                 </button>
                 {% endif %}
+                <div class="flex items-center gap-2">
+                    <button type="button" data-close-delivery-detail-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Fechar</button>
+                    {% if contract.status != "canceled" %}
+                    <button type="button"
+                            id="edit-delivery-modal-btn"
+                            hx-get="{% url 'barter:contract_delivery_edit' company_id=company.pk contract_id=contract.pk delivery_id=delivery.pk %}"
+                            hx-target="#delivery-detail-modal-container"
+                            hx-swap="innerHTML"
+                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">
+                        <i class="fa-solid fa-pen-to-square text-[11px]" aria-hidden="true"></i>
+                        <span>Editar</span>
+                    </button>
+                    {% endif %}
+                </div>
                 {% endif %}
             </div>
 
