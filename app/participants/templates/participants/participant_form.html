@@ -96,55 +96,50 @@
                         <h2 class="text-sm font-semibold text-[#17211A]">{% translate "2. Endereço Principal" %}</h2>
                     </div>
 
-                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-6">
-                        <div class="sm:col-span-2">
+                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-12">
+                        <div class="sm:col-span-3">
                             <label for="{{ form.postal_code.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
                                 {{ form.postal_code.label }} <span class="text-red-600">*</span>
                             </label>
                             {{ form.postal_code }}
                             {% if form.postal_code.errors %}<p class="mt-1 text-xs text-red-600">{{ form.postal_code.errors|join:", " }}</p>{% endif %}
                         </div>
-                        <div class="sm:col-span-4">
+                        <div class="sm:col-span-9">
                             <label for="{{ form.street_address.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
                                 {{ form.street_address.label }} <span class="text-red-600">*</span>
                             </label>
                             {{ form.street_address }}
                             {% if form.street_address.errors %}<p class="mt-1 text-xs text-red-600">{{ form.street_address.errors|join:", " }}</p>{% endif %}
                         </div>
-                        <div class="sm:col-span-2">
+                        <div class="sm:col-span-3">
                             <label for="{{ form.address_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
                                 {{ form.address_number.label }} <span class="text-red-600">*</span>
                             </label>
                             {{ form.address_number }}
                             {% if form.address_number.errors %}<p class="mt-1 text-xs text-red-600">{{ form.address_number.errors|join:", " }}</p>{% endif %}
                         </div>
-                        <div class="sm:col-span-4">
-                            <label for="{{ form.complement.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.complement.label }} <span class="text-[11px] font-normal text-[#8A948B]">({% translate "opcional" %})</span>
-                            </label>
-                            {{ form.complement }}
-                            {% if form.complement.errors %}<p class="mt-1 text-xs text-red-600">{{ form.complement.errors|join:", " }}</p>{% endif %}
-                        </div>
-                        <div class="sm:col-span-2">
+                        <div class="sm:col-span-9">
                             <label for="{{ form.neighborhood.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
                                 {{ form.neighborhood.label }} <span class="text-red-600">*</span>
                             </label>
                             {{ form.neighborhood }}
                             {% if form.neighborhood.errors %}<p class="mt-1 text-xs text-red-600">{{ form.neighborhood.errors|join:", " }}</p>{% endif %}
                         </div>
-                        <div class="sm:col-span-3">
-                            <label for="{{ form.city.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.city.label }} <span class="text-red-600">*</span>
-                            </label>
-                            {{ form.city }}
-                            {% if form.city.errors %}<p class="mt-1 text-xs text-red-600">{{ form.city.errors|join:", " }}</p>{% endif %}
-                        </div>
-                        <div class="sm:col-span-1">
-                            <label for="{{ form.state_uf.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.state_uf.label }} <span class="text-red-600">*</span>
-                            </label>
-                            {{ form.state_uf }}
-                            {% if form.state_uf.errors %}<p class="mt-1 text-xs text-red-600">{{ form.state_uf.errors|join:", " }}</p>{% endif %}
+                        <div class="grid grid-cols-1 gap-3.5 sm:col-span-12 sm:grid-cols-5">
+                            <div class="sm:col-span-3">
+                                <label for="{{ form.city.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                    {{ form.city.label }} <span class="text-red-600">*</span>
+                                </label>
+                                {{ form.city }}
+                                {% if form.city.errors %}<p class="mt-1 text-xs text-red-600">{{ form.city.errors|join:", " }}</p>{% endif %}
+                            </div>
+                            <div class="sm:col-span-2">
+                                <label for="{{ form.state_uf.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                    {{ form.state_uf.label }} <span class="text-red-600">*</span>
+                                </label>
+                                {{ form.state_uf }}
+                                {% if form.state_uf.errors %}<p class="mt-1 text-xs text-red-600">{{ form.state_uf.errors|join:", " }}</p>{% endif %}
+                            </div>
                         </div>
                     </div>
                 </section>

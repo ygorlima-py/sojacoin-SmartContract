@@ -97,7 +97,6 @@ class ParticipantRegistrationTests(TestCase):
             "postal_code": "76997-000",
             "street_address": "Rodovia BR-435",
             "address_number": "Km 12",
-            "complement": "Sede",
             "neighborhood": "Zona Rural",
             "city": "Cerejeiras",
             "state_uf": "RO",
@@ -249,7 +248,8 @@ class ParticipantRegistrationTests(TestCase):
         detail_resp = self.client.get(detail_url)
         self.assertContains(detail_resp, "529.982.247-25")
         self.assertContains(detail_resp, "76997-000")
-        self.assertContains(detail_resp, "Cerejeiras / RO")
+        self.assertContains(detail_resp, "Cerejeiras")
+        self.assertContains(detail_resp, "RO")
 
         edit_resp = self.client.post(
             update_url,

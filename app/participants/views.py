@@ -45,7 +45,6 @@ def _service_kwargs_from_form(form: ParticipantForm) -> dict[str, Any]:
         "postal_code": data["postal_code"],
         "street_address": data["street_address"],
         "address_number": data["address_number"],
-        "complement": data.get("complement", ""),
         "neighborhood": data["neighborhood"],
         "city": data["city"],
         "state_uf": data["state_uf"],

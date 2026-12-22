@@ -23,7 +23,7 @@ from .models import Participant
 
 
 INPUT_CLASSES = (
-    "w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm "
+    "h-[38px] w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm "
     "text-[#18241C] transition focus:border-[#1E6B3C] focus:outline-none "
     "focus:ring-2 focus:ring-[#1E6B3C]/20"
 )
@@ -59,7 +59,7 @@ class ParticipantForm(forms.ModelForm):
         required=True,
     )
     neighborhood = forms.CharField(
-        label=_("Bairro / Localidade"),
+        label=_("Bairro"),
         max_length=150,
         required=True,
     )
@@ -70,7 +70,7 @@ class ParticipantForm(forms.ModelForm):
     )
     state_uf = forms.ChoiceField(
         label=_("UF"),
-        choices=(("", "Selecione a UF"), *Unit.BrazilianState.choices),
+        choices=(("", "UF"), *Unit.BrazilianState.choices),
         required=True,
     )
     email = forms.EmailField(
@@ -91,7 +91,6 @@ class ParticipantForm(forms.ModelForm):
             "postal_code",
             "street_address",
             "address_number",
-            "complement",
             "neighborhood",
             "city",
             "state_uf",
@@ -104,7 +103,6 @@ class ParticipantForm(forms.ModelForm):
             "name": "Nome completo / Razão social",
             "trade_name": "Nome fantasia / Apelido",
             "phone": "Telefone / WhatsApp",
-            "complement": "Complemento",
             "wallet_address": "Carteira pública (EVM)",
             "notes": "Observações",
             "active": "Cadastro ativo",
@@ -113,7 +111,6 @@ class ParticipantForm(forms.ModelForm):
             "trade_name": "Opcional. Apelido, nome da fazenda ou grupo familiar.",
             "phone": "Opcional. Contato operacional do produtor.",
             "email": "Opcional. E-mail de contato do participante.",
-            "complement": "Opcional. Sala, bloco, caixa postal ou referência.",
             "wallet_address": "Opcional. Endereço público EVM (0x...) caso utilize carteira.",
             "notes": "Opcional. Anotações internas sobre o participante.",
             "active": "Desmarque para inativar o participante sem apagar o histórico.",
@@ -170,9 +167,6 @@ class ParticipantForm(forms.ModelForm):
         )
         self.fields["address_number"].widget.attrs.update(
             {"placeholder": _("Ex.: 120 ou S/N")}
-        )
-        self.fields["complement"].widget.attrs.update(
-            {"placeholder": _("Opcional")}
         )
         self.fields["neighborhood"].widget.attrs.update(
             {"placeholder": _("Bairro ou Zona Rural")}

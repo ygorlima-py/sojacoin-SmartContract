@@ -81,26 +81,32 @@
                     <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Endereço principal" %}</h2>
                 </div>
 
-                <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-2">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Logradouro e número" %}</dt>
-                        <dd class="mt-1 text-xs font-semibold {% if participant.street_address %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">
-                            {% if participant.street_address %}{{ participant.street_address }}{% if participant.address_number %}, {{ participant.address_number }}{% endif %}{% if participant.complement %} — {{ participant.complement }}{% endif %}{% else %}{% translate "Não informado" %}{% endif %}
-                        </dd>
-                    </div>
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
+                <dl class="grid grid-cols-1 gap-3 sm:grid-cols-12">
+                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-3">
                         <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "CEP" %}</dt>
                         <dd class="mt-1 font-mono text-xs font-semibold {% if participant.formatted_postal_code %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.formatted_postal_code|default:_("Não informado") }}</dd>
                     </div>
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Bairro / Localidade" %}</dt>
+                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-9">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Endereço" %}</dt>
+                        <dd class="mt-1 text-xs font-semibold {% if participant.street_address %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.street_address|default:_("Não informado") }}</dd>
+                    </div>
+                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-3">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Número" %}</dt>
+                        <dd class="mt-1 text-xs font-semibold {% if participant.address_number %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.address_number|default:"—" }}</dd>
+                    </div>
+                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-9">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Bairro" %}</dt>
                         <dd class="mt-1 text-xs font-semibold {% if participant.neighborhood %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.neighborhood|default:_("Não informado") }}</dd>
                     </div>
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-2">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Município / UF" %}</dt>
-                        <dd class="mt-1 text-xs font-semibold {% if participant.city or participant.state_uf %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">
-                            {% if participant.city or participant.state_uf %}{{ participant.city }}{% if participant.city and participant.state_uf %} / {{ participant.state_uf }}{% endif %}{% else %}{% translate "Não informado" %}{% endif %}
-                        </dd>
+                    <div class="grid grid-cols-1 gap-3 sm:col-span-12 sm:grid-cols-5">
+                        <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-3">
+                            <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Município" %}</dt>
+                            <dd class="mt-1 text-xs font-semibold {% if participant.city %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.city|default:_("Não informado") }}</dd>
+                        </div>
+                        <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-2">
+                            <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "UF" %}</dt>
+                            <dd class="mt-1 text-xs font-semibold {% if participant.state_uf %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.state_uf|default:"—" }}</dd>
+                        </div>
                     </div>
                 </dl>
             </section>

@@ -85,12 +85,6 @@ class Participant(TimestampedModel):
         blank=True,
         default="",
     )
-    complement = models.CharField(
-        "Complemento",
-        max_length=150,
-        blank=True,
-        default="",
-    )
     neighborhood = models.CharField(
         "Bairro / Localidade",
         max_length=150,
@@ -170,7 +164,6 @@ class Participant(TimestampedModel):
         self.postal_code = normalize_postal_code(self.postal_code)
         self.street_address = (self.street_address or "").strip()
         self.address_number = (self.address_number or "").strip()
-        self.complement = (self.complement or "").strip()
         self.neighborhood = (self.neighborhood or "").strip()
         self.city = (self.city or "").strip()
         self.state_uf = (self.state_uf or "").strip().upper()
