@@ -1,33 +1,234 @@
 {% extends "base.html" %}
 {% load i18n %}
+{% load static %}
 
-{% block title %}{% translate "Cadastrar participante | SojaCoin" %}{% endblock %}
-{% block page_title %}{% translate "Cadastrar participante" %}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+{% block title %}{% if is_editing %}{% translate "Editar" %} {{ participant.name }}{% else %}{% translate "Novo participante" %}{% endif %} — SojaCoin{% endblock %}
+{% block page_title %}{% if is_editing %}{% translate "Editar" %} {{ participant.name }}{% else %}{% translate "Cadastrar participante" %}{% endif %}{% endblock %}
+{% block page_subtitle %}
+    <p class="text-xs text-[#5C685E]">
+        {% if is_editing %}
+            {% translate "Atualize identificação, endereço, contato, carteira ou status de" %} {{ participant.name }}.
+        {% else %}
+            {% translate "Cadastre o produtor rural ou parceiro comercial vinculado a" %} {{ company.trade_name|default:company.legal_name }}.
+        {% endif %}
+    </p>
+{% endblock %}
+
+{% block header_actions %}
+    {% if is_editing %}
+        <a href="{% url 'participants:detail' company_id=company.pk participant_id=participant.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">{% translate "Voltar" %}</a>
+    {% else %}
+        <a href="{% url 'participants:list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">{% translate "Voltar" %}</a>
+    {% endif %}
+{% endblock %}
 
 {% block content %}
-<div class="max-w-3xl">
-    <form method="post" class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-        {% csrf_token %}
-        <div class="border-b border-[#E2E5DE] px-4 py-3">
-            <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Dados do participante" %}</h2>
-            <p class="mt-1 text-[12px] text-[#78837A]">{% translate "Cadastre o produtor ou participante vinculado a esta empresa." %}</p>
+<div class="mx-auto max-w-6xl space-y-5">
+    {% if form.errors %}
+    <div id="participant-error-summary" role="alert" tabindex="-1" class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900 focus:outline-none focus:ring-2 focus:ring-red-400">
+        <div class="flex items-center gap-2 font-semibold">
+            <i class="fa-solid fa-circle-exclamation text-red-600" aria-hidden="true"></i>
+            <span>{% translate "Corrija os campos destacados antes de continuar:" %}</span>
         </div>
-        <div class="space-y-4 p-4">
-            {% for field in form %}
-                <div>
-                    <label for="{{ field.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#344238]">{% translate field.label %}</label>
-                    {{ field }}
-                    {% if field.help_text %}<p class="mt-1 text-[11px] text-[#78837A]">{% translate field.help_text %}</p>{% endif %}
-                    {% for error in field.errors %}<p class="mt-1 text-[11px] text-[#B42318]">{% translate error %}</p>{% endfor %}
-                </div>
+        <ul class="mt-2 list-disc space-y-1 pl-5 text-xs">
+            {% for error in form.non_field_errors %}
+                <li>{{ error }}</li>
             {% endfor %}
-            {% for error in form.non_field_errors %}<p class="rounded-[7px] bg-[#FFF0EE] px-3 py-2 text-[12px] text-[#A52B20]">{% translate error %}</p>{% endfor %}
-        </div>
-        <div class="flex flex-wrap justify-end gap-2 border-t border-[#E2E5DE] bg-[#FAFBF9] px-4 py-3">
-            <a href="{% url 'participants:list' company_id=company.pk %}" class="inline-flex min-h-[40px] items-center rounded-[7px] px-4 text-[12px] font-semibold text-[#536057] hover:bg-white">{% translate "Cancelar" %}</a>
-            <button type="submit" class="inline-flex min-h-[46px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[13px] font-semibold text-white hover:bg-[#185A32]"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>{% translate "Salvar participante" %}</button>
+            {% for field in form %}
+                {% for error in field.errors %}
+                    <li><a href="#{{ field.id_for_label }}" class="underline hover:text-red-700">{{ field.label }}: {{ error }}</a></li>
+                {% endfor %}
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    <form method="post" class="space-y-5">
+        {% csrf_token %}
+
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+            <!-- Coluna Esquerda: Identificação e Endereço -->
+            <div class="space-y-5 lg:col-span-7">
+                <!-- 1. Identificação -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-id-card text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">{% translate "1. Identificação do Participante" %}</h2>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.person_type.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.person_type.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.person_type }}
+                            {% if form.person_type.errors %}<p class="mt-1 text-xs text-red-600">{{ form.person_type.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.document.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.document.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.document }}
+                            {% if form.document.errors %}<p class="mt-1 text-xs text-red-600">{{ form.document.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="{{ form.name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.name.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.name }}
+                            {% if form.name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.name.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="{{ form.trade_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.trade_name.label }} <span class="text-[11px] font-normal text-[#8A948B]">({% translate "opcional" %})</span>
+                            </label>
+                            {{ form.trade_name }}
+                            {% if form.trade_name.help_text %}<p class="mt-1 text-[11px] text-[#8A948B]">{{ form.trade_name.help_text }}</p>{% endif %}
+                            {% if form.trade_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.trade_name.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. Endereço -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-location-dot text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">{% translate "2. Endereço Principal" %}</h2>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-6">
+                        <div class="sm:col-span-2">
+                            <label for="{{ form.postal_code.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.postal_code.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.postal_code }}
+                            {% if form.postal_code.errors %}<p class="mt-1 text-xs text-red-600">{{ form.postal_code.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-4">
+                            <label for="{{ form.street_address.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.street_address.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.street_address }}
+                            {% if form.street_address.errors %}<p class="mt-1 text-xs text-red-600">{{ form.street_address.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="{{ form.address_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.address_number.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.address_number }}
+                            {% if form.address_number.errors %}<p class="mt-1 text-xs text-red-600">{{ form.address_number.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-4">
+                            <label for="{{ form.complement.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.complement.label }} <span class="text-[11px] font-normal text-[#8A948B]">({% translate "opcional" %})</span>
+                            </label>
+                            {{ form.complement }}
+                            {% if form.complement.errors %}<p class="mt-1 text-xs text-red-600">{{ form.complement.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="{{ form.neighborhood.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.neighborhood.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.neighborhood }}
+                            {% if form.neighborhood.errors %}<p class="mt-1 text-xs text-red-600">{{ form.neighborhood.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label for="{{ form.city.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.city.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.city }}
+                            {% if form.city.errors %}<p class="mt-1 text-xs text-red-600">{{ form.city.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-1">
+                            <label for="{{ form.state_uf.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.state_uf.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.state_uf }}
+                            {% if form.state_uf.errors %}<p class="mt-1 text-xs text-red-600">{{ form.state_uf.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Coluna Direita: Contato, Carteira, Observações e Ações -->
+            <div class="space-y-5 lg:col-span-5">
+                <!-- 3. Contato -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-phone text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">{% translate "3. Contato" %}</h2>
+                    </div>
+
+                    <div class="space-y-3.5">
+                        <div>
+                            <label for="{{ form.phone.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.phone.label }} <span class="text-[11px] font-normal text-[#8A948B]">({% translate "opcional" %})</span>
+                            </label>
+                            {{ form.phone }}
+                            {% if form.phone.help_text %}<p class="mt-1 text-[11px] text-[#8A948B]">{{ form.phone.help_text }}</p>{% endif %}
+                            {% if form.phone.errors %}<p class="mt-1 text-xs text-red-600">{{ form.phone.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.email.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.email.label }} <span class="text-[11px] font-normal text-[#8A948B]">({% translate "opcional" %})</span>
+                            </label>
+                            {{ form.email }}
+                            {% if form.email.help_text %}<p class="mt-1 text-[11px] text-[#8A948B]">{{ form.email.help_text }}</p>{% endif %}
+                            {% if form.email.errors %}<p class="mt-1 text-xs text-red-600">{{ form.email.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. Dados Complementares -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-sliders text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">{% translate "4. Carteira, Observações e Status" %}</h2>
+                    </div>
+
+                    <div class="space-y-3.5">
+                        <div>
+                            <label for="{{ form.wallet_address.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.wallet_address.label }} <span class="text-[11px] font-normal text-[#8A948B]">({% translate "opcional" %})</span>
+                            </label>
+                            {{ form.wallet_address }}
+                            {% if form.wallet_address.help_text %}<p class="mt-1 text-[11px] text-[#8A948B]">{{ form.wallet_address.help_text }}</p>{% endif %}
+                            {% if form.wallet_address.errors %}<p class="mt-1 text-xs text-red-600">{{ form.wallet_address.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.notes.label }} <span class="text-[11px] font-normal text-[#8A948B]">({% translate "opcional" %})</span>
+                            </label>
+                            {{ form.notes }}
+                            {% if form.notes.help_text %}<p class="mt-1 text-[11px] text-[#8A948B]">{{ form.notes.help_text }}</p>{% endif %}
+                            {% if form.notes.errors %}<p class="mt-1 text-xs text-red-600">{{ form.notes.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        {% if form.active %}
+                            <label for="{{ form.active.id_for_label }}" class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-3 transition hover:bg-[#F9FAF7]">
+                                {{ form.active }}
+                                <span class="text-xs leading-5 text-[#17211A]">
+                                    <strong class="block font-semibold">{{ form.active.label }}</strong>
+                                    {% if form.active.help_text %}<span class="text-[#5C685E]">{{ form.active.help_text }}</span>{% endif %}
+                                </span>
+                            </label>
+                        {% endif %}
+                    </div>
+                </section>
+
+                <div class="flex items-center justify-end gap-3 pt-1">
+                    {% if is_editing %}
+                        <a href="{% url 'participants:detail' company_id=company.pk participant_id=participant.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5C685E] transition hover:bg-[#F9FAF7]">{% translate "Cancelar" %}</a>
+                    {% else %}
+                        <a href="{% url 'participants:list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5C685E] transition hover:bg-[#F9FAF7]">{% translate "Cancelar" %}</a>
+                    {% endif %}
+                    <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
+                        {% if is_editing %}{% translate "Atualizar participante" %}{% else %}{% translate "Salvar participante" %}{% endif %}
+                    </button>
+                </div>
+            </div>
         </div>
     </form>
 </div>
 {% endblock %}
+
+{% block extra_scripts %}<script src="{% static 'participants/participant_form.js' %}" defer></script>{% endblock %}

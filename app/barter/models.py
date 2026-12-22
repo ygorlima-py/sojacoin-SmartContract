@@ -17,7 +17,14 @@ from geomonitoring.models import FarmProperty
 from participants.models import Participant
 from receipts.models import Receipt
 from issuance_batches.models import IssuanceBatch
-from utils.identifiers import is_valid_cnpj, normalize_cnpj
+from utils.identifiers import (
+    format_cnpj_display,
+    format_tax_document_display,
+    is_valid_cnpj,
+    is_valid_cpf,
+    is_valid_cpf_or_cnpj as _is_valid_cpf_or_cnpj,
+    normalize_cnpj,
+)
 
 KG_PER_BAG = 60
 
@@ -42,44 +49,6 @@ def barter_document_upload_path(instance: Any, filename: str) -> str:
     elif company_id is None and hasattr(instance, "cpr") and instance.cpr_id:
         company_id = instance.cpr.company_id
     return f"barter/company_{company_id or 'shared'}/{uuid4().hex}{ext}"
-
-
-def _is_valid_cpf(value: str) -> bool:
-    """Return whether an 11-digit CPF has valid mod-11 check digits."""
-
-    if len(value) != 11 or not value.isdigit() or len(set(value)) == 1:
-        return False
-    for limit in (9, 10):
-        total = sum(
-            int(value[idx]) * (limit + 1 - idx) for idx in range(limit)
-        )
-        digit = (total * 10) % 11
-        if digit == 10:
-            digit = 0
-        if int(value[limit]) != digit:
-            return False
-    return True
-
-
-def _is_valid_cpf_or_cnpj(value: str) -> bool:
-    """Validate a normalized 11-digit CPF or 14-char CNPJ."""
-
-    if len(value) == 11:
-        return _is_valid_cpf(value)
-    if len(value) == 14:
-        return is_valid_cnpj(value)
-    return False
-
-
-def format_tax_document_display(value: str) -> str:
-    """Format a normalized CPF (11 digits) or CNPJ (14 chars) for display."""
-
-    normalized = normalize_cnpj(value or "")
-    if len(normalized) == 11:
-        return f"{normalized[:3]}.{normalized[3:6]}.{normalized[6:9]}-{normalized[9:11]}"
-    if len(normalized) == 14:
-        return format_cnpj_display(normalized)
-    return (value or "").strip()
 
 
 class Currency(models.TextChoices):
@@ -715,18 +684,6 @@ class CPRDocument(TimestampedModel):
     def __str__(self) -> str:
         return f"{self.get_kind_display()} — CPR {self.cpr.cpr_number}"
 
-
-
-def format_cnpj_display(value: str) -> str:
-    """Format a 14-char normalized CNPJ as XX.XXX.XXX/XXXX-XX when possible."""
-
-    normalized = normalize_cnpj(value or "")
-    if len(normalized) == 14:
-        return (
-            f"{normalized[:2]}.{normalized[2:5]}.{normalized[5:8]}/"
-            f"{normalized[8:12]}-{normalized[12:14]}"
-        )
-    return (value or "").strip()
 
 
 class TradingCompany(TimestampedModel):

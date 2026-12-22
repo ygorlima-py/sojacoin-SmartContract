@@ -8,21 +8,28 @@ from .models import Participant
 
 @admin.register(Participant)
 class ParticipantAdmin(admin.ModelAdmin):
-    """Expose company, address and creation metadata for support review."""
+    """Expose company, document, address, and creation metadata for support review."""
 
-    list_display = ("name", "email", "company", "wallet_address_normalized", "created_at")
-    list_filter = ("company",)
-    search_fields = ("name", "email", "wallet_address_normalized", "company__legal_name")
-    readonly_fields = (
-        "company",
+    list_display = (
         "name",
-        "email",
-        "wallet_address",
-        "wallet_address_normalized",
-        "created_by",
+        "person_type",
+        "document",
+        "city",
+        "state_uf",
+        "company",
+        "active",
         "created_at",
-        "updated_at",
     )
+    list_filter = ("company", "person_type", "state_uf", "active")
+    search_fields = (
+        "name",
+        "trade_name",
+        "document",
+        "email",
+        "wallet_address_normalized",
+        "company__legal_name",
+    )
+    readonly_fields = tuple(field.name for field in Participant._meta.fields)
 
     def has_add_permission(self, request: HttpRequest, obj: object | None = None) -> bool:
         return False

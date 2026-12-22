@@ -1,57 +1,159 @@
 {% extends "base.html" %}
 {% load i18n %}
 
-{% block title %}{% translate "Participantes | SojaCoin" %}{% endblock %}
+{% block title %}{% translate "Participantes — SojaCoin" %}{% endblock %}
 {% block page_title %}{% translate "Participantes" %}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Participantes cadastrados em" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+{% block page_subtitle %}
+    <p class="text-xs text-[#5C685E]">{% translate "Cadastro de produtores rurais e parceiros comerciais de" %} {{ company.trade_name|default:company.legal_name }}.</p>
+{% endblock %}
+
 {% block content %}
-<section class="max-w-5xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-4 py-3">
-        <div>
-            <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Participantes" %}</h2>
-            <p class="mt-1 text-[12px] text-[#78837A]">{% translate "Cada cadastro pertence somente a esta empresa." %}</p>
+<div class="space-y-5">
+    <!-- Filtros -->
+    <form method="get" class="grid grid-cols-1 gap-3 rounded-xl border border-[#E2E5DE] bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
+        <input type="search"
+               name="q"
+               value="{{ search_query }}"
+               placeholder="{% translate 'Buscar nome, apelido, CPF/CNPJ ou cidade...' %}"
+               class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 lg:col-span-2">
+        <select name="person_type" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none">
+            <option value="">{% translate "Todos os tipos (PF/PJ)" %}</option>
+            {% for value, label in person_type_choices %}
+                <option value="{{ value }}" {% if person_type_filter == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="state_uf" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none">
+            <option value="">{% translate "Todas as UFs" %}</option>
+            {% for value, label in state_choices %}
+                <option value="{{ value }}" {% if state_uf_filter == value %}selected{% endif %}>{{ value }} — {{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="status" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm text-[#18241C] focus:border-[#1E6B3C] focus:outline-none">
+            <option value="active" {% if status_filter == "active" %}selected{% endif %}>{% translate "Somente ativos" %}</option>
+            <option value="inactive" {% if status_filter == "inactive" %}selected{% endif %}>{% translate "Somente inativos" %}</option>
+            <option value="all" {% if status_filter == "all" %}selected{% endif %}>{% translate "Todos os status" %}</option>
+        </select>
+        <div class="flex gap-2">
+            <button type="submit" class="flex-1 cursor-pointer rounded-lg bg-[#1E6B3C] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">{% translate "Filtrar" %}</button>
+            <a href="{% url 'participants:list' company_id=company.pk %}" class="inline-flex items-center justify-center rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]">{% translate "Limpar" %}</a>
         </div>
-        <div class="flex flex-wrap items-center gap-3">
-            <span class="text-[12px] text-[#78837A]">{{ page_obj.paginator.count }} {% translate "cadastro(s)" %}</span>
-            {% if participants and can_prepare_participant %}
-                <a href="{% url 'participants:create' company_id=company.pk %}" class="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-6 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#185A32] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E6B3C]"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>{% translate "Cadastrar participante" %}</a>
+    </form>
+
+    <!-- Listagem em tabela -->
+    <div class="overflow-hidden rounded-xl border border-[#E2E5DE] bg-white shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-3.5">
+            <div class="flex items-center gap-2.5">
+                <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Participantes cadastrados" %}</h2>
+                <span class="rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#5C685E]">{{ page_obj.paginator.count }}</span>
+            </div>
+            {% if can_prepare_participant %}
+                <a href="{% url 'participants:create' company_id=company.pk %}" class="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
+                    <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
+                    <span>{% translate "Novo participante" %}</span>
+                </a>
             {% endif %}
         </div>
-    </div>
-    {% if participants %}
-        <div class="divide-y divide-[#E2E5DE]">
-            {% for participant in participants %}
-                <a href="{% url 'participants:detail' company_id=company.pk participant_id=participant.pk %}" class="block px-4 py-4 transition hover:bg-[#F9FAF7]">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <h3 class="text-[13px] font-semibold text-[#17211A]">{{ participant.name }}</h3>
-                            {% if participant.wallet_address_normalized %}
-                                <p class="mt-1 font-mono text-[11px] text-[#647166]">{{ participant.wallet_address_normalized }}</p>
-                            {% elif participant.email %}
-                                <p class="mt-1 text-[11.5px] text-[#647166]">{{ participant.email }}</p>
-                            {% else %}
-                                <p class="mt-1 text-[11.5px] text-[#8A948B]">{% translate "Sem carteira ou e-mail informado" %}</p>
+
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-sm">
+                <thead class="bg-white text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">
+                    <tr>
+                        <th class="px-5 py-3">{% translate "Produtor / Razão social" %}</th>
+                        <th class="px-5 py-3">{% translate "Documento" %}</th>
+                        <th class="px-5 py-3">{% translate "Contato" %}</th>
+                        <th class="px-5 py-3">{% translate "Município / UF" %}</th>
+                        <th class="px-5 py-3">{% translate "Carteira" %}</th>
+                        <th class="px-5 py-3">{% translate "Situação" %}</th>
+                        <th class="px-5 py-3 text-right">{% translate "Ações" %}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E2E5DE]">
+                    {% for participant in participants %}
+                    <tr class="transition hover:bg-[#F9FAF7]">
+                        <td class="px-5 py-3.5">
+                            <a href="{% url 'participants:detail' company_id=company.pk participant_id=participant.pk %}" class="font-semibold text-[#1E6B3C] hover:underline">{{ participant.name }}</a>
+                            {% if participant.trade_name %}
+                                <div class="mt-0.5 text-xs text-[#8A948B]">{{ participant.trade_name }}</div>
                             {% endif %}
-                        </div>
-                        <span class="rounded-full bg-[#F1F3EF] px-3 py-1 text-[11px] font-semibold text-[#455148]">{% translate "Cadastrado" %}</span>
-                    </div>
-                </a>
-            {% endfor %}
+                        </td>
+                        <td class="px-5 py-3.5">
+                            <div class="flex items-center gap-1.5">
+                                <span class="rounded border border-[#D4DDD6] bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#5C685E]">{{ participant.person_type }}</span>
+                                <span class="font-mono text-xs font-medium text-[#17211A]">{{ participant.formatted_document|default:"—" }}</span>
+                            </div>
+                        </td>
+                        <td class="px-5 py-3.5 text-xs text-[#5C685E]">
+                            <div class="font-medium text-[#17211A]">{{ participant.phone|default:"—" }}</div>
+                            {% if participant.email %}<div class="mt-0.5 text-[#8A948B]">{{ participant.email }}</div>{% endif %}
+                        </td>
+                        <td class="px-5 py-3.5 text-xs text-[#5C685E]">
+                            {% if participant.city or participant.state_uf %}
+                                <div class="font-medium text-[#17211A]">{{ participant.city }}{% if participant.city and participant.state_uf %} / {% endif %}{{ participant.state_uf }}</div>
+                                {% if participant.formatted_postal_code %}<div class="mt-0.5 font-mono text-[11px] text-[#8A948B]">CEP {{ participant.formatted_postal_code }}</div>{% endif %}
+                            {% else %}
+                                <span class="text-[#8A948B]">—</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-5 py-3.5 text-xs">
+                            {% if participant.wallet_address_normalized %}
+                                <span class="font-mono text-[#17211A]" title="{{ participant.wallet_address_normalized }}">
+                                    {{ participant.wallet_address_normalized|slice:":6" }}…{{ participant.wallet_address_normalized|slice:"-4:" }}
+                                </span>
+                            {% else %}
+                                <span class="text-[#8A948B]">{% translate "Não informada" %}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-5 py-3.5">
+                            {% if participant.active %}
+                                <span class="inline-flex rounded-full border border-[#A9DFBA] bg-white px-2.5 py-0.5 text-xs font-semibold text-[#1E6B3C]">{% translate "Ativo" %}</span>
+                            {% else %}
+                                <span class="inline-flex rounded-full border border-red-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-red-700">{% translate "Inativo" %}</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-5 py-3.5 text-right">
+                            <div class="inline-flex items-center gap-1.5">
+                                {% if can_prepare_participant %}
+                                    <a href="{% url 'participants:update' company_id=company.pk participant_id=participant.pk %}" class="inline-flex items-center gap-1 rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#5C685E] transition hover:bg-[#F9FAF7] hover:text-[#17211A]" title="{% translate 'Editar' %}">
+                                        <i class="fa-regular fa-pen-to-square text-[11px]" aria-hidden="true"></i>
+                                    </a>
+                                {% endif %}
+                                <a href="{% url 'participants:detail' company_id=company.pk participant_id=participant.pk %}" class="inline-flex items-center gap-1 rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+                                    {% translate "Abrir" %}
+                                    <i class="fa-solid fa-chevron-right text-[10px]" aria-hidden="true"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="7" class="px-6 py-12 text-center">
+                            <div class="mx-auto max-w-sm space-y-2">
+                                <i class="fa-solid fa-users text-2xl text-[#8A948B]" aria-hidden="true"></i>
+                                <div class="text-sm font-semibold text-[#17211A]">{% translate "Nenhum participante encontrado" %}</div>
+                                <p class="text-xs text-[#5C685E]">{% translate "Cadastre o produtor rural diretamente pela empresa ou ajuste os filtros acima." %}</p>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
+
         {% if is_paginated %}
-            <div class="flex justify-between border-t border-[#E2E5DE] px-4 py-3 text-[12px]">
-                {% if page_obj.has_previous %}<a class="font-semibold text-[#1E6B3C]" href="?page={{ page_obj.previous_page_number }}">{% translate "Anterior" %}</a>{% else %}<span class="text-[#9AA39B]">{% translate "Anterior" %}</span>{% endif %}
-                <span class="text-[#78837A]">{% translate "Página" %} {{ page_obj.number }} {% translate "de" %} {{ page_obj.paginator.num_pages }}</span>
-                {% if page_obj.has_next %}<a class="font-semibold text-[#1E6B3C]" href="?page={{ page_obj.next_page_number }}">{% translate "Próxima" %}</a>{% else %}<span class="text-[#9AA39B]">{% translate "Próxima" %}</span>{% endif %}
+            <div class="flex items-center justify-between border-t border-[#E2E5DE] px-5 py-3 text-xs">
+                {% if page_obj.has_previous %}
+                    <a class="font-semibold text-[#1E6B3C] hover:underline" href="?page={{ page_obj.previous_page_number }}&q={{ search_query|urlencode }}&person_type={{ person_type_filter|urlencode }}&state_uf={{ state_uf_filter|urlencode }}&status={{ status_filter|urlencode }}">{% translate "Anterior" %}</a>
+                {% else %}
+                    <span class="text-[#8A948B]">{% translate "Anterior" %}</span>
+                {% endif %}
+                <span class="text-[#5C685E]">{% translate "Página" %} {{ page_obj.number }} {% translate "de" %} {{ page_obj.paginator.num_pages }}</span>
+                {% if page_obj.has_next %}
+                    <a class="font-semibold text-[#1E6B3C] hover:underline" href="?page={{ page_obj.next_page_number }}&q={{ search_query|urlencode }}&person_type={{ person_type_filter|urlencode }}&state_uf={{ state_uf_filter|urlencode }}&status={{ status_filter|urlencode }}">{% translate "Próxima" %}</a>
+                {% else %}
+                    <span class="text-[#8A948B]">{% translate "Próxima" %}</span>
+                {% endif %}
             </div>
         {% endif %}
-    {% else %}
-        <div class="px-5 py-12 text-center">
-            <div class="mx-auto flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#E9F2EC] text-[#1E6B3C]"><i class="fa-solid fa-users" aria-hidden="true"></i></div>
-            <h3 class="mt-3 text-[14px] font-semibold text-[#17211A]">{% translate "Nenhum participante cadastrado" %}</h3>
-            <p class="mt-1 text-[12px] text-[#78837A]">{% translate "Cadastre o produtor rural diretamente pela empresa para começar." %}</p>
-            {% if can_prepare_participant %}<a href="{% url 'participants:create' company_id=company.pk %}" class="mt-5 inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-6 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#185A32] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E6B3C]"><i class="fa-solid fa-user-plus" aria-hidden="true"></i>{% translate "Cadastrar participante" %}</a>{% endif %}
-        </div>
-    {% endif %}
-</section>
+    </div>
+</div>
 {% endblock %}

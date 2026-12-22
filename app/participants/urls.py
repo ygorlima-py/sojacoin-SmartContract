@@ -15,4 +15,9 @@ urlpatterns = [
         views.ParticipantDetailView.as_view(),
         name="detail",
     ),
+    path(
+        "<int:company_id>/<int:participant_id>/edit/",
+        views.ParticipantUpdateView.as_view(),
+        name="update",
+    ),
 ]
