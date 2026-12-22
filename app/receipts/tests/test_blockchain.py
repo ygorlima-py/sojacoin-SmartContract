@@ -18,7 +18,6 @@ from blockchain.models import (
 )
 from blockchain.services.transactions import fail_transaction, submit_transaction
 from companies.models import UnitWalletPermission
-from participants.models import ParticipantTerms
 from receipts.services.blockchain import (
     _encode_unit_code,
     _get_attempt,
@@ -118,8 +117,8 @@ class ReceiptBlockchainHelperTests(ReceiptBlockchainServiceTestCase):
 
         self.assertEqual(get_receipt_network_candidates(self.receipt), [self.network])
 
-    def test_network_candidate_requires_confirmed_registration_terms_and_receive_permission(self) -> None:
-        """Only a network with matching confirmed unit registration, participant terms, and wallet permission is eligible."""
+    def test_network_candidate_requires_confirmed_registration_and_receive_permission(self) -> None:
+        """Only a network with matching confirmed unit registration and wallet permission is eligible."""
 
         now = timezone.now()
         registration_hash = "0x" + "a1" * 32
@@ -149,16 +148,6 @@ class ReceiptBlockchainHelperTests(ReceiptBlockchainServiceTestCase):
             permission_mask=1,
             transaction=permission_hash,
             sync_status=UnitWalletPermission.SyncStatus.CONFIRMED,
-        )
-        terms_content = "Network-specific confirmed terms."
-        ParticipantTerms.objects.create(
-            participant=self.participant,
-            version=2,
-            content=terms_content,
-            terms_hash=Web3.to_hex(Web3.keccak(text=terms_content)).lower(),
-            status=ParticipantTerms.Status.CONFIRMED,
-            network=self.network,
-            contract=self.soja_coin,
         )
 
         self.assertEqual(get_receipt_network_candidates(self.receipt), [self.network])

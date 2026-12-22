@@ -27,7 +27,7 @@ from blockchain.models import BlockchainTransaction, ContractInstance, Network
 from blockchain.services import transaction_confirmation
 from blockchain.services.contracts import load_contract_abi
 from companies.models import Company, CompanyMembership, MembershipRole, Unit, UnitAccess
-from participants.models import Participant, ParticipantTerms, ParticipantTermsDocument
+from participants.models import Participant
 
 from ..models import (
     MG_PER_SJC_UNIT,
@@ -111,30 +111,6 @@ class RedemptionCreationServiceAndViewTestCase(TestCase):
             version="1.0.0",
             active=True,
         )
-        with tempfile.TemporaryDirectory() as tmp_dir, override_settings(MEDIA_ROOT=tmp_dir):
-            terms_doc = ParticipantTermsDocument.objects.create(
-                company=self.company,
-                version=1,
-                original_filename="terms.pdf",
-                terms_hash=Web3.to_hex(Web3.keccak(SAMPLE_PDF_BYTES)).lower(),
-                company_approval_confirmed=True,
-                pdf_file=SimpleUploadedFile(
-                    "terms.pdf",
-                    SAMPLE_PDF_BYTES,
-                    content_type="application/pdf",
-                ),
-                uploaded_by=self.user,
-            )
-            ParticipantTerms.objects.create(
-                participant=self.participant,
-                document=terms_doc,
-                version=1,
-                terms_hash=terms_doc.terms_hash,
-                status=ParticipantTerms.Status.CONFIRMED,
-                network=self.network,
-                contract=self.soja_coin,
-                accepted_at=timezone.now(),
-            )
 
     def test_sjc_decimal_to_minimal_units_validates_two_decimals(self) -> None:
         self.assertEqual(sjc_decimal_to_minimal_units(Decimal("12.34")), 12_340_000)
@@ -167,19 +143,17 @@ class RedemptionCreationServiceAndViewTestCase(TestCase):
             RedemptionParticipantLink.Purpose.REQUEST_REDEMPTION,
         )
 
-    def test_create_redemption_request_rejects_unconfirmed_participant(self) -> None:
-        unconfirmed = Participant.objects.create(
-            company=self.company,
-            name="Produtor Pendente",
-            wallet_address=AUTHORIZER_WALLET.address,
-            created_by=self.user,
+    def test_create_redemption_request_rejects_participant_without_valid_wallet(self) -> None:
+        Participant.objects.filter(pk=self.participant.pk).update(
+            wallet_address="",
+            wallet_address_normalized="",
         )
         with self.assertRaises(ValidationError):
             create_redemption_request(
                 user=self.user,
                 company_id=self.company.pk,
                 unit_id=self.unit.pk,
-                participant_id=unconfirmed.pk,
+                participant_id=self.participant.pk,
                 kind=Redemption.Kind.PHYSICAL_WITHDRAWAL,
                 amount_sjc=Decimal("1.00"),
             )

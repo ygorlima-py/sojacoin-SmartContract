@@ -45,13 +45,13 @@ class ReceiptBlockchainServiceTestCase(ReceiptServiceTestCase):
         self.soja_contract.functions.registerCompleteReceipt.return_value = encoded_call
         self.web3 = Mock()
         self.web3.eth.get_block.return_value = {"timestamp": 2_000_000_000}
-        self.terms = SimpleNamespace(terms_hash="0x" + "33" * 32)
+        self.terms_hash = "0x" + "33" * 32
         self.valid_context = (
             self.soja_coin,
             self.registry,
             self.soja_contract,
             Mock(),
-            self.terms,
+            self.terms_hash,
             1,
             self.web3,
         )

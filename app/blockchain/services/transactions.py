@@ -23,7 +23,6 @@ from ..models import (
     UnitRegistrationAttempt,
     UNIT_WALLET_PERMISSION_OPERATION_TYPE,
     UnitWalletPermissionAttempt,
-    PARTICIPANT_REGISTRATION_OPERATION_TYPE,
     RECEIPT_OPERATION_TYPES,
 )
 from utils.identifiers import normalize_transaction_hash
@@ -169,20 +168,6 @@ def _mark_unit_audit_attempt_for_review(attempt: Any | None, reason: str) -> Non
         report.save(update_fields=("status", "updated_at"))
 
 
-def _lock_participant_registration_attempt(
-    record: BlockchainTransaction,
-) -> Any | None:
-    """Lock the participant attempt without importing its app during startup."""
-
-    attempt_model = apps.get_model("participants", "ParticipantRegistrationAttempt")
-    return (
-        attempt_model.objects.select_for_update()
-        .select_related("terms")
-        .filter(transaction_id=record.pk)
-        .first()
-    )
-
-
 def _lock_receipt_blockchain_attempt(
     record: BlockchainTransaction,
 ) -> Any | None:
@@ -324,11 +309,6 @@ def submit_transaction(
         
         auditor_assignment_attempt = _lock_unit_auditor_assignment_attempt(record)
         unit_audit_attempt = _lock_unit_audit_submission_attempt(record)
-        participant_attempt = (
-            _lock_participant_registration_attempt(record)
-            if record.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
-            else None
-        )
         
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
@@ -403,19 +383,6 @@ def submit_transaction(
             raise ValidationError(
                 "O relatório de auditoria não está aguardando o envio da carteira."
             )
-        if locked.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE:
-            if participant_attempt is None:
-                raise ValidationError(
-                    "A transação do participante não está ligada a uma tentativa salva."
-                )
-            if (
-                not participant_attempt.is_open
-                or participant_attempt.submission_started_at is None
-            ):
-                raise ValidationError(
-                    "A tentativa do participante não está aguardando o envio da carteira."
-                )
-        
         if locked.operation_type in RECEIPT_OPERATION_TYPES and (
             receipt_attempt is None
             or not receipt_attempt.is_open
@@ -498,11 +465,6 @@ def confirm_transaction(
         )
         auditor_assignment_attempt = _lock_unit_auditor_assignment_attempt(record)
         unit_audit_attempt = _lock_unit_audit_submission_attempt(record)
-        participant_attempt = (
-            _lock_participant_registration_attempt(record)
-            if record.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
-            else None
-        )
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
         redemption_attempt = _lock_redemption_attempt(record)
@@ -531,11 +493,6 @@ def confirm_transaction(
             unit_audit_attempt is None or not unit_audit_attempt.is_open
         ):
             raise ValidationError("A tentativa de auditoria não está aberta para confirmação.")
-        if (
-            locked.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
-            and participant_attempt is None
-        ):
-            raise ValidationError("A tentativa do participante não foi encontrada.")
         if locked.operation_type in RECEIPT_OPERATION_TYPES and receipt_attempt is None:
             raise ValidationError("A tentativa do recebimento não foi encontrada.")
         if locked.operation_type == "issuance_batch" and (
@@ -598,11 +555,6 @@ def fail_transaction(
         )
         auditor_assignment_attempt = _lock_unit_auditor_assignment_attempt(record)
         unit_audit_attempt = _lock_unit_audit_submission_attempt(record)
-        participant_attempt = (
-            _lock_participant_registration_attempt(record)
-            if record.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
-            else None
-        )
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
         redemption_attempt = _lock_redemption_attempt(record)
@@ -633,11 +585,6 @@ def fail_transaction(
             unit_audit_attempt is None or not unit_audit_attempt.is_open
         ):
             raise ValidationError("A tentativa de auditoria não pode ser encerrada neste estado.")
-        if (
-            locked.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
-            and participant_attempt is None
-        ):
-            raise ValidationError("A tentativa do participante não foi encontrada.")
         if locked.operation_type in RECEIPT_OPERATION_TYPES and receipt_attempt is None:
             raise ValidationError("A tentativa do recebimento não foi encontrada.")
         if locked.operation_type == "issuance_batch" and (
@@ -669,9 +616,6 @@ def fail_transaction(
             auditor_assignment_attempt.is_open = False
             auditor_assignment_attempt.save(update_fields=("is_open", "updated_at"))
         _close_failed_unit_audit_attempt(unit_audit_attempt)
-        if participant_attempt is not None and participant_attempt.is_open:
-            participant_attempt.is_open = False
-            participant_attempt.save(update_fields=("is_open", "updated_at"))
         if receipt_attempt is not None and receipt_attempt.is_open:
             receipt_attempt.is_open = False
             receipt_attempt.save(update_fields=("is_open", "updated_at"))
@@ -696,11 +640,6 @@ def mark_transaction_reorged(
         _configuration_attempt = (
             _lock_configuration_attempt(record) if process is not None else None
         )
-        participant_attempt = (
-            _lock_participant_registration_attempt(record)
-            if record.operation_type == PARTICIPANT_REGISTRATION_OPERATION_TYPE
-            else None
-        )
         receipt_attempt = _lock_receipt_blockchain_attempt(record)
         issuance_batch_attempt = _lock_issuance_batch_attempt(record)
         redemption_attempt = _lock_redemption_attempt(record)
@@ -709,7 +648,6 @@ def mark_transaction_reorged(
         locked = _lock_transaction(record)
         if locked.status == BlockchainTransaction.Status.REORGED:
             _mark_deployment_process_for_review(locked)
-            _mark_participant_terms_for_review(participant_attempt)
             _mark_receipt_operation_for_review(receipt_attempt)
             _mark_issuance_batch_for_review(issuance_batch_attempt, reason)
             _mark_redemption_for_review(redemption_attempt)
@@ -723,7 +661,6 @@ def mark_transaction_reorged(
         locked.status = BlockchainTransaction.Status.REORGED
         locked.save()
         _mark_deployment_process_for_review(locked)
-        _mark_participant_terms_for_review(participant_attempt)
         _mark_receipt_operation_for_review(receipt_attempt)
         _mark_issuance_batch_for_review(issuance_batch_attempt, reason)
         _mark_redemption_for_review(redemption_attempt)
@@ -781,16 +718,3 @@ def _mark_auditor_assignment_for_review(attempt: Any | None, reason: str) -> Non
     attempt.save(
         update_fields=("needs_review", "review_reason", "is_open", "updated_at")
     )
-
-
-def _mark_participant_terms_for_review(attempt: Any | None) -> None:
-    """Hide a participant registration after its transaction is marked reorganized."""
-
-    if attempt is None:
-        return
-    if attempt.is_open:
-        attempt.is_open = False
-        attempt.save(update_fields=("is_open", "updated_at"))
-    terms = attempt.terms
-    terms.status = "needs_review"
-    terms.save(update_fields=("status", "updated_at"))

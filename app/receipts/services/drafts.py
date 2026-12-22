@@ -16,7 +16,7 @@ from django.utils.translation import gettext as _
 from web3 import Web3
 
 from companies.rules.role_access import require_receiving_access
-from participants.models import Participant, ParticipantTerms
+from participants.models import Participant
 
 from .document_storage import (
     ReceiptDocumentPayload,
@@ -238,14 +238,12 @@ def save_receipt_draft(
                 Participant.objects.filter(
                     pk=data.participant_id,
                     company_id=company_id,
-                    terms_versions__status=ParticipantTerms.Status.CONFIRMED,
                 )
-                .distinct()
                 .first()
             )
             if participant is None:
                 raise ValidationError(
-                    {"participant": "Selecione um participante da empresa com cadastro confirmado."}
+                    {"participant": "Selecione um participante pertencente a esta empresa."}
                 )
 
             if receipt_id is None:

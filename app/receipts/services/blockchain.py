@@ -31,7 +31,6 @@ from blockchain.services.transaction_confirmation import DecodedContractEvent
 from blockchain.services.transactions import fail_transaction, submit_transaction
 from companies.models import UnitWalletPermission
 from companies.rules.role_access import require_receiving_access
-from participants.models import ParticipantTerms
 from utils.identifiers import (
     is_valid_transaction_hash,
     is_valid_wallet_address,
@@ -188,10 +187,9 @@ def _has_confirmed_receive_configuration(
 def get_receipt_network_candidates(receipt: Receipt) -> list[Network]:
     """Return networks where this receipt's unit, participant, and contracts align.
 
-    A network is eligible only when the unit registration and a receiving
-    permission have confirmed transactions against its active UnitRegistry,
-    while the participant's accepted terms and active SojaCoin belong to the
-    same company and network.
+    A network is eligible only when the participant has a valid wallet and
+    both the unit registration and a receiving permission have confirmed
+    transactions against the same active UnitRegistry and SojaCoin contracts.
     """
 
     try:
@@ -200,6 +198,9 @@ def get_receipt_network_candidates(receipt: Receipt) -> list[Network]:
         operation = None
     if operation is not None:
         return [operation.network]
+
+    if not is_valid_wallet_address(receipt.participant.wallet_address_normalized):
+        return []
 
     attempts = (
         UnitRegistrationAttempt.objects.select_related(
@@ -230,13 +231,6 @@ def get_receipt_network_candidates(receipt: Receipt) -> list[Network]:
             )
         except ContractInstance.DoesNotExist:
             continue
-        if not ParticipantTerms.objects.filter(
-            participant=receipt.participant,
-            status=ParticipantTerms.Status.CONFIRMED,
-            network=network,
-            contract=soja_coin,
-        ).exists():
-            continue
         if not _has_confirmed_receive_configuration(
             receipt=receipt,
             network=network,
@@ -245,26 +239,6 @@ def get_receipt_network_candidates(receipt: Receipt) -> list[Network]:
             continue
         networks[network.pk] = network
     return list(networks.values())
-
-
-def _current_terms(*, receipt: Receipt, network: Network, soja_coin: ContractInstance) -> ParticipantTerms:
-    """Return the latest confirmed participant terms for the selected deployment."""
-
-    terms = (
-        ParticipantTerms.objects.filter(
-            participant=receipt.participant,
-            status=ParticipantTerms.Status.CONFIRMED,
-            network=network,
-            contract=soja_coin,
-        )
-        .order_by("-version", "-pk")
-        .first()
-    )
-    if terms is None:
-        raise ValidationError(
-            "O participante não tem aceite confirmado nesta SojaCoin e nesta rede."
-        )
-    return terms
 
 
 def _validate_unit_on_chain(
@@ -307,11 +281,11 @@ def _validate_call_context(
     ContractInstance,
     Contract,
     Contract,
-    ParticipantTerms,
+    str,
     int,
     Web3,
 ]:
-    """Recheck SaaS access, verified wallet, contracts, terms, and chain permissions."""
+    """Recheck SaaS access, verified wallet, contracts, participant wallet, and chain permissions."""
 
     membership, unit, _unit_access = require_receiving_access(
         user,
@@ -425,7 +399,9 @@ def _validate_call_context(
         
         raise PermissionDenied("O contrato não reconhece recebimento para esta carteira.")
 
-    terms = _current_terms(receipt=receipt, network=network, soja_coin=soja_coin)
+    if not is_valid_wallet_address(receipt.participant.wallet_address_normalized):
+        raise ValidationError("O participante não possui uma carteira EVM válida.")
+
     participant = Web3.to_checksum_address(receipt.participant.wallet_address_normalized)
     
     if not soja_contract.functions.participantRegistered(participant).call():
@@ -437,11 +413,6 @@ def _validate_call_context(
     on_chain_terms_hash = normalize_bytes32_hash(
         Web3.to_hex(soja_contract.functions.participationTermsHashByParticipant(participant).call())
     )
-    
-    if on_chain_terms_hash != normalize_bytes32_hash(terms.terms_hash):
-        raise ValidationError(
-            "A versão de termos confirmada na plataforma difere da autorização atual na blockchain."
-        )
         
     if operation is not None and (
         operation.participant_terms_hash != on_chain_terms_hash
@@ -455,7 +426,7 @@ def _validate_call_context(
         registry,
         soja_contract,
         registry_contract,
-        terms,
+        on_chain_terms_hash,
         permission_bit,
         web3,
     )

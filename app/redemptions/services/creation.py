@@ -16,7 +16,7 @@ from django.utils import timezone
 from blockchain.models import ContractInstance
 from companies.models import Unit
 from companies.rules.company_access import get_membership_for_user, require_active_company
-from participants.models import Participant, ParticipantTerms
+from participants.models import Participant
 from utils.identifiers import is_valid_wallet_address
 
 from ..models import (
@@ -158,14 +158,6 @@ def create_redemption_request(
     
     if participant is None:
         raise ValidationError("O participante selecionado não pertence a esta empresa.")
-    
-    has_confirmed_terms = ParticipantTerms.objects.filter(
-        participant=participant,
-        status=ParticipantTerms.Status.CONFIRMED,
-    ).exists()
-    
-    if not has_confirmed_terms:
-        raise ValidationError("Somente participantes com cadastro confirmado podem solicitar resgate.")
     
     if not is_valid_wallet_address(participant.wallet_address_normalized):
         raise ValidationError("O participante selecionado não possui uma carteira válida.")

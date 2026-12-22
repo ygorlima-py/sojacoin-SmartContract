@@ -65,7 +65,7 @@ class ReceiptPreparationServiceTests(ReceiptBlockchainServiceTestCase):
             invoice=invoice,
             weighing_pdf_hash=weighing_hash,
             invoice_pdf_hash=invoice_hash,
-            terms_hash=self.terms.terms_hash,
+            terms_hash=self.terms_hash,
         )
 
         self.assertEqual(

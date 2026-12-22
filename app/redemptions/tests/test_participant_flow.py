@@ -27,7 +27,7 @@ from blockchain.models import BlockchainTransaction, ContractInstance, Network
 from blockchain.services import transaction_confirmation
 from blockchain.services.contracts import load_contract_abi
 from companies.models import Company, CompanyMembership, MembershipRole, Unit, UnitAccess
-from participants.models import Participant, ParticipantTerms, ParticipantTermsDocument
+from participants.models import Participant
 
 from ..models import (
     MG_PER_SJC_UNIT,
@@ -112,30 +112,6 @@ class RedemptionStageTwoEmailAndParticipantFlowTestCase(TestCase):
             version="1.0.0",
             active=True,
         )
-        with tempfile.TemporaryDirectory() as tmp_dir, override_settings(MEDIA_ROOT=tmp_dir):
-            terms_doc = ParticipantTermsDocument.objects.create(
-                company=self.company,
-                version=1,
-                original_filename="terms.pdf",
-                terms_hash=Web3.to_hex(Web3.keccak(SAMPLE_PDF_BYTES)).lower(),
-                company_approval_confirmed=True,
-                pdf_file=SimpleUploadedFile(
-                    "terms.pdf",
-                    SAMPLE_PDF_BYTES,
-                    content_type="application/pdf",
-                ),
-                uploaded_by=self.user,
-            )
-            ParticipantTerms.objects.create(
-                participant=self.participant,
-                document=terms_doc,
-                version=1,
-                terms_hash=terms_doc.terms_hash,
-                status=ParticipantTerms.Status.CONFIRMED,
-                network=self.network,
-                contract=self.soja_coin,
-                accepted_at=timezone.now(),
-            )
 
     def _build_real_encoded_calldata(self, redemption: Redemption) -> str:
         """Encode exact requestRedemption calldata from the packaged SojaCoin ABI."""

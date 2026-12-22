@@ -11,7 +11,7 @@ from django.http import HttpRequest, JsonResponse
 from django.utils.translation import gettext as _
 from web3.exceptions import Web3Exception
 
-from participants.models import Participant, ParticipantAcceptanceLink
+from participants.models import Participant
 
 from .models import RedemptionAttempt, RedemptionParticipantLink
 
@@ -167,14 +167,7 @@ def get_participant_email_choices(participant: Participant) -> list[tuple[str, s
         .order_by("-email_sent_at", "-created_at")
         .values_list("email_recipient", flat=True)
     )
-    acceptance_emails = (
-        ParticipantAcceptanceLink.objects.filter(terms__participant=participant)
-        .exclude(email_recipient="")
-        .order_by("-email_sent_at", "-created_at")
-        .values_list("email_recipient", flat=True)
-    )
-
-    for candidate in (*redemption_emails, *acceptance_emails):
+    for candidate in redemption_emails:
         normalized = (candidate or "").strip().casefold()
         if normalized and normalized not in seen:
             seen.add(normalized)

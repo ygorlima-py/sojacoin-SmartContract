@@ -181,7 +181,7 @@ def prepare_receipt_call(
         registry,
         soja_contract,
         _registry_contract,
-        terms,
+        terms_hash,
         _permission_bit,
         web3,
     ) = _validate_call_context(
@@ -211,7 +211,7 @@ def prepare_receipt_call(
         invoice=invoice,
         weighing_pdf_hash=weighing_pdf_hash,
         invoice_pdf_hash=invoice_pdf_hash,
-        terms_hash=terms.terms_hash,
+        terms_hash=terms_hash,
     )
     
     calldata = soja_contract.functions.registerCompleteReceipt(
@@ -299,7 +299,7 @@ def prepare_receipt_call(
                 invoice=fresh_invoice,
                 weighing_pdf_hash=fresh_ticket_hash,
                 invoice_pdf_hash=fresh_invoice_pdf_hash,
-                terms_hash=terms.terms_hash,
+                terms_hash=terms_hash,
             )
             
             if fresh_arguments != arguments:
@@ -314,7 +314,7 @@ def prepare_receipt_call(
                     started_by=user,
                     sender_address=normalize_wallet_address(sender_address),
                     participant_address=arguments["participant"],
-                    participant_terms_hash=terms.terms_hash,
+                    participant_terms_hash=terms_hash,
                     unit_chain_id=locked_receipt.unit.chain_unit_id,
                     crop_year_bytes32=locked_receipt.crop_year_bytes32,
                 )

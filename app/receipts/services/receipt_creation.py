@@ -15,7 +15,7 @@ from django.utils.translation import gettext as _
 from web3 import Web3
 
 from companies.rules.role_access import require_receiving_access
-from participants.models import Participant, ParticipantTerms
+from participants.models import Participant
 
 from .documents import ZERO_BYTES32, crop_year_to_bytes32
 from .document_storage import (
@@ -116,14 +116,12 @@ def save_complete_receipt(
         Participant.objects.filter(
             pk=participant_id,
             company_id=company_id,
-            terms_versions__status=ParticipantTerms.Status.CONFIRMED,
         )
-        .distinct()
         .first()
     )
     if participant is None:
         raise ValidationError(
-            {"participant": "Selecione um participante desta empresa com cadastro confirmado."}
+            {"participant": "Selecione um participante pertencente a esta empresa."}
         )
 
     crop_year_to_bytes32(crop_year)

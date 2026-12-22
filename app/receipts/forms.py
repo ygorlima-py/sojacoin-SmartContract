@@ -11,7 +11,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from companies.models import CompanyMembership, Unit, UnitAccess
-from participants.models import Participant, ParticipantTerms
+from participants.models import Participant
 
 from .services.documents import (
     crop_year_to_bytes32,
@@ -49,7 +49,7 @@ class ReceiptCreateForm(forms.Form):
         label="Participante",
         queryset=Participant.objects.none(),
         empty_label=_("Selecione o participante"),
-        help_text="Somente participantes com cadastro confirmado aparecem aqui.",
+        help_text="Participante pertencente a esta empresa.",
     )
     unit = RegisteredUnitChoiceField(
         label="Unidade de recebimento",
@@ -181,11 +181,7 @@ class ReceiptCreateForm(forms.Form):
         self.membership = membership
         self.draft_mode = draft_mode
         self.fields["participant"].queryset = (
-            Participant.objects.filter(
-                company_id=company_id,
-                terms_versions__status=ParticipantTerms.Status.CONFIRMED,
-            )
-            .distinct()
+            Participant.objects.filter(company_id=company_id)
             .order_by("name", "pk")
         )
         

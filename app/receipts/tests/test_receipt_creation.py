@@ -188,8 +188,8 @@ class CompleteReceiptServiceTests(ReceiptServiceTestCase):
 
         self.assertFalse(Receipt.objects.exists())
 
-    def test_creation_rejects_unconfirmed_foreign_participant_and_unregistered_unit(self) -> None:
-        """Participant ownership, confirmed terms, and a registered unit are required inputs."""
+    def test_creation_rejects_foreign_participant_and_unregistered_unit(self) -> None:
+        """Participant ownership and a registered unit are required inputs."""
 
         foreign_company = Company.objects.create(
             legal_name="Foreign Receipt Company",
@@ -203,17 +203,6 @@ class CompleteReceiptServiceTests(ReceiptServiceTestCase):
         with self.assertRaises(ValidationError):
             save_complete_receipt(
                 **self.complete_receipt_kwargs(participant_id=foreign_participant.pk)
-            )
-
-        unconfirmed = Participant.objects.create(
-            company=self.company,
-            name="Unconfirmed participant",
-            wallet_address="0x" + "66" * 20,
-            created_by=self.operator,
-        )
-        with self.assertRaises(ValidationError):
-            save_complete_receipt(
-                **self.complete_receipt_kwargs(participant_id=unconfirmed.pk)
             )
 
         self.unit.chain_unit_id = None

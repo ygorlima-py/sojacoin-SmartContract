@@ -20,7 +20,7 @@ from companies.models import (
     Unit,
     UnitAccess,
 )
-from participants.models import Participant, ParticipantTerms
+from participants.models import Participant
 from receipts.models import Receipt
 from receipts.services.receipt_creation import save_complete_receipt
 
@@ -109,24 +109,15 @@ class ReceiptServiceTestCase(TestCase):
         wallet_address: str,
         company: Company | None = None,
     ) -> Participant:
-        """Create a participant with one locally confirmed terms version."""
+        """Create a participant belonging to the active or given company."""
 
         owner = company or self.company
-        participant = Participant.objects.create(
+        return Participant.objects.create(
             company=owner,
             name=name,
             wallet_address=wallet_address,
             created_by=self.operator,
         )
-        terms_content = f"Confirmed terms for {name}."
-        ParticipantTerms.objects.create(
-            participant=participant,
-            version=1,
-            content=terms_content,
-            terms_hash=Web3.to_hex(Web3.keccak(text=terms_content)).lower(),
-            status=ParticipantTerms.Status.CONFIRMED,
-        )
-        return participant
 
     def complete_receipt_kwargs(self, **overrides: object) -> dict[str, object]:
         """Return a valid complete-receipt service input with fresh uploaded files."""

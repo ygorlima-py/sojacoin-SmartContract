@@ -9,7 +9,7 @@ from django import forms
 from django.utils.translation import gettext_lazy as _
 
 from companies.models import Unit
-from participants.models import Participant, ParticipantTerms
+from participants.models import Participant
 
 from .models import Redemption
 from .services.creation import sjc_decimal_to_minimal_units
@@ -61,7 +61,7 @@ class RedemptionCreateForm(forms.Form):
         label="Participante detentor",
         queryset=Participant.objects.none(),
         empty_label=_("Selecione o participante"),
-        help_text="Somente participantes com cadastro confirmado na blockchain.",
+        help_text="Participante pertencente a esta empresa com carteira configurada.",
     )
     kind = forms.ChoiceField(
         label="Tipo de resgate",
@@ -108,11 +108,8 @@ class RedemptionCreateForm(forms.Form):
             chain_unit_id__gt=0,
         ).order_by("name", "code")
         self.fields["participant"].queryset = (
-            Participant.objects.filter(
-                company_id=company_id,
-                terms_versions__status=ParticipantTerms.Status.CONFIRMED,
-            )
-            .distinct()
+            Participant.objects.filter(company_id=company_id)
+            .exclude(wallet_address="")
             .order_by("name", "pk")
         )
 

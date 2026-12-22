@@ -27,7 +27,7 @@ from blockchain.models import BlockchainTransaction, ContractInstance, Network
 from blockchain.services import transaction_confirmation
 from blockchain.services.contracts import load_contract_abi
 from companies.models import Company, CompanyMembership, MembershipRole, Unit, UnitAccess
-from participants.models import Participant, ParticipantTerms, ParticipantTermsDocument
+from participants.models import Participant
 
 from ..models import (
     MG_PER_SJC_UNIT,
