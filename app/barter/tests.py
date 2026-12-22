@@ -18,6 +18,7 @@ from django.utils import timezone
 from barter.models import (
     CPR,
     BarterOrder,
+    CPRDocument,
     Currency,
     TradingCompany,
     TradingContract,
@@ -2805,3 +2806,267 @@ class BarterViewTests(TestCase):
         resp = self.client.get(detail_url)
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Contrato liquidado")
+
+    def test_cpr_lifecycle_form_views_and_attachments(self) -> None:
+        with tempfile.TemporaryDirectory() as media_dir, override_settings(
+            MEDIA_ROOT=Path(media_dir)
+        ):
+            self._run_cpr_lifecycle_test()
+
+    def _run_cpr_lifecycle_test(self) -> None:
+        self.client.force_login(self.user)
+        trading = TradingCompany.objects.create(
+            company=self.company,
+            name="Amaggi Exportações",
+            cnpj="77294254000194",
+            created_by=self.user,
+        )
+        warehouse = TradingWarehouse.objects.create(
+            company=self.company,
+            trading_company=trading,
+            name="Armazém Cerejeiras",
+            city="Cerejeiras",
+            state="RO",
+            branch_cnpj="77294254000194",
+            state_registration="123456789",
+            address="Rod. BR-435, Km 5",
+            created_by=self.user,
+        )
+        order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-CPR-01",
+            crop_year="2026/2027",
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            currency=Currency.BRL,
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            package_value=Decimal("120000.00"),
+            due_date=timezone.localdate() + timedelta(days=90),
+            created_by=self.user,
+        )
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_company=trading,
+            warehouse=warehouse,
+            trading_name=trading.name,
+            trading_cnpj=trading.cnpj,
+            contract_number="CCV-CPR-01",
+            delivery_location=warehouse.display_location,
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            price_per_bag=Decimal("120.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            created_by=self.user,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=60_000,
+        )
+
+        # GET /cprs/new/?order=<id> inherits producer, crop_year, bags, and CCV delivery warehouse
+        create_url = reverse("barter:cpr_create", kwargs={"company_id": self.company.pk})
+        prefill_get = self.client.get(f"{create_url}?order={order.pk}")
+        self.assertEqual(prefill_get.status_code, 200)
+        form_initial = prefill_get.context["form"].initial
+        self.assertEqual(form_initial["participant"], self.participant.pk)
+        self.assertEqual(form_initial["crop_year"], "2026/2027")
+        self.assertEqual(form_initial["initial_bags"], Decimal("1000.00"))
+        self.assertEqual(form_initial["delivery_warehouse"], warehouse.pk)
+        self.assertEqual(form_initial["delivery_location"], warehouse.display_location)
+
+        issue_day = timezone.localdate()
+        due_day = issue_day + timedelta(days=120)
+
+        # Creating CPR in AWAITING_SIGNATURE does not require signed_document PDF
+        create_post = self.client.post(
+            create_url,
+            {
+                "cpr_number": "CPR-2026-0194",
+                "modality": CPR.Modality.PHYSICAL,
+                "participant": self.participant.pk,
+                "issuer_name": "Maria Macnamara (Grupo Familiar)",
+                "issuer_document": "52998224725",
+                "original_creditor_type": CPR.CreditorType.REVENDA,
+                "holder_status": CPR.HolderStatus.IN_PORTFOLIO,
+                "commodity": "Soja em grão",
+                "crop_year": "2026/2027",
+                "initial_bags": "1000",
+                "currency": Currency.BRL,
+                "issue_date": issue_day.isoformat(),
+                "due_date": due_day.isoformat(),
+                "delivery_warehouse": warehouse.pk,
+                "priority": "1",
+                "orders": [order.pk],
+                "registration_status": CPR.RegistrationStatus.AWAITING_SIGNATURE,
+                "registry_entity": CPR.RegistryEntity.UNREGISTERED,
+            },
+        )
+        cpr = CPR.objects.get(company=self.company, cpr_number="CPR-2026-0194")
+        detail_url = reverse(
+            "barter:cpr_detail",
+            kwargs={"company_id": self.company.pk, "cpr_id": cpr.pk},
+        )
+        self.assertRedirects(create_post, detail_url)
+        self.assertEqual(cpr.initial_kg, 60_000)
+        self.assertEqual(cpr.issuer_document, "52998224725")
+        self.assertEqual(cpr.formatted_issuer_document, "529.982.247-25")
+        self.assertTrue(cpr.needs_registration_alert)
+
+        # Moving to SIGNED without signed_document fails validation
+        edit_url = reverse(
+            "barter:cpr_edit",
+            kwargs={"company_id": self.company.pk, "cpr_id": cpr.pk},
+        )
+        bad_signed = self.client.post(
+            edit_url,
+            {
+                "cpr_number": "CPR-2026-0194",
+                "modality": CPR.Modality.PHYSICAL,
+                "participant": self.participant.pk,
+                "issuer_name": "Maria Macnamara (Grupo Familiar)",
+                "issuer_document": "529.982.247-25",
+                "original_creditor_type": CPR.CreditorType.REVENDA,
+                "holder_status": CPR.HolderStatus.IN_PORTFOLIO,
+                "commodity": "Soja em grão",
+                "crop_year": "2026/2027",
+                "initial_bags": "1000",
+                "currency": Currency.BRL,
+                "issue_date": issue_day.isoformat(),
+                "due_date": due_day.isoformat(),
+                "delivery_warehouse": warehouse.pk,
+                "priority": "1",
+                "orders": [order.pk],
+                "registration_status": CPR.RegistrationStatus.SIGNED,
+                "registry_entity": CPR.RegistryEntity.UNREGISTERED,
+            },
+        )
+        self.assertEqual(bad_signed.status_code, 200)
+        self.assertIn("signed_document", bad_signed.context["form"].errors)
+
+        # Moving to REGISTERED with signed PDF, B3 protocol, date, certificate, and endorsement succeeds
+        signed_pdf = SimpleUploadedFile(
+            "cpr-assinada.pdf", b"%PDF-1.4\n%signed\n", content_type="application/pdf"
+        )
+        cert_pdf = SimpleUploadedFile(
+            "cert-b3.pdf", b"%PDF-1.4\n%cert\n", content_type="application/pdf"
+        )
+        reg_post = self.client.post(
+            edit_url,
+            {
+                "cpr_number": "CPR-2026-0194",
+                "modality": CPR.Modality.PHYSICAL,
+                "participant": self.participant.pk,
+                "issuer_name": "Maria Macnamara (Grupo Familiar)",
+                "issuer_document": "529.982.247-25",
+                "original_creditor_type": CPR.CreditorType.REVENDA,
+                "holder_status": CPR.HolderStatus.ENDORSED,
+                "endorsed_to_name": "Amaggi Exportações",
+                "commodity": "Soja em grão",
+                "crop_year": "2026/2027",
+                "initial_bags": "1000",
+                "currency": Currency.BRL,
+                "issue_date": issue_day.isoformat(),
+                "due_date": due_day.isoformat(),
+                "delivery_warehouse": warehouse.pk,
+                "priority": "1",
+                "orders": [order.pk],
+                "registration_status": CPR.RegistrationStatus.REGISTERED,
+                "registry_entity": CPR.RegistryEntity.B3,
+                "registry_asset_code": "B3-CPR-9988",
+                "registered_at": issue_day.isoformat(),
+                "signed_document": signed_pdf,
+                "registration_certificate": cert_pdf,
+            },
+        )
+        self.assertRedirects(reg_post, detail_url)
+        cpr.refresh_from_db()
+        self.assertFalse(cpr.needs_registration_alert)
+        self.assertEqual(cpr.endorsed_to_name, "Amaggi Exportações")
+
+        # Signed and Certificate PDF downloads stream 200
+        signed_url = reverse(
+            "barter:cpr_document",
+            kwargs={"company_id": self.company.pk, "cpr_id": cpr.pk, "doc_kind": "signed"},
+        )
+        cert_url = reverse(
+            "barter:cpr_document",
+            kwargs={"company_id": self.company.pk, "cpr_id": cpr.pk, "doc_kind": "certificate"},
+        )
+        self.assertEqual(self.client.get(signed_url).status_code, 200)
+        self.assertEqual(self.client.get(cert_url).status_code, 200)
+
+        # Add multiple amendments / discharge terms via CPRDetailView and download/delete them
+        amendment_pdf = SimpleUploadedFile(
+            "aditivo-01.pdf", b"%PDF-1.4\n%add\n", content_type="application/pdf"
+        )
+        add_resp = self.client.post(
+            detail_url,
+            {
+                "action": "add_document",
+                "kind": CPRDocument.Kind.AMENDMENT,
+                "title": "Aditivo de prorrogação 01",
+                "document": amendment_pdf,
+            },
+        )
+        self.assertRedirects(add_resp, detail_url)
+        doc = cpr.documents.get()
+        att_url = reverse(
+            "barter:cpr_attachment_document",
+            kwargs={"company_id": self.company.pk, "cpr_id": cpr.pk, "doc_id": doc.pk},
+        )
+        self.assertEqual(self.client.get(att_url).status_code, 200)
+
+        del_resp = self.client.post(
+            detail_url,
+            {"action": "delete_document", "document_id": doc.pk},
+        )
+        self.assertRedirects(del_resp, detail_url)
+        self.assertFalse(cpr.documents.exists())
+
+        # Financial CPR-F allows 0 initial_kg when reference_value is provided
+        cprf_post = self.client.post(
+            create_url,
+            {
+                "cpr_number": "CPR-F-2026-001",
+                "modality": CPR.Modality.FINANCIAL,
+                "participant": self.participant.pk,
+                "original_creditor_type": CPR.CreditorType.TRADING,
+                "original_creditor_name": "Bunge",
+                "holder_status": CPR.HolderStatus.IN_PORTFOLIO,
+                "commodity": "Soja em grão",
+                "crop_year": "2026/2027",
+                "currency": Currency.USD,
+                "reference_value": "25000.00",
+                "financial_index": "CBOT Julho",
+                "issue_date": issue_day.isoformat(),
+                "due_date": due_day.isoformat(),
+                "priority": "2",
+                "registration_status": CPR.RegistrationStatus.AWAITING_SIGNATURE,
+            },
+        )
+        cprf = CPR.objects.get(company=self.company, cpr_number="CPR-F-2026-001")
+        cprf_detail_url = reverse(
+            "barter:cpr_detail",
+            kwargs={"company_id": self.company.pk, "cpr_id": cprf.pk},
+        )
+        self.assertRedirects(cprf_post, cprf_detail_url)
+        self.assertEqual(cprf.initial_kg, 0)
+        self.assertEqual(cprf.reference_value, Decimal("25000.00"))
+
+        # Cancel unsettled CPR succeeds and blocks subsequent editing
+        cprf_cancel_url = reverse(
+            "barter:cpr_cancel",
+            kwargs={"company_id": self.company.pk, "cpr_id": cprf.pk},
+        )
+        cprf_edit_url = reverse(
+            "barter:cpr_edit",
+            kwargs={"company_id": self.company.pk, "cpr_id": cprf.pk},
+        )
+        self.assertRedirects(self.client.post(cprf_cancel_url), cprf_detail_url)
+        cprf.refresh_from_db()
+        self.assertEqual(cprf.status, CPR.Status.CANCELED)
+        self.assertRedirects(self.client.get(cprf_edit_url), cprf_detail_url)

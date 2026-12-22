@@ -19,6 +19,7 @@ from django.views.generic import CreateView, DetailView, ListView, UpdateView, V
 
 from barter.forms import (
     BarterOrderForm,
+    CPRDocumentForm,
     CPRForm,
     TradingCompanyForm,
     TradingContractAllocationForm,
@@ -30,6 +31,7 @@ from barter.forms import (
 from barter.models import (
     CPR,
     BarterOrder,
+    CPRDocument,
     Currency,
     TradingCompany,
     TradingContract,
@@ -40,12 +42,22 @@ from barter.models import (
     kg_to_bags,
 )
 from barter.services import (
+    add_cpr_document,
+    build_cpr_order_metadata_map,
     cancel_barter_order,
+    cancel_cpr,
     cancel_trading_contract,
+    delete_cpr_document,
     delete_trading_contract_allocation,
     delete_trading_delivery,
     delete_trading_settlement,
+    filter_company_cprs,
     get_barter_order_cancel_block_reason,
+    get_cpr_cancel_block_reason,
+    get_cpr_edit_block_reason,
+    get_cpr_initial_contract,
+    get_cpr_initial_order,
+    get_cpr_list_kpis,
     get_trading_contract_cancel_block_reason,
     get_trading_delivery_delete_block_reason,
     get_trading_settlement_delete_block_reason,
@@ -1604,79 +1616,53 @@ class TradingContractAllocationDeleteView(ActiveCompanyRequiredMixin, View):
 
 
 class CPRListView(ActiveCompanyRequiredMixin, ListView):
-    """List physical CPR guarantees with priority and settlement progress."""
+    """List CPR guarantees with priority, registry alert, and settlement progress."""
 
     model = CPR
     template_name = "barter/cprs_list.html"
     context_object_name = "cprs"
 
     def get_queryset(self):
-        qs = (
-            CPR.objects.filter(company=self.company)
-            .select_related("participant", "delivery_unit")
-            .prefetch_related("orders")
-            .order_by("priority", "due_date", "pk")
+        return filter_company_cprs(
+            self.company,
+            q=self.request.GET.get("q") or "",
+            status=self.request.GET.get("status") or "",
+            registration_status=self.request.GET.get("registration_status") or "",
+            modality=self.request.GET.get("modality") or "",
+            crop_year=self.request.GET.get("crop_year") or "",
         )
-        q = (self.request.GET.get("q") or "").strip()
-        status = (self.request.GET.get("status") or "").strip()
-        crop_year = (self.request.GET.get("crop_year") or "").strip()
-        if q:
-            qs = qs.filter(
-                Q(cpr_number__icontains=q)
-                | Q(participant__name__icontains=q)
-                | Q(crop_year__icontains=q)
-            )
-        if status:
-            qs = qs.filter(status=status)
-        if crop_year:
-            qs = qs.filter(crop_year=crop_year)
-        return qs
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
-        all_cprs = CPR.objects.filter(company=self.company).exclude(
-            status=CPR.Status.CANCELED
-        )
-        agg = all_cprs.aggregate(
-            initial_kg=Sum("initial_kg"),
-            settled_kg=Sum("settled_kg"),
-        )
-        initial_kg = agg["initial_kg"] or 0
-        settled_kg = agg["settled_kg"] or 0
-
         cprs = list(ctx["cprs"])
         for cpr in cprs:
             cpr.settled_pct = _pct(cpr.settled_kg, cpr.initial_kg)
 
+        summary = get_cpr_list_kpis(self.company)
         ctx.update(
             {
                 "cprs": cprs,
                 "status_choices": CPR.Status.choices,
-                "crop_years": list(
-                    CPR.objects.filter(company=self.company)
-                    .values_list("crop_year", flat=True)
-                    .distinct()
-                    .order_by("-crop_year")
-                ),
+                "registration_status_choices": CPR.RegistrationStatus.choices,
+                "modality_choices": CPR.Modality.choices,
+                "crop_years": summary["crop_years"],
+                "kpis": summary["kpis"],
                 "filters": {
                     "q": self.request.GET.get("q", ""),
                     "status": self.request.GET.get("status", ""),
+                    "registration_status": self.request.GET.get(
+                        "registration_status", ""
+                    ),
+                    "modality": self.request.GET.get("modality", ""),
                     "crop_year": self.request.GET.get("crop_year", ""),
-                },
-                "kpis": {
-                    "count": all_cprs.count(),
-                    "initial_bags": kg_to_bags(initial_kg),
-                    "settled_bags": kg_to_bags(settled_kg),
-                    "outstanding_bags": kg_to_bags(max(0, initial_kg - settled_kg)),
-                    "overdue_count": all_cprs.filter(status=CPR.Status.OVERDUE).count(),
                 },
             }
         )
         return ctx
 
 
-class CPRCreateView(ActiveCompanyRequiredMixin, CreateView):
-    """Create a new CPR guarantee for the active company."""
+class _CPRFormMixin(ActiveCompanyRequiredMixin):
+    """Shared form wiring and inheritance metadata for CPR create/update views."""
 
     model = CPR
     form_class = CPRForm
@@ -1685,14 +1671,28 @@ class CPRCreateView(ActiveCompanyRequiredMixin, CreateView):
     def get_form_kwargs(self) -> dict[str, Any]:
         kwargs = super().get_form_kwargs()
         kwargs["company"] = self.company
+        if getattr(self, "object", None) is None:
+            kwargs["initial_order"] = get_cpr_initial_order(
+                self.company,
+                self.request.GET.get("order") or self.request.POST.get("order"),
+            )
+            kwargs["initial_contract"] = get_cpr_initial_contract(
+                self.company,
+                self.request.GET.get("contract") or self.request.POST.get("contract"),
+            )
         return kwargs
 
-    def form_valid(self, form: CPRForm) -> HttpResponse:
-        form.instance.company = self.company
-        form.instance.created_by = self.request.user
-        response = super().form_valid(form)
-        messages.success(self.request, _("CPR cadastrada com sucesso."))
-        return response
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        ctx = super().get_context_data(**kwargs)
+        ctx["order_metadata_map"] = build_cpr_order_metadata_map(self.company)
+        ctx["participant_name_map"] = {
+            str(p.pk): p.name
+            for p in Participant.objects.filter(company=self.company).only("id", "name")
+        }
+        ctx["company_default_creditor"] = (
+            self.company.trade_name or self.company.legal_name
+        )
+        return ctx
 
     def get_success_url(self) -> str:
         return reverse(
@@ -1701,8 +1701,61 @@ class CPRCreateView(ActiveCompanyRequiredMixin, CreateView):
         )
 
 
+class CPRCreateView(_CPRFormMixin, CreateView):
+    """Create a new CPR guarantee for the active company."""
+
+    def form_valid(self, form: CPRForm) -> HttpResponse:
+        form.instance.company = self.company
+        form.instance.created_by = self.request.user
+        response = super().form_valid(form)
+        messages.success(self.request, _("CPR cadastrada com sucesso."))
+        return response
+
+
+class CPRUpdateView(_CPRFormMixin, UpdateView):
+    """Update an open CPR (status progression, registration details, endorsement, PDFs)."""
+
+    pk_url_kwarg = "cpr_id"
+
+    def get_queryset(self):
+        return CPR.objects.filter(company=self.company)
+
+    def _guard_immutable_cpr(self) -> HttpResponse | None:
+        reason = get_cpr_edit_block_reason(self.object)
+        if reason is not None:
+            messages.error(self.request, reason)
+            return redirect(
+                "barter:cpr_detail",
+                company_id=self.company.pk,
+                cpr_id=self.object.pk,
+            )
+        return None
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        self.object = self.get_object()
+        blocked = self._guard_immutable_cpr()
+        if blocked is not None:
+            return blocked
+        return self.render_to_response(self.get_context_data())
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        self.object = self.get_object()
+        blocked = self._guard_immutable_cpr()
+        if blocked is not None:
+            return blocked
+        form = self.get_form()
+        if form.is_valid():
+            return self.form_valid(form)
+        return self.form_invalid(form)
+
+    def form_valid(self, form: CPRForm) -> HttpResponse:
+        response = super().form_valid(form)
+        messages.success(self.request, _("CPR atualizada com sucesso."))
+        return response
+
+
 class CPRDetailView(ActiveCompanyRequiredMixin, DetailView):
-    """Inspect a CPR guarantee, linked orders, and settlement history."""
+    """Inspect a CPR guarantee, manage amendments/discharge PDFs, and view settlements."""
 
     model = CPR
     template_name = "barter/cpr_detail.html"
@@ -1712,18 +1765,166 @@ class CPRDetailView(ActiveCompanyRequiredMixin, DetailView):
     def get_queryset(self):
         return (
             CPR.objects.filter(company=self.company)
-            .select_related("participant", "delivery_unit", "created_by")
+            .select_related(
+                "participant",
+                "delivery_unit",
+                "delivery_warehouse__trading_company",
+                "created_by",
+            )
             .prefetch_related(
                 "orders",
+                "documents__created_by",
                 "settlement_allocations__settlement__trading_contract",
             )
+        )
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        self.object = self.get_object()
+        action = request.POST.get("action")
+
+        if action == "add_document":
+            return self._handle_add_document(request)
+        if action == "delete_document":
+            return self._handle_delete_document(request)
+
+        return redirect(
+            "barter:cpr_detail",
+            company_id=self.company.pk,
+            cpr_id=self.object.pk,
+        )
+
+    def _handle_add_document(self, request: HttpRequest) -> HttpResponse:
+        doc_form = CPRDocumentForm(request.POST, request.FILES)
+        if not doc_form.is_valid():
+            return self.render_to_response(self.get_context_data(document_form=doc_form))
+        try:
+            add_cpr_document(
+                cpr=self.object,
+                kind=doc_form.cleaned_data["kind"],
+                title=doc_form.cleaned_data["title"],
+                document=doc_form.cleaned_data["document"],
+                created_by=request.user,
+            )
+            messages.success(request, _("Anexo adicionado à CPR com sucesso."))
+        except ValidationError as exc:
+            _attach_validation_errors(doc_form, exc)
+            return self.render_to_response(self.get_context_data(document_form=doc_form))
+        return redirect(
+            "barter:cpr_detail",
+            company_id=self.company.pk,
+            cpr_id=self.object.pk,
+        )
+
+    def _handle_delete_document(self, request: HttpRequest) -> HttpResponse:
+        try:
+            delete_cpr_document(
+                cpr=self.object,
+                document_id=request.POST.get("document_id"),
+            )
+            messages.success(request, _("Anexo removido da CPR."))
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect(
+            "barter:cpr_detail",
+            company_id=self.company.pk,
+            cpr_id=self.object.pk,
         )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
         cpr = self.object
         ctx["settled_pct"] = _pct(cpr.settled_kg, cpr.initial_kg)
+        ctx["document_form"] = kwargs.get("document_form") or CPRDocumentForm()
+        ctx["can_edit_cpr"] = get_cpr_edit_block_reason(cpr) is None
+        ctx["cancel_block_reason"] = get_cpr_cancel_block_reason(cpr)
         return ctx
+
+
+class CPRCancelView(ActiveCompanyRequiredMixin, View):
+    """Cancel an un-settled CPR while preserving its historical record."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        cpr_id: int,
+    ) -> HttpResponse:
+        cpr = get_object_or_404(CPR, pk=cpr_id, company=self.company)
+        try:
+            cancel_cpr(cpr=cpr)
+            messages.success(
+                request, _("CPR cancelada com sucesso (histórico preservado).")
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect(
+            "barter:cpr_detail",
+            company_id=self.company.pk,
+            cpr_id=cpr.pk,
+        )
+
+
+_CPR_DOC_STREAM_SPEC = {
+    "signed": (
+        "signed_document",
+        "assinada",
+        "Esta CPR não possui PDF assinado anexado.",
+        "O PDF assinado desta CPR não está disponível no armazenamento.",
+    ),
+    "certificate": (
+        "registration_certificate",
+        "certificado-registro",
+        "Esta CPR não possui Certificado de Registro anexado.",
+        "O Certificado de Registro não está disponível no armazenamento.",
+    ),
+}
+
+
+class CPRDocumentDownloadView(ActiveCompanyRequiredMixin, View):
+    """Stream private CPR signed or registry-certificate PDFs inline."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        cpr_id: int,
+        doc_kind: str,
+    ) -> FileResponse:
+        spec = _CPR_DOC_STREAM_SPEC.get(doc_kind)
+        if spec is None:
+            raise Http404("Tipo de documento da CPR inválido.")
+        cpr = get_object_or_404(CPR, pk=cpr_id, company=self.company)
+        field_name, suffix, missing_msg, unavailable_msg = spec
+        return _stream_private_document(
+            getattr(cpr, field_name),
+            download_stem=f"cpr-{cpr.cpr_number}-{suffix}",
+            content_types=_ORDER_DOC_CONTENT_TYPES,
+            missing_message=missing_msg,
+            unavailable_message=unavailable_msg,
+        )
+
+
+class CPRAttachmentDocumentView(ActiveCompanyRequiredMixin, View):
+    """Stream private CPRDocument attachments (amendments, discharge terms) inline."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        cpr_id: int,
+        doc_id: int,
+    ) -> FileResponse:
+        cpr = get_object_or_404(CPR, pk=cpr_id, company=self.company)
+        doc = get_object_or_404(CPRDocument, pk=doc_id, cpr=cpr)
+        return _stream_private_document(
+            doc.document,
+            download_stem=f"cpr-{cpr.cpr_number}-{doc.kind}-{doc.pk}",
+            content_types=_ORDER_DOC_CONTENT_TYPES,
+            missing_message="Este anexo não possui arquivo PDF.",
+            unavailable_message="O arquivo deste anexo não está disponível no armazenamento.",
+        )
 
 
 

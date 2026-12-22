@@ -1,5 +1,19 @@
 """Domain services for commercial barter orders, CPRs, own-unit sync, and trading settlements."""
 
+from .cpr import (
+    add_cpr_document,
+    build_cpr_order_metadata_map,
+    cancel_cpr,
+    delete_cpr_document,
+    filter_company_cprs,
+    get_cpr_cancel_block_reason,
+    get_cpr_document_edit_block_reason,
+    get_cpr_edit_block_reason,
+    get_cpr_initial_contract,
+    get_cpr_initial_order,
+    get_cpr_list_kpis,
+    resolve_order_cpr_defaults,
+)
 from .operations import (
     cancel_barter_order,
     cancel_trading_contract,
@@ -25,13 +39,24 @@ from .own_unit import (
 )
 
 __all__ = [
+    "add_cpr_document",
+    "build_cpr_order_metadata_map",
     "cancel_barter_order",
+    "cancel_cpr",
     "cancel_trading_contract",
+    "delete_cpr_document",
     "delete_trading_contract_allocation",
     "delete_trading_delivery",
     "delete_trading_settlement",
+    "filter_company_cprs",
     "get_barter_order_cancel_block_reason",
     "get_contract_allocation_delete_block_reason",
+    "get_cpr_cancel_block_reason",
+    "get_cpr_document_edit_block_reason",
+    "get_cpr_edit_block_reason",
+    "get_cpr_initial_contract",
+    "get_cpr_initial_order",
+    "get_cpr_list_kpis",
     "get_trading_contract_cancel_block_reason",
     "get_trading_delivery_delete_block_reason",
     "get_trading_settlement_delete_block_reason",
@@ -39,6 +64,7 @@ __all__ = [
     "recalculate_overdue_statuses",
     "record_trading_delivery",
     "record_trading_settlement",
+    "resolve_order_cpr_defaults",
     "sync_completed_batch_to_barter",
     "sync_confirmed_receipt_to_barter",
     "sync_trading_contract_status",
