@@ -23,14 +23,35 @@
 
     <!-- Resumo do Contrato -->
     <div class="rounded-xl border border-[#E2E5DE] bg-white p-5">
-        <div class="mb-4 flex items-center gap-2.5">
-            <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
-                <i class="fa-solid fa-file-contract text-sm" aria-hidden="true"></i>
-            </span>
-            <div>
-                <h2 class="text-sm font-semibold text-[#17211A]">Resumo do Contrato</h2>
-                <p class="text-xs text-[#5C685E]">Dados comerciais, entrega e vigência do CCV {{ contract.contract_number }}.</p>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                    <i class="fa-solid fa-file-contract text-sm" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <h2 class="text-sm font-semibold text-[#17211A]">Resumo do Contrato</h2>
+                    <p class="text-xs text-[#5C685E]">Dados comerciais, entrega e vigência do CCV {{ contract.contract_number }}.</p>
+                </div>
             </div>
+            {% if can_edit_contract or not cancel_block_reason %}
+            <div class="flex flex-wrap items-center gap-2">
+                {% if can_edit_contract %}
+                <a href="{% url 'barter:contract_edit' company_id=company.pk contract_id=contract.pk %}"
+                   class="inline-flex items-center gap-1.5 rounded-lg border border-[#D4DDD6] bg-white px-3 py-1.5 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+                    <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
+                    <span>Editar contrato</span>
+                </a>
+                {% endif %}
+                {% if not cancel_block_reason %}
+                <button type="button"
+                        id="open-cancel-contract-modal-btn"
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50">
+                    <i class="fa-solid fa-ban" aria-hidden="true"></i>
+                    <span>Cancelar contrato</span>
+                </button>
+                {% endif %}
+            </div>
+            {% endif %}
         </div>
         <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
@@ -658,6 +679,77 @@
 
 <div id="delivery-detail-modal-container"></div>
 <div id="settlement-detail-modal-container"></div>
+
+{% if not cancel_block_reason %}
+<!-- Modal: Confirmar cancelamento do contrato -->
+<div id="cancel-contract-modal"
+     class="fixed inset-0 z-[1200] hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="cancel-contract-modal-title">
+    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#E5C5C0] bg-white text-[15px] text-[#A33C2E]" aria-hidden="true">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                </span>
+                <div>
+                    <h3 id="cancel-contract-modal-title" class="text-[15px] font-semibold text-[#17211A]">
+                        Tem certeza que deseja cancelar este contrato?
+                    </h3>
+                    <p class="mt-0.5 text-[12px] text-[#657268]">
+                        O histórico será preservado, mas esta ação não pode ser desfeita.
+                    </p>
+                </div>
+            </div>
+            <button
+                type="button"
+                data-close-cancel-contract-modal
+                aria-label="Fechar janela de confirmação"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <dl class="mt-4 divide-y divide-[#ECEFEA] rounded-[10px] border border-[#E2E5DE] bg-white px-4 text-[12.5px]">
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">Contrato (CCV)</dt>
+                <dd class="truncate font-semibold text-[#17211A]">{{ contract.contract_number }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">Titular</dt>
+                <dd class="truncate font-semibold text-[#17211A]">{{ contract.holder_display }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">Volume cedido / Valor</dt>
+                <dd class="font-semibold tabular-nums text-[#17211A]">
+                    {{ contract.assigned_to_revenda_bags|floatformat:"2g" }} sc
+                    {% if contract.total_contract_value is not None %}· {{ contract.currency_symbol }} {{ contract.total_contract_value|floatformat:"2g" }}{% endif %}
+                </dd>
+            </div>
+        </dl>
+
+        <form method="post" action="{% url 'barter:contract_cancel' company_id=company.pk contract_id=contract.pk %}" class="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+            {% csrf_token %}
+            <button
+                type="button"
+                data-close-cancel-contract-modal
+                class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+            >
+                Voltar
+            </button>
+            <button
+                type="submit"
+                class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#A33C2E] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#8B3125] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A33C2E]/40"
+            >
+                <i class="fa-solid fa-ban text-[12px]" aria-hidden="true"></i>
+                <span>Confirmar cancelamento</span>
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}
 
 <!-- Modal: Registrar liquidação TED/PIX -->
 <div id="settlement-modal"

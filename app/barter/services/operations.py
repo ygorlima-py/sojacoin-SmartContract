@@ -644,3 +644,51 @@ def delete_trading_contract_allocation(
     if block_reason:
         raise ValidationError(block_reason)
     locked_allocation.delete()
+
+
+def get_trading_contract_cancel_block_reason(
+    contract: TradingContract,
+) -> str | None:
+    """Return a user-facing reason blocking contract cancellation, or None if cancelable."""
+
+    if contract.status == TradingContract.Status.CANCELED:
+        return _("Este contrato já está cancelado.")
+    if contract.status == TradingContract.Status.SETTLED:
+        return _("Contratos já liquidados não podem ser cancelados.")
+    if (
+        contract.delivered_physical_kg > 0
+        or contract.deliveries.exists()
+        or contract.settled_financial_kg > 0
+        or contract.settlements.exists()
+    ):
+        return _(
+            "Não é possível cancelar um contrato com entregas ou liquidações registradas."
+        )
+    if contract.allocations.exists():
+        return _(
+            "Este contrato possui pedidos em barter alocados. Remova as alocações primeiro."
+        )
+    return None
+
+
+@transaction.atomic
+def cancel_trading_contract(*, contract: TradingContract) -> TradingContract:
+    """Cancel an open TradingContract while preserving its database record and history."""
+
+    locked_contract = TradingContract.objects.select_for_update().get(pk=contract.pk)
+    block_reason = get_trading_contract_cancel_block_reason(locked_contract)
+    if block_reason:
+        raise ValidationError(block_reason)
+    locked_contract.status = TradingContract.Status.CANCELED
+    locked_contract.save(update_fields=["status", "updated_at"])
+    return locked_contract
+
+
+@transaction.atomic
+def sync_trading_contract_status(*, contract: TradingContract) -> TradingContract:
+    """Recompute TradingContract status after edits without overwriting canceled state."""
+
+    locked_contract = TradingContract.objects.select_for_update().get(pk=contract.pk)
+    _sync_contract_status(locked_contract)
+    locked_contract.save(update_fields=["status", "updated_at"])
+    return locked_contract

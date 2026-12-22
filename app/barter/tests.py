@@ -2334,7 +2334,9 @@ class BarterViewTests(TestCase):
         self.assertIn("payment_proof", bad_proof_resp.context["settlement_form"].errors)
 
         proof_pdf = SimpleUploadedFile(
-            "ted_amaggi.pdf", b"%PDF-1.4\n%ted\n", content_type="application/pdf"
+            f"comprovante_ted_amaggi_{'x' * 90}.pdf",
+            b"%PDF-1.4\n%ted\n",
+            content_type="application/pdf",
         )
         valid_resp = self.client.post(
             detail_url,
@@ -2613,3 +2615,165 @@ class BarterViewTests(TestCase):
         self.assertEqual(order.status, BarterOrder.Status.ACTIVE)
         self.assertEqual(cpr.settled_kg, 0)
         self.assertEqual(cpr.status, CPR.Status.OPEN)
+
+    def test_contract_update_and_cancel_views(self) -> None:
+        self.client.force_login(self.user)
+        farm = FarmProperty.objects.create(
+            company=self.company,
+            participant=self.participant,
+            name="Fazenda Contrato Edit",
+            car_code="RO-5100001-EDIT1111",
+            created_by=self.user,
+        )
+        order = BarterOrder.objects.create(
+            company=self.company,
+            participant=self.participant,
+            order_number="PED-CONTRACT-EDIT-01",
+            crop_year="2026/2027",
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            currency=Currency.BRL,
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=60_000,
+            package_value=Decimal("120000.00"),
+            due_date=timezone.localdate() + timedelta(days=30),
+            created_by=self.user,
+        )
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi Exportações",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-EDIT-01",
+            delivery_location="Cerejeiras - RO",
+            crop_year="2026/2027",
+            total_contract_kg=120_000,
+            assigned_to_revenda_kg=120_000,
+            price_per_bag=Decimal("120.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            created_by=self.user,
+        )
+        contract.origin_farms.add(farm)
+
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        edit_url = reverse(
+            "barter:contract_edit",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        cancel_url = reverse(
+            "barter:contract_cancel",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+
+        # Open unallocated contract shows Editar contrato, Cancelar contrato, and modal
+        detail_resp = self.client.get(detail_url)
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, edit_url)
+        self.assertContains(detail_resp, "Editar contrato")
+        self.assertContains(detail_resp, 'id="open-cancel-contract-modal-btn"')
+        self.assertContains(detail_resp, 'id="cancel-contract-modal"')
+        self.assertContains(
+            detail_resp, "Tem certeza que deseja cancelar este contrato?"
+        )
+        self.assertContains(detail_resp, cancel_url)
+
+        # Edit GET prefills bags and preserves origin_farms checked
+        edit_get = self.client.get(edit_url)
+        self.assertEqual(edit_get.status_code, 200)
+        self.assertContains(edit_get, "Editar Contrato CCV-EDIT-01")
+        self.assertEqual(
+            edit_get.context["form"].initial["total_contract_kg"], Decimal("2000.00")
+        )
+        self.assertIn(farm.pk, edit_get.context["selected_origin_farm_ids"])
+
+        # Cross-company access blocked
+        other_edit_url = reverse(
+            "barter:contract_edit",
+            kwargs={"company_id": self.other_company.pk, "contract_id": contract.pk},
+        )
+        other_cancel_url = reverse(
+            "barter:contract_cancel",
+            kwargs={"company_id": self.other_company.pk, "contract_id": contract.pk},
+        )
+        self.assertIn(self.client.get(other_edit_url).status_code, (403, 404))
+        self.assertIn(self.client.post(other_cancel_url).status_code, (403, 404))
+
+        # Edit POST updates contract fields (entered in sc)
+        edit_post = self.client.post(
+            edit_url,
+            {
+                "contract_holder": TradingContract.ContractHolder.PRODUCER,
+                "participant": self.participant.pk,
+                "origin_farms": [farm.pk],
+                "trading_name": "Amaggi Exportações",
+                "trading_cnpj": "77294254000194",
+                "contract_number": "CCV-EDIT-01-REV",
+                "delivery_location": "Vilhena - RO",
+                "freight_mode": TradingContract.FreightMode.CIF,
+                "crop_year": "2026/2027",
+                "volume_unit": "sc",
+                "total_contract_kg": "2500",
+                "assigned_to_revenda_kg": "2000",
+                "currency": Currency.BRL,
+                "pricing_type": TradingContract.PricingType.FIXED,
+                "price_per_bag": "125.00",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertRedirects(edit_post, detail_url)
+        contract.refresh_from_db()
+        self.assertEqual(contract.contract_number, "CCV-EDIT-01-REV")
+        self.assertEqual(contract.delivery_location, "Vilhena - RO")
+        self.assertEqual(contract.total_contract_kg, 150_000)
+        self.assertEqual(contract.assigned_to_revenda_kg, 120_000)
+        self.assertEqual(contract.price_per_bag, Decimal("125.00"))
+        self.assertEqual(list(contract.origin_farms.values_list("pk", flat=True)), [farm.pk])
+
+        # With allocation, cannot shrink assigned_to_revenda_kg below allocated or cancel
+        alloc = TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order,
+            allocated_kg=60_000,
+        )
+        shrink_post = self.client.post(
+            edit_url,
+            {
+                "contract_holder": TradingContract.ContractHolder.PRODUCER,
+                "participant": self.participant.pk,
+                "trading_name": "Amaggi Exportações",
+                "trading_cnpj": "77294254000194",
+                "contract_number": "CCV-EDIT-01-REV",
+                "delivery_location": "Vilhena - RO",
+                "freight_mode": TradingContract.FreightMode.CIF,
+                "crop_year": "2026/2027",
+                "volume_unit": "sc",
+                "total_contract_kg": "2500",
+                "assigned_to_revenda_kg": "500",
+                "currency": Currency.BRL,
+                "pricing_type": TradingContract.PricingType.FIXED,
+                "price_per_bag": "125.00",
+                "assignment_type": TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            },
+        )
+        self.assertEqual(shrink_post.status_code, 200)
+        self.assertIn(
+            "assigned_to_revenda_kg", shrink_post.context["form"].errors
+        )
+
+        self.assertRedirects(self.client.post(cancel_url), detail_url)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, TradingContract.Status.ACTIVE)
+
+        # Remove allocation -> contract can now be canceled preserving record
+        alloc.delete()
+        self.assertRedirects(self.client.post(cancel_url), detail_url)
+        contract.refresh_from_db()
+        self.assertEqual(contract.status, TradingContract.Status.CANCELED)
+
+        # Canceled contract hides edit/cancel actions and blocks direct edit URL
+        canceled_detail = self.client.get(detail_url)
+        self.assertNotContains(canceled_detail, 'id="open-cancel-contract-modal-btn"')
+        self.assertNotContains(canceled_detail, "Editar contrato")
+        self.assertRedirects(self.client.get(edit_url), detail_url)

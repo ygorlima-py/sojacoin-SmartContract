@@ -41,15 +41,19 @@ from barter.models import (
 )
 from barter.services import (
     cancel_barter_order,
+    cancel_trading_contract,
     delete_trading_contract_allocation,
     delete_trading_delivery,
     delete_trading_settlement,
     get_barter_order_cancel_block_reason,
+    get_trading_contract_cancel_block_reason,
     get_trading_delivery_delete_block_reason,
     get_trading_settlement_delete_block_reason,
     link_receipt_to_barter_order,
+    recalculate_overdue_statuses,
     record_trading_delivery,
     record_trading_settlement,
+    sync_trading_contract_status,
     update_trading_delivery,
     update_trading_settlement,
 )
@@ -722,8 +726,8 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
         return ctx
 
 
-class TradingContractCreateView(ActiveCompanyRequiredMixin, CreateView):
-    """Create a new TradingContract (CCV + assignment) for the active company."""
+class _TradingContractFormMixin(ActiveCompanyRequiredMixin):
+    """Shared form and context wiring for creating and updating TradingContracts."""
 
     model = TradingContract
     form_class = TradingContractForm
@@ -755,7 +759,20 @@ class TradingContractCreateView(ActiveCompanyRequiredMixin, CreateView):
         ctx["warehouse_form_states"] = TradingWarehouseForm(
             trading_company=TradingCompany(company=self.company)
         ).fields["state"].choices
+        ctx["selected_origin_farm_ids"] = {
+            int(v) for v in (ctx["form"]["origin_farms"].value() or [])
+        }
         return ctx
+
+    def get_success_url(self) -> str:
+        return reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": self.object.pk},
+        )
+
+
+class TradingContractCreateView(_TradingContractFormMixin, CreateView):
+    """Create a new TradingContract (CCV + assignment) for the active company."""
 
     def form_valid(self, form: TradingContractForm) -> HttpResponse:
         form.instance.company = self.company
@@ -764,10 +781,81 @@ class TradingContractCreateView(ActiveCompanyRequiredMixin, CreateView):
         messages.success(self.request, _("Contrato na Trading cadastrado com sucesso."))
         return response
 
-    def get_success_url(self) -> str:
-        return reverse(
+
+class TradingContractUpdateView(_TradingContractFormMixin, UpdateView):
+    """Update an existing TradingContract while guarding settled or canceled contracts."""
+
+    pk_url_kwarg = "contract_id"
+
+    def get_queryset(self):
+        return TradingContract.objects.filter(company=self.company)
+
+    def _guard_immutable_contract(self) -> HttpResponse | None:
+        if self.object.status in (
+            TradingContract.Status.CANCELED,
+            TradingContract.Status.SETTLED,
+        ):
+            messages.error(
+                self.request,
+                _("Contratos cancelados ou liquidados não podem ser editados."),
+            )
+            return redirect(
+                "barter:contract_detail",
+                company_id=self.company.pk,
+                contract_id=self.object.pk,
+            )
+        return None
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        self.object = self.get_object()
+        blocked = self._guard_immutable_contract()
+        if blocked is not None:
+            return blocked
+        return self.render_to_response(self.get_context_data())
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        self.object = self.get_object()
+        blocked = self._guard_immutable_contract()
+        if blocked is not None:
+            return blocked
+        form = self.get_form()
+        if form.is_valid():
+            return self.form_valid(form)
+        return self.form_invalid(form)
+
+    def form_valid(self, form: TradingContractForm) -> HttpResponse:
+        response = super().form_valid(form)
+        sync_trading_contract_status(contract=self.object)
+        messages.success(self.request, _("Contrato na Trading atualizado com sucesso."))
+        return response
+
+
+class TradingContractCancelView(ActiveCompanyRequiredMixin, View):
+    """Cancel an open TradingContract while preserving its historical record."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+    ) -> HttpResponse:
+        contract = get_object_or_404(
+            TradingContract, pk=contract_id, company=self.company
+        )
+        try:
+            cancel_trading_contract(contract=contract)
+            messages.success(
+                request,
+                _("Contrato na Trading cancelado com sucesso (histórico preservado)."),
+            )
+        except ValidationError as exc:
+            messages.error(request, "; ".join(exc.messages))
+        return redirect(
             "barter:contract_detail",
-            kwargs={"company_id": self.company.pk, "contract_id": self.object.pk},
+            company_id=self.company.pk,
+            contract_id=contract.pk,
         )
 
 
@@ -939,6 +1027,12 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                 "settlements_total_kg": settlements_total_kg,
                 "settlements_total_bags": kg_to_bags(settlements_total_kg),
                 "settlements_total_brl": settlements_total_brl,
+                "cancel_block_reason": get_trading_contract_cancel_block_reason(contract),
+                "can_edit_contract": contract.status
+                not in (
+                    TradingContract.Status.CANCELED,
+                    TradingContract.Status.SETTLED,
+                ),
                 "physical_pct": _pct(
                     contract.delivered_physical_kg, contract.assigned_to_revenda_kg
                 ),

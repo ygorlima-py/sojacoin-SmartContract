@@ -450,9 +450,9 @@ class TradingContractForm(forms.ModelForm):
             "assignment_document",
         )
         widgets = {
-            "delivery_start_date": forms.DateInput(attrs={"type": "date"}),
-            "delivery_end_date": forms.DateInput(attrs={"type": "date"}),
-            "fixing_deadline": forms.DateInput(attrs={"type": "date"}),
+            "delivery_start_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "delivery_end_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "fixing_deadline": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
             "pricing_formula_notes": forms.Textarea(
                 attrs={
                     "rows": 2,
@@ -508,6 +508,9 @@ class TradingContractForm(forms.ModelForm):
             .select_related("participant")
             .order_by("name")
         )
+        if self.instance.pk and not self.is_bound:
+            self.initial["total_contract_kg"] = self.instance.total_contract_bags
+            self.initial["assigned_to_revenda_kg"] = self.instance.assigned_to_revenda_bags
         if self.instance.pk and self.instance.ptax_rule:
             preset_ptax_values = {val for val, _ in self.PTAX_RULE_CHOICES if val != "other"}
             if self.instance.ptax_rule in preset_ptax_values:
@@ -587,6 +590,28 @@ class TradingContractForm(forms.ModelForm):
             if not cleaned_data.get("assignment_type"):
                 cleaned_data["assignment_type"] = (
                     TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER
+                )
+
+        if self.instance.pk:
+            assigned_kg = cleaned_data.get("assigned_to_revenda_kg")
+            allocated_total = (
+                self.instance.allocations.aggregate(total=Sum("allocated_kg"))[
+                    "total"
+                ]
+                or 0
+            )
+            min_allowed_kg = max(
+                allocated_total,
+                self.instance.delivered_physical_kg,
+                self.instance.settled_financial_kg,
+            )
+            if assigned_kg is not None and assigned_kg < min_allowed_kg:
+                self.add_error(
+                    "assigned_to_revenda_kg",
+                    _(
+                        "O volume cedido à revenda não pode ser menor que o volume já alocado, entregue ou liquidado (%(min_kg)s kg)."
+                    )
+                    % {"min_kg": min_allowed_kg},
                 )
         pricing_type = cleaned_data.get("pricing_type")
         currency = cleaned_data.get("currency")

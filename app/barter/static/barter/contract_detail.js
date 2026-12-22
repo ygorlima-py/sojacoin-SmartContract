@@ -239,4 +239,10 @@
             }
         },
     });
+
+    initFormModal({
+        modalId: "cancel-contract-modal",
+        openBtnId: "open-cancel-contract-modal-btn",
+        closeAttr: "data-close-cancel-contract-modal",
+    });
 })();

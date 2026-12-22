@@ -102,6 +102,7 @@ class BarterOrder(TimestampedModel):
     order_document = models.FileField(
         _("Documento do pedido (PDF ou foto)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     currency = models.CharField(
@@ -282,6 +283,7 @@ class CPR(TimestampedModel):
     signed_document = models.FileField(
         _("Documento assinado (PDF)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     document_hash = models.CharField(_("Hash do documento"), max_length=66, blank=True)
@@ -692,11 +694,13 @@ class TradingContract(TimestampedModel):
     ccv_document = models.FileField(
         _("Contrato CCV (PDF)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     assignment_document = models.FileField(
         _("Termo de cessão de crédito (PDF)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     status = models.CharField(
@@ -986,6 +990,7 @@ class TradingDelivery(TimestampedModel):
     romaneio_document = models.FileField(
         _("Documento comprobatório (PDF/Planilha/Imagem)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     nfe_number = models.CharField(_("Número da NF-e"), max_length=32, blank=True)
@@ -993,6 +998,7 @@ class TradingDelivery(TimestampedModel):
     nfe_document = models.FileField(
         _("Arquivo da NF-e (PDF/XML)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     notes = models.CharField(_("Observações"), max_length=500, blank=True)
@@ -1090,6 +1096,7 @@ class TradingSettlement(TimestampedModel):
     payment_proof = models.FileField(
         _("Comprovante de pagamento (PDF/Imagem)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     notes = models.TextField(_("Observações"), blank=True)
