@@ -2877,6 +2877,10 @@ class BarterViewTests(TestCase):
         self.assertEqual(form_initial["initial_bags"], Decimal("1000.00"))
         self.assertEqual(form_initial["delivery_warehouse"], warehouse.pk)
         self.assertEqual(form_initial["delivery_location"], warehouse.display_location)
+        self.assertContains(prefill_get, 'id="cpr-form"')
+        self.assertContains(prefill_get, 'id="cpr-signed-dropzone"')
+        self.assertContains(prefill_get, 'id="cpr-cert-dropzone"')
+        self.assertContains(prefill_get, 'id="cpr-registry-alert-box"')
 
         issue_day = timezone.localdate()
         due_day = issue_day + timedelta(days=120)
@@ -3056,6 +3060,26 @@ class BarterViewTests(TestCase):
         self.assertRedirects(cprf_post, cprf_detail_url)
         self.assertEqual(cprf.initial_kg, 0)
         self.assertEqual(cprf.reference_value, Decimal("25000.00"))
+
+        cprs_list_resp = self.client.get(
+            reverse("barter:cprs_list", kwargs={"company_id": self.company.pk})
+        )
+        self.assertEqual(cprs_list_resp.status_code, 200)
+        self.assertContains(cprs_list_resp, "CPR-2026-0194")
+        self.assertContains(cprs_list_resp, "B3-CPR-9988")
+        self.assertContains(cprs_list_resp, "CPR-F-2026-001")
+        self.assertContains(cprs_list_resp, "Pendentes de registro")
+
+        reg_detail_resp = self.client.get(detail_url)
+        self.assertContains(reg_detail_resp, "Endossada para Amaggi Exportações")
+        self.assertContains(reg_detail_resp, "B3-CPR-9988")
+        self.assertContains(reg_detail_resp, 'id="open-cancel-cpr-modal-btn"')
+        self.assertContains(reg_detail_resp, 'id="cancel-cpr-modal"')
+        self.assertContains(reg_detail_resp, 'id="cpr-attachment-form"')
+
+        cprf_detail_resp = self.client.get(cprf_detail_url)
+        self.assertContains(cprf_detail_resp, "Atenção jurídica")
+        self.assertContains(cprf_detail_resp, "Financeira (CPR-F)")
 
         # Cancel unsettled CPR succeeds and blocks subsequent editing
         cprf_cancel_url = reverse(

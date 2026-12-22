@@ -1,26 +1,389 @@
 {% extends "base.html" %}
-{% block title %}Nova CPR — SojaCoin{% endblock %}
-{% block page_title %}Nova CPR Física{% endblock %}
+{% load static %}
+{% block title %}{% if form.instance.pk %}Editar CPR {{ form.instance.cpr_number }}{% else %}Nova CPR{% endif %} — SojaCoin{% endblock %}
+{% block page_title %}{% if form.instance.pk %}Editar CPR {{ form.instance.cpr_number }}{% else %}Cadastrar CPR (Garantia){% endif %}{% endblock %}
+{% block page_subtitle %}
+    <p class="text-xs text-[#5C685E]">
+        {% if form.instance.pk %}
+            Atualize status formal, registro em B3/CERC/CRDC, endosso e documentos da cédula.
+        {% else %}
+            Registre uma CPR física ou financeira vinculando pedidos de barter; os dados do pedido/CCV são herdados automaticamente.
+        {% endif %}
+    </p>
+{% endblock %}
+
+{% block header_actions %}
+    {% if form.instance.pk %}
+        <a href="{% url 'barter:cpr_detail' company_id=company.pk cpr_id=form.instance.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">Voltar</a>
+    {% else %}
+        <a href="{% url 'barter:cprs_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">Voltar</a>
+    {% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="mx-auto max-w-3xl rounded-xl border border-[#E2E5DE] bg-white p-6 shadow-xs">
+<div class="mx-auto max-w-6xl">
     {% include "barter/_form_errors.html" %}
-    <form method="post" enctype="multipart/form-data" class="space-y-5">
+    <form id="cpr-form"
+          method="post"
+          enctype="multipart/form-data"
+          class="space-y-5"
+          data-is-edit="{% if form.instance.pk %}1{% else %}0{% endif %}"
+          data-default-creditor="{{ company_default_creditor }}"
+          data-modality-id="{{ form.modality.id_for_label }}"
+          data-participant-id="{{ form.participant.id_for_label }}"
+          data-issuer-name-id="{{ form.issuer_name.id_for_label }}"
+          data-issuer-doc-id="{{ form.issuer_document.id_for_label }}"
+          data-creditor-type-id="{{ form.original_creditor_type.id_for_label }}"
+          data-creditor-name-id="{{ form.original_creditor_name.id_for_label }}"
+          data-holder-status-id="{{ form.holder_status.id_for_label }}"
+          data-endorsed-to-id="{{ form.endorsed_to_name.id_for_label }}"
+          data-crop-year-id="{{ form.crop_year.id_for_label }}"
+          data-bags-id="{{ form.initial_bags.id_for_label }}"
+          data-kg-id="{{ form.initial_kg.id_for_label }}"
+          data-currency-id="{{ form.currency.id_for_label }}"
+          data-ref-value-id="{{ form.reference_value.id_for_label }}"
+          data-delivery-unit-id="{{ form.delivery_unit.id_for_label }}"
+          data-delivery-wh-id="{{ form.delivery_warehouse.id_for_label }}"
+          data-delivery-loc-id="{{ form.delivery_location.id_for_label }}"
+          data-reg-status-id="{{ form.registration_status.id_for_label }}"
+          data-reg-entity-id="{{ form.registry_entity.id_for_label }}"
+          data-signed-doc-id="{{ form.signed_document.id_for_label }}"
+          data-cert-doc-id="{{ form.registration_certificate.id_for_label }}">
         {% csrf_token %}
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {% for field in form %}
-                <div class="{% if field.name == orders or field.name == signed_document %}sm:col-span-2{% endif %}">
-                    <label for="{{ field.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ field.label }}</label>
-                    {{ field }}
-                    {% if field.errors %}
-                        <p class="mt-1 text-xs text-red-600">{{ field.errors|join:", " }}</p>
+        {{ form.initial_kg }}
+
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+            <!-- Coluna Esquerda: Dados da CPR -->
+            <div class="space-y-5 lg:col-span-7">
+                <!-- Seção 1: Identificação, Pedidos e Partes -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-file-signature text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">1. Dados da CPR e Partes</h2>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.cpr_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.cpr_number.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.cpr_number }}
+                            {% if form.cpr_number.errors %}<p class="mt-1 text-xs text-red-600">{{ form.cpr_number.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.modality.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.modality.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.modality }}
+                            {% if form.modality.errors %}<p class="mt-1 text-xs text-red-600">{{ form.modality.errors|join:", " }}</p>{% endif %}
+                        </div>
+
+                        <div>
+                            <label for="{{ form.participant.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.participant.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.participant }}
+                            {% if form.participant.errors %}<p class="mt-1 text-xs text-red-600">{{ form.participant.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.priority.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.priority.label }}
+                            </label>
+                            {{ form.priority }}
+                            <p class="mt-1 text-[11px] text-[#8A948B]">Menor número recebe baixa primeiro (1 = prioritária).</p>
+                            {% if form.priority.errors %}<p class="mt-1 text-xs text-red-600">{{ form.priority.errors|join:", " }}</p>{% endif %}
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <div class="mb-1 flex items-center justify-between gap-2">
+                                <label class="block text-xs font-semibold text-[#17211A]">
+                                    {{ form.orders.label }} <span class="text-[11px] font-normal text-[#8A948B]">(opcional · herda safra, sacas e local)</span>
+                                </label>
+                            </div>
+                            <div id="cpr-orders-box" class="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-[#E2E5DE] bg-white p-3">
+                                <p id="cpr-orders-select-producer-msg" class="text-xs text-[#8A948B]">
+                                    Selecione o produtor acima para exibir os pedidos disponíveis para vínculo.
+                                </p>
+                                <p id="cpr-orders-no-orders-msg" class="hidden text-xs text-[#8A948B]">
+                                    Nenhum pedido em barter ativo encontrado para este produtor.
+                                </p>
+                                {% for checkbox in form.orders %}
+                                    <label for="{{ checkbox.id_for_label }}" data-cpr-order-option class="hidden cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-xs text-[#17211A] hover:bg-[#F9FAF7]">
+                                        {{ checkbox.tag }}
+                                        <span>{{ checkbox.choice_label }}</span>
+                                    </label>
+                                {% endfor %}
+                            </div>
+                            {% if form.orders.errors %}<p class="mt-1 text-xs text-red-600">{{ form.orders.errors|join:", " }}</p>{% endif %}
+                        </div>
+
+                        <!-- Emitente (editável para grupo familiar) -->
+                        <div>
+                            <label for="{{ form.issuer_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.issuer_name.label }} <span class="text-[11px] font-normal text-[#8A948B]">(editável p/ grupo familiar)</span>
+                            </label>
+                            {{ form.issuer_name }}
+                            {% if form.issuer_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.issuer_name.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.issuer_document.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.issuer_document.label }}
+                            </label>
+                            {{ form.issuer_document }}
+                            {% if form.issuer_document.errors %}<p class="mt-1 text-xs text-red-600">{{ form.issuer_document.errors|join:", " }}</p>{% endif %}
+                        </div>
+
+                        <!-- Credor Original e Endosso -->
+                        <div>
+                            <label for="{{ form.original_creditor_type.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.original_creditor_type.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.original_creditor_type }}
+                            {% if form.original_creditor_type.errors %}<p class="mt-1 text-xs text-red-600">{{ form.original_creditor_type.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.original_creditor_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.original_creditor_name.label }}
+                            </label>
+                            {{ form.original_creditor_name }}
+                            {% if form.original_creditor_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.original_creditor_name.errors|join:", " }}</p>{% endif %}
+                        </div>
+
+                        <div>
+                            <label for="{{ form.holder_status.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.holder_status.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.holder_status }}
+                            {% if form.holder_status.errors %}<p class="mt-1 text-xs text-red-600">{{ form.holder_status.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div id="endorsed-to-wrapper" class="{% if form.holder_status.value != 'endorsed' and not form.endorsed_to_name.errors %}hidden{% endif %}">
+                            <label for="{{ form.endorsed_to_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.endorsed_to_name.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.endorsed_to_name }}
+                            {% if form.endorsed_to_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.endorsed_to_name.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Seção 2: Cultura, Volume, Prazos e Local de Entrega -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-seedling text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">2. Cultura, Volume, Prazos e Entrega</h2>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.commodity.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.commodity.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.commodity }}
+                            {% if form.commodity.errors %}<p class="mt-1 text-xs text-red-600">{{ form.commodity.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.crop_year.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.crop_year.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.crop_year }}
+                            {% if form.crop_year.errors %}<p class="mt-1 text-xs text-red-600">{{ form.crop_year.errors|join:", " }}</p>{% endif %}
+                        </div>
+
+                        <div>
+                            <label for="{{ form.issue_date.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.issue_date.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.issue_date }}
+                            {% if form.issue_date.errors %}<p class="mt-1 text-xs text-red-600">{{ form.issue_date.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.due_date.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.due_date.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.due_date }}
+                            {% if form.due_date.errors %}<p class="mt-1 text-xs text-red-600">{{ form.due_date.errors|join:", " }}</p>{% endif %}
+                        </div>
+
+                        <div>
+                            <label for="{{ form.initial_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.initial_bags.label }} <span id="cpr-bags-required-mark" class="text-red-600">*</span>
+                            </label>
+                            {{ form.initial_bags }}
+                            <div class="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-[#E2E5DE] bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#5C685E]">
+                                <i class="fa-solid fa-scale-balanced text-[10px] text-[#3B473E]" aria-hidden="true"></i>
+                                <span><strong id="cpr-kg-output" class="text-[#17211A]">0 kg</strong> (× 60)</span>
+                            </div>
+                            {% if form.initial_bags.errors %}<p class="mt-1 text-xs text-red-600">{{ form.initial_bags.errors|join:", " }}</p>{% endif %}
+                            {% if form.initial_kg.errors %}<p class="mt-1 text-xs text-red-600">{{ form.initial_kg.errors|join:", " }}</p>{% endif %}
+                        </div>
+
+                        <div>
+                            <label for="{{ form.currency.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.currency.label }}
+                            </label>
+                            {{ form.currency }}
+                            {% if form.currency.errors %}<p class="mt-1 text-xs text-red-600">{{ form.currency.errors|join:", " }}</p>{% endif %}
+                        </div>
+
+                        <div id="cprf-fields-wrapper" class="sm:col-span-2 grid grid-cols-1 gap-3.5 rounded-lg border border-[#E2E5DE] bg-white p-3.5 sm:grid-cols-2">
+                            <div>
+                                <label for="{{ form.reference_value.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                    {{ form.reference_value.label }} <span id="cprf-ref-required-mark" class="hidden text-red-600">*</span>
+                                </label>
+                                {{ form.reference_value }}
+                                <p class="mt-1 text-[11px] text-[#8A948B]">Obrigatório na CPR Financeira (CPR-F); opcional como referência na Física.</p>
+                                {% if form.reference_value.errors %}<p class="mt-1 text-xs text-red-600">{{ form.reference_value.errors|join:", " }}</p>{% endif %}
+                            </div>
+                            <div>
+                                <label for="{{ form.financial_index.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                    {{ form.financial_index.label }}
+                                </label>
+                                {{ form.financial_index }}
+                                {% if form.financial_index.errors %}<p class="mt-1 text-xs text-red-600">{{ form.financial_index.errors|join:", " }}</p>{% endif %}
+                            </div>
+                        </div>
+
+                        <div>
+                            <label for="{{ form.delivery_warehouse.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.delivery_warehouse.label }} <span class="text-[11px] font-normal text-[#8A948B]">(opcional)</span>
+                            </label>
+                            {{ form.delivery_warehouse }}
+                            {% if form.delivery_warehouse.errors %}<p class="mt-1 text-xs text-red-600">{{ form.delivery_warehouse.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.delivery_unit.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.delivery_unit.label }} <span class="text-[11px] font-normal text-[#8A948B]">(opcional)</span>
+                            </label>
+                            {{ form.delivery_unit }}
+                            {% if form.delivery_unit.errors %}<p class="mt-1 text-xs text-red-600">{{ form.delivery_unit.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="{{ form.delivery_location.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.delivery_location.label }}
+                            </label>
+                            {{ form.delivery_location }}
+                            {% if form.delivery_location.errors %}<p class="mt-1 text-xs text-red-600">{{ form.delivery_location.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Coluna Direita: Resumo + Registro, Status e Anexos -->
+            <div class="space-y-5 lg:col-span-5">
+                <!-- Resumo dinâmico -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
+                    <div class="mb-3 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-shield-halved text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">3. Resumo da Garantia</h2>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <div class="rounded-lg border border-[#E2E5DE] bg-white px-3 py-2.5">
+                            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Modalidade</div>
+                            <div id="summary-cpr-modality" class="mt-1 text-xs font-semibold text-[#17211A]">Física</div>
+                        </div>
+                        <div class="rounded-lg border border-[#E2E5DE] bg-white px-3 py-2.5">
+                            <div class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Volume / Valor</div>
+                            <div id="summary-cpr-volume" class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">0,00 sc (0 kg)</div>
+                        </div>
+                    </div>
+
+                    <div id="cpr-registry-alert-box" class="mt-3 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900">
+                        <i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-600" aria-hidden="true"></i>
+                        <span>
+                            <strong>CPR ainda não registrada:</strong> mantenha este acompanhamento até formalizar na B3, CERC ou CRDC para validade contra terceiros (Lei 8.929/94).
+                        </span>
+                    </div>
+                </section>
+
+                <!-- Seção 4: Registro, Status Formal e Anexos -->
+                <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs space-y-4">
+                    <div class="flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
+                        <i class="fa-solid fa-stamp text-sm text-[#3B473E]" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-[#17211A]">4. Registro, Status Formal e Anexos</h2>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.registration_status.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.registration_status.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.registration_status }}
+                            {% if form.registration_status.errors %}<p class="mt-1 text-xs text-red-600">{{ form.registration_status.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.registry_entity.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.registry_entity.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.registry_entity }}
+                            {% if form.registry_entity.errors %}<p class="mt-1 text-xs text-red-600">{{ form.registry_entity.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+
+                    <div id="registry-details-wrapper" class="{% if form.registration_status.value != 'registered' and not form.registry_asset_code.errors and not form.registered_at.errors %}hidden{% endif %} grid grid-cols-1 gap-3.5 rounded-lg border border-[#E2E5DE] bg-white p-3.5 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ form.registry_asset_code.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.registry_asset_code.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.registry_asset_code }}
+                            {% if form.registry_asset_code.errors %}<p class="mt-1 text-xs text-red-600">{{ form.registry_asset_code.errors|join:", " }}</p>{% endif %}
+                        </div>
+                        <div>
+                            <label for="{{ form.registered_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                {{ form.registered_at.label }} <span class="text-red-600">*</span>
+                            </label>
+                            {{ form.registered_at }}
+                            {% if form.registered_at.errors %}<p class="mt-1 text-xs text-red-600">{{ form.registered_at.errors|join:", " }}</p>{% endif %}
+                        </div>
+                    </div>
+
+                    <!-- Dropzone 1: CPR Assinada -->
+                    <div id="signed-doc-section" class="space-y-1.5">
+                        <p id="signed-doc-status-hint" class="text-[11px] text-[#5C685E]">
+                            Opcional enquanto <strong>Aguardando assinatura</strong>; obrigatório ao marcar como <strong>Assinada</strong> ou <strong>Registrada</strong>.
+                        </p>
+                        {% include "barter/_dropzone_field.html" with field=form.signed_document prefix="cpr-signed" title="Arraste o PDF da CPR assinada aqui" hint="(somente PDF)" aria_label="Anexar PDF da CPR assinada" %}
+                        {% if form.instance.pk and form.instance.signed_document %}
+                            <p class="text-xs text-[#5C685E]">
+                                Arquivo atual:
+                                <a href="{% url 'barter:cpr_document' company_id=company.pk cpr_id=form.instance.pk doc_kind='signed' %}" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#1E6B3C] hover:underline">
+                                    abrir CPR assinada
+                                </a>
+                            </p>
+                        {% endif %}
+                    </div>
+
+                    <!-- Dropzone 2: Certificado de Registro -->
+                    <div id="certificate-doc-section" class="{% if form.registration_status.value != 'registered' and not form.registration_certificate.errors %}hidden{% endif %} space-y-1.5">
+                        {% include "barter/_dropzone_field.html" with field=form.registration_certificate prefix="cpr-cert" title="Arraste o Certificado de Registro (B3/CERC/CRDC)" hint="(obrigatório quando Registrada · PDF)" aria_label="Anexar Certificado de Registro em PDF" %}
+                        {% if form.instance.pk and form.instance.registration_certificate %}
+                            <p class="text-xs text-[#5C685E]">
+                                Arquivo atual:
+                                <a href="{% url 'barter:cpr_document' company_id=company.pk cpr_id=form.instance.pk doc_kind='certificate' %}" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#1E6B3C] hover:underline">
+                                    abrir Certificado de Registro
+                                </a>
+                            </p>
+                        {% endif %}
+                    </div>
+                </section>
+
+                <div class="flex items-center justify-end gap-3 pt-1">
+                    {% if form.instance.pk %}
+                        <a href="{% url 'barter:cpr_detail' company_id=company.pk cpr_id=form.instance.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5C685E] transition hover:bg-[#F9FAF7]">Cancelar</a>
+                    {% else %}
+                        <a href="{% url 'barter:cprs_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5C685E] transition hover:bg-[#F9FAF7]">Cancelar</a>
                     {% endif %}
+                    <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
+                        {% if form.instance.pk %}Atualizar CPR{% else %}Salvar CPR{% endif %}
+                    </button>
                 </div>
-            {% endfor %}
-        </div>
-        <div class="flex items-center justify-end gap-3 border-t border-[#E2E5DE] pt-4">
-            <a href="{% url 'barter:cprs_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] px-4 py-2 text-xs font-semibold text-[#5C685E]">Cancelar</a>
-            <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white">Salvar CPR</button>
+            </div>
         </div>
     </form>
 </div>
+
+{{ order_metadata_map|json_script:"cpr-order-metadata" }}
+{{ participant_name_map|json_script:"cpr-participant-names" }}
+<script src="{% static 'barter/utils.js' %}" defer></script>
+<script src="{% static 'barter/cpr_form.js' %}" defer></script>
 {% endblock %}

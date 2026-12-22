@@ -322,7 +322,7 @@ class CPR(TimestampedModel):
         Participant,
         on_delete=models.PROTECT,
         related_name="cprs",
-        verbose_name=_("Produtor vinculado (Cliente)"),
+        verbose_name=_("Produtor (Cliente)"),
     )
     orders = models.ManyToManyField(
         BarterOrder,
