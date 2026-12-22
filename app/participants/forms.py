@@ -5,12 +5,10 @@ from __future__ import annotations
 from typing import Any
 
 from django import forms
-from django.core.files.uploadedfile import UploadedFile
 from django.utils.translation import gettext_lazy as _
 
 from utils.identifiers import is_valid_wallet_address, normalize_wallet_address
 
-from .documents import read_valid_participant_terms_pdf
 from .models import Participant
 
 
@@ -22,15 +20,11 @@ INPUT_CLASSES = (
 
 
 class ParticipantForm(forms.ModelForm):
-    """Collect only the participant identity fields supplied by a company user."""
+    """Collect participant identity fields supplied by a company user."""
 
-    terms_document_id = forms.IntegerField(
-        required=False,
-        widget=forms.HiddenInput,
-    )
     email = forms.EmailField(
         label=_("E-mail do participante"),
-        required=True,
+        required=False,
         widget=forms.EmailInput(attrs={"autocomplete": "email"}),
     )
 
@@ -43,8 +37,8 @@ class ParticipantForm(forms.ModelForm):
             "wallet_address": "Carteira pública do participante",
         }
         help_texts = {
-            "email": "O link de aceite será enviado para este endereço.",
-            "wallet_address": "Informe o endereço público. Nunca informe uma chave privada.",
+            "email": "Opcional. E-mail de contato do participante.",
+            "wallet_address": "Opcional. Informe o endereço público EVM (0x...) caso utilize carteira.",
         }
 
     def __init__(self, *args: Any, company_id: int, **kwargs: Any) -> None:
@@ -70,7 +64,7 @@ class ParticipantForm(forms.ModelForm):
         )
 
     def clean_name(self) -> str:
-        """Trim the participant display name before it becomes immutable history."""
+        """Trim and require the participant display name."""
 
         name = (self.cleaned_data.get("name") or "").strip()
         if not name:
@@ -78,14 +72,17 @@ class ParticipantForm(forms.ModelForm):
         return name
 
     def clean_email(self) -> str:
-        """Normalize the participant's delivery address for later link messages."""
+        """Normalize the participant contact email when provided."""
 
-        return self.cleaned_data["email"].strip().casefold()
+        return (self.cleaned_data.get("email") or "").strip().casefold()
 
     def clean_wallet_address(self) -> str:
-        """Normalize EVM addresses and reject duplicates for this company."""
+        """Validate and deduplicate optional EVM wallet addresses within the company."""
 
-        address = normalize_wallet_address(self.cleaned_data.get("wallet_address", ""))
+        raw = (self.cleaned_data.get("wallet_address") or "").strip()
+        if not raw:
+            return ""
+        address = normalize_wallet_address(raw)
         if not is_valid_wallet_address(address):
             raise forms.ValidationError("Informe uma carteira EVM válida, iniciada por 0x.")
         duplicates = Participant.objects.filter(
@@ -99,29 +96,3 @@ class ParticipantForm(forms.ModelForm):
                 "Esta carteira já está cadastrada nesta empresa."
             )
         return address
-
-
-class ParticipantTermsDocumentUploadForm(forms.Form):
-    """Accept a company-approved PDF and an explicit publication confirmation."""
-
-    pdf_file = forms.FileField(
-        label="PDF dos termos",
-        widget=forms.FileInput(
-            attrs={
-                "accept": "application/pdf,.pdf",
-                "class": "absolute inset-0 h-full w-full cursor-pointer opacity-0",
-                "aria-describedby": "terms-file-description",
-            }
-        ),
-    )
-    company_approval_confirmed = forms.BooleanField(
-        label="Confirmo que a empresa aprovou este PDF para uso com seus participantes.",
-        required=True,
-    )
-
-    def clean_pdf_file(self) -> UploadedFile:
-        """Reject non-PDF, oversized or structurally invalid uploads."""
-
-        uploaded_file: UploadedFile = self.cleaned_data["pdf_file"]
-        read_valid_participant_terms_pdf(uploaded_file)
-        return uploaded_file
