@@ -758,12 +758,24 @@ class TradingContract(TimestampedModel):
         return kg_to_bags(self.assigned_to_revenda_kg)
 
     @property
+    def delivered_physical_bags(self) -> Decimal:
+        return kg_to_bags(self.delivered_physical_kg)
+
+    @property
+    def settled_financial_bags(self) -> Decimal:
+        return kg_to_bags(self.settled_financial_kg)
+
+    @property
     def pending_physical_kg(self) -> int:
         return max(0, self.assigned_to_revenda_kg - self.delivered_physical_kg)
 
     @property
     def pending_financial_kg(self) -> int:
         return max(0, self.assigned_to_revenda_kg - self.settled_financial_kg)
+
+    @property
+    def pending_financial_bags(self) -> Decimal:
+        return kg_to_bags(self.pending_financial_kg)
 
     @property
     def producer_surplus_kg(self) -> int:

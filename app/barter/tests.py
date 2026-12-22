@@ -2109,6 +2109,8 @@ class BarterViewTests(TestCase):
         self.assertEqual(contract.delivered_physical_kg, 24_000)
         self.assertEqual(contract.status, TradingContract.Status.PARTIAL_DELIVERY)
         self.assertEqual(order.delivered_physical_kg, 24_000)
+        kpi_resp = self.client.get(detail_url)
+        self.assertContains(kpi_resp, "400,00 sc")
 
         # Cross-company GET/POST are rejected
         other_edit_url = reverse(
@@ -2252,6 +2254,8 @@ class BarterViewTests(TestCase):
         self.assertEqual(contract.delivered_physical_kg, 24_000)
         self.assertEqual(contract.status, TradingContract.Status.PARTIAL_DELIVERY)
         self.assertEqual(order.delivered_physical_kg, 24_000)
+        kpi_resp = self.client.get(detail_url)
+        self.assertContains(kpi_resp, "400,00 sc")
 
     def test_contract_settlement_modal_bags_and_drag_and_drop_proof(self) -> None:
         self.client.force_login(self.user)
@@ -2561,6 +2565,10 @@ class BarterViewTests(TestCase):
         self.assertEqual(order.status, BarterOrder.Status.PARTIAL_DELIVERY)
         self.assertEqual(cpr.settled_kg, 30_000)
         self.assertEqual(cpr.status, CPR.Status.PARTIAL)
+        after_edit_page = self.client.get(detail_url)
+        self.assertContains(after_edit_page, "500,00 sc")
+        self.assertContains(after_edit_page, "Falta receber: 30000 kg")
+        self.assertContains(after_edit_page, "Falta receber: 500,00 sc")
 
         # Delete confirmation modal GET shows Portuguese prompt + Cancelar + Confirmar
         confirm_modal = self.client.get(set_delete_url, HTTP_HX_REQUEST="true")

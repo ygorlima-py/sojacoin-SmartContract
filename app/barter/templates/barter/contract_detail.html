@@ -107,6 +107,7 @@
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
             <div class="text-xs font-medium text-[#5C685E]">Entregue na balança</div>
             <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ contract.delivered_physical_kg }} kg</div>
+            <div class="text-xs tabular-nums text-[#8A948B]">{{ contract.delivered_physical_bags|floatformat:"2g" }} sc</div>
             <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
                 <div class="h-full rounded-full bg-sky-600" style="width: {{ physical_pct }}%"></div>
             </div>
@@ -117,10 +118,12 @@
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
             <div class="text-xs font-medium text-[#5C685E]">Liquidado (TED/PIX)</div>
             <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ contract.settled_financial_kg }} kg</div>
+            <div class="text-xs tabular-nums text-[#8A948B]">{{ contract.settled_financial_bags|floatformat:"2g" }} sc</div>
             <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
                 <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ financial_pct }}%"></div>
             </div>
             <div class="mt-1 text-[11px] tabular-nums text-[#8A948B]">Falta receber: {{ contract.pending_financial_kg }} kg</div>
+            <div class="mt-0.5 text-[11px] tabular-nums text-[#8A948B]">Falta receber: {{ contract.pending_financial_bags|floatformat:"2g" }} sc</div>
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
             <div class="text-xs font-medium text-[#5C685E]">Modalidade, preço e retenções</div>
