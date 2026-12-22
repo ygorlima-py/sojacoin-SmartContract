@@ -1685,9 +1685,14 @@ class _CPRFormMixin(ActiveCompanyRequiredMixin):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
         ctx["order_metadata_map"] = build_cpr_order_metadata_map(self.company)
+        participants = list(
+            Participant.objects.filter(company=self.company).only("id", "name", "document")
+        )
         ctx["participant_name_map"] = {
-            str(p.pk): p.name
-            for p in Participant.objects.filter(company=self.company).only("id", "name")
+            str(p.pk): p.name for p in participants
+        }
+        ctx["participant_document_map"] = {
+            str(p.pk): p.formatted_document for p in participants
         }
         ctx["company_default_creditor"] = (
             self.company.trade_name or self.company.legal_name

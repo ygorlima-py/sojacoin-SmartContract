@@ -384,6 +384,7 @@
 
 {{ order_metadata_map|json_script:"cpr-order-metadata" }}
 {{ participant_name_map|json_script:"cpr-participant-names" }}
+{{ participant_document_map|json_script:"cpr-participant-documents" }}
 <script src="{% static 'barter/utils.js' %}" defer></script>
 <script src="{% static 'barter/cpr_form.js' %}" defer></script>
 {% endblock %}

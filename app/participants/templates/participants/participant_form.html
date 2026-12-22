@@ -102,6 +102,7 @@
                                 {{ form.postal_code.label }} <span class="text-red-600">*</span>
                             </label>
                             {{ form.postal_code }}
+                            <p id="participant-postal-status" class="mt-1 hidden text-[11px] text-[#5C685E]" aria-live="polite"></p>
                             {% if form.postal_code.errors %}<p class="mt-1 text-xs text-red-600">{{ form.postal_code.errors|join:", " }}</p>{% endif %}
                         </div>
                         <div class="sm:col-span-9">

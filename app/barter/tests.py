@@ -2867,17 +2867,21 @@ class BarterViewTests(TestCase):
             allocated_kg=60_000,
         )
 
-        # GET /cprs/new/?order=<id> inherits producer, crop_year, bags, and CCV delivery warehouse
+        # GET /cprs/new/?order=<id> inherits producer, document, crop_year, bags, and CCV delivery warehouse
+        self.participant.document = "52998224725"
+        self.participant.save()
         create_url = reverse("barter:cpr_create", kwargs={"company_id": self.company.pk})
         prefill_get = self.client.get(f"{create_url}?order={order.pk}")
         self.assertEqual(prefill_get.status_code, 200)
         form_initial = prefill_get.context["form"].initial
         self.assertEqual(form_initial["participant"], self.participant.pk)
+        self.assertEqual(form_initial["issuer_document"], "529.982.247-25")
         self.assertEqual(form_initial["crop_year"], "2026/2027")
         self.assertEqual(form_initial["initial_bags"], Decimal("1000.00"))
         self.assertEqual(form_initial["delivery_warehouse"], warehouse.pk)
         self.assertEqual(form_initial["delivery_location"], warehouse.display_location)
         self.assertContains(prefill_get, 'id="cpr-form"')
+        self.assertContains(prefill_get, 'id="cpr-participant-documents"')
         self.assertContains(prefill_get, 'id="cpr-signed-dropzone"')
         self.assertContains(prefill_get, 'id="cpr-cert-dropzone"')
         self.assertContains(prefill_get, 'id="cpr-registry-alert-box"')

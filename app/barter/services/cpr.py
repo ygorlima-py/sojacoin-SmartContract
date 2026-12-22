@@ -161,6 +161,7 @@ def resolve_order_cpr_defaults(
     return {
         "participant_id": str(order.participant_id),
         "participant_name": order.participant.name,
+        "participant_document": order.participant.formatted_document,
         "crop_year": order.crop_year,
         "currency": order.currency,
         "suggested_bags": str(kg_to_bags(order.pending_financial_kg or order.locked_kg)),

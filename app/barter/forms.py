@@ -1260,6 +1260,10 @@ class CPRForm(forms.ModelForm):
             )
             self.initial.setdefault("participant", initial_order.participant_id)
             self.initial.setdefault("issuer_name", defaults["participant_name"])
+            if defaults.get("participant_document"):
+                self.initial.setdefault(
+                    "issuer_document", defaults["participant_document"]
+                )
             self.initial.setdefault("crop_year", defaults["crop_year"])
             self.initial.setdefault("currency", defaults["currency"])
             self.initial.setdefault("orders", [initial_order.pk])
@@ -1287,6 +1291,11 @@ class CPRForm(forms.ModelForm):
                 self.initial.setdefault(
                     "issuer_name", initial_contract.participant.name
                 )
+                if initial_contract.participant.formatted_document:
+                    self.initial.setdefault(
+                        "issuer_document",
+                        initial_contract.participant.formatted_document,
+                    )
             self.initial.setdefault("crop_year", initial_contract.crop_year)
             self.initial.setdefault("currency", initial_contract.currency)
             if initial_contract.warehouse_id:

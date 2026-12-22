@@ -37,8 +37,10 @@
 
     const orderMetaScript = document.getElementById("cpr-order-metadata");
     const participantNamesScript = document.getElementById("cpr-participant-names");
+    const participantDocsScript = document.getElementById("cpr-participant-documents");
     const orderMetaMap = orderMetaScript ? JSON.parse(orderMetaScript.textContent || "{}") : {};
     const participantNames = participantNamesScript ? JSON.parse(participantNamesScript.textContent || "{}") : {};
+    const participantDocs = participantDocsScript ? JSON.parse(participantDocsScript.textContent || "{}") : {};
 
     let lastAutoParticipantId = participantEl ? participantEl.value : "";
     let lastAutoLocation = locEl ? locEl.value : "";
@@ -130,12 +132,21 @@
     }
 
     function syncIssuerFromParticipant() {
-        if (!participantEl || !issuerNameEl) return;
+        if (!participantEl) return;
         const pid = participantEl.value || "";
-        const prevName = participantNames[lastAutoParticipantId] || "";
-        const nextName = participantNames[pid] || "";
-        if (!issuerNameEl.value.trim() || issuerNameEl.value.trim() === prevName) {
-            issuerNameEl.value = nextName;
+        if (issuerNameEl) {
+            const prevName = participantNames[lastAutoParticipantId] || "";
+            const nextName = participantNames[pid] || "";
+            if (!issuerNameEl.value.trim() || issuerNameEl.value.trim() === prevName) {
+                issuerNameEl.value = nextName;
+            }
+        }
+        if (issuerDocEl) {
+            const prevDoc = participantDocs[lastAutoParticipantId] || "";
+            const nextDoc = participantDocs[pid] || "";
+            if (!issuerDocEl.value.trim() || issuerDocEl.value.trim() === prevDoc) {
+                issuerDocEl.value = nextDoc;
+            }
         }
         lastAutoParticipantId = pid;
     }

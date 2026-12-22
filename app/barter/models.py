@@ -503,6 +503,8 @@ class CPR(TimestampedModel):
                 )
             if not self.issuer_name:
                 self.issuer_name = self.participant.name
+            if not self.issuer_document and self.participant.document:
+                self.issuer_document = self.participant.document
 
         if self.original_creditor_type == self.CreditorType.REVENDA:
             if not self.original_creditor_name and self.company_id:
