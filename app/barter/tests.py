@@ -2678,6 +2678,7 @@ class BarterViewTests(TestCase):
             detail_resp, "Tem certeza que deseja cancelar este contrato?"
         )
         self.assertContains(detail_resp, cancel_url)
+        self.assertNotContains(detail_resp, "Contrato liquidado")
 
         # Edit GET prefills bags and preserves origin_farms checked
         edit_get = self.client.get(edit_url)
@@ -2776,4 +2777,31 @@ class BarterViewTests(TestCase):
         canceled_detail = self.client.get(detail_url)
         self.assertNotContains(canceled_detail, 'id="open-cancel-contract-modal-btn"')
         self.assertNotContains(canceled_detail, "Editar contrato")
+        self.assertNotContains(canceled_detail, "Contrato liquidado")
         self.assertRedirects(self.client.get(edit_url), detail_url)
+
+    def test_settled_contract_shows_liquidated_badge_in_header(self) -> None:
+        self.client.force_login(self.user)
+        contract = TradingContract.objects.create(
+            company=self.company,
+            participant=self.participant,
+            trading_name="Amaggi Exportações",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-SETTLED-01",
+            delivery_location="Cerejeiras - RO",
+            crop_year="2026/2027",
+            total_contract_kg=120_000,
+            assigned_to_revenda_kg=120_000,
+            settled_financial_kg=120_000,
+            status=TradingContract.Status.SETTLED,
+            price_per_bag=Decimal("120.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            created_by=self.user,
+        )
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        resp = self.client.get(detail_url)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Contrato liquidado")
