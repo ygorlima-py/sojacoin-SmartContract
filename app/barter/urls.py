@@ -16,6 +16,7 @@ from barter.views import (
     CPRDocumentDownloadView,
     CPRListView,
     CPRUpdateView,
+    ThirdPartyCreditorQuickCreateView,
     TradingCompanyCreateView,
     TradingCompanyDetailView,
     TradingCompanyListView,
@@ -151,6 +152,11 @@ urlpatterns = [
         "company/<int:company_id>/cprs/new/",
         CPRCreateView.as_view(),
         name="cpr_create",
+    ),
+    path(
+        "company/<int:company_id>/cprs/creditors/quick-create/",
+        ThirdPartyCreditorQuickCreateView.as_view(),
+        name="cpr_creditor_quick_create",
     ),
     path(
         "company/<int:company_id>/cprs/<int:cpr_id>/",

@@ -130,7 +130,7 @@
                             <div class="font-medium text-[#17211A]">{{ cpr.issuer_name|default:cpr.participant.name }}</div>
                             <div class="text-xs text-[#8A948B]">
                                 {% if cpr.formatted_issuer_document %}<span class="font-mono">{{ cpr.formatted_issuer_document }}</span> · {% endif %}
-                                Credor: {{ cpr.original_creditor_name|default:cpr.get_original_creditor_type_display }}
+                                Credor: {{ cpr.original_creditor_display }}
                             </div>
                         </td>
                         <td class="px-5 py-3.5 text-xs text-[#5C685E]">

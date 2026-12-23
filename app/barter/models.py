@@ -247,6 +247,102 @@ class BarterOrder(TimestampedModel):
         return f"Pedido {self.order_number} ({self.participant.name})"
 
 
+class ThirdPartyCreditor(TimestampedModel):
+    """External creditor (Trading, Cooperative, Bank, FII/FIDC, or Other) for CPR guarantees."""
+
+    class Category(models.TextChoices):
+        TRADING = "trading", _("Trading")
+        COOPERATIVE = "cooperative", _("Cooperativa")
+        BANK = "bank", _("Banco / Financeira")
+        FII_FIDC = "fii_fidc", _("FII / FIDC")
+        OTHER = "other", _("Outro")
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        related_name="third_party_creditors",
+        verbose_name=_("Empresa"),
+    )
+    category = models.CharField(
+        _("Tipo de credor"),
+        max_length=16,
+        choices=Category.choices,
+        default=Category.OTHER,
+    )
+    trading_company = models.ForeignKey(
+        "TradingCompany",
+        on_delete=models.SET_NULL,
+        related_name="cpr_creditors",
+        null=True,
+        blank=True,
+        verbose_name=_("Trading cadastrada"),
+    )
+    name = models.CharField(_("Nome / Razão Social"), max_length=200)
+    document = models.CharField(_("CPF/CNPJ"), max_length=18)
+    phone = models.CharField(_("Telefone / Contato"), max_length=40, blank=True)
+    email = models.EmailField(_("E-mail"), blank=True)
+    notes = models.TextField(_("Observações"), blank=True)
+    is_active = models.BooleanField(_("Ativo"), default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_third_party_creditors",
+        verbose_name=_("Criado por"),
+    )
+
+    class Meta:
+        ordering = ("name", "pk")
+        verbose_name = _("credor terceiro")
+        verbose_name_plural = _("credores terceiros")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "document"),
+                name="uniq_third_party_creditor_doc_per_company",
+            ),
+        ]
+
+    @property
+    def formatted_document(self) -> str:
+        return format_tax_document_display(self.document)
+
+    def clean(self) -> None:
+        super().clean()
+        self.phone = (self.phone or "").strip()
+        self.email = (self.email or "").strip()
+        self.notes = (self.notes or "").strip()
+
+        if self.category == self.Category.TRADING:
+            if not self.trading_company_id:
+                raise ValidationError(
+                    {"trading_company": _("Selecione uma trading cadastrada.")}
+                )
+            if self.trading_company.company_id != self.company_id:
+                raise ValidationError(
+                    {"trading_company": _("A trading deve pertencer à mesma empresa.")}
+                )
+            self.name = self.trading_company.name
+            self.document = self.trading_company.cnpj
+        else:
+            self.trading_company = None
+            self.name = (self.name or "").strip()
+            self.document = normalize_cnpj(self.document or "")
+            if not self.name:
+                raise ValidationError(
+                    {"name": _("Informe o nome ou razão social do credor.")}
+                )
+            if not self.document or not _is_valid_cpf_or_cnpj(self.document):
+                raise ValidationError(
+                    {"document": _("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.")}
+                )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.get_category_display()} · {self.formatted_document})"
+
+
 class CPR(TimestampedModel):
     """Physical or financial CPR guarantee backing one or more barter orders."""
 
@@ -255,9 +351,8 @@ class CPR(TimestampedModel):
         FINANCIAL = "financial", _("Financeira (CPR-F)")
 
     class CreditorType(models.TextChoices):
-        REVENDA = "revenda", _("Revenda")
-        TRADING = "trading", _("Trading")
-        COOPERATIVE = "cooperative", _("Cooperativa")
+        OWN_COMPANY = "own_company", _("Própria empresa")
+        THIRD_PARTY = "third_party", _("Outros")
 
     class HolderStatus(models.TextChoices):
         IN_PORTFOLIO = "in_portfolio", _("Em carteira")
@@ -316,7 +411,15 @@ class CPR(TimestampedModel):
         _("Credor original"),
         max_length=16,
         choices=CreditorType.choices,
-        default=CreditorType.REVENDA,
+        default=CreditorType.OWN_COMPANY,
+    )
+    original_creditor = models.ForeignKey(
+        ThirdPartyCreditor,
+        on_delete=models.PROTECT,
+        related_name="cprs",
+        null=True,
+        blank=True,
+        verbose_name=_("Credor (Terceiro)"),
     )
     original_creditor_name = models.CharField(
         _("Nome do credor original"), max_length=200, blank=True
@@ -449,6 +552,14 @@ class CPR(TimestampedModel):
         return format_tax_document_display(self.issuer_document)
 
     @property
+    def original_creditor_display(self) -> str:
+        if self.original_creditor_type == self.CreditorType.OWN_COMPANY and self.company_id:
+            return self.company.trade_name or self.company.legal_name
+        if self.original_creditor_id:
+            return self.original_creditor.name
+        return self.original_creditor_name or self.get_original_creditor_type_display()
+
+    @property
     def outstanding_kg(self) -> int:
         return max(0, (self.initial_kg or 0) - self.settled_kg)
 
@@ -506,15 +617,23 @@ class CPR(TimestampedModel):
             if not self.issuer_document and self.participant.document:
                 self.issuer_document = self.participant.document
 
-        if self.original_creditor_type == self.CreditorType.REVENDA:
-            if not self.original_creditor_name and self.company_id:
+        if self.original_creditor_type == self.CreditorType.OWN_COMPANY:
+            self.original_creditor = None
+            if self.company_id:
                 self.original_creditor_name = (
                     self.company.trade_name or self.company.legal_name
                 )
-        elif not self.original_creditor_name:
-            raise ValidationError(
-                {"original_creditor_name": _("Informe o nome do credor original.")}
-            )
+        else:
+            if self.original_creditor_id:
+                if self.original_creditor.company_id != self.company_id:
+                    raise ValidationError(
+                        {"original_creditor": _("O credor deve pertencer à mesma empresa.")}
+                    )
+                self.original_creditor_name = self.original_creditor.name
+            elif not self.original_creditor_name:
+                raise ValidationError(
+                    {"original_creditor": _("Selecione o credor terceiro.")}
+                )
 
         if self.holder_status == self.HolderStatus.ENDORSED:
             if not self.endorsed_to_name:

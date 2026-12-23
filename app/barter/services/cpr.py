@@ -14,6 +14,7 @@ from barter.models import (
     CPR,
     BarterOrder,
     CPRDocument,
+    ThirdPartyCreditor,
     TradingContract,
     kg_to_bags,
 )
@@ -264,3 +265,48 @@ def delete_cpr_document(*, cpr: CPR, document_id: Any) -> None:
         raise ValidationError(block_reason)
     doc = get_object_or_404(CPRDocument, pk=document_id, cpr=locked_cpr)
     doc.delete()
+
+
+@transaction.atomic
+def create_or_reuse_third_party_creditor(
+    *,
+    company: Company,
+    created_by: Any,
+    category: str,
+    trading_company: Any = None,
+    name: str = "",
+    document: str = "",
+    phone: str = "",
+    email: str = "",
+    notes: str = "",
+) -> ThirdPartyCreditor:
+    """Create a ThirdPartyCreditor or reuse an existing Trading-linked creditor for the company."""
+
+    if category == ThirdPartyCreditor.Category.TRADING and trading_company is not None:
+        existing = ThirdPartyCreditor.objects.filter(
+            company=company,
+            document=trading_company.cnpj,
+        ).first()
+        if existing is not None:
+            if existing.trading_company_id == trading_company.pk:
+                if not existing.is_active:
+                    existing.is_active = True
+                    existing.save(update_fields=["is_active", "updated_at"])
+                return existing
+            raise ValidationError(
+                {"trading_company": _("Já existe um credor cadastrado com o CNPJ desta trading.")}
+            )
+
+    creditor = ThirdPartyCreditor(
+        company=company,
+        category=category,
+        trading_company=trading_company,
+        name=name,
+        document=document,
+        phone=phone,
+        email=email,
+        notes=notes,
+        created_by=created_by,
+    )
+    creditor.save()
+    return creditor

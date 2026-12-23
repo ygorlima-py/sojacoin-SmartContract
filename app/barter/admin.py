@@ -5,12 +5,13 @@ from django.contrib import admin
 from barter.models import (
     CPR,
     BarterOrder,
+    OwnUnitOrderDelivery,
     SettlementCPRAllocation,
     SettlementOrderAllocation,
+    ThirdPartyCreditor,
     TradingContract,
     TradingContractAllocation,
     TradingDelivery,
-    OwnUnitOrderDelivery,
     TradingSettlement,
 )
 
@@ -46,6 +47,19 @@ class BarterOrderAdmin(admin.ModelAdmin):
     )
     list_filter = ("company", "status", "delivery_mode", "crop_year")
     search_fields = ("order_number", "participant__name", "crop_year")
+
+
+@admin.register(ThirdPartyCreditor)
+class ThirdPartyCreditorAdmin(admin.ModelAdmin):
+    list_display = (
+        "name",
+        "category",
+        "document",
+        "company",
+        "is_active",
+    )
+    list_filter = ("company", "category", "is_active")
+    search_fields = ("name", "document")
 
 
 @admin.register(CPR)

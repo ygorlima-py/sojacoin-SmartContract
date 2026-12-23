@@ -14,14 +14,14 @@
     };
 
     const isEdit = formEl.getAttribute("data-is-edit") === "1";
-    const defaultCreditor = formEl.getAttribute("data-default-creditor") || "";
 
     const modalityEl = byAttr("data-modality-id", "id_modality");
     const participantEl = byAttr("data-participant-id", "id_participant");
     const issuerNameEl = byAttr("data-issuer-name-id", "id_issuer_name");
     const issuerDocEl = byAttr("data-issuer-doc-id", "id_issuer_document");
     const creditorTypeEl = byAttr("data-creditor-type-id", "id_original_creditor_type");
-    const creditorNameEl = byAttr("data-creditor-name-id", "id_original_creditor_name");
+    const creditorSelectEl = byAttr("data-creditor-select-id", "id_original_creditor");
+    const thirdPartyWrapper = document.getElementById("cpr-third-party-wrapper");
     const holderStatusEl = byAttr("data-holder-status-id", "id_holder_status");
     const endorsedWrapper = document.getElementById("endorsed-to-wrapper");
     const cropYearEl = byAttr("data-crop-year-id", "id_crop_year");
@@ -156,11 +156,159 @@
         endorsedWrapper.classList.toggle("hidden", holderStatusEl.value !== "endorsed");
     }
 
-    function syncCreditorName() {
-        if (!creditorTypeEl || !creditorNameEl) return;
-        if (creditorTypeEl.value === "revenda" && !creditorNameEl.value.trim() && defaultCreditor) {
-            creditorNameEl.value = defaultCreditor;
+    function syncOriginalCreditorVisibility() {
+        if (!creditorTypeEl || !thirdPartyWrapper) return;
+        const isThirdParty = creditorTypeEl.value === "third_party";
+        thirdPartyWrapper.classList.toggle("hidden", !isThirdParty);
+        if (!isThirdParty && creditorSelectEl) {
+            creditorSelectEl.value = "";
         }
+    }
+
+    const quickCreditorModal = document.getElementById("quick-creditor-modal");
+    const openQuickCreditorBtn = document.getElementById("open-quick-creditor-btn");
+    const creditorCategoryEl = document.getElementById("quick-creditor-category");
+    const creditorTradingWrapper = document.getElementById("quick-creditor-trading-wrapper");
+    const creditorTradingSelectEl = document.getElementById("quick-creditor-trading-select");
+    const creditorManualWrapper = document.getElementById("quick-creditor-manual-wrapper");
+    const creditorNameInput = document.getElementById("quick-creditor-name");
+    const creditorDocInput = document.getElementById("quick-creditor-document");
+    const creditorPhoneInput = document.getElementById("quick-creditor-phone");
+    const creditorEmailInput = document.getElementById("quick-creditor-email");
+    const creditorNotesInput = document.getElementById("quick-creditor-notes");
+    const creditorErrorBox = document.getElementById("quick-creditor-error");
+    const saveQuickCreditorBtn = document.getElementById("save-quick-creditor-btn");
+
+    function toggleCreditorModal(open) {
+        if (!quickCreditorModal) return;
+        quickCreditorModal.classList.toggle("hidden", !open);
+        quickCreditorModal.classList.toggle("flex", open);
+    }
+
+    function syncQuickCreditorCategoryUI() {
+        if (!creditorCategoryEl) return;
+        const isTrading = creditorCategoryEl.value === "trading";
+        if (creditorTradingWrapper) creditorTradingWrapper.classList.toggle("hidden", !isTrading);
+        if (creditorManualWrapper) creditorManualWrapper.classList.toggle("hidden", isTrading);
+    }
+
+    function formatModalErrors(errors) {
+        if (!errors || typeof errors !== "object") return "Não foi possível salvar o credor.";
+        return Object.keys(errors).map(function (key) {
+            const val = errors[key];
+            return Array.isArray(val) ? val.join(" ") : String(val);
+        }).join(" ");
+    }
+
+    if (creditorDocInput) {
+        creditorDocInput.addEventListener("input", function () {
+            creditorDocInput.value = formatCpfOrCnpj(creditorDocInput.value);
+        });
+    }
+
+    if (creditorCategoryEl) {
+        creditorCategoryEl.addEventListener("change", syncQuickCreditorCategoryUI);
+    }
+
+    if (openQuickCreditorBtn && quickCreditorModal) {
+        openQuickCreditorBtn.addEventListener("click", function () {
+            if (creditorErrorBox) {
+                creditorErrorBox.textContent = "";
+                creditorErrorBox.classList.add("hidden");
+            }
+            if (creditorCategoryEl) creditorCategoryEl.value = "trading";
+            if (creditorTradingSelectEl) creditorTradingSelectEl.value = "";
+            if (creditorNameInput) creditorNameInput.value = "";
+            if (creditorDocInput) creditorDocInput.value = "";
+            if (creditorPhoneInput) creditorPhoneInput.value = "";
+            if (creditorEmailInput) creditorEmailInput.value = "";
+            if (creditorNotesInput) creditorNotesInput.value = "";
+            syncQuickCreditorCategoryUI();
+            toggleCreditorModal(true);
+            if (creditorCategoryEl) creditorCategoryEl.focus();
+        });
+
+        quickCreditorModal.querySelectorAll("[data-close-creditor-modal]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                toggleCreditorModal(false);
+            });
+        });
+
+        quickCreditorModal.addEventListener("click", function (e) {
+            if (e.target === quickCreditorModal) {
+                toggleCreditorModal(false);
+            }
+        });
+
+        document.addEventListener("keydown", function (e) {
+            if (e.key === "Escape" && !quickCreditorModal.classList.contains("hidden")) {
+                toggleCreditorModal(false);
+            }
+        });
+    }
+
+    if (saveQuickCreditorBtn) {
+        saveQuickCreditorBtn.addEventListener("click", async function () {
+            const url = formEl.getAttribute("data-creditor-quick-create-url");
+            if (!url) return;
+            const csrfInput = formEl.querySelector("input[name='csrfmiddlewaretoken']");
+            const csrfToken = csrfInput ? csrfInput.value : "";
+
+            const body = new URLSearchParams();
+            body.set("category", (creditorCategoryEl && creditorCategoryEl.value) || "");
+            body.set("trading_company", (creditorTradingSelectEl && creditorTradingSelectEl.value) || "");
+            body.set("name", (creditorNameInput && creditorNameInput.value) || "");
+            body.set("document", (creditorDocInput && creditorDocInput.value) || "");
+            body.set("phone", (creditorPhoneInput && creditorPhoneInput.value) || "");
+            body.set("email", (creditorEmailInput && creditorEmailInput.value) || "");
+            body.set("notes", (creditorNotesInput && creditorNotesInput.value) || "");
+
+            saveQuickCreditorBtn.disabled = true;
+            try {
+                const resp = await fetch(url, {
+                    method: "POST",
+                    headers: {
+                        "X-CSRFToken": csrfToken,
+                        "Content-Type": "application/x-www-form-urlencoded",
+                    },
+                    body: body.toString(),
+                });
+                const data = await resp.json();
+                if (!resp.ok || !data.ok) {
+                    if (creditorErrorBox) {
+                        creditorErrorBox.textContent = formatModalErrors(data.errors);
+                        creditorErrorBox.classList.remove("hidden");
+                    }
+                    return;
+                }
+                const creditor = data.creditor;
+                if (creditorSelectEl && creditor) {
+                    const valueStr = String(creditor.id);
+                    let existingOpt = Array.from(creditorSelectEl.options).find(function (opt) {
+                        return opt.value === valueStr;
+                    });
+                    if (!existingOpt) {
+                        existingOpt = document.createElement("option");
+                        existingOpt.value = valueStr;
+                        existingOpt.textContent = creditor.label;
+                        creditorSelectEl.appendChild(existingOpt);
+                    }
+                    creditorSelectEl.value = valueStr;
+                }
+                if (creditorTypeEl) {
+                    creditorTypeEl.value = "third_party";
+                    syncOriginalCreditorVisibility();
+                }
+                toggleCreditorModal(false);
+            } catch (_err) {
+                if (creditorErrorBox) {
+                    creditorErrorBox.textContent = "Erro de conexão ao cadastrar credor.";
+                    creditorErrorBox.classList.remove("hidden");
+                }
+            } finally {
+                saveQuickCreditorBtn.disabled = false;
+            }
+        });
     }
 
     function syncDeliveryLocation(selectEl) {
@@ -247,7 +395,7 @@
             filterOrderCheckboxes(true);
         });
     }
-    if (creditorTypeEl) creditorTypeEl.addEventListener("change", syncCreditorName);
+    if (creditorTypeEl) creditorTypeEl.addEventListener("change", syncOriginalCreditorVisibility);
     if (holderStatusEl) holderStatusEl.addEventListener("change", syncEndorsementVisibility);
     if (modalityEl) modalityEl.addEventListener("change", syncModalityUI);
     if (regStatusEl) regStatusEl.addEventListener("change", syncRegistrationUI);
@@ -277,6 +425,7 @@
     });
 
     filterOrderCheckboxes();
+    syncOriginalCreditorVisibility();
     syncEndorsementVisibility();
     syncModalityUI();
     syncRegistrationUI();

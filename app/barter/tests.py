@@ -20,6 +20,7 @@ from barter.models import (
     BarterOrder,
     CPRDocument,
     Currency,
+    ThirdPartyCreditor,
     TradingCompany,
     TradingContract,
     TradingContractAllocation,
@@ -2898,7 +2899,7 @@ class BarterViewTests(TestCase):
                 "participant": self.participant.pk,
                 "issuer_name": "Maria Macnamara (Grupo Familiar)",
                 "issuer_document": "52998224725",
-                "original_creditor_type": CPR.CreditorType.REVENDA,
+                "original_creditor_type": CPR.CreditorType.OWN_COMPANY,
                 "holder_status": CPR.HolderStatus.IN_PORTFOLIO,
                 "commodity": "Soja em grão",
                 "crop_year": "2026/2027",
@@ -2937,7 +2938,7 @@ class BarterViewTests(TestCase):
                 "participant": self.participant.pk,
                 "issuer_name": "Maria Macnamara (Grupo Familiar)",
                 "issuer_document": "529.982.247-25",
-                "original_creditor_type": CPR.CreditorType.REVENDA,
+                "original_creditor_type": CPR.CreditorType.OWN_COMPANY,
                 "holder_status": CPR.HolderStatus.IN_PORTFOLIO,
                 "commodity": "Soja em grão",
                 "crop_year": "2026/2027",
@@ -2970,7 +2971,7 @@ class BarterViewTests(TestCase):
                 "participant": self.participant.pk,
                 "issuer_name": "Maria Macnamara (Grupo Familiar)",
                 "issuer_document": "529.982.247-25",
-                "original_creditor_type": CPR.CreditorType.REVENDA,
+                "original_creditor_type": CPR.CreditorType.OWN_COMPANY,
                 "holder_status": CPR.HolderStatus.ENDORSED,
                 "endorsed_to_name": "Amaggi Exportações",
                 "commodity": "Soja em grão",
@@ -3035,6 +3036,48 @@ class BarterViewTests(TestCase):
         self.assertRedirects(del_resp, detail_url)
         self.assertFalse(cpr.documents.exists())
 
+        # Create a ThirdPartyCreditor via quick-create AJAX endpoint (Trading & Bank)
+        quick_url = reverse(
+            "barter:cpr_creditor_quick_create",
+            kwargs={"company_id": self.company.pk},
+        )
+        trading_cred_resp = self.client.post(
+            quick_url,
+            {
+                "category": ThirdPartyCreditor.Category.TRADING,
+                "trading_company": trading.pk,
+            },
+        )
+        self.assertEqual(trading_cred_resp.status_code, 201)
+        trading_cred_data = trading_cred_resp.json()
+        self.assertTrue(trading_cred_data["ok"])
+        self.assertEqual(trading_cred_data["creditor"]["name"], trading.name)
+
+        # Re-selecting the same TradingCompany reuses the existing ThirdPartyCreditor
+        trading_reuse_resp = self.client.post(
+            quick_url,
+            {
+                "category": ThirdPartyCreditor.Category.TRADING,
+                "trading_company": trading.pk,
+            },
+        )
+        self.assertEqual(trading_reuse_resp.status_code, 201)
+        self.assertEqual(
+            trading_reuse_resp.json()["creditor"]["id"],
+            trading_cred_data["creditor"]["id"],
+        )
+
+        bank_cred_resp = self.client.post(
+            quick_url,
+            {
+                "category": ThirdPartyCreditor.Category.BANK,
+                "name": "Banco Agro Fomento S.A.",
+                "document": "33.657.248/0001-89",
+            },
+        )
+        self.assertEqual(bank_cred_resp.status_code, 201)
+        bank_cred_id = bank_cred_resp.json()["creditor"]["id"]
+
         # Financial CPR-F allows 0 initial_kg when reference_value is provided
         cprf_post = self.client.post(
             create_url,
@@ -3042,8 +3085,8 @@ class BarterViewTests(TestCase):
                 "cpr_number": "CPR-F-2026-001",
                 "modality": CPR.Modality.FINANCIAL,
                 "participant": self.participant.pk,
-                "original_creditor_type": CPR.CreditorType.TRADING,
-                "original_creditor_name": "Bunge",
+                "original_creditor_type": CPR.CreditorType.THIRD_PARTY,
+                "original_creditor": bank_cred_id,
                 "holder_status": CPR.HolderStatus.IN_PORTFOLIO,
                 "commodity": "Soja em grão",
                 "crop_year": "2026/2027",

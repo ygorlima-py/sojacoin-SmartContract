@@ -16,6 +16,7 @@ from barter.models import (
     BarterOrder,
     CPRDocument,
     Currency,
+    ThirdPartyCreditor,
     TradingCompany,
     TradingContract,
     TradingContractAllocation,
@@ -25,7 +26,7 @@ from barter.models import (
 )
 from barter.services.cpr import resolve_order_cpr_defaults
 from companies.models import Company, Unit
-from utils.identifiers import is_valid_cnpj, normalize_cnpj
+from utils.identifiers import is_valid_cnpj, is_valid_cpf_or_cnpj, normalize_cnpj
 from geomonitoring.models import FarmProperty
 from participants.models import Participant
 
@@ -178,6 +179,7 @@ class BarterOrderForm(forms.ModelForm):
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 ),
             )
+
         self.fields["participant"].queryset = Participant.objects.filter(
             company=company
         ).order_by("name")
@@ -502,6 +504,7 @@ class TradingContractForm(forms.ModelForm):
             label=_("Safra"),
             choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
         )
+
         self.fields["participant"].queryset = Participant.objects.filter(
             company=company
         ).order_by("name")
@@ -1096,7 +1099,7 @@ class CPRForm(forms.ModelForm):
             "issuer_name",
             "issuer_document",
             "original_creditor_type",
-            "original_creditor_name",
+            "original_creditor",
             "holder_status",
             "endorsed_to_name",
             "commodity",
@@ -1130,13 +1133,9 @@ class CPRForm(forms.ModelForm):
                     "inputmode": "numeric",
                 }
             ),
-            "original_creditor_name": forms.TextInput(
-                attrs={"placeholder": "Nome do credor original"}
-            ),
             "endorsed_to_name": forms.TextInput(
                 attrs={"placeholder": "Ex.: Trading / Banco / Endossatário"}
             ),
-            "commodity": forms.TextInput(attrs={"placeholder": "Ex.: Soja em grão"}),
             "initial_kg": forms.HiddenInput(),
             "reference_value": forms.NumberInput(
                 attrs={"step": "0.01", "min": "0.01", "placeholder": "Ex.: 120000.00"}
@@ -1185,6 +1184,30 @@ class CPRForm(forms.ModelForm):
         ):
             self.fields[optional_defaulted].required = False
 
+        company_name = company.trade_name or company.legal_name
+        self.fields["original_creditor_type"] = forms.ChoiceField(
+            label=_("Credor original"),
+            choices=[
+                (CPR.CreditorType.OWN_COMPANY, company_name),
+                (CPR.CreditorType.THIRD_PARTY, _("Outros")),
+            ],
+            required=False,
+        )
+        creditor_filter = Q(is_active=True)
+        if self.instance.pk and self.instance.original_creditor_id:
+            creditor_filter |= Q(pk=self.instance.original_creditor_id)
+        self.fields["original_creditor"].queryset = (
+            ThirdPartyCreditor.objects.filter(company=company)
+            .filter(creditor_filter)
+            .select_related("trading_company")
+            .order_by("name", "pk")
+        )
+        self.fields["original_creditor"].required = False
+        self.fields["original_creditor"].empty_label = _("Selecione o credor...")
+        self.fields["original_creditor"].label_from_instance = (
+            lambda obj: f"{obj.name} — {obj.formatted_document} ({obj.get_category_display()})"
+        )
+
         self.fields["participant"].queryset = Participant.objects.filter(
             company=company
         ).order_by("name")
@@ -1218,6 +1241,15 @@ class CPRForm(forms.ModelForm):
         self.fields["orders"].label_from_instance = (
             lambda obj: f"{obj.order_number} — {obj.participant.name} ({obj.locked_bags} sc)"
         )
+        commodity_choices = [("Soja em grão", _("Soja em grão"))]
+        current_commodity = (self.instance.commodity or "").strip() if self.instance.pk else ""
+        if current_commodity and current_commodity != "Soja em grão":
+            commodity_choices.insert(0, (current_commodity, current_commodity))
+        self.fields["commodity"] = forms.ChoiceField(
+            label=_("Cultura"),
+            choices=commodity_choices,
+            required=False,
+        )
         self.fields["crop_year"] = forms.ChoiceField(
             label=_("Safra"),
             choices=get_crop_year_choices(
@@ -1231,9 +1263,9 @@ class CPRForm(forms.ModelForm):
             if self.instance.issuer_document:
                 self.initial["issuer_document"] = self.instance.formatted_issuer_document
         elif not self.instance.pk and not self.is_bound:
-            company_name = company.trade_name or company.legal_name
-            self.initial.setdefault("original_creditor_type", CPR.CreditorType.REVENDA)
-            self.initial.setdefault("original_creditor_name", company_name)
+            self.initial.setdefault(
+                "original_creditor_type", CPR.CreditorType.OWN_COMPANY
+            )
             self.initial.setdefault("holder_status", CPR.HolderStatus.IN_PORTFOLIO)
             self.initial.setdefault("commodity", "Soja em grão")
             self.initial.setdefault("currency", Currency.BRL)
@@ -1325,7 +1357,7 @@ class CPRForm(forms.ModelForm):
         cleaned_data = super().clean()
         defaults = {
             "modality": CPR.Modality.PHYSICAL,
-            "original_creditor_type": CPR.CreditorType.REVENDA,
+            "original_creditor_type": CPR.CreditorType.OWN_COMPANY,
             "holder_status": CPR.HolderStatus.IN_PORTFOLIO,
             "commodity": "Soja em grão",
             "currency": Currency.BRL,
@@ -1377,6 +1409,92 @@ class CPRForm(forms.ModelForm):
                     _("Todos os pedidos vinculados devem pertencer ao produtor selecionado."),
                 )
 
+        creditor_type = cleaned_data.get("original_creditor_type")
+        selected_creditor = cleaned_data.get("original_creditor")
+        if creditor_type == CPR.CreditorType.OWN_COMPANY:
+            cleaned_data["original_creditor"] = None
+            self.instance.original_creditor = None
+            self.instance.original_creditor_name = (
+                self.company.trade_name or self.company.legal_name
+            )
+        elif selected_creditor is not None:
+            self.instance.original_creditor_name = selected_creditor.name
+        elif not (self.instance.pk and self.instance.original_creditor_name):
+            self.add_error("original_creditor", _("Selecione o credor terceiro."))
+
+        return cleaned_data
+
+
+class ThirdPartyCreditorForm(forms.ModelForm):
+    """Create a company-scoped external creditor (Trading, Cooperative, Bank, FII/FIDC, Other)."""
+
+    class Meta:
+        model = ThirdPartyCreditor
+        fields = (
+            "category",
+            "trading_company",
+            "name",
+            "document",
+            "phone",
+            "email",
+            "notes",
+        )
+
+    def __init__(self, *args, company: Company, created_by=None, **kwargs) -> None:
+        self.company = company
+        super().__init__(*args, **kwargs)
+        self.instance.company = company
+        if created_by is not None:
+            self.instance.created_by = created_by
+        self.fields["trading_company"].queryset = TradingCompany.objects.filter(
+            company=company,
+            is_active=True,
+        ).order_by("name", "pk")
+        for opt_field in ("trading_company", "name", "document", "phone", "email", "notes"):
+            self.fields[opt_field].required = False
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        category = cleaned_data.get("category") or ThirdPartyCreditor.Category.OTHER
+        if category == ThirdPartyCreditor.Category.TRADING:
+            trading = cleaned_data.get("trading_company")
+            if trading is None:
+                self.add_error(
+                    "trading_company",
+                    _("Selecione uma trading cadastrada."),
+                )
+                return cleaned_data
+            cleaned_data["name"] = trading.name
+            cleaned_data["document"] = trading.cnpj
+            self.instance.name = trading.name
+            self.instance.document = trading.cnpj
+            return cleaned_data
+
+        cleaned_data["trading_company"] = None
+        self.instance.trading_company = None
+        name = (cleaned_data.get("name") or "").strip()
+        document = normalize_cnpj(cleaned_data.get("document") or "")
+        if not name:
+            self.add_error("name", _("Informe o nome ou razão social do credor."))
+        if not document or not is_valid_cpf_or_cnpj(document):
+            self.add_error(
+                "document",
+                _("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido."),
+            )
+        elif (
+            ThirdPartyCreditor.objects.filter(
+                company=self.company,
+                document=document,
+            )
+            .exclude(pk=self.instance.pk)
+            .exists()
+        ):
+            self.add_error(
+                "document",
+                _("Já existe um credor cadastrado com este CPF/CNPJ."),
+            )
+        cleaned_data["name"] = name
+        cleaned_data["document"] = document
         return cleaned_data
 
 

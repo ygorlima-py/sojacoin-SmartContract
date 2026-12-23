@@ -21,6 +21,7 @@ from barter.forms import (
     BarterOrderForm,
     CPRDocumentForm,
     CPRForm,
+    ThirdPartyCreditorForm,
     TradingCompanyForm,
     TradingContractAllocationForm,
     TradingContractForm,
@@ -33,6 +34,7 @@ from barter.models import (
     BarterOrder,
     CPRDocument,
     Currency,
+    ThirdPartyCreditor,
     TradingCompany,
     TradingContract,
     TradingContractAllocation,
@@ -47,6 +49,7 @@ from barter.services import (
     cancel_barter_order,
     cancel_cpr,
     cancel_trading_contract,
+    create_or_reuse_third_party_creditor,
     delete_cpr_document,
     delete_trading_contract_allocation,
     delete_trading_delivery,
@@ -1694,9 +1697,11 @@ class _CPRFormMixin(ActiveCompanyRequiredMixin):
         ctx["participant_document_map"] = {
             str(p.pk): p.formatted_document for p in participants
         }
-        ctx["company_default_creditor"] = (
-            self.company.trade_name or self.company.legal_name
-        )
+        ctx["company_tradings"] = TradingCompany.objects.filter(
+            company=self.company,
+            is_active=True,
+        ).order_by("name", "pk")
+        ctx["creditor_category_choices"] = ThirdPartyCreditor.Category.choices
         return ctx
 
     def get_success_url(self) -> str:
@@ -2192,6 +2197,55 @@ class TradingQuickCreateView(ActiveCompanyRequiredMixin, View):
                     "cnpj": trading.cnpj,
                     "formatted_cnpj": trading.formatted_cnpj,
                     "label": str(trading),
+                },
+            },
+            status=201,
+        )
+
+
+class ThirdPartyCreditorQuickCreateView(ActiveCompanyRequiredMixin, View):
+    """AJAX endpoint for quick-creating a ThirdPartyCreditor from the CPR form modal."""
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
+        form = ThirdPartyCreditorForm(
+            {
+                "category": request.POST.get("category", ""),
+                "trading_company": request.POST.get("trading_company", "") or None,
+                "name": request.POST.get("name", ""),
+                "document": request.POST.get("document", ""),
+                "phone": request.POST.get("phone", ""),
+                "email": request.POST.get("email", ""),
+                "notes": request.POST.get("notes", ""),
+            },
+            company=self.company,
+            created_by=request.user,
+        )
+        if not form.is_valid():
+            return JsonResponse({"ok": False, "errors": form.errors}, status=400)
+        try:
+            creditor = create_or_reuse_third_party_creditor(
+                company=self.company,
+                created_by=request.user,
+                category=form.cleaned_data["category"],
+                trading_company=form.cleaned_data.get("trading_company"),
+                name=form.cleaned_data.get("name", ""),
+                document=form.cleaned_data.get("document", ""),
+                phone=form.cleaned_data.get("phone", ""),
+                email=form.cleaned_data.get("email", ""),
+                notes=form.cleaned_data.get("notes", ""),
+            )
+        except ValidationError as exc:
+            errors = exc.message_dict if hasattr(exc, "message_dict") else {"__all__": exc.messages}
+            return JsonResponse({"ok": False, "errors": errors}, status=400)
+        return JsonResponse(
+            {
+                "ok": True,
+                "creditor": {
+                    "id": creditor.pk,
+                    "name": creditor.name,
+                    "document": creditor.formatted_document,
+                    "category_label": creditor.get_category_display(),
+                    "label": f"{creditor.name} — {creditor.formatted_document} ({creditor.get_category_display()})",
                 },
             },
             status=201,
