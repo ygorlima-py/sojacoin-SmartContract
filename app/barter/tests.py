@@ -2828,6 +2828,11 @@ class BarterViewTests(TestCase):
         self.assertEqual(resp.status_code, 200)
         self.assertContains(resp, "Contrato liquidado")
 
+        list_url = reverse("barter:contracts_list", kwargs={"company_id": self.company.pk})
+        list_resp = self.client.get(list_url)
+        self.assertEqual(list_resp.status_code, 200)
+        self.assertContains(list_resp, "bg-[#E9F2EC] text-[#1E6B3C]")
+
     def test_cpr_lifecycle_form_views_and_attachments(self) -> None:
         with tempfile.TemporaryDirectory() as media_dir, override_settings(
             MEDIA_ROOT=Path(media_dir)

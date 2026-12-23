@@ -106,10 +106,11 @@
                         </td>
                         <td class="px-5 py-3.5">
                             <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold
-                                {% if contract.status == settled %}bg-[#E9F2EC] text-[#1E6B3C]
-                                {% elif contract.status == delivered or contract.status == partial_delivery %}bg-sky-50 text-sky-700
-                                {% elif contract.status == canceled %}bg-slate-100 text-slate-600
-                                {% else %}bg-amber-50 text-amber-800{% endif %}">
+                                {% if contract.status == 'settled' %}bg-[#E9F2EC] text-[#1E6B3C]
+                                {% elif contract.status == 'delivered' %}bg-sky-50 text-sky-700
+                                {% elif contract.status == 'partial_delivery' %}bg-amber-50 text-amber-800
+                                {% elif contract.status == 'canceled' %}bg-red-50 text-red-700
+                                {% else %}border border-[#E2E5DE] bg-white text-[#5C685E]{% endif %}">
                                 {{ contract.get_status_display }}
                             </span>
                         </td>
