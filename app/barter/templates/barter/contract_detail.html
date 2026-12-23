@@ -279,9 +279,9 @@
                             </div>
 
                             <!-- Resumo das bases públicas -->
-                            <div>
+                            <div class="space-y-2.5">
                                 <div class="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Verificação nas bases públicas</div>
-                                <dl class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+                                <dl class="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
                                     <div class="rounded-lg border {% if item.ibama_overlap_ha > 0 %}border-red-200 bg-red-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
                                         <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">IBAMA · Embargo</dt>
                                         <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.ibama_overlap_ha > 0 %}text-red-700{% elif item.last_checked_at %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
@@ -306,7 +306,28 @@
                                             {% if item.conservation_overlap_ha > 0 %}{{ item.conservation_overlap_ha|floatformat:2 }} ha{% elif item.last_checked_at %}Nada consta{% else %}Sem análise{% endif %}
                                         </dd>
                                     </div>
+                                    <div class="rounded-lg border {% if item.eudr_alert_plots > 0 %}border-amber-200 bg-amber-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">EUDR · Pós-2020</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.eudr_alert_plots > 0 %}text-amber-800{% elif item.has_eudr_history %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                            {% if item.eudr_alert_plots > 0 %}
+                                                {{ item.eudr_alert_plots }} talh{{ item.eudr_alert_plots|pluralize:"ão,ões" }}{% if item.max_post_2020_loss_pct is not None %} (-{{ item.max_post_2020_loss_pct|floatformat:1 }}%){% endif %}
+                                            {% elif item.has_eudr_history %}
+                                                Sem alerta
+                                            {% else %}
+                                                Sem leitura
+                                            {% endif %}
+                                        </dd>
+                                    </div>
                                 </dl>
+                                {% if item.eudr_alert_plots > 0 %}
+                                    <div class="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                        <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-amber-600" aria-hidden="true"></i>
+                                        <span>
+                                            <strong>Observação EUDR (MapBiomas pós-2020):</strong>
+                                            {{ item.eudr_alert_plots }} talh{{ item.eudr_alert_plots|pluralize:"ão,ões" }} com perda de vegetação nativa após 2020{% if item.max_post_2020_loss_pct is not None %} (até {{ item.max_post_2020_loss_pct|floatformat:1 }}%){% endif %}. Não bloqueia entregas convencionais, mas pede auditoria antes de destinar à exportação UE (corte 31/12/2020).
+                                        </span>
+                                    </div>
+                                {% endif %}
                             </div>
 
                             <!-- Talhões vinculados com compliance e link para o Geomonitoramento -->
@@ -348,9 +369,9 @@
                                                             {% endif %}
                                                         </td>
                                                         <td class="px-4 py-2.5 text-center text-[11px]">
-                                                            {% if not plot_row.checked_at %}
+                                                            {% if not plot_row.checked_at and not plot_row.eudr_alert %}
                                                                 <span class="text-[#8A948B]">Pendente</span>
-                                                            {% elif not plot_row.has_public_overlap %}
+                                                            {% elif not plot_row.has_public_overlap and not plot_row.eudr_alert %}
                                                                 <span class="font-medium text-[#1E6B3C]">Sem sobreposição</span>
                                                             {% else %}
                                                                 <div class="flex flex-wrap justify-center gap-1">
@@ -358,6 +379,7 @@
                                                                     {% if plot_row.prodes_overlap_ha > 0 %}<span class="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">PRODES {{ plot_row.prodes_overlap_ha|floatformat:2 }} ha</span>{% endif %}
                                                                     {% if plot_row.indigenous_overlap_ha > 0 %}<span class="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-700">TI {{ plot_row.indigenous_overlap_ha|floatformat:2 }} ha</span>{% endif %}
                                                                     {% if plot_row.conservation_overlap_ha > 0 %}<span class="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">UC {{ plot_row.conservation_overlap_ha|floatformat:2 }} ha</span>{% endif %}
+                                                                    {% if plot_row.eudr_alert %}<span class="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">EUDR{% if plot_row.post_2020_loss_pct is not None %} -{{ plot_row.post_2020_loss_pct|floatformat:1 }}%{% endif %}</span>{% endif %}
                                                                 </div>
                                                             {% endif %}
                                                         </td>

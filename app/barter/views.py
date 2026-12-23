@@ -74,7 +74,12 @@ from barter.services import (
 )
 from companies.models import Unit
 from companies.rules.company_access import ActiveCompanyRequiredMixin
-from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
+from geomonitoring.models import (
+    ComplianceCheck,
+    FarmProperty,
+    FieldPlot,
+    PlotLandUseHistory,
+)
 from participants.models import Participant
 from receipts.models import Receipt
 
@@ -188,6 +193,9 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
                 "prodes_overlap_ha": Decimal("0"),
                 "indigenous_overlap_ha": Decimal("0"),
                 "conservation_overlap_ha": Decimal("0"),
+                "has_eudr_history": False,
+                "eudr_alert_plots": 0,
+                "max_post_2020_loss_pct": None,
                 "car_hits": [],
                 "plots": [],
             },
@@ -227,14 +235,31 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
             plot_to_farm[plot.id] = plot.farm_property_id
 
     latest_checks_by_plot: dict[int, ComplianceCheck] = {}
+    latest_land_use_by_plot: dict[int, PlotLandUseHistory] = {}
     if plot_to_farm:
+        plot_ids = list(plot_to_farm.keys())
         checks = (
-            ComplianceCheck.objects.filter(field_plot_id__in=list(plot_to_farm.keys()))
+            ComplianceCheck.objects.filter(field_plot_id__in=plot_ids)
             .order_by("field_plot_id", "-created_at", "-id")
         )
         for chk in checks:
             if chk.field_plot_id and chk.field_plot_id not in latest_checks_by_plot:
                 latest_checks_by_plot[chk.field_plot_id] = chk
+
+        land_use_rows = (
+            PlotLandUseHistory.objects.filter(field_plot_id__in=plot_ids)
+            .only(
+                "field_plot_id",
+                "year",
+                "post_2020_native_veg_loss_pct",
+                "eudr_conversion_alert",
+                "created_at",
+            )
+            .order_by("field_plot_id", "-year", "-created_at")
+        )
+        for lu in land_use_rows:
+            if lu.field_plot_id not in latest_land_use_by_plot:
+                latest_land_use_by_plot[lu.field_plot_id] = lu
 
     severity = {
         ComplianceCheck.Status.CLEAN: 1,
@@ -297,6 +322,21 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
             plot_status_label = "Sem análise"
             checked_at = None
 
+        lu = latest_land_use_by_plot.get(plot.id)
+        plot_eudr_alert = bool(lu.eudr_conversion_alert) if lu is not None else False
+        plot_post_2020_loss_pct = (
+            lu.post_2020_native_veg_loss_pct if lu is not None else None
+        )
+        if lu is not None:
+            entry["has_eudr_history"] = True
+        if plot_eudr_alert:
+            entry["eudr_alert_plots"] += 1
+            if plot_post_2020_loss_pct is not None and (
+                entry["max_post_2020_loss_pct"] is None
+                or plot_post_2020_loss_pct > entry["max_post_2020_loss_pct"]
+            ):
+                entry["max_post_2020_loss_pct"] = plot_post_2020_loss_pct
+
         entry["plots"].append(
             {
                 "plot": plot,
@@ -307,6 +347,8 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
                 "prodes_overlap_ha": prodes_ha,
                 "indigenous_overlap_ha": indigenous_ha,
                 "conservation_overlap_ha": conservation_ha,
+                "eudr_alert": plot_eudr_alert,
+                "post_2020_loss_pct": plot_post_2020_loss_pct,
                 "has_public_overlap": (
                     ibama_ha > 0 or prodes_ha > 0 or indigenous_ha > 0 or conservation_ha > 0
                 ),

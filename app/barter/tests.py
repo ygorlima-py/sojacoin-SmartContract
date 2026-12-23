@@ -42,7 +42,12 @@ from companies.models import Company, CompanyMembership, Unit
 from issuance_batches.models import IssuanceBatch
 from participants.models import Participant
 from django.contrib.gis.geos import MultiPolygon, Polygon
-from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
+from geomonitoring.models import (
+    ComplianceCheck,
+    FarmProperty,
+    FieldPlot,
+    PlotLandUseHistory,
+)
 from receipts.models import Receipt, ReceiptDocument, WeighingTicket
 
 
@@ -1030,6 +1035,17 @@ class BarterViewTests(TestCase):
             name="Talhão 01",
             geom=mpoly,
         )
+        PlotLandUseHistory.objects.create(
+            field_plot=plot1,
+            year=2023,
+            total_area_ha=Decimal("100.0000"),
+            native_veg_ha=Decimal("3.9000"),
+            native_veg_pct=Decimal("3.90"),
+            agriculture_pct=Decimal("96.10"),
+            native_veg_pct_2020=Decimal("10.00"),
+            post_2020_native_veg_loss_pct=Decimal("6.10"),
+            eudr_conversion_alert=True,
+        )
         ComplianceCheck.objects.create(
             field_plot=plot1,
             checked_by=self.user,
@@ -1158,6 +1174,8 @@ class BarterViewTests(TestCase):
         self.assertContains(detail_resp, "MT-5107925-AAAA1111")
         self.assertContains(detail_resp, "MT-5107925-VIZINHO")
         self.assertContains(detail_resp, "MT-5107925-BBBB2222")
+        self.assertContains(detail_resp, "Observação EUDR (MapBiomas pós-2020):")
+        self.assertContains(detail_resp, "EUDR -6,1%")
         self.assertContains(detail_resp, "NF 2001")
         nfe_doc_url = reverse(
             "barter:contract_delivery_document",
