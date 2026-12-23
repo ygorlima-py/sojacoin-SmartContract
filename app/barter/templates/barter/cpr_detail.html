@@ -279,7 +279,7 @@
                     <div class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Certificado de Registro</div>
                     {% if cpr.registration_certificate %}
                         <a href="{% url 'barter:cpr_document' company_id=company.pk cpr_id=cpr.pk doc_kind='certificate' %}" target="_blank" rel="noopener noreferrer" class="mt-1.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E6B3C] hover:underline">
-                            <i class="fa-solid fa-certificate" aria-hidden="true"></i>
+                            <i class="fa-solid fa-file-pdf" aria-hidden="true"></i>
                             <span>Abrir Certificado</span>
                         </a>
                     {% else %}
