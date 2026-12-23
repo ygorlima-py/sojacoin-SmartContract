@@ -1534,7 +1534,9 @@ class BarterViewTests(TestCase):
         )
         get_resp = self.client.get(detail_url)
         self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, 'id="id_alloc_producer_filter"')
         caps = get_resp.context["alloc_order_caps"]
+        self.assertEqual(caps[str(order1.pk)]["participant_id"], str(self.participant.pk))
         self.assertEqual(caps[str(order1.pk)]["available_kg"], 45_000)
         self.assertEqual(caps[str(order1.pk)]["available_bags"], "750.00")
 

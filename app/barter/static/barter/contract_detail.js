@@ -3,16 +3,18 @@
 
     const intFormatter = new Intl.NumberFormat("pt-BR");
 
-    // 1. Auto-fill allocation bags from selected BarterOrder and preview kg equivalent
+    // 1. Filter allocation orders by selected Producer, auto-fill available bags, and preview kg equivalent
     //    Re-runs automatically after HTMX swaps #contract-allocations-card.
     function initAllocOrderForm() {
         const allocForm = document.getElementById("alloc-order-form");
         if (!allocForm || allocForm.dataset.allocBound === "1") return;
         allocForm.dataset.allocBound = "1";
 
+        const producerFilterSelect = document.getElementById("id_alloc_producer_filter");
         const allocOrderSelect = allocForm.querySelector('[name="barter_order"]');
         const allocBagsInput = allocForm.querySelector('[name="allocated_bags"]');
         const allocKgOutput = document.getElementById("alloc-kg-output");
+        const allocAvailabilityNote = document.getElementById("alloc-availability-note");
 
         let allocOrderCaps = {};
         const capsScript = document.getElementById("contract-alloc-order-caps");
@@ -24,6 +26,19 @@
             }
         }
 
+        const allOrderOptions = allocOrderSelect
+            ? Array.from(allocOrderSelect.options)
+                  .filter(function (opt) { return Boolean(opt.value); })
+                  .map(function (opt) {
+                      const meta = allocOrderCaps[opt.value] || {};
+                      return {
+                          value: opt.value,
+                          label: opt.textContent,
+                          participantId: meta.participant_id || "",
+                      };
+                  })
+            : [];
+
         const updateAllocKg = function () {
             if (!allocKgOutput) return;
             const bags = parseFloat((allocBagsInput && allocBagsInput.value) || "0") || 0;
@@ -31,25 +46,99 @@
             allocKgOutput.textContent = intFormatter.format(kg) + " kg";
         };
 
-        if (allocOrderSelect && allocBagsInput) {
-            allocOrderSelect.addEventListener("change", function () {
-                const cap = allocOrderCaps[allocOrderSelect.value];
-                if (cap && cap.available_bags) {
-                    allocBagsInput.value = cap.available_bags;
-                } else if (!allocOrderSelect.value) {
-                    allocBagsInput.value = "";
-                }
-                updateAllocKg();
-            });
-            allocBagsInput.addEventListener("input", updateAllocKg);
-
-            if (allocOrderSelect.value && !allocBagsInput.value) {
-                const cap = allocOrderCaps[allocOrderSelect.value];
-                if (cap && cap.available_bags) {
-                    allocBagsInput.value = cap.available_bags;
+        const syncSelectedOrderVolume = function () {
+            if (!allocOrderSelect || !allocBagsInput) return;
+            const cap = allocOrderCaps[allocOrderSelect.value];
+            if (cap && cap.available_bags) {
+                allocBagsInput.value = cap.available_bags;
+                if (allocAvailabilityNote) allocAvailabilityNote.textContent = "";
+            } else {
+                allocBagsInput.value = "";
+                if (allocAvailabilityNote) {
+                    allocAvailabilityNote.textContent =
+                        allocOrderSelect.value && cap && cap.available_kg === 0
+                            ? "(Pedido sem saldo disponível para alocar)"
+                            : "";
                 }
             }
             updateAllocKg();
+        };
+
+        const syncOrdersByProducer = function (preserveInitialSelection) {
+            if (!allocOrderSelect) return;
+            const prevOrderValue = preserveInitialSelection ? allocOrderSelect.value : "";
+            const producerId = producerFilterSelect ? producerFilterSelect.value : "";
+
+            allocOrderSelect.innerHTML = "";
+            if (producerFilterSelect && !producerId) {
+                const placeholder = document.createElement("option");
+                placeholder.value = "";
+                placeholder.textContent = "Selecione o produtor primeiro...";
+                allocOrderSelect.appendChild(placeholder);
+                allocOrderSelect.disabled = true;
+                if (!preserveInitialSelection && allocBagsInput) {
+                    allocBagsInput.value = "";
+                }
+                if (allocAvailabilityNote) allocAvailabilityNote.textContent = "";
+                updateAllocKg();
+                return;
+            }
+
+            const matching = allOrderOptions.filter(function (opt) {
+                return !producerId || opt.participantId === producerId;
+            });
+
+            const emptyOpt = document.createElement("option");
+            emptyOpt.value = "";
+            emptyOpt.textContent = matching.length
+                ? "Selecione o pedido..."
+                : "Nenhum pedido encontrado para este produtor";
+            allocOrderSelect.appendChild(emptyOpt);
+
+            matching.forEach(function (item) {
+                const opt = document.createElement("option");
+                opt.value = item.value;
+                opt.textContent = item.label;
+                allocOrderSelect.appendChild(opt);
+            });
+
+            allocOrderSelect.disabled = matching.length === 0;
+            if (prevOrderValue && matching.some(function (m) { return m.value === prevOrderValue; })) {
+                allocOrderSelect.value = prevOrderValue;
+                if (!allocBagsInput || !allocBagsInput.value) {
+                    syncSelectedOrderVolume();
+                } else {
+                    updateAllocKg();
+                }
+            } else {
+                allocOrderSelect.value = "";
+                syncSelectedOrderVolume();
+            }
+        };
+
+        if (producerFilterSelect && allocOrderSelect) {
+            if (allocOrderSelect.value && !producerFilterSelect.value) {
+                const initialCap = allocOrderCaps[allocOrderSelect.value];
+                if (initialCap && initialCap.participant_id) {
+                    producerFilterSelect.value = initialCap.participant_id;
+                }
+            }
+            producerFilterSelect.addEventListener("change", function () {
+                syncOrdersByProducer(false);
+            });
+            syncOrdersByProducer(true);
+        }
+
+        if (allocOrderSelect && allocBagsInput) {
+            allocOrderSelect.addEventListener("change", syncSelectedOrderVolume);
+            allocBagsInput.addEventListener("input", updateAllocKg);
+
+            if (!producerFilterSelect) {
+                if (allocOrderSelect.value && !allocBagsInput.value) {
+                    syncSelectedOrderVolume();
+                }
+                updateAllocKg();
+            }
         }
     }
 

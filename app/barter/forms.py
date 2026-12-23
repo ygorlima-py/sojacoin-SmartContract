@@ -783,6 +783,13 @@ class TradingContractAllocationForm(forms.ModelForm):
             lambda obj: f"{obj.order_number} — {obj.participant.name}"
             + (f" ({obj.farm_property.name})" if obj.farm_property_id else "")
         )
+        self.order_producers = [
+            {"id": pid, "name": name}
+            for pid, name in sorted(
+                {o.participant_id: o.participant.name for o in orders_qs}.items(),
+                key=lambda item: item[1].casefold(),
+            )
+        ]
         self.order_available_caps = self._build_order_available_caps(orders_qs)
         _apply_tailwind_widgets(self)
 
@@ -810,6 +817,7 @@ class TradingContractAllocationForm(forms.ModelForm):
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
             caps[str(order.pk)] = {
+                "participant_id": str(order.participant_id),
                 "available_kg": available_kg,
                 "available_bags": str(available_bags) if available_kg > 0 else "",
             }

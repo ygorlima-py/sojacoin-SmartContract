@@ -105,6 +105,7 @@ def _render_contract_allocations_card(
             "company": company,
             "contract": contract,
             "alloc_form": alloc_form,
+            "alloc_producers": alloc_form.order_producers,
             "alloc_order_caps": alloc_form.order_available_caps,
             "alloc_feedback_message": feedback_message,
             "alloc_feedback_kind": feedback_kind,
@@ -1039,6 +1040,7 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
             {
                 "currency_mismatch_orders": currency_mismatch_orders,
                 "origin_farms_summary": _build_origin_farms_summary(contract),
+                "alloc_producers": ctx["alloc_form"].order_producers,
                 "alloc_order_caps": ctx["alloc_form"].order_available_caps,
                 "settlements_total_kg": settlements_total_kg,
                 "settlements_total_bags": kg_to_bags(settlements_total_kg),
