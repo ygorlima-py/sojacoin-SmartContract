@@ -24,17 +24,17 @@
             <div class="text-xs text-[#8A948B]">{{ order.get_currency_display }}</div>
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
+            <div class="text-xs font-medium text-[#5C685E]">Valor faturado</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ order.currency_symbol }} {{ invoiced_total_value|floatformat:"2g" }}</div>
+            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
+                <div class="h-full rounded-full bg-amber-500" style="width: {{ invoiced_pct }}%"></div>
+            </div>
+        </div>
+        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
             <div class="text-xs font-medium text-[#5C685E]">Entregue físico</div>
             <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ order.delivered_physical_bags }} sc</div>
             <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
                 <div class="h-full rounded-full bg-sky-600" style="width: {{ physical_pct }}%"></div>
-            </div>
-        </div>
-        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Liquidado financeiro</div>
-            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ order.settled_financial_bags }} sc</div>
-            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
-                <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ financial_pct }}%"></div>
             </div>
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
@@ -166,7 +166,7 @@
                     <p class="text-xs text-[#5C685E]">Notas fiscais (DANFE / XML) de fornecimento dos insumos vinculadas a este pedido.</p>
                 </div>
             </div>
-            {% if can_manage_invoices %}
+            {% if can_add_invoices %}
                 <button type="button" id="open-invoice-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
                     <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
                     <span>Adicionar nota fiscal</span>
@@ -217,7 +217,7 @@
                                 {% endif %}
                             </td>
                             <td class="px-5 py-3.5 text-right">
-                                {% if can_manage_invoices %}
+                                {% if can_delete_invoices %}
                                     <form method="post" class="inline">
                                         {% csrf_token %}
                                         <input type="hidden" name="action" value="delete_invoice">
@@ -227,7 +227,10 @@
                                         </button>
                                     </form>
                                 {% else %}
-                                    <span class="text-[#8A948B]">—</span>
+                                    <span title="{{ delete_invoice_block_reason|default:'' }}" class="inline-flex items-center gap-1 text-[11px] font-medium text-[#8A948B]">
+                                        <i class="fa-solid fa-lock text-[10px]" aria-hidden="true"></i>
+                                        <span>Bloqueada</span>
+                                    </span>
                                 {% endif %}
                             </td>
                         </tr>
@@ -327,7 +330,7 @@
 </div>
 {% endif %}
 
-{% if can_manage_invoices %}
+{% if can_add_invoices %}
 <!-- Modal: Adicionar nota fiscal ao pedido -->
 <div id="invoice-modal"
      data-open-on-load="{% if invoice_form.errors %}1{% else %}0{% endif %}"

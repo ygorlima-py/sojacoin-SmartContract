@@ -12,8 +12,11 @@ import xml.etree.ElementTree as ET
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 
+from barter.models import BarterOrder, BarterOrderInvoice
 from integrations.ocr import (
     OCRDocumentType,
     extract_document_fields,
@@ -201,3 +204,48 @@ def start_barter_order_invoice_extraction(
         user_id=user_id,
         company_id=company_id,
     )
+
+
+def get_barter_order_invoice_add_block_reason(order: BarterOrder) -> str | None:
+    """Return the reason adding an NF-e to ``order`` is blocked, or ``None`` if allowed."""
+
+    if order.status == BarterOrder.Status.CANCELED:
+        return _("Não é possível adicionar nota fiscal a pedido cancelado.")
+    if order.status == BarterOrder.Status.SETTLED:
+        return _("Não é possível adicionar nota fiscal a pedido liquidado.")
+    return None
+
+
+def get_barter_order_invoice_delete_block_reason(order: BarterOrder) -> str | None:
+    """Return the reason deleting an NF-e from ``order`` is blocked, or ``None`` if allowed.
+
+    Deletion is locked once the order is canceled/settled, has financial settlement
+    backing it, or has completed its physical grain delivery so fiscal backing
+    remains auditable.
+    """
+
+    if order.status == BarterOrder.Status.CANCELED:
+        return _("Não é possível remover nota fiscal de pedido cancelado.")
+    if order.status == BarterOrder.Status.SETTLED:
+        return _("Não é possível remover nota fiscal de pedido liquidado.")
+    if order.settled_financial_kg > 0 or order.settlement_allocations.exists():
+        return _("Não é possível remover nota fiscal após o início da liquidação financeira.")
+    if order.locked_kg > 0 and order.delivered_physical_kg >= order.locked_kg:
+        return _("Não é possível remover nota fiscal após a conclusão da entrega física do pedido.")
+    return None
+
+
+@transaction.atomic
+def delete_barter_order_invoice(*, order: BarterOrder, invoice_id: Any) -> None:
+    """Atomically lock the parent BarterOrder, check deletion guards, and delete an NF-e."""
+
+    locked_order = BarterOrder.objects.select_for_update().get(pk=order.pk)
+    block_reason = get_barter_order_invoice_delete_block_reason(locked_order)
+    if block_reason:
+        raise ValidationError(block_reason)
+    invoice = get_object_or_404(
+        BarterOrderInvoice,
+        pk=invoice_id,
+        barter_order=locked_order,
+    )
+    invoice.delete()

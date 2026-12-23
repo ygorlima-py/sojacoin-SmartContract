@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 import logging
 import re
 from pathlib import Path
@@ -91,7 +92,7 @@ def stream_private_document(
     return response
 
 
-def pct(part: int, total: int) -> int:
+def pct(part: int | Decimal, total: int | Decimal) -> int:
     """Return bounded 0..100 integer percentage for progress bars."""
 
     if not total or total <= 0:

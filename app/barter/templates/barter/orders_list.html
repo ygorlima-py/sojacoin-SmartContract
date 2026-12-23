@@ -33,14 +33,23 @@
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
             <div class="flex items-center gap-2 text-xs font-medium text-[#5C685E]">
-                <i class="fa-solid fa-circle-check text-[#5C685E]" aria-hidden="true"></i>
-                <span>Liquidado financeiro</span>
+                <i class="fa-solid fa-file-invoice text-[#5C685E]" aria-hidden="true"></i>
+                <span>Faturado</span>
             </div>
-            <div class="mt-2 text-2xl font-bold tabular-nums text-[#17211A]">{{ kpis.settled_bags }} sc</div>
+            <div class="mt-2 text-2xl font-bold tabular-nums text-[#17211A]">
+                {% if kpis.invoiced_usd and not kpis.invoiced_brl %}
+                    US$ {{ kpis.invoiced_usd|floatformat:"2g" }}
+                {% else %}
+                    R$ {{ kpis.invoiced_brl|floatformat:"2g" }}
+                {% endif %}
+            </div>
+            {% if kpis.invoiced_usd and kpis.invoiced_brl %}
+                <div class="mt-0.5 text-xs font-semibold tabular-nums text-[#5C685E]">+ US$ {{ kpis.invoiced_usd|floatformat:"2g" }}</div>
+            {% endif %}
             <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
-                <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ kpis.settled_pct }}%"></div>
+                <div class="h-full rounded-full bg-amber-500" style="width: {{ kpis.invoiced_pct }}%"></div>
             </div>
-            <div class="mt-1 text-xs tabular-nums text-[#8A948B]">{{ kpis.settled_pct }}% quitado</div>
+            <div class="mt-1 text-xs tabular-nums text-[#8A948B]">{{ kpis.invoiced_pct }}% faturado</div>
         </div>
         <div class="rounded-xl border border-[#E2E5DE] bg-white p-4 shadow-xs">
             <div class="flex items-center gap-2 text-xs font-medium text-[#5C685E]">
@@ -135,18 +144,18 @@
                         <td class="px-5 py-3.5">
                             <div class="w-44 space-y-1.5">
                                 <div class="flex items-center justify-between text-[11px] tabular-nums text-[#5C685E]">
-                                    <span>Físico: {{ order.delivered_physical_bags }} sc</span>
+                                    <span>Faturado: {{ order.currency_symbol }} {{ order.invoiced_value|floatformat:"2g" }}</span>
+                                    <span>{{ order.invoiced_pct }}%</span>
+                                </div>
+                                <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
+                                    <div class="h-full rounded-full bg-amber-500" style="width: {{ order.invoiced_pct }}%"></div>
+                                </div>
+                                <div class="flex items-center justify-between text-[11px] tabular-nums text-[#5C685E]">
+                                    <span>Pago: {{ order.delivered_physical_bags }} sc</span>
                                     <span>{{ order.physical_pct }}%</span>
                                 </div>
                                 <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
-                                    <div class="h-full rounded-full bg-sky-600" style="width: {{ order.physical_pct }}%"></div>
-                                </div>
-                                <div class="flex items-center justify-between text-[11px] tabular-nums text-[#5C685E]">
-                                    <span>Pago: {{ order.settled_financial_bags }} sc</span>
-                                    <span>{{ order.financial_pct }}%</span>
-                                </div>
-                                <div class="h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
-                                    <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ order.financial_pct }}%"></div>
+                                    <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ order.physical_pct }}%"></div>
                                 </div>
                             </div>
                         </td>

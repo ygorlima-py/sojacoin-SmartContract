@@ -267,9 +267,29 @@ class BarterOrderTests(BarterViewTestCase):
         detail_with_inv = self.client.get(detail_url)
         self.assertContains(detail_with_inv, "NF-e 10001")
         self.assertContains(detail_with_inv, "NF-e 10002")
+        self.assertContains(detail_with_inv, "Valor faturado")
+        self.assertNotContains(detail_with_inv, "Liquidado financeiro")
+        self.assertEqual(detail_with_inv.context["invoiced_total_value"], Decimal("120000.00"))
+        self.assertEqual(detail_with_inv.context["invoiced_pct"], 100)
+        self.assertContains(detail_with_inv, 'style="width: 100%"')
         self.assertNotContains(detail_with_inv, "Observacao interna lote alpha")
         self.assertNotContains(detail_with_inv, "Observacao interna lote beta")
         self.assertContains(detail_with_inv, 'id="invoice-modal"')
+
+        # Listagem exibe card de faturado no topo (sem liquidado financeiro) e barras por pedido
+        list_resp = self.client.get(
+            reverse("barter:orders_list", kwargs={"company_id": self.company.pk})
+        )
+        self.assertNotContains(list_resp, "Liquidado financeiro")
+        self.assertContains(list_resp, "100% faturado")
+        self.assertEqual(list_resp.context["kpis"]["invoiced_brl"], Decimal("120000.00"))
+        self.assertEqual(list_resp.context["kpis"]["invoiced_pct"], 100)
+        self.assertContains(list_resp, "Faturado: R$ 120.000,00")
+        self.assertContains(list_resp, "Pago:")
+        listed = list_resp.context["orders"][0]
+        self.assertEqual(listed.invoiced_value, Decimal("120000.00"))
+        self.assertEqual(listed.invoiced_pct, 100)
+        self.assertEqual(listed.physical_pct, 0)
 
         # Duplicate access_key on same order fails cleanly and keeps modal open
         dup_inv = self.client.post(

@@ -231,6 +231,80 @@ class BarterOrderInvoiceTests(BarterViewTestCase):
         self.assertEqual(too_long_notes.status_code, 200)
         self.assertIn("notes", too_long_notes.context["invoice_form"].errors)
 
+        # Partial physical delivery without settlement still allows adding AND deleting invoices
+        order.delivered_physical_kg = 15_000
+        order.status = BarterOrder.Status.PARTIAL_DELIVERY
+        order.save(update_fields=["delivered_physical_kg", "status", "updated_at"])
+        partial_resp = self.client.get(detail_url)
+        self.assertContains(partial_resp, 'id="invoice-modal"')
+        self.assertContains(partial_resp, "Remover")
+
+        # Full physical delivery blocks deletion while still allowing adding late NF-es
+        order.delivered_physical_kg = 30_000
+        order.save(update_fields=["delivered_physical_kg", "updated_at"])
+        full_phys_resp = self.client.get(detail_url)
+        self.assertContains(full_phys_resp, 'id="invoice-modal"')
+        self.assertContains(full_phys_resp, "Bloqueada")
+        self.assertNotContains(full_phys_resp, 'value="delete_invoice"')
+
+        del_after_phys = self.client.post(
+            detail_url,
+            {"action": "delete_invoice", "invoice_id": pdf_inv.pk},
+        )
+        self.assertRedirects(del_after_phys, detail_url)
+        self.assertEqual(order.invoices.count(), 2)
+
+        add_after_phys = self.client.post(
+            detail_url,
+            {
+                "action": "add_invoice",
+                "invoice_number": "20007",
+                "issued_at": today_str,
+            },
+        )
+        self.assertRedirects(add_after_phys, detail_url)
+        self.assertEqual(order.invoices.count(), 3)
+
+        # Any financial settlement blocks deletion even if physical delivery is partial
+        order.delivered_physical_kg = 15_000
+        order.settled_financial_kg = 15_000
+        order.save(update_fields=["delivered_physical_kg", "settled_financial_kg", "updated_at"])
+        del_after_partial_settle = self.client.post(
+            detail_url,
+            {"action": "delete_invoice", "invoice_id": pdf_inv.pk},
+        )
+        self.assertRedirects(del_after_partial_settle, detail_url)
+        self.assertEqual(order.invoices.count(), 3)
+
+        # Settled order blocks both adding and deleting invoices
+        order.delivered_physical_kg = 30_000
+        order.settled_financial_kg = 30_000
+        order.status = BarterOrder.Status.SETTLED
+        order.save(
+            update_fields=[
+                "delivered_physical_kg",
+                "settled_financial_kg",
+                "status",
+                "updated_at",
+            ]
+        )
+        self.assertNotContains(self.client.get(detail_url), 'id="invoice-modal"')
+        add_settled = self.client.post(
+            detail_url,
+            {
+                "action": "add_invoice",
+                "invoice_number": "20008",
+                "issued_at": today_str,
+            },
+        )
+        self.assertRedirects(add_settled, detail_url)
+        del_settled = self.client.post(
+            detail_url,
+            {"action": "delete_invoice", "invoice_id": pdf_inv.pk},
+        )
+        self.assertRedirects(del_settled, detail_url)
+        self.assertEqual(order.invoices.count(), 3)
+
         # Canceled order blocks adding or deleting invoices
         order.status = BarterOrder.Status.CANCELED
         order.save(update_fields=["status", "updated_at"])
@@ -250,7 +324,7 @@ class BarterOrderInvoiceTests(BarterViewTestCase):
             {"action": "delete_invoice", "invoice_id": pdf_inv.pk},
         )
         self.assertRedirects(del_canceled, detail_url)
-        self.assertEqual(order.invoices.count(), 2)
+        self.assertEqual(order.invoices.count(), 3)
 
     def test_order_invoice_extract_edge_cases_and_error_responses(self) -> None:
         # XML fallback: chNFe inside protNFe/infProt + legacy <dEmi> date

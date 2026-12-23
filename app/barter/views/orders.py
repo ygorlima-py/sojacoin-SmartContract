@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from decimal import Decimal
 from typing import Any
 
 from django.contrib import messages
@@ -21,7 +22,10 @@ from barter.forms import BarterOrderForm, BarterOrderInvoiceForm
 from barter.models import BarterOrder, BarterOrderInvoice, Currency, kg_to_bags
 from barter.services import (
     cancel_barter_order,
+    delete_barter_order_invoice,
     get_barter_order_cancel_block_reason,
+    get_barter_order_invoice_add_block_reason,
+    get_barter_order_invoice_delete_block_reason,
     link_receipt_to_barter_order,
     start_barter_order_invoice_extraction,
 )
@@ -50,6 +54,7 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
         qs = (
             BarterOrder.objects.filter(company=self.company)
             .select_related("participant", "farm_property", "delivery_unit")
+            .annotate(invoiced_total=Sum("invoices__invoice_value"))
             .order_by("-created_at", "-pk")
         )
         q = (self.request.GET.get("q") or "").strip()
@@ -78,19 +83,42 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
         agg = all_orders.aggregate(
             total_locked_kg=Sum("locked_kg"),
             total_physical_kg=Sum("delivered_physical_kg"),
-            total_settled_kg=Sum("settled_financial_kg"),
             total_brl=Sum("package_value", filter=Q(currency=Currency.BRL)),
             total_usd=Sum("package_value", filter=Q(currency=Currency.USD)),
         )
+        invoice_agg = (
+            BarterOrderInvoice.objects.filter(barter_order__company=self.company)
+            .exclude(barter_order__status=BarterOrder.Status.CANCELED)
+            .aggregate(
+                invoiced_brl=Sum(
+                    "invoice_value",
+                    filter=Q(barter_order__currency=Currency.BRL),
+                ),
+                invoiced_usd=Sum(
+                    "invoice_value",
+                    filter=Q(barter_order__currency=Currency.USD),
+                ),
+            )
+        )
         locked_kg = agg["total_locked_kg"] or 0
         physical_kg = agg["total_physical_kg"] or 0
-        settled_kg = agg["total_settled_kg"] or 0
+        total_brl = agg["total_brl"] or Decimal("0.00")
+        total_usd = agg["total_usd"] or Decimal("0.00")
+        invoiced_brl = invoice_agg["invoiced_brl"] or Decimal("0.00")
+        invoiced_usd = invoice_agg["invoiced_usd"] or Decimal("0.00")
+        invoiced_pct = (
+            pct(invoiced_brl, total_brl)
+            if total_brl > 0
+            else pct(invoiced_usd, total_usd)
+        )
         defaulted_count = all_orders.filter(status=BarterOrder.Status.DEFAULTED).count()
 
         orders = list(ctx["orders"])
         for order in orders:
+            order.invoiced_value = order.invoiced_total or Decimal("0.00")
+            order.invoiced_pct = pct(order.invoiced_value, order.package_value)
+            # "Pago" in the listing is measured in physically delivered grains.
             order.physical_pct = pct(order.delivered_physical_kg, order.locked_kg)
-            order.financial_pct = pct(order.settled_financial_kg, order.locked_kg)
 
         ctx.update(
             {
@@ -113,11 +141,12 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
                     "count": all_orders.count(),
                     "locked_bags": kg_to_bags(locked_kg),
                     "physical_bags": kg_to_bags(physical_kg),
-                    "settled_bags": kg_to_bags(settled_kg),
                     "physical_pct": pct(physical_kg, locked_kg),
-                    "settled_pct": pct(settled_kg, locked_kg),
-                    "total_brl": agg["total_brl"] or 0,
-                    "total_usd": agg["total_usd"] or 0,
+                    "invoiced_brl": invoiced_brl,
+                    "invoiced_usd": invoiced_usd,
+                    "invoiced_pct": invoiced_pct,
+                    "total_brl": total_brl,
+                    "total_usd": total_usd,
                     "defaulted_count": defaulted_count,
                 },
             }
@@ -256,10 +285,9 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
                 except ValidationError as exc:
                     messages.error(request, "; ".join(exc.messages))
         elif action == "add_invoice":
-            if self.object.status == BarterOrder.Status.CANCELED:
-                messages.error(
-                    request, _("Não é possível adicionar nota fiscal a pedido cancelado.")
-                )
+            add_block_reason = get_barter_order_invoice_add_block_reason(self.object)
+            if add_block_reason:
+                messages.error(request, add_block_reason)
             else:
                 invoice_form = BarterOrderInvoiceForm(
                     request.POST,
@@ -277,18 +305,14 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
                         self.get_context_data(invoice_form=invoice_form)
                     )
         elif action == "delete_invoice":
-            if self.object.status == BarterOrder.Status.CANCELED:
-                messages.error(
-                    request, _("Não é possível remover nota fiscal de pedido cancelado.")
+            try:
+                delete_barter_order_invoice(
+                    order=self.object,
+                    invoice_id=request.POST.get("invoice_id"),
                 )
-            else:
-                invoice = get_object_or_404(
-                    BarterOrderInvoice,
-                    pk=request.POST.get("invoice_id"),
-                    barter_order=self.object,
-                )
-                invoice.delete()
                 messages.success(request, _("Nota fiscal removida do pedido."))
+            except ValidationError as exc:
+                messages.error(request, "; ".join(exc.messages))
         return redirect(
             "barter:order_detail",
             company_id=self.company.pk,
@@ -317,12 +341,22 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
                 .select_related("weighing_ticket")
                 .order_by("-created_at")
             )
+        add_invoice_block_reason = get_barter_order_invoice_add_block_reason(order)
+        delete_invoice_block_reason = get_barter_order_invoice_delete_block_reason(order)
+        invoiced_total_value = sum(
+            ((inv.invoice_value or Decimal("0.00")) for inv in order.invoices.all()),
+            Decimal("0.00"),
+        )
         ctx.update(
             {
                 "physical_pct": pct(order.delivered_physical_kg, order.locked_kg),
-                "financial_pct": pct(order.settled_financial_kg, order.locked_kg),
+                "invoiced_total_value": invoiced_total_value,
+                "invoiced_pct": pct(invoiced_total_value, order.package_value),
                 "available_receipts": available_receipts,
-                "can_manage_invoices": order.status != BarterOrder.Status.CANCELED,
+                "can_add_invoices": add_invoice_block_reason is None,
+                "add_invoice_block_reason": add_invoice_block_reason,
+                "can_delete_invoices": delete_invoice_block_reason is None,
+                "delete_invoice_block_reason": delete_invoice_block_reason,
                 "cancel_block_reason": get_barter_order_cancel_block_reason(order),
                 "can_edit_order": order.status
                 not in (BarterOrder.Status.CANCELED, BarterOrder.Status.SETTLED),

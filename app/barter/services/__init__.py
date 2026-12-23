@@ -16,7 +16,10 @@ from .cpr import (
     resolve_order_cpr_defaults,
 )
 from .invoices import (
+    delete_barter_order_invoice,
     extract_barter_order_invoice_data,
+    get_barter_order_invoice_add_block_reason,
+    get_barter_order_invoice_delete_block_reason,
     parse_nfe_xml,
     start_barter_order_invoice_extraction,
 )
@@ -51,6 +54,7 @@ __all__ = [
     "cancel_cpr",
     "cancel_trading_contract",
     "create_or_reuse_third_party_creditor",
+    "delete_barter_order_invoice",
     "delete_cpr_document",
     "delete_trading_contract_allocation",
     "delete_trading_delivery",
@@ -58,6 +62,8 @@ __all__ = [
     "extract_barter_order_invoice_data",
     "filter_company_cprs",
     "get_barter_order_cancel_block_reason",
+    "get_barter_order_invoice_add_block_reason",
+    "get_barter_order_invoice_delete_block_reason",
     "get_contract_allocation_delete_block_reason",
     "get_cpr_cancel_block_reason",
     "get_cpr_document_edit_block_reason",

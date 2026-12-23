@@ -45,13 +45,12 @@ Inherits `TimestampedModel` (`created_at`, `updated_at`) and links multiple NF-e
 ### 2.2 Order Detail Actions (`BarterOrderDetailView` — `app/barter/views/orders.py`)
 Invoices are managed directly on `barter:order_detail` via `#invoice-modal` (`POST` `action`):
 - **`add_invoice`:**
-  - Blocked if `order.status == BarterOrder.Status.CANCELED`.
+  - Guarded by `get_barter_order_invoice_add_block_reason`: blocked if `order.status` is `CANCELED` or `SETTLED` (remains open during `DRAFT`, `ACTIVE`, `PARTIAL_DELIVERY`, and `DEFAULTED` so late/staged NF-es can be attached).
   - Validates `BarterOrderInvoiceForm(request.POST, request.FILES, barter_order=self.object, created_by=request.user)`.
   - On validation error, re-renders `order_detail.html` with `invoice_form` in context so `#invoice-modal` opens automatically (`data-open-on-load="1"`) showing field/form errors.
 - **`delete_invoice`:**
-  - Blocked if `order.status == BarterOrder.Status.CANCELED`.
-  - Fetches `BarterOrderInvoice` scoped to `barter_order=self.object` and deletes the invoice record.
-- **Template Flag (`can_manage_invoices`):** `order.status != BarterOrder.Status.CANCELED` controls rendering of the **"Adicionar nota fiscal"** button, `#invoice-modal`, and per-row **"Remover"** buttons.
+  - Executed atomically via `delete_barter_order_invoice` (`select_for_update()` on `BarterOrder`) and guarded by `get_barter_order_invoice_delete_block_reason`: blocked when `order.status` is `CANCELED` or `SETTLED`, when financial settlement has started (`settled_financial_kg > 0` or `settlement_allocations.exists()`), or when physical delivery has completed (`delivered_physical_kg >= locked_kg`).
+- **Template Flags:** `can_add_invoices` controls the **"Adicionar nota fiscal"** button and `#invoice-modal`; `can_delete_invoices` controls per-row **"Remover"** vs. **"Bloqueada"** indicator (`delete_invoice_block_reason` tooltip).
 
 ---
 
