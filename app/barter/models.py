@@ -48,6 +48,8 @@ def barter_document_upload_path(instance: Any, filename: str) -> str:
         company_id = instance.trading_contract.company_id
     elif company_id is None and hasattr(instance, "cpr") and instance.cpr_id:
         company_id = instance.cpr.company_id
+    elif company_id is None and hasattr(instance, "barter_order") and instance.barter_order_id:
+        company_id = instance.barter_order.company_id
     return f"barter/company_{company_id or 'shared'}/{uuid4().hex}{ext}"
 
 
@@ -245,6 +247,81 @@ class BarterOrder(TimestampedModel):
 
     def __str__(self) -> str:
         return f"Pedido {self.order_number} ({self.participant.name})"
+
+
+class BarterOrderInvoice(TimestampedModel):
+    """Input NF-e invoice attached to a BarterOrder (1 order -> N invoices)."""
+
+    barter_order = models.ForeignKey(
+        BarterOrder,
+        on_delete=models.CASCADE,
+        related_name="invoices",
+        verbose_name=_("Pedido em barter"),
+    )
+    invoice_number = models.CharField(_("Número da NF-e"), max_length=64)
+    access_key = models.CharField(
+        _("Chave de acesso (44 dígitos)"), max_length=44, blank=True
+    )
+    issued_at = models.DateField(_("Data de emissão"))
+    invoice_value = models.DecimalField(
+        _("Valor da nota"), max_digits=14, decimal_places=2, null=True, blank=True
+    )
+    document = models.FileField(
+        _("Arquivo da NF-e (PDF, imagem ou XML)"),
+        upload_to=barter_document_upload_path,
+        max_length=300,
+        blank=True,
+    )
+    notes = models.CharField(_("Observações"), max_length=300, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_barter_order_invoices",
+        verbose_name=_("Registrado por"),
+    )
+
+    class Meta:
+        ordering = ("-issued_at", "-pk")
+        verbose_name = _("nota fiscal do pedido")
+        verbose_name_plural = _("notas fiscais do pedido")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("barter_order", "access_key"),
+                condition=Q(access_key__gt=""),
+                name="uniq_barter_order_invoice_access_key",
+            ),
+        ]
+
+    @property
+    def formatted_access_key(self) -> str:
+        digits = self.access_key or ""
+        return " ".join(digits[i : i + 4] for i in range(0, len(digits), 4))
+
+    def clean(self) -> None:
+        super().clean()
+        self.invoice_number = (self.invoice_number or "").strip()
+        self.access_key = "".join(ch for ch in (self.access_key or "") if ch.isdigit())
+        self.notes = (self.notes or "").strip()
+
+        if not self.invoice_number:
+            raise ValidationError({"invoice_number": _("Informe o número da NF-e.")})
+        if not self.issued_at:
+            raise ValidationError({"issued_at": _("Informe a data de emissão da NF-e.")})
+        if self.access_key and len(self.access_key) != 44:
+            raise ValidationError(
+                {"access_key": _("A chave de acesso da NF-e deve ter exatamente 44 dígitos.")}
+            )
+        if self.invoice_value is not None and self.invoice_value <= 0:
+            raise ValidationError(
+                {"invoice_value": _("O valor da nota deve ser maior que zero.")}
+            )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"NF-e {self.invoice_number} — {self.barter_order.order_number}"
 
 
 class ThirdPartyCreditor(TimestampedModel):

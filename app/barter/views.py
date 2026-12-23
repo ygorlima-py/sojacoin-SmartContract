@@ -19,6 +19,7 @@ from django.views.generic import CreateView, DetailView, ListView, UpdateView, V
 
 from barter.forms import (
     BarterOrderForm,
+    BarterOrderInvoiceForm,
     CPRDocumentForm,
     CPRForm,
     ThirdPartyCreditorForm,
@@ -32,6 +33,7 @@ from barter.forms import (
 from barter.models import (
     CPR,
     BarterOrder,
+    BarterOrderInvoice,
     CPRDocument,
     Currency,
     ThirdPartyCreditor,
@@ -576,6 +578,7 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
             .select_related("participant", "farm_property", "delivery_unit", "created_by")
             .prefetch_related(
                 "cprs",
+                "invoices__created_by",
                 "trading_allocations__trading_contract",
                 "own_unit_deliveries__receipt__weighing_ticket",
                 "own_unit_deliveries__issuance_batch",
@@ -604,6 +607,40 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
                     )
                 except ValidationError as exc:
                     messages.error(request, "; ".join(exc.messages))
+        elif action == "add_invoice":
+            if self.object.status == BarterOrder.Status.CANCELED:
+                messages.error(
+                    request, _("Não é possível adicionar nota fiscal a pedido cancelado.")
+                )
+            else:
+                invoice_form = BarterOrderInvoiceForm(
+                    request.POST,
+                    request.FILES,
+                    barter_order=self.object,
+                    created_by=request.user,
+                )
+                if invoice_form.is_valid():
+                    invoice_form.save()
+                    messages.success(
+                        request, _("Nota fiscal adicionada ao pedido com sucesso.")
+                    )
+                else:
+                    return self.render_to_response(
+                        self.get_context_data(invoice_form=invoice_form)
+                    )
+        elif action == "delete_invoice":
+            if self.object.status == BarterOrder.Status.CANCELED:
+                messages.error(
+                    request, _("Não é possível remover nota fiscal de pedido cancelado.")
+                )
+            else:
+                invoice = get_object_or_404(
+                    BarterOrderInvoice,
+                    pk=request.POST.get("invoice_id"),
+                    barter_order=self.object,
+                )
+                invoice.delete()
+                messages.success(request, _("Nota fiscal removida do pedido."))
         return redirect(
             "barter:order_detail",
             company_id=self.company.pk,
@@ -613,6 +650,10 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
         order = self.object
+        ctx.setdefault(
+            "invoice_form",
+            BarterOrderInvoiceForm(barter_order=order, created_by=self.request.user),
+        )
         available_receipts = Receipt.objects.none()
         if order.delivery_mode == BarterOrder.DeliveryMode.OWN_UNIT and order.delivery_unit_id:
             linked_ids = order.own_unit_deliveries.values_list("receipt_id", flat=True)
@@ -633,6 +674,7 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
                 "physical_pct": _pct(order.delivered_physical_kg, order.locked_kg),
                 "financial_pct": _pct(order.settled_financial_kg, order.locked_kg),
                 "available_receipts": available_receipts,
+                "can_manage_invoices": order.status != BarterOrder.Status.CANCELED,
                 "cancel_block_reason": get_barter_order_cancel_block_reason(order),
                 "can_edit_order": order.status
                 not in (BarterOrder.Status.CANCELED, BarterOrder.Status.SETTLED),
@@ -684,6 +726,31 @@ class BarterOrderDocumentView(ActiveCompanyRequiredMixin, View):
             content_types=_ORDER_DOC_CONTENT_TYPES,
             missing_message="Este pedido não possui documento anexado.",
             unavailable_message="O documento deste pedido não está disponível no armazenamento.",
+        )
+
+
+class BarterOrderInvoiceDocumentView(ActiveCompanyRequiredMixin, View):
+    """Stream a private BarterOrderInvoice file (PDF, image, or XML) for authorized company users."""
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        order_id: int,
+        invoice_id: int,
+    ) -> FileResponse:
+        invoice = get_object_or_404(
+            BarterOrderInvoice,
+            pk=invoice_id,
+            barter_order_id=order_id,
+            barter_order__company=self.company,
+        )
+        return _stream_private_document(
+            invoice.document,
+            download_stem=f"nfe-{invoice.invoice_number}",
+            content_types=_DELIVERY_DOC_CONTENT_TYPES,
+            missing_message="Esta nota fiscal não possui arquivo anexado.",
+            unavailable_message="O arquivo desta nota fiscal não está disponível no armazenamento.",
         )
 
 

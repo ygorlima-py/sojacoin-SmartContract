@@ -5,6 +5,7 @@ from django.contrib import admin
 from barter.models import (
     CPR,
     BarterOrder,
+    BarterOrderInvoice,
     OwnUnitOrderDelivery,
     SettlementCPRAllocation,
     SettlementOrderAllocation,
@@ -31,6 +32,11 @@ class SettlementCPRAllocationInline(admin.TabularInline):
     extra = 0
 
 
+class BarterOrderInvoiceInline(admin.TabularInline):
+    model = BarterOrderInvoice
+    extra = 0
+
+
 @admin.register(BarterOrder)
 class BarterOrderAdmin(admin.ModelAdmin):
     list_display = (
@@ -47,6 +53,7 @@ class BarterOrderAdmin(admin.ModelAdmin):
     )
     list_filter = ("company", "status", "delivery_mode", "crop_year")
     search_fields = ("order_number", "participant__name", "crop_year")
+    inlines = (BarterOrderInvoiceInline,)
 
 
 @admin.register(ThirdPartyCreditor)

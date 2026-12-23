@@ -18,6 +18,7 @@ from django.utils import timezone
 from barter.models import (
     CPR,
     BarterOrder,
+    BarterOrderInvoice,
     CPRDocument,
     Currency,
     ThirdPartyCreditor,
@@ -1362,6 +1363,90 @@ class BarterViewTests(TestCase):
                 kwargs={"company_id": self.other_company.pk, "order_id": order.pk},
             )
             self.assertIn(self.client.get(other_doc_url).status_code, (403, 404))
+
+            # Attach multiple NF-es (PDF, image, XML) via order_detail modal POST and stream/delete them
+            nfe_key_1 = "51261200000000000100550010000100011000100011"
+            nfe_pdf_bytes = b"%PDF-1.4\n%danfe-1\n"
+            nfe_xml_bytes = b"<nfeProc><NFe/></nfeProc>"
+            add_inv_1 = self.client.post(
+                detail_url,
+                {
+                    "action": "add_invoice",
+                    "invoice_number": "10001",
+                    "issued_at": timezone.localdate().isoformat(),
+                    "access_key": nfe_key_1,
+                    "invoice_value": "80000.00",
+                    "document": SimpleUploadedFile(
+                        "danfe-10001.pdf", nfe_pdf_bytes, content_type="application/pdf"
+                    ),
+                    "notes": "Fertilizantes",
+                },
+            )
+            self.assertRedirects(add_inv_1, detail_url)
+
+            add_inv_2 = self.client.post(
+                detail_url,
+                {
+                    "action": "add_invoice",
+                    "invoice_number": "10002",
+                    "issued_at": timezone.localdate().isoformat(),
+                    "invoice_value": "40000.00",
+                    "document": SimpleUploadedFile(
+                        "nfe-10002.xml", nfe_xml_bytes, content_type="application/xml"
+                    ),
+                    "notes": "Sementes",
+                },
+            )
+            self.assertRedirects(add_inv_2, detail_url)
+            self.assertEqual(order.invoices.count(), 2)
+
+            inv1 = BarterOrderInvoice.objects.get(barter_order=order, invoice_number="10001")
+            inv2 = BarterOrderInvoice.objects.get(barter_order=order, invoice_number="10002")
+            inv1_doc_url = reverse(
+                "barter:order_invoice_document",
+                kwargs={
+                    "company_id": self.company.pk,
+                    "order_id": order.pk,
+                    "invoice_id": inv1.pk,
+                },
+            )
+            inv2_doc_url = reverse(
+                "barter:order_invoice_document",
+                kwargs={
+                    "company_id": self.company.pk,
+                    "order_id": order.pk,
+                    "invoice_id": inv2.pk,
+                },
+            )
+            self.assertEqual(b"".join(self.client.get(inv1_doc_url).streaming_content), nfe_pdf_bytes)
+            self.assertEqual(b"".join(self.client.get(inv2_doc_url).streaming_content), nfe_xml_bytes)
+
+            detail_with_inv = self.client.get(detail_url)
+            self.assertContains(detail_with_inv, "NF-e 10001")
+            self.assertContains(detail_with_inv, "NF-e 10002")
+            self.assertContains(detail_with_inv, 'id="invoice-modal"')
+
+            # Duplicate access_key on same order fails cleanly and keeps modal open
+            dup_inv = self.client.post(
+                detail_url,
+                {
+                    "action": "add_invoice",
+                    "invoice_number": "10003",
+                    "issued_at": timezone.localdate().isoformat(),
+                    "access_key": nfe_key_1,
+                },
+            )
+            self.assertEqual(dup_inv.status_code, 200)
+            self.assertIn("access_key", dup_inv.context["invoice_form"].errors)
+            self.assertContains(dup_inv, 'data-open-on-load="1"')
+
+            # Delete one invoice cleanly
+            del_inv = self.client.post(
+                detail_url,
+                {"action": "delete_invoice", "invoice_id": inv1.pk},
+            )
+            self.assertRedirects(del_inv, detail_url)
+            self.assertEqual(order.invoices.count(), 1)
 
     def test_order_update_and_cancel_views(self) -> None:
         self.client.force_login(self.user)

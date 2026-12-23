@@ -14,6 +14,7 @@ from barter.models import (
     KG_PER_BAG,
     CPR,
     BarterOrder,
+    BarterOrderInvoice,
     CPRDocument,
     Currency,
     ThirdPartyCreditor,
@@ -244,6 +245,79 @@ class BarterOrderForm(forms.ModelForm):
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
         return cleaned_data
+
+
+class BarterOrderInvoiceForm(forms.ModelForm):
+    """Attach an input NF-e invoice (metadata + optional PDF, image, or XML) to a BarterOrder."""
+
+    class Meta:
+        model = BarterOrderInvoice
+        fields = (
+            "invoice_number",
+            "issued_at",
+            "access_key",
+            "invoice_value",
+            "document",
+            "notes",
+        )
+        widgets = {
+            "invoice_number": forms.TextInput(attrs={"placeholder": "Ex.: 12345"}),
+            "issued_at": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "access_key": forms.TextInput(
+                attrs={
+                    "placeholder": "44 dígitos numéricos (opcional)",
+                    "inputmode": "numeric",
+                    "maxlength": "44",
+                }
+            ),
+            "invoice_value": forms.NumberInput(
+                attrs={"step": "0.01", "min": "0.01", "placeholder": "Opcional · Ex.: 120000.00"}
+            ),
+            "document": forms.FileInput(
+                attrs={"accept": ".pdf,.jpg,.jpeg,.png,.webp,.xml,application/pdf,image/*,text/xml,application/xml"}
+            ),
+            "notes": forms.TextInput(
+                attrs={"placeholder": "Ex.: Sementes / Defensivos / Fertilizantes (opcional)"}
+            ),
+        }
+
+    def __init__(
+        self, *args, barter_order: BarterOrder, created_by: Any = None, **kwargs
+    ) -> None:
+        self.barter_order = barter_order
+        super().__init__(*args, **kwargs)
+        self.instance.barter_order = barter_order
+        if created_by is not None:
+            self.instance.created_by = created_by
+        if not self.instance.pk and not self.is_bound:
+            self.initial.setdefault("issued_at", timezone.localdate())
+        _apply_tailwind_widgets(self)
+
+    def clean_access_key(self) -> str:
+        digits = "".join(ch for ch in (self.cleaned_data.get("access_key") or "") if ch.isdigit())
+        if not digits:
+            return ""
+        if len(digits) != 44:
+            raise ValidationError(
+                _("A chave de acesso da NF-e deve ter exatamente 44 dígitos.")
+            )
+        qs = BarterOrderInvoice.objects.filter(
+            barter_order=self.barter_order, access_key=digits
+        )
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError(
+                _("Esta chave de acesso NF-e já foi cadastrada neste pedido.")
+            )
+        return digits
+
+    def clean_document(self):
+        return _validate_upload_extension(
+            self.cleaned_data.get("document"),
+            ALLOWED_ORDER_DOC_EXTS | {".xml"},
+            _("Envie a nota fiscal em PDF, imagem (JPG, PNG, WEBP) ou XML."),
+        )
 
 
 class TradingContractForm(forms.ModelForm):

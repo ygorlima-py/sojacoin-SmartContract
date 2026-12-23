@@ -151,6 +151,96 @@
         </div>
     </div>
 
+    <!-- Notas Fiscais do Pedido (1 pedido -> N NF-es) -->
+    <div class="overflow-hidden rounded-xl border border-[#E2E5DE] bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-4">
+            <div class="flex items-center gap-2.5">
+                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                    <i class="fa-solid fa-file-invoice text-sm" aria-hidden="true"></i>
+                </span>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h2 class="text-sm font-semibold text-[#17211A]">Notas Fiscais do Pedido</h2>
+                        <span class="rounded-full border border-[#E2E5DE] bg-[#F9FAF7] px-2 py-0.5 text-xs font-semibold tabular-nums text-[#5C685E]">{{ order.invoices.count }}</span>
+                    </div>
+                    <p class="text-xs text-[#5C685E]">Notas fiscais (DANFE / XML) de fornecimento dos insumos vinculadas a este pedido.</p>
+                </div>
+            </div>
+            {% if can_manage_invoices %}
+                <button type="button" id="open-invoice-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
+                    <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
+                    <span>Adicionar nota fiscal</span>
+                </button>
+            {% endif %}
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-xs">
+                <thead class="bg-[#F9FAF7] text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">
+                    <tr>
+                        <th class="px-5 py-3">NF-e / Emissão</th>
+                        <th class="px-5 py-3">Chave de acesso</th>
+                        <th class="px-5 py-3 text-right">Valor</th>
+                        <th class="px-5 py-3">Arquivos</th>
+                        <th class="px-5 py-3 text-right">Ações</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#E2E5DE]">
+                    {% for inv in order.invoices.all %}
+                        <tr class="transition hover:bg-[#F9FAF7]">
+                            <td class="px-5 py-3.5">
+                                <div class="font-semibold text-[#17211A]">NF-e {{ inv.invoice_number }}</div>
+                                <div class="text-[11px] text-[#8A948B]">Emissão {{ inv.issued_at|date:"d/m/Y" }}{% if inv.notes %} · {{ inv.notes }}{% endif %}</div>
+                            </td>
+                            <td class="px-5 py-3.5 font-mono text-[11px] text-[#344238]">
+                                {% if inv.access_key %}
+                                    <span class="select-all">{{ inv.formatted_access_key }}</span>
+                                {% else %}
+                                    <span class="font-sans italic text-[#8A948B]">Não informada</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-5 py-3.5 text-right font-semibold tabular-nums text-[#17211A]">
+                                {% if inv.invoice_value %}
+                                    {{ order.currency_symbol }} {{ inv.invoice_value|floatformat:"2g" }}
+                                {% else %}
+                                    <span class="font-normal text-[#8A948B]">—</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-5 py-3.5">
+                                {% if inv.document %}
+                                    <a href="{% url 'barter:order_invoice_document' company_id=company.pk order_id=order.pk invoice_id=inv.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 font-semibold text-[#1E6B3C] hover:underline">
+                                        <i class="fa-solid fa-paperclip" aria-hidden="true"></i>
+                                        <span>Abrir arquivo</span>
+                                    </a>
+                                {% else %}
+                                    <span class="text-[#8A948B]">Sem anexo</span>
+                                {% endif %}
+                            </td>
+                            <td class="px-5 py-3.5 text-right">
+                                {% if can_manage_invoices %}
+                                    <form method="post" class="inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_invoice">
+                                        <input type="hidden" name="invoice_id" value="{{ inv.pk }}">
+                                        <button type="submit" class="cursor-pointer rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 transition hover:bg-red-50">
+                                            Remover
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <span class="text-[#8A948B]">—</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% empty %}
+                        <tr>
+                            <td colspan="5" class="px-5 py-5 text-center text-[#8A948B]">Nenhuma nota fiscal adicionada a este pedido ainda.</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     {% if can_edit_order or not cancel_block_reason %}
         <div class="flex flex-wrap items-center justify-end gap-2.5">
             {% if can_edit_order %}
@@ -235,6 +325,71 @@
         </form>
     </div>
 </div>
-<script src="{% static 'barter/order_detail.js' %}" defer></script>
 {% endif %}
+
+{% if can_manage_invoices %}
+<!-- Modal: Adicionar nota fiscal ao pedido -->
+<div id="invoice-modal"
+     data-open-on-load="{% if invoice_form.errors %}1{% else %}0{% endif %}"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-xs"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="invoice-modal-title">
+    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xl">
+        <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-[#E2E5DE] pb-2.5">
+            <div class="flex items-center gap-2">
+                <i class="fa-solid fa-file-invoice text-sm text-[#1E6B3C]" aria-hidden="true"></i>
+                <h2 id="invoice-modal-title" class="text-sm font-semibold text-[#17211A]">Adicionar nota fiscal</h2>
+            </div>
+            <button type="button" data-close-invoice-modal class="cursor-pointer rounded-md p-1 text-[#5C685E] transition hover:bg-[#F9FAF7] hover:text-[#17211A]" aria-label="Fechar">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <form id="invoice-form"
+              method="post"
+              enctype="multipart/form-data"
+              class="space-y-4"
+              data-doc-id="{{ invoice_form.document.id_for_label }}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_invoice">
+            {% with form=invoice_form %}{% include "barter/_form_errors.html" %}{% endwith %}
+
+            {% include "barter/_dropzone_field.html" with field=invoice_form.document prefix="invoice-doc" title="Arraste a NF-e (PDF, imagem ou XML) aqui" hint="(PDF, JPG, PNG, WEBP ou XML — opcional)" aria_label="Anexar arquivo da nota fiscal" %}
+
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                    <label for="{{ invoice_form.invoice_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ invoice_form.invoice_number.label }} <span class="text-red-600">*</span></label>
+                    {{ invoice_form.invoice_number }}
+                </div>
+                <div>
+                    <label for="{{ invoice_form.issued_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ invoice_form.issued_at.label }} <span class="text-red-600">*</span></label>
+                    {{ invoice_form.issued_at }}
+                </div>
+                <div>
+                    <label for="{{ invoice_form.invoice_value.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ invoice_form.invoice_value.label }}</label>
+                    {{ invoice_form.invoice_value }}
+                </div>
+                <div>
+                    <label for="{{ invoice_form.access_key.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ invoice_form.access_key.label }}</label>
+                    {{ invoice_form.access_key }}
+                </div>
+            </div>
+
+            <div>
+                <label for="{{ invoice_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ invoice_form.notes.label }}</label>
+                {{ invoice_form.notes }}
+            </div>
+
+            <div class="flex items-center justify-end gap-2 border-t border-[#E2E5DE] pt-3">
+                <button type="button" data-close-invoice-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Cancelar</button>
+                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Salvar nota fiscal</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<script src="{% static 'barter/utils.js' %}" defer></script>
+<script src="{% static 'barter/order_detail.js' %}" defer></script>
 {% endblock %}
