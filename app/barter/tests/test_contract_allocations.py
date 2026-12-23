@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 from django.utils import timezone
 
 from barter.models import (
+    BarterOrder,
     TradingContract,
     TradingContractAllocation,
 )
@@ -73,6 +75,7 @@ class TradingContractAllocationTests(BarterViewTestCase):
 
     def test_contract_allocation_htmx_partial_swap(self) -> None:
         order = self.create_order(order_number="PED-HTMX-01")
+        order2 = self.create_order(order_number="PED-HTMX-02")
         contract = self.create_contract(
             trading_name="Amaggi",
             contract_number="CCV-HTMX-01",
@@ -114,8 +117,10 @@ class TradingContractAllocationTests(BarterViewTestCase):
                 },
             ),
         )
+        # Order already allocated to this contract is hidden from select/caps
+        self.assertNotIn(str(order.pk), htmx_ok.context["alloc_order_caps"])
         self.assertEqual(
-            htmx_ok.context["alloc_order_caps"][str(order.pk)]["available_kg"],
+            htmx_ok.context["alloc_order_caps"][str(order2.pk)]["available_kg"],
             45_000,
         )
 
@@ -124,7 +129,7 @@ class TradingContractAllocationTests(BarterViewTestCase):
             detail_url,
             {
                 "action": "allocate_order",
-                "barter_order": order.pk,
+                "barter_order": order2.pk,
                 "allocated_bags": "900.00",
             },
             HTTP_HX_REQUEST="true",
@@ -133,6 +138,86 @@ class TradingContractAllocationTests(BarterViewTestCase):
         self.assertTemplateUsed(htmx_err, "barter/_contract_allocations_card.html")
         self.assertNotContains(htmx_err, "<html")
         self.assertTrue(htmx_err.context["alloc_form"].errors)
+
+    def test_contract_allocation_blocks_paid_delivered_and_fully_allocated_orders(self) -> None:
+        contract = self.create_contract(
+            trading_name="Amaggi",
+            contract_number="CCV-GUARD-01",
+            delivery_location="Vilhena/RO",
+            total_contract_kg=120_000,
+        )
+        other_contract = self.create_contract(
+            trading_name="Cargill",
+            contract_number="CCV-GUARD-02",
+            delivery_location="Sorriso/MT",
+            total_contract_kg=120_000,
+        )
+        eligible_order = self.create_order(order_number="PED-LIVRE-01")
+        already_here = self.create_order(order_number="PED-JA-NO-CCV")
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=already_here,
+            allocated_kg=30_000,
+        )
+        fully_allocated = self.create_order(order_number="PED-100-ALOC")
+        TradingContractAllocation.objects.create(
+            trading_contract=other_contract,
+            barter_order=fully_allocated,
+            allocated_kg=60_000,
+        )
+        partial_delivered = self.create_order(
+            order_number="PED-ENT-PARCIAL",
+            delivered_physical_kg=15_000,
+            status=BarterOrder.Status.PARTIAL_DELIVERY,
+        )
+        partial_settled = self.create_order(
+            order_number="PED-LIQ-PARCIAL",
+            settled_financial_kg=15_000,
+            status=BarterOrder.Status.PARTIAL_DELIVERY,
+        )
+        settled_order = self.create_order(
+            order_number="PED-QUITADO",
+            delivered_physical_kg=60_000,
+            settled_financial_kg=60_000,
+            status=BarterOrder.Status.SETTLED,
+        )
+
+        detail_url = reverse(
+            "barter:contract_detail",
+            kwargs={"company_id": self.company.pk, "contract_id": contract.pk},
+        )
+        get_resp = self.client.get(detail_url)
+        select_pks = set(
+            get_resp.context["alloc_form"].fields["barter_order"].queryset.values_list(
+                "pk", flat=True
+            )
+        )
+        self.assertEqual(select_pks, {eligible_order.pk})
+
+        # Model-level guard also rejects direct allocation of delivered/paid orders
+        for blocked_order in (partial_delivered, partial_settled, settled_order):
+            with self.subTest(order=blocked_order.order_number):
+                with self.assertRaises(ValidationError):
+                    TradingContractAllocation.objects.create(
+                        trading_contract=contract,
+                        barter_order=blocked_order,
+                        allocated_kg=15_000,
+                    )
+                post_resp = self.client.post(
+                    detail_url,
+                    {
+                        "action": "allocate_order",
+                        "barter_order": blocked_order.pk,
+                        "allocated_bags": "250.00",
+                    },
+                )
+                self.assertEqual(post_resp.status_code, 200)
+                self.assertTrue(post_resp.context["alloc_form"].errors)
+                self.assertFalse(
+                    TradingContractAllocation.objects.filter(
+                        trading_contract=contract, barter_order=blocked_order
+                    ).exists()
+                )
 
     def test_contract_allocation_delete_view(self) -> None:
         order = self.create_order(order_number="PED-DEL-01")

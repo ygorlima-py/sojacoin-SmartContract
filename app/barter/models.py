@@ -1456,6 +1456,42 @@ class TradingContractAllocation(TimestampedModel):
         if not self.allocated_kg or self.allocated_kg <= 0:
             raise ValidationError({"allocated_kg": _("O volume alocado deve ser positivo.")})
         if self.trading_contract_id and self.barter_order_id:
+            if not self.pk:
+                if self.barter_order.delivery_mode != BarterOrder.DeliveryMode.EXTERNAL_TRADING:
+                    raise ValidationError(
+                        {
+                            "barter_order": _(
+                                "Apenas pedidos de entrega em trading externa podem ser alocados em contratos."
+                            )
+                        }
+                    )
+                if self.barter_order.status == BarterOrder.Status.CANCELED:
+                    raise ValidationError(
+                        {"barter_order": _("Pedidos cancelados não podem ser alocados em contratos.")}
+                    )
+                if (
+                    self.barter_order.status == BarterOrder.Status.SETTLED
+                    or self.barter_order.settled_financial_kg > 0
+                    or self.barter_order.settlement_allocations.exists()
+                ):
+                    raise ValidationError(
+                        {
+                            "barter_order": _(
+                                "Pedidos que já iniciaram pagamento ou foram quitados não podem ser alocados em contratos."
+                            )
+                        }
+                    )
+                if (
+                    self.barter_order.status == BarterOrder.Status.PARTIAL_DELIVERY
+                    or self.barter_order.delivered_physical_kg > 0
+                ):
+                    raise ValidationError(
+                        {
+                            "barter_order": _(
+                                "Pedidos que já possuem entrega física registrada não podem ser alocados em contratos."
+                            )
+                        }
+                    )
             if self.trading_contract.company_id != self.barter_order.company_id:
                 raise ValidationError(
                     _("Contrato na trading e pedido devem pertencer à mesma empresa.")

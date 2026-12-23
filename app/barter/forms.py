@@ -848,13 +848,38 @@ class TradingContractAllocationForm(forms.ModelForm):
             BarterOrder.objects.filter(
                 company_id=trading_contract.company_id,
                 delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+                delivered_physical_kg=0,
+                settled_financial_kg=0,
             )
+            .exclude(
+                status__in=(
+                    BarterOrder.Status.CANCELED,
+                    BarterOrder.Status.PARTIAL_DELIVERY,
+                    BarterOrder.Status.SETTLED,
+                )
+            )
+            .exclude(trading_allocations__trading_contract=trading_contract)
             .select_related("participant", "farm_property")
-            .exclude(status=BarterOrder.Status.CANCELED)
             .order_by("due_date", "order_number")
         )
         if trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER:
             orders_qs = orders_qs.filter(participant_id=trading_contract.participant_id)
+
+        orders_list = list(orders_qs)
+        allocated_by_order = dict(
+            TradingContractAllocation.objects.filter(barter_order__in=orders_list)
+            .exclude(trading_contract__status=TradingContract.Status.CANCELED)
+            .values_list("barter_order_id")
+            .annotate(total=Sum("allocated_kg"))
+        )
+        eligible_ids = [
+            o.pk
+            for o in orders_list
+            if (o.locked_kg - (allocated_by_order.get(o.pk, 0) or 0)) > 0
+        ]
+        orders_qs = orders_qs.filter(pk__in=eligible_ids)
+        eligible_orders = [o for o in orders_list if o.pk in eligible_ids]
+
         self.fields["barter_order"].queryset = orders_qs
         self.fields["barter_order"].label_from_instance = (
             lambda obj: f"{obj.order_number} — {obj.participant.name}"
@@ -863,14 +888,20 @@ class TradingContractAllocationForm(forms.ModelForm):
         self.order_producers = [
             {"id": pid, "name": name}
             for pid, name in sorted(
-                {o.participant_id: o.participant.name for o in orders_qs}.items(),
+                {o.participant_id: o.participant.name for o in eligible_orders}.items(),
                 key=lambda item: item[1].casefold(),
             )
         ]
-        self.order_available_caps = self._build_order_available_caps(orders_qs)
+        self.order_available_caps = self._build_order_available_caps(
+            eligible_orders, allocated_by_order
+        )
         _apply_tailwind_widgets(self)
 
-    def _build_order_available_caps(self, orders_qs) -> dict[str, dict[str, Any]]:
+    def _build_order_available_caps(
+        self,
+        orders: list[BarterOrder],
+        allocated_by_order: dict[int, int],
+    ) -> dict[str, dict[str, Any]]:
         contract_allocated_kg = (
             self.trading_contract.allocations.aggregate(total=Sum("allocated_kg"))["total"]
             or 0
@@ -878,13 +909,8 @@ class TradingContractAllocationForm(forms.ModelForm):
         contract_remaining_kg = max(
             0, self.trading_contract.assigned_to_revenda_kg - contract_allocated_kg
         )
-        allocated_by_order = dict(
-            TradingContractAllocation.objects.filter(barter_order__in=orders_qs)
-            .values_list("barter_order_id")
-            .annotate(total=Sum("allocated_kg"))
-        )
         caps: dict[str, dict[str, Any]] = {}
-        for order in orders_qs:
+        for order in orders:
             already_allocated = allocated_by_order.get(order.pk, 0) or 0
             order_unallocated_kg = max(0, order.locked_kg - already_allocated)
             available_kg = min(
