@@ -85,7 +85,7 @@ To avoid forcing users to leave `contract_form.html` while creating a CCV, `cont
 | Component | Files / Symbols |
 | :--- | :--- |
 | **Routes (`app/barter/urls.py`)** | `barter:tradings_list`, `barter:trading_create`, `barter:trading_detail`, `barter:trading_edit`, `barter:warehouse_edit`, `barter:trading_quick_create`, `barter:warehouse_quick_create` |
-| **Views (`app/barter/views.py`)** | `TradingCompanyListView`, `TradingCompanyCreateView`, `TradingCompanyUpdateView`, `TradingCompanyDetailView`, `TradingWarehouseUpdateView`, `TradingQuickCreateView`, `WarehouseQuickCreateView` |
+| **Views (`app/barter/views/tradings.py`)** | `TradingCompanyListView`, `TradingCompanyCreateView`, `TradingCompanyUpdateView`, `TradingCompanyDetailView`, `TradingWarehouseUpdateView`, `TradingQuickCreateView`, `WarehouseQuickCreateView` |
 | **Forms (`app/barter/forms.py`)** | `TradingCompanyForm`, `TradingWarehouseForm` |
 | **Templates (`app/barter/templates/barter/`)** | `tradings_list.html`, `trading_form.html`, `trading_detail.html`, `warehouse_form.html` |
 | **Static JS (`app/barter/static/barter/`)** | `trading_detail.js` (warehouse create/edit modal handling), `contract_form.js` (AJAX quick-create handlers & dependent dropdown filtering) |

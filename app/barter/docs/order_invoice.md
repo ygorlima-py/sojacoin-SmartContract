@@ -42,7 +42,7 @@ Inherits `TimestampedModel` (`created_at`, `updated_at`) and links multiple NF-e
   - `clean_access_key`: strips non-digits, accepts blank (`""`), enforces `len == 44` when populated, and checks uniqueness within `self.barter_order` (`"Esta chave de acesso NF-e já foi cadastrada neste pedido."`).
   - `clean_document`: validates extension against `ALLOWED_ORDER_DOC_EXTS | {".xml"}` (`.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp`, `.xml`).
 
-### 2.2 Order Detail Actions (`BarterOrderDetailView` — `app/barter/views.py`)
+### 2.2 Order Detail Actions (`BarterOrderDetailView` — `app/barter/views/orders.py`)
 Invoices are managed directly on `barter:order_detail` via `#invoice-modal` (`POST` `action`):
 - **`add_invoice`:**
   - Blocked if `order.status == BarterOrder.Status.CANCELED`.
@@ -101,8 +101,8 @@ When a file is selected or dropped into the single upload dropzone of `#invoice-
 
 ### 4.1 Private File Access (`BarterOrderInvoiceDocumentView`)
 - **Route:** `GET /barter/company/<company_id>/orders/<order_id>/invoices/<invoice_id>/document/` (`barter:order_invoice_document`).
-- Scoped by `(pk=invoice_id, barter_order_id=order_id, barter_order__company=self.company)` and streamed through `_stream_private_document` with `_DELIVERY_DOC_CONTENT_TYPES` and strict security headers (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy: frame-ancestors 'self'`, `Referrer-Policy: no-referrer`).
-- **Inline vs. Download:** `.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp` are served **inline** in a new tab (`_INLINE_DOC_EXTS`); `.xml` files are served with **`as_attachment=True`** (`filename="nfe-<invoice_number>.xml"`) so clicking **"Abrir arquivo"** downloads the XML safely without executing inline browser XML rendering.
+- Scoped by `(pk=invoice_id, barter_order_id=order_id, barter_order__company=self.company)` and streamed through `stream_private_document` (`app/barter/views/common.py`) with `DELIVERY_DOC_CONTENT_TYPES` and strict security headers (`Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Content-Security-Policy: frame-ancestors 'self'`, `Referrer-Policy: no-referrer`).
+- **Inline vs. Download:** `.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp` are served **inline** in a new tab (`INLINE_DOC_EXTS`); `.xml` files are served with **`as_attachment=True`** (`filename="nfe-<invoice_number>.xml"`) so clicking **"Abrir arquivo"** downloads the XML safely without executing inline browser XML rendering.
 
 ### 4.2 Single Dropzone & Non-Destructive Autofill (`order_detail.html`, `order_detail.js`, `utils.js`)
 - `#invoice-modal` places a **single dropzone** (`#invoice-doc-dropzone`) at the top of `#invoice-form` above the metadata fields (`invoice_number`, `issued_at`, `invoice_value`, `access_key`, `notes`).
@@ -120,7 +120,7 @@ When a file is selected or dropped into the single upload dropzone of `#invoice-
 | :--- | :--- |
 | **Model & Migration (`app/barter/`)** | `BarterOrderInvoice` (`models.py`), `migrations/0029_barterorderinvoice.py`, `BarterOrderInvoiceInline` (`admin.py`) |
 | **Routes (`app/barter/urls.py`)** | `barter:order_invoice_extract`, `barter:order_invoice_document`, `barter:order_detail` (`add_invoice` / `delete_invoice` actions) |
-| **Views (`app/barter/views.py`)** | `BarterOrderDetailView`, `BarterOrderInvoiceOCRView`, `BarterOrderInvoiceDocumentView` |
+| **Views (`app/barter/views/orders.py`, `common.py`)** | `BarterOrderDetailView`, `BarterOrderInvoiceOCRView`, `BarterOrderInvoiceDocumentView` |
 | **Forms (`app/barter/forms.py`)** | `BarterOrderInvoiceForm` |
 | **Services & OCR** | `app/barter/services/invoices.py` (`parse_nfe_xml`, `extract_barter_order_invoice_data`), `app/integrations/ocr.py` (`BarterOrderInvoiceOCRResult`, `OCRDocumentType.BARTER_ORDER_INVOICE`, `extract_document_fields`, `extract_document_fields_from_image`) |
 | **Templates (`app/barter/templates/barter/`)** | `order_detail.html` (`#invoice-modal`, `#invoice-form`, `#invoice-ocr-status`), `_dropzone_field.html` |

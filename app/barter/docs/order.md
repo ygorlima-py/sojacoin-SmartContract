@@ -96,7 +96,7 @@ Tracks physical CPR guarantees issued by a producer (`participant`) backing one 
 | Component | Files / Symbols |
 | :--- | :--- |
 | **Routes (`app/barter/urls.py`)** | `barter:orders_list`, `barter:order_create`, `barter:order_detail`, `barter:order_edit`, `barter:order_cancel`, `barter:order_document`, `barter:cprs_list`, `barter:cpr_create`, `barter:cpr_detail` |
-| **Views (`app/barter/views.py`)** | `BarterOrderListView`, `BarterOrderCreateView`, `BarterOrderUpdateView`, `BarterOrderDetailView`, `BarterOrderDocumentView`, `BarterOrderCancelView`, `CPRListView`, `CPRCreateView`, `CPRDetailView` |
+| **Views (`app/barter/views/`)** | `orders.py` (`BarterOrderListView`, `BarterOrderCreateView`, `BarterOrderUpdateView`, `BarterOrderDetailView`, `BarterOrderDocumentView`, `BarterOrderCancelView`), `cprs.py` (`CPRListView`, `CPRCreateView`, `CPRDetailView`) |
 | **Forms (`app/barter/forms.py`)** | `BarterOrderForm`, `CPRForm` |
 | **Templates (`app/barter/templates/barter/`)** | `orders_list.html`, `order_form.html`, `order_detail.html`, `cprs_list.html`, `cpr_form.html`, `cpr_detail.html` |
 | **Static JS (`app/barter/static/barter/`)** | `order_form.js` (farm filtering by producer, live kg/value calculation, own-unit toggle, dropzone), `order_detail.js` (cancel confirmation modal), `utils.js` |
