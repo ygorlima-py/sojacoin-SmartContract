@@ -1144,7 +1144,12 @@ class CPRForm(forms.ModelForm):
                 attrs={"placeholder": "Ex.: CEPEA Paranaguá ou CDI + 2% a.a."}
             ),
             "delivery_location": forms.TextInput(
-                attrs={"placeholder": "Armazém / Trading / Município-UF"}
+                attrs={
+                    "placeholder": "Selecione um armazém ou unidade acima para exibir o endereço",
+                    "readonly": "readonly",
+                    "tabindex": "-1",
+                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-[#F9FAF7] text-[#5C685E]",
+                }
             ),
             "issue_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
             "due_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
@@ -1181,6 +1186,7 @@ class CPRForm(forms.ModelForm):
             "registry_entity",
             "initial_kg",
             "issue_date",
+            "delivery_location",
         ):
             self.fields[optional_defaulted].required = False
 
@@ -1262,6 +1268,14 @@ class CPRForm(forms.ModelForm):
                 self.initial.setdefault("initial_bags", self.instance.initial_bags)
             if self.instance.issuer_document:
                 self.initial["issuer_document"] = self.instance.formatted_issuer_document
+            if self.instance.delivery_warehouse_id:
+                self.initial["delivery_location"] = (
+                    self.instance.delivery_warehouse.formatted_address
+                )
+            elif self.instance.delivery_unit_id:
+                self.initial["delivery_location"] = (
+                    self.instance.delivery_unit.formatted_address
+                )
         elif not self.instance.pk and not self.is_bound:
             self.initial.setdefault(
                 "original_creditor_type", CPR.CreditorType.OWN_COMPANY
@@ -1334,7 +1348,10 @@ class CPRForm(forms.ModelForm):
                 self.initial.setdefault(
                     "delivery_warehouse", initial_contract.warehouse_id
                 )
-            if initial_contract.delivery_location:
+                self.initial.setdefault(
+                    "delivery_location", initial_contract.warehouse.formatted_address
+                )
+            elif initial_contract.delivery_location:
                 self.initial.setdefault(
                     "delivery_location", initial_contract.delivery_location
                 )
@@ -1421,6 +1438,23 @@ class CPRForm(forms.ModelForm):
             self.instance.original_creditor_name = selected_creditor.name
         elif not (self.instance.pk and self.instance.original_creditor_name):
             self.add_error("original_creditor", _("Selecione o credor terceiro."))
+
+        delivery_warehouse = cleaned_data.get("delivery_warehouse")
+        delivery_unit = cleaned_data.get("delivery_unit")
+        if delivery_warehouse and delivery_unit:
+            self.add_error(
+                "delivery_unit",
+                _("Escolha apenas um armazém da trading ou uma unidade própria."),
+            )
+        elif delivery_warehouse:
+            cleaned_data["delivery_location"] = delivery_warehouse.formatted_address
+            self.instance.delivery_location = delivery_warehouse.formatted_address
+        elif delivery_unit:
+            cleaned_data["delivery_location"] = delivery_unit.formatted_address
+            self.instance.delivery_location = delivery_unit.formatted_address
+        else:
+            cleaned_data["delivery_location"] = ""
+            self.instance.delivery_location = ""
 
         return cleaned_data
 

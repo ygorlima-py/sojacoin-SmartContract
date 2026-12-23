@@ -465,6 +465,15 @@ class Unit(TimestampedModel):
             return self.postal_code
         return f"{self.postal_code[:5]}-{self.postal_code[5:]}"
 
+    @property
+    def formatted_address(self) -> str:
+        """Return a readable unit address without repeating the unit name."""
+        street_part = ", ".join(p for p in (self.street_address, self.address_number) if p)
+        place_part = " — ".join(p for p in (street_part, self.neighborhood) if p)
+        city_uf = "/".join(p for p in (self.municipality, self.state) if p)
+        cep_part = f"CEP {self.formatted_postal_code}" if self.postal_code else ""
+        return " · ".join(p for p in (place_part, city_uf, cep_part) if p)
+
     def __str__(self) -> str:
         return f"{self.name} ({self.code})"
 

@@ -153,7 +153,9 @@ def resolve_order_cpr_defaults(
         else ""
     )
     if delivery_unit_id:
-        delivery_location = order.delivery_unit.name
+        delivery_location = order.delivery_unit.formatted_address
+    elif contract is not None and contract.warehouse_id:
+        delivery_location = contract.warehouse.formatted_address
     elif contract is not None:
         delivery_location = contract.delivery_location
     else:

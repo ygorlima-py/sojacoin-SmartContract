@@ -2880,7 +2880,9 @@ class BarterViewTests(TestCase):
         self.assertEqual(form_initial["crop_year"], "2026/2027")
         self.assertEqual(form_initial["initial_bags"], Decimal("1000.00"))
         self.assertEqual(form_initial["delivery_warehouse"], warehouse.pk)
-        self.assertEqual(form_initial["delivery_location"], warehouse.display_location)
+        self.assertEqual(form_initial["delivery_location"], warehouse.formatted_address)
+        self.assertContains(prefill_get, 'id="cpr-delivery-addresses"')
+        self.assertContains(prefill_get, 'readonly="readonly"')
         self.assertContains(prefill_get, 'id="cpr-form"')
         self.assertContains(prefill_get, 'id="cpr-participant-documents"')
         self.assertContains(prefill_get, 'id="cpr-signed-dropzone"')
@@ -2923,6 +2925,8 @@ class BarterViewTests(TestCase):
         self.assertEqual(cpr.initial_kg, 60_000)
         self.assertEqual(cpr.issuer_document, "52998224725")
         self.assertEqual(cpr.formatted_issuer_document, "529.982.247-25")
+        self.assertEqual(cpr.delivery_location, warehouse.formatted_address)
+        self.assertNotIn(warehouse.name, cpr.delivery_location)
         self.assertTrue(cpr.needs_registration_alert)
 
         # Moving to SIGNED without signed_document fails validation

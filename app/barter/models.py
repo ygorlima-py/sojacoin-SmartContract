@@ -688,11 +688,20 @@ class CPR(TimestampedModel):
                     )
                 }
             )
-        if not self.delivery_location:
-            if self.delivery_warehouse_id:
-                self.delivery_location = self.delivery_warehouse.display_location
-            elif self.delivery_unit_id:
-                self.delivery_location = self.delivery_unit.name
+        if self.delivery_warehouse_id and self.delivery_unit_id:
+            raise ValidationError(
+                {
+                    "delivery_unit": _(
+                        "Escolha apenas um armazém da trading ou uma unidade própria."
+                    )
+                }
+            )
+        if self.delivery_warehouse_id:
+            self.delivery_location = self.delivery_warehouse.formatted_address
+        elif self.delivery_unit_id:
+            self.delivery_location = self.delivery_unit.formatted_address
+        elif not self.delivery_location:
+            self.delivery_location = ""
 
         if self.registration_status in (
             self.RegistrationStatus.SIGNED,
@@ -913,6 +922,12 @@ class TradingWarehouse(TimestampedModel):
         if self.city and self.state:
             return f"{self.name} ({self.city}/{self.state})"
         return self.name
+
+    @property
+    def formatted_address(self) -> str:
+        """Return the street/highway and municipality/UF without repeating warehouse name."""
+        city_uf = f"{self.city}/{self.state}" if self.city and self.state else (self.city or self.state)
+        return " — ".join(p for p in (self.address, city_uf) if p)
 
     @property
     def formatted_branch_cnpj(self) -> str:

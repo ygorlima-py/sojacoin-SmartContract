@@ -38,12 +38,15 @@
     const orderMetaScript = document.getElementById("cpr-order-metadata");
     const participantNamesScript = document.getElementById("cpr-participant-names");
     const participantDocsScript = document.getElementById("cpr-participant-documents");
+    const deliveryAddressesScript = document.getElementById("cpr-delivery-addresses");
     const orderMetaMap = orderMetaScript ? JSON.parse(orderMetaScript.textContent || "{}") : {};
     const participantNames = participantNamesScript ? JSON.parse(participantNamesScript.textContent || "{}") : {};
     const participantDocs = participantDocsScript ? JSON.parse(participantDocsScript.textContent || "{}") : {};
+    const deliveryAddresses = deliveryAddressesScript
+        ? JSON.parse(deliveryAddressesScript.textContent || "{}")
+        : { warehouses: {}, units: {} };
 
     let lastAutoParticipantId = participantEl ? participantEl.value : "";
-    let lastAutoLocation = locEl ? locEl.value : "";
 
     function formatCpfOrCnpj(value) {
         const digits = String(value || "").replace(/\D/g, "").slice(0, 14);
@@ -117,15 +120,14 @@
             if (bagsEl && totalBags > 0) {
                 bagsEl.value = totalBags.toFixed(2);
             }
-            if (unitEl && firstMeta.delivery_unit_id && !unitEl.value) {
+            if (unitEl && firstMeta.delivery_unit_id && !unitEl.value && !(whEl && whEl.value)) {
                 unitEl.value = firstMeta.delivery_unit_id;
-            }
-            if (whEl && firstMeta.delivery_warehouse_id && !whEl.value) {
+                syncDeliveryLocation(unitEl);
+            } else if (whEl && firstMeta.delivery_warehouse_id && !whEl.value && !(unitEl && unitEl.value)) {
                 whEl.value = firstMeta.delivery_warehouse_id;
-            }
-            if (locEl && firstMeta.delivery_location && (!locEl.value || locEl.value === lastAutoLocation)) {
+                syncDeliveryLocation(whEl);
+            } else if (locEl && !locEl.value && firstMeta.delivery_location) {
                 locEl.value = firstMeta.delivery_location;
-                lastAutoLocation = firstMeta.delivery_location;
             }
         }
         updateSummaryAndCalculations();
@@ -311,14 +313,25 @@
         });
     }
 
-    function syncDeliveryLocation(selectEl) {
-        if (!selectEl || !locEl || !selectEl.value) return;
-        const selectedOption = selectEl.options[selectEl.selectedIndex];
-        const label = selectedOption ? selectedOption.textContent.trim() : "";
-        const cleanLabel = selectEl === whEl && label.includes(" — ") ? label.split(" — ").slice(1).join(" — ") : label;
-        if (!locEl.value.trim() || locEl.value.trim() === lastAutoLocation) {
-            locEl.value = cleanLabel;
-            lastAutoLocation = cleanLabel;
+    function syncDeliveryLocation(changedEl) {
+        if (!locEl) return;
+        const warehousesMap = deliveryAddresses.warehouses || {};
+        const unitsMap = deliveryAddresses.units || {};
+
+        if (changedEl === whEl && whEl && whEl.value && unitEl) {
+            unitEl.value = "";
+        } else if (changedEl === unitEl && unitEl && unitEl.value && whEl) {
+            whEl.value = "";
+        }
+
+        const whId = whEl ? whEl.value : "";
+        const unitId = unitEl ? unitEl.value : "";
+        if (whId) {
+            locEl.value = warehousesMap[whId] || "";
+        } else if (unitId) {
+            locEl.value = unitsMap[unitId] || "";
+        } else {
+            locEl.value = "";
         }
     }
 
@@ -429,5 +442,8 @@
     syncEndorsementVisibility();
     syncModalityUI();
     syncRegistrationUI();
+    if ((whEl && whEl.value) || (unitEl && unitEl.value)) {
+        syncDeliveryLocation(whEl && whEl.value ? whEl : unitEl);
+    }
     updateSummaryAndCalculations();
 })();

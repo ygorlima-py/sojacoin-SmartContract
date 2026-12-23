@@ -72,6 +72,7 @@ from barter.services import (
     update_trading_delivery,
     update_trading_settlement,
 )
+from companies.models import Unit
 from companies.rules.company_access import ActiveCompanyRequiredMixin
 from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
 from participants.models import Participant
@@ -1702,6 +1703,26 @@ class _CPRFormMixin(ActiveCompanyRequiredMixin):
             is_active=True,
         ).order_by("name", "pk")
         ctx["creditor_category_choices"] = ThirdPartyCreditor.Category.choices
+        ctx["delivery_address_map"] = {
+            "warehouses": {
+                str(wh.pk): wh.formatted_address
+                for wh in TradingWarehouse.objects.filter(company=self.company).only(
+                    "id", "address", "city", "state"
+                )
+            },
+            "units": {
+                str(u.pk): u.formatted_address
+                for u in Unit.objects.filter(company=self.company).only(
+                    "id",
+                    "street_address",
+                    "address_number",
+                    "neighborhood",
+                    "municipality",
+                    "state",
+                    "postal_code",
+                )
+            },
+        }
         return ctx
 
     def get_success_url(self) -> str:

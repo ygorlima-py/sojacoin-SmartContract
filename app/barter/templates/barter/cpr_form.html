@@ -274,6 +274,7 @@
                                 {{ form.delivery_location.label }}
                             </label>
                             {{ form.delivery_location }}
+                            <p class="mt-1 text-[11px] text-[#8A948B]">Preenchido automaticamente com o endereço do armazém ou unidade selecionada.</p>
                             {% if form.delivery_location.errors %}<p class="mt-1 text-xs text-red-600">{{ form.delivery_location.errors|join:", " }}</p>{% endif %}
                         </div>
                     </div>
@@ -495,6 +496,7 @@
 {{ order_metadata_map|json_script:"cpr-order-metadata" }}
 {{ participant_name_map|json_script:"cpr-participant-names" }}
 {{ participant_document_map|json_script:"cpr-participant-documents" }}
+{{ delivery_address_map|json_script:"cpr-delivery-addresses" }}
 <script src="{% static 'barter/utils.js' %}" defer></script>
 <script src="{% static 'barter/cpr_form.js' %}" defer></script>
 {% endblock %}
