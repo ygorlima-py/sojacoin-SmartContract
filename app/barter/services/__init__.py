@@ -15,6 +15,7 @@ from .cpr import (
     get_cpr_list_kpis,
     resolve_order_cpr_defaults,
 )
+from .invoices import extract_barter_order_invoice_data, parse_nfe_xml
 from .operations import (
     cancel_barter_order,
     cancel_trading_contract,
@@ -50,6 +51,7 @@ __all__ = [
     "delete_trading_contract_allocation",
     "delete_trading_delivery",
     "delete_trading_settlement",
+    "extract_barter_order_invoice_data",
     "filter_company_cprs",
     "get_barter_order_cancel_block_reason",
     "get_contract_allocation_delete_block_reason",
@@ -63,6 +65,7 @@ __all__ = [
     "get_trading_delivery_delete_block_reason",
     "get_trading_settlement_delete_block_reason",
     "link_receipt_to_barter_order",
+    "parse_nfe_xml",
     "recalculate_overdue_statuses",
     "record_trading_delivery",
     "record_trading_settlement",

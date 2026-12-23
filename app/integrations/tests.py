@@ -10,10 +10,12 @@ from django.test import SimpleTestCase, override_settings
 from pydantic import ValidationError
 
 from integrations.ocr import (
+    BarterOrderInvoiceOCRResult,
     OCRDocumentType,
     TaxInvoiceOCRResult,
     WeighingTicketOCRResult,
     extract_document_fields,
+    extract_document_fields_from_image,
     get_ocr_result_model,
 )
 
@@ -293,3 +295,100 @@ class OCRSchemaBoundaryTests(SimpleTestCase):
         invoice = {"invoice_access_key": INVOICE_ACCESS_KEY, "extra": "value"}
         with self.assertRaises(ValidationError):
             TaxInvoiceOCRResult.model_validate(invoice)
+
+
+@override_settings(
+    OPENROUTER_API_KEY="test-api-key",
+    OPENROUTER_OCR_MODEL="test/ocr-model",
+)
+class BarterOrderInvoiceOCRTests(SimpleTestCase):
+    PNG_BYTES = b"\x89PNG\r\n\x1a\nminimal-png"
+    JPEG_BYTES = b"\xff\xd8\xff\xe0minimal-jpg"
+    WEBP_BYTES = b"RIFF\x00\x00\x00\x00WEBP"
+
+    def test_extracts_barter_invoice_from_pdf(self):
+        payload = {
+            "invoice_number": "98765",
+            "issued_at": "2026-12-23",
+            "invoice_value": 85000.0,
+            "access_key": INVOICE_ACCESS_KEY,
+        }
+        client = _mock_openrouter(_response(json.dumps(payload)))
+        with patch("integrations.ocr.OpenRouter", return_value=client):
+            result = extract_document_fields(
+                PDF_BASE64,
+                OCRDocumentType.BARTER_ORDER_INVOICE,
+            )
+        self.assertIsInstance(result, BarterOrderInvoiceOCRResult)
+        self.assertEqual(result.invoice_number, "98765")
+        self.assertEqual(result.issued_at.isoformat(), "2026-12-23")
+        self.assertEqual(result.invoice_value, 85000.0)
+        self.assertEqual(result.access_key, INVOICE_ACCESS_KEY)
+
+    def test_extracts_barter_invoice_from_png_and_jpeg_images(self):
+        payload = {
+            "invoice_number": "12345",
+            "issued_at": "2026-12-23",
+            "invoice_value": 125000.50,
+            "access_key": INVOICE_ACCESS_KEY,
+        }
+        for label, raw_bytes, expected_mime in (
+            ("png", self.PNG_BYTES, "image/png"),
+            ("jpeg", self.JPEG_BYTES, "image/jpeg"),
+            ("webp", self.WEBP_BYTES, "image/webp"),
+        ):
+            with self.subTest(image=label):
+                encoded = base64.b64encode(raw_bytes).decode("ascii")
+                client = _mock_openrouter(_response(json.dumps(payload)))
+                with patch("integrations.ocr.OpenRouter", return_value=client):
+                    result = extract_document_fields_from_image(
+                        encoded,
+                        OCRDocumentType.BARTER_ORDER_INVOICE,
+                    )
+                self.assertIsInstance(result, BarterOrderInvoiceOCRResult)
+                self.assertEqual(result.invoice_number, "12345")
+                self.assertEqual(result.issued_at.isoformat(), "2026-12-23")
+                self.assertEqual(result.invoice_value, 125000.50)
+                self.assertEqual(result.access_key, INVOICE_ACCESS_KEY)
+
+                req = client.chat.send.call_args.kwargs
+                image_part = req["messages"][1]["content"][0]
+                self.assertEqual(image_part["type"], "image_url")
+                self.assertTrue(
+                    image_part["image_url"]["url"].startswith(f"data:{expected_mime};base64,")
+                )
+
+    def test_rejects_non_image_bytes_without_calling_openrouter(self):
+        fake_b64 = base64.b64encode(b"plain text").decode("ascii")
+        with patch("integrations.ocr.OpenRouter") as sdk:
+            for invalid in ("", "not-base64!", fake_b64, "data:application/pdf;base64," + PDF_BASE64):
+                with self.subTest(invalid=invalid):
+                    with self.assertRaises(ValueError):
+                        extract_document_fields_from_image(
+                            invalid, OCRDocumentType.BARTER_ORDER_INVOICE
+                        )
+        sdk.assert_not_called()
+
+    def test_barter_invoice_schema_validation(self):
+        self.assertIs(
+            get_ocr_result_model(OCRDocumentType.BARTER_ORDER_INVOICE),
+            BarterOrderInvoiceOCRResult,
+        )
+        with self.assertRaises(ValidationError):
+            BarterOrderInvoiceOCRResult.model_validate(
+                {
+                    "invoice_number": "1",
+                    "issued_at": "2026-12-23",
+                    "invoice_value": 0,
+                    "access_key": None,
+                }
+            )
+        with self.assertRaises(ValidationError):
+            BarterOrderInvoiceOCRResult.model_validate(
+                {
+                    "invoice_number": "1",
+                    "issued_at": "2026-12-23",
+                    "invoice_value": 100.0,
+                    "access_key": "123",
+                }
+            )

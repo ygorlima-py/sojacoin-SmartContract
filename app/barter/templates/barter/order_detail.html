@@ -350,12 +350,23 @@
               method="post"
               enctype="multipart/form-data"
               class="space-y-4"
-              data-doc-id="{{ invoice_form.document.id_for_label }}">
+              data-doc-id="{{ invoice_form.document.id_for_label }}"
+              data-invoice-ocr-url="{% url 'barter:order_invoice_extract' company_id=company.pk order_id=order.pk %}">
             {% csrf_token %}
             <input type="hidden" name="action" value="add_invoice">
             {% with form=invoice_form %}{% include "barter/_form_errors.html" %}{% endwith %}
 
-            {% include "barter/_dropzone_field.html" with field=invoice_form.document prefix="invoice-doc" title="Arraste a NF-e (PDF, imagem ou XML) aqui" hint="(PDF, JPG, PNG, WEBP ou XML — opcional)" aria_label="Anexar arquivo da nota fiscal" %}
+            <div>
+                {% include "barter/_dropzone_field.html" with field=invoice_form.document prefix="invoice-doc" title="Arraste a NF-e (PDF, imagem ou XML) aqui" hint="(PDF, JPG, PNG, WEBP ou XML — opcional · preenche automaticamente)" aria_label="Anexar arquivo da nota fiscal" %}
+                <p id="invoice-ocr-status"
+                   role="status"
+                   aria-live="polite"
+                   data-reading="Lendo nota fiscal e preenchendo os campos..."
+                   data-complete="Campos preenchidos automaticamente — confira antes de salvar."
+                   data-unchanged="Arquivo anexado, mas nenhum campo novo foi identificado."
+                   data-error="Não foi possível ler automaticamente; preencha os campos manualmente."
+                   class="mt-1.5 hidden text-[11px] font-medium text-[#5C685E]"></p>
+            </div>
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>

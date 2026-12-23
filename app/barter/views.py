@@ -9,13 +9,16 @@ from pathlib import Path
 from typing import Any
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db.models import Count, Q, Sum
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views.generic import CreateView, DetailView, ListView, UpdateView, View
+from httpx import RequestError
+from openrouter.errors import OpenRouterError
+from pydantic import ValidationError as OCRValidationError
 
 from barter.forms import (
     BarterOrderForm,
@@ -56,6 +59,7 @@ from barter.services import (
     delete_trading_contract_allocation,
     delete_trading_delivery,
     delete_trading_settlement,
+    extract_barter_order_invoice_data,
     filter_company_cprs,
     get_barter_order_cancel_block_reason,
     get_cpr_cancel_block_reason,
@@ -752,6 +756,58 @@ class BarterOrderInvoiceDocumentView(ActiveCompanyRequiredMixin, View):
             missing_message="Esta nota fiscal não possui arquivo anexado.",
             unavailable_message="O arquivo desta nota fiscal não está disponível no armazenamento.",
         )
+
+
+class BarterOrderInvoiceOCRView(ActiveCompanyRequiredMixin, View):
+    """Extract NF-e fields from a PDF, image (OpenRouter OCR), or XML for a BarterOrder."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        order_id: int,
+    ) -> JsonResponse:
+        if request.content_type != "multipart/form-data":
+            return JsonResponse(
+                {"error": _("Envie o arquivo usando multipart/form-data.")},
+                status=415,
+            )
+
+        get_object_or_404(BarterOrder, pk=order_id, company=self.company)
+        uploaded = request.FILES.get("document")
+        if uploaded is None:
+            return JsonResponse(
+                {"error": _("Envie um arquivo no campo document.")},
+                status=400,
+            )
+
+        try:
+            data = extract_barter_order_invoice_data(uploaded)
+        except ValidationError as error:
+            return JsonResponse({"error": " ".join(error.messages)}, status=400)
+        except ImproperlyConfigured:
+            logger.error("Barter invoice OCR is not configured.")
+            return JsonResponse(
+                {"error": _("O serviço de leitura por IA está indisponível.")},
+                status=503,
+            )
+        except (
+            OpenRouterError,
+            RequestError,
+            OSError,
+            RuntimeError,
+            OCRValidationError,
+            ValueError,
+        ) as error:
+            logger.warning("Barter invoice OCR failed (%s).", type(error).__name__)
+            return JsonResponse(
+                {"error": _("Não foi possível extrair os dados da nota fiscal.")},
+                status=502,
+            )
+
+        return JsonResponse(data)
 
 
 class TradingContractListView(ActiveCompanyRequiredMixin, ListView):

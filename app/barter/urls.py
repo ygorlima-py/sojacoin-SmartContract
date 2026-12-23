@@ -8,6 +8,7 @@ from barter.views import (
     BarterOrderDetailView,
     BarterOrderDocumentView,
     BarterOrderInvoiceDocumentView,
+    BarterOrderInvoiceOCRView,
     BarterOrderListView,
     BarterOrderUpdateView,
     CPRAttachmentDocumentView,
@@ -63,6 +64,11 @@ urlpatterns = [
         "company/<int:company_id>/orders/<int:order_id>/document/",
         BarterOrderDocumentView.as_view(),
         name="order_document",
+    ),
+    path(
+        "company/<int:company_id>/orders/<int:order_id>/invoices/extract/",
+        BarterOrderInvoiceOCRView.as_view(),
+        name="order_invoice_extract",
     ),
     path(
         "company/<int:company_id>/orders/<int:order_id>/invoices/<int:invoice_id>/document/",
