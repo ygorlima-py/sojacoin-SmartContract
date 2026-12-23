@@ -23,6 +23,7 @@
     const creditorSelectEl = byAttr("data-creditor-select-id", "id_original_creditor");
     const thirdPartyWrapper = document.getElementById("cpr-third-party-wrapper");
     const holderStatusEl = byAttr("data-holder-status-id", "id_holder_status");
+    const endorsedSelectEl = byAttr("data-endorsed-to-id", "id_endorsed_to_creditor");
     const endorsedWrapper = document.getElementById("endorsed-to-wrapper");
     const cropYearEl = byAttr("data-crop-year-id", "id_crop_year");
     const bagsEl = byAttr("data-bags-id", "id_initial_bags");
@@ -155,7 +156,11 @@
 
     function syncEndorsementVisibility() {
         if (!holderStatusEl || !endorsedWrapper) return;
-        endorsedWrapper.classList.toggle("hidden", holderStatusEl.value !== "endorsed");
+        const isEndorsed = holderStatusEl.value === "endorsed";
+        endorsedWrapper.classList.toggle("hidden", !isEndorsed);
+        if (!isEndorsed && endorsedSelectEl) {
+            endorsedSelectEl.value = "";
+        }
     }
 
     function syncOriginalCreditorVisibility() {
@@ -168,8 +173,9 @@
     }
 
     const quickCreditorModal = document.getElementById("quick-creditor-modal");
-    const openQuickCreditorBtn = document.getElementById("open-quick-creditor-btn");
+    const openCreditorBtns = document.querySelectorAll("[data-open-quick-creditor]");
     const creditorCategoryEl = document.getElementById("quick-creditor-category");
+    let activeCreditorTarget = "original";
     const creditorTradingWrapper = document.getElementById("quick-creditor-trading-wrapper");
     const creditorTradingSelectEl = document.getElementById("quick-creditor-trading-select");
     const creditorManualWrapper = document.getElementById("quick-creditor-manual-wrapper");
@@ -212,22 +218,42 @@
         creditorCategoryEl.addEventListener("change", syncQuickCreditorCategoryUI);
     }
 
-    if (openQuickCreditorBtn && quickCreditorModal) {
-        openQuickCreditorBtn.addEventListener("click", function () {
-            if (creditorErrorBox) {
-                creditorErrorBox.textContent = "";
-                creditorErrorBox.classList.add("hidden");
-            }
-            if (creditorCategoryEl) creditorCategoryEl.value = "trading";
-            if (creditorTradingSelectEl) creditorTradingSelectEl.value = "";
-            if (creditorNameInput) creditorNameInput.value = "";
-            if (creditorDocInput) creditorDocInput.value = "";
-            if (creditorPhoneInput) creditorPhoneInput.value = "";
-            if (creditorEmailInput) creditorEmailInput.value = "";
-            if (creditorNotesInput) creditorNotesInput.value = "";
-            syncQuickCreditorCategoryUI();
-            toggleCreditorModal(true);
-            if (creditorCategoryEl) creditorCategoryEl.focus();
+    function upsertCreditorOption(selectEl, creditor, selectNow) {
+        if (!selectEl || !creditor) return;
+        const valueStr = String(creditor.id);
+        let opt = Array.from(selectEl.options).find(function (item) {
+            return item.value === valueStr;
+        });
+        if (!opt) {
+            opt = document.createElement("option");
+            opt.value = valueStr;
+            opt.textContent = creditor.label;
+            selectEl.appendChild(opt);
+        }
+        if (selectNow) {
+            selectEl.value = valueStr;
+        }
+    }
+
+    if (openCreditorBtns.length && quickCreditorModal) {
+        openCreditorBtns.forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                activeCreditorTarget = btn.getAttribute("data-open-quick-creditor") || "original";
+                if (creditorErrorBox) {
+                    creditorErrorBox.textContent = "";
+                    creditorErrorBox.classList.add("hidden");
+                }
+                if (creditorCategoryEl) creditorCategoryEl.value = "trading";
+                if (creditorTradingSelectEl) creditorTradingSelectEl.value = "";
+                if (creditorNameInput) creditorNameInput.value = "";
+                if (creditorDocInput) creditorDocInput.value = "";
+                if (creditorPhoneInput) creditorPhoneInput.value = "";
+                if (creditorEmailInput) creditorEmailInput.value = "";
+                if (creditorNotesInput) creditorNotesInput.value = "";
+                syncQuickCreditorCategoryUI();
+                toggleCreditorModal(true);
+                if (creditorCategoryEl) creditorCategoryEl.focus();
+            });
         });
 
         quickCreditorModal.querySelectorAll("[data-close-creditor-modal]").forEach(function (btn) {
@@ -284,20 +310,13 @@
                     return;
                 }
                 const creditor = data.creditor;
-                if (creditorSelectEl && creditor) {
-                    const valueStr = String(creditor.id);
-                    let existingOpt = Array.from(creditorSelectEl.options).find(function (opt) {
-                        return opt.value === valueStr;
-                    });
-                    if (!existingOpt) {
-                        existingOpt = document.createElement("option");
-                        existingOpt.value = valueStr;
-                        existingOpt.textContent = creditor.label;
-                        creditorSelectEl.appendChild(existingOpt);
-                    }
-                    creditorSelectEl.value = valueStr;
-                }
-                if (creditorTypeEl) {
+                const selectInEndorsed = activeCreditorTarget === "endorsed";
+                upsertCreditorOption(creditorSelectEl, creditor, !selectInEndorsed);
+                upsertCreditorOption(endorsedSelectEl, creditor, selectInEndorsed);
+                if (selectInEndorsed && holderStatusEl) {
+                    holderStatusEl.value = "endorsed";
+                    syncEndorsementVisibility();
+                } else if (!selectInEndorsed && creditorTypeEl) {
                     creditorTypeEl.value = "third_party";
                     syncOriginalCreditorVisibility();
                 }

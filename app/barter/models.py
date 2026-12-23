@@ -430,6 +430,14 @@ class CPR(TimestampedModel):
         choices=HolderStatus.choices,
         default=HolderStatus.IN_PORTFOLIO,
     )
+    endorsed_to_creditor = models.ForeignKey(
+        ThirdPartyCreditor,
+        on_delete=models.PROTECT,
+        related_name="endorsed_cprs",
+        null=True,
+        blank=True,
+        verbose_name=_("Endossada para (Terceiro)"),
+    )
     endorsed_to_name = models.CharField(
         _("Endossada para"), max_length=200, blank=True
     )
@@ -560,6 +568,12 @@ class CPR(TimestampedModel):
         return self.original_creditor_name or self.get_original_creditor_type_display()
 
     @property
+    def endorsed_to_display(self) -> str:
+        if self.endorsed_to_creditor_id:
+            return self.endorsed_to_creditor.name
+        return self.endorsed_to_name
+
+    @property
     def outstanding_kg(self) -> int:
         return max(0, (self.initial_kg or 0) - self.settled_kg)
 
@@ -636,11 +650,18 @@ class CPR(TimestampedModel):
                 )
 
         if self.holder_status == self.HolderStatus.ENDORSED:
-            if not self.endorsed_to_name:
+            if self.endorsed_to_creditor_id:
+                if self.endorsed_to_creditor.company_id != self.company_id:
+                    raise ValidationError(
+                        {"endorsed_to_creditor": _("O endossatário deve pertencer à mesma empresa.")}
+                    )
+                self.endorsed_to_name = self.endorsed_to_creditor.name
+            elif not self.endorsed_to_name:
                 raise ValidationError(
-                    {"endorsed_to_name": _("Informe para quem a CPR foi endossada.")}
+                    {"endorsed_to_creditor": _("Selecione para quem a CPR foi endossada.")}
                 )
         else:
+            self.endorsed_to_creditor = None
             self.endorsed_to_name = ""
 
         if self.modality == self.Modality.PHYSICAL:

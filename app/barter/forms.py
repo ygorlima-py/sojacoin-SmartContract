@@ -1101,7 +1101,7 @@ class CPRForm(forms.ModelForm):
             "original_creditor_type",
             "original_creditor",
             "holder_status",
-            "endorsed_to_name",
+            "endorsed_to_creditor",
             "commodity",
             "crop_year",
             "initial_kg",
@@ -1132,9 +1132,6 @@ class CPRForm(forms.ModelForm):
                     "placeholder": "000.000.000-00 ou 00.000.000/0000-00",
                     "inputmode": "numeric",
                 }
-            ),
-            "endorsed_to_name": forms.TextInput(
-                attrs={"placeholder": "Ex.: Trading / Banco / Endossatário"}
             ),
             "initial_kg": forms.HiddenInput(),
             "reference_value": forms.NumberInput(
@@ -1202,17 +1199,25 @@ class CPRForm(forms.ModelForm):
         creditor_filter = Q(is_active=True)
         if self.instance.pk and self.instance.original_creditor_id:
             creditor_filter |= Q(pk=self.instance.original_creditor_id)
-        self.fields["original_creditor"].queryset = (
+        if self.instance.pk and self.instance.endorsed_to_creditor_id:
+            creditor_filter |= Q(pk=self.instance.endorsed_to_creditor_id)
+        creditor_qs = (
             ThirdPartyCreditor.objects.filter(company=company)
             .filter(creditor_filter)
             .select_related("trading_company")
             .order_by("name", "pk")
         )
-        self.fields["original_creditor"].required = False
-        self.fields["original_creditor"].empty_label = _("Selecione o credor...")
-        self.fields["original_creditor"].label_from_instance = (
+        format_creditor_label = (
             lambda obj: f"{obj.name} — {obj.formatted_document} ({obj.get_category_display()})"
         )
+        for creditor_field_name, empty_label in (
+            ("original_creditor", _("Selecione o credor...")),
+            ("endorsed_to_creditor", _("Selecione para quem endossar...")),
+        ):
+            self.fields[creditor_field_name].queryset = creditor_qs
+            self.fields[creditor_field_name].required = False
+            self.fields[creditor_field_name].empty_label = empty_label
+            self.fields[creditor_field_name].label_from_instance = format_creditor_label
 
         self.fields["participant"].queryset = Participant.objects.filter(
             company=company
@@ -1438,6 +1443,21 @@ class CPRForm(forms.ModelForm):
             self.instance.original_creditor_name = selected_creditor.name
         elif not (self.instance.pk and self.instance.original_creditor_name):
             self.add_error("original_creditor", _("Selecione o credor terceiro."))
+
+        holder_status = cleaned_data.get("holder_status")
+        endorsed_creditor = cleaned_data.get("endorsed_to_creditor")
+        if holder_status == CPR.HolderStatus.ENDORSED:
+            if endorsed_creditor is not None:
+                self.instance.endorsed_to_name = endorsed_creditor.name
+            elif not (self.instance.pk and self.instance.endorsed_to_name):
+                self.add_error(
+                    "endorsed_to_creditor",
+                    _("Selecione para quem a CPR foi endossada."),
+                )
+        else:
+            cleaned_data["endorsed_to_creditor"] = None
+            self.instance.endorsed_to_creditor = None
+            self.instance.endorsed_to_name = ""
 
         delivery_warehouse = cleaned_data.get("delivery_warehouse")
         delivery_unit = cleaned_data.get("delivery_unit")

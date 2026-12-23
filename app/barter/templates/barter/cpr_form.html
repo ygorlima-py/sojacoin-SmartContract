@@ -36,7 +36,7 @@
           data-creditor-type-id="{{ form.original_creditor_type.id_for_label }}"
           data-creditor-select-id="{{ form.original_creditor.id_for_label }}"
           data-holder-status-id="{{ form.holder_status.id_for_label }}"
-          data-endorsed-to-id="{{ form.endorsed_to_name.id_for_label }}"
+          data-endorsed-to-id="{{ form.endorsed_to_creditor.id_for_label }}"
           data-crop-year-id="{{ form.crop_year.id_for_label }}"
           data-bags-id="{{ form.initial_bags.id_for_label }}"
           data-kg-id="{{ form.initial_kg.id_for_label }}"
@@ -149,6 +149,7 @@
                                 <div class="min-w-0 flex-1">{{ form.original_creditor }}</div>
                                 <button type="button"
                                         id="open-quick-creditor-btn"
+                                        data-open-quick-creditor="original"
                                         title="Cadastrar novo credor terceiro"
                                         aria-label="Cadastrar novo credor terceiro"
                                         class="inline-flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#D4DDD6] bg-white text-sm font-semibold text-[#1E6B3C] transition hover:bg-[#F9FAF7] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
@@ -168,12 +169,25 @@
                             {{ form.holder_status }}
                             {% if form.holder_status.errors %}<p class="mt-1 text-xs text-red-600">{{ form.holder_status.errors|join:", " }}</p>{% endif %}
                         </div>
-                        <div id="endorsed-to-wrapper" class="{% if form.holder_status.value != 'endorsed' and not form.endorsed_to_name.errors %}hidden{% endif %}">
-                            <label for="{{ form.endorsed_to_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.endorsed_to_name.label }} <span class="text-red-600">*</span>
+                        <div id="endorsed-to-wrapper" class="{% if form.holder_status.value != 'endorsed' and not form.endorsed_to_creditor.errors %}hidden{% endif %}">
+                            <label for="{{ form.endorsed_to_creditor.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                Endossada para <span class="text-red-600">*</span>
                             </label>
-                            {{ form.endorsed_to_name }}
-                            {% if form.endorsed_to_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.endorsed_to_name.errors|join:", " }}</p>{% endif %}
+                            <div class="flex items-center gap-2">
+                                <div class="min-w-0 flex-1">{{ form.endorsed_to_creditor }}</div>
+                                <button type="button"
+                                        id="open-quick-endorsed-creditor-btn"
+                                        data-open-quick-creditor="endorsed"
+                                        title="Cadastrar novo endossatário"
+                                        aria-label="Cadastrar novo endossatário"
+                                        class="inline-flex h-[38px] w-[38px] shrink-0 cursor-pointer items-center justify-center rounded-lg border border-[#D4DDD6] bg-white text-sm font-semibold text-[#1E6B3C] transition hover:bg-[#F9FAF7] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
+                                    <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                            {% if form.instance.pk and form.instance.holder_status == 'endorsed' and not form.instance.endorsed_to_creditor_id and form.instance.endorsed_to_name %}
+                                <p class="mt-1 text-[11px] text-[#5C685E]">Registro anterior: {{ form.instance.endorsed_to_name }}</p>
+                            {% endif %}
+                            {% if form.endorsed_to_creditor.errors %}<p class="mt-1 text-xs text-red-600">{{ form.endorsed_to_creditor.errors|join:", " }}</p>{% endif %}
                         </div>
                     </div>
                 </section>

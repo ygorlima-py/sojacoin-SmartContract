@@ -160,7 +160,12 @@
                 <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Titular atual / Endosso</dt>
                 <dd class="mt-1 text-xs font-semibold text-[#17211A]">
                     {% if cpr.holder_status == 'endorsed' %}
-                        Endossada para {{ cpr.endorsed_to_name }}
+                        Endossada para {{ cpr.endorsed_to_display }}
+                        {% if cpr.endorsed_to_creditor %}
+                            <div class="mt-0.5 text-[11px] font-normal text-[#5C685E]">
+                                {{ cpr.endorsed_to_creditor.get_category_display }} · <span class="font-mono">{{ cpr.endorsed_to_creditor.formatted_document }}</span>
+                            </div>
+                        {% endif %}
                     {% else %}
                         {{ cpr.get_holder_status_display }}
                     {% endif %}
