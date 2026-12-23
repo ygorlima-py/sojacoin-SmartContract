@@ -47,8 +47,6 @@
         ? JSON.parse(deliveryAddressesScript.textContent || "{}")
         : { warehouses: {}, units: {} };
 
-    let lastAutoParticipantId = participantEl ? participantEl.value : "";
-
     function formatCpfOrCnpj(value) {
         const digits = String(value || "").replace(/\D/g, "").slice(0, 14);
         if (digits.length <= 11) {
@@ -60,13 +58,8 @@
         return window.BarterUI.formatCnpjMask(digits);
     }
 
-    if (issuerDocEl) {
-        if (issuerDocEl.value) {
-            issuerDocEl.value = formatCpfOrCnpj(issuerDocEl.value);
-        }
-        issuerDocEl.addEventListener("input", function () {
-            issuerDocEl.value = formatCpfOrCnpj(issuerDocEl.value);
-        });
+    if (issuerDocEl && issuerDocEl.value) {
+        issuerDocEl.value = formatCpfOrCnpj(issuerDocEl.value);
     }
 
     function filterOrderCheckboxes(resetMismatched) {
@@ -138,20 +131,11 @@
         if (!participantEl) return;
         const pid = participantEl.value || "";
         if (issuerNameEl) {
-            const prevName = participantNames[lastAutoParticipantId] || "";
-            const nextName = participantNames[pid] || "";
-            if (!issuerNameEl.value.trim() || issuerNameEl.value.trim() === prevName) {
-                issuerNameEl.value = nextName;
-            }
+            issuerNameEl.value = participantNames[pid] || "";
         }
         if (issuerDocEl) {
-            const prevDoc = participantDocs[lastAutoParticipantId] || "";
-            const nextDoc = participantDocs[pid] || "";
-            if (!issuerDocEl.value.trim() || issuerDocEl.value.trim() === prevDoc) {
-                issuerDocEl.value = nextDoc;
-            }
+            issuerDocEl.value = participantDocs[pid] || "";
         }
-        lastAutoParticipantId = pid;
     }
 
     function syncEndorsementVisibility() {

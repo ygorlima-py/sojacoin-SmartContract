@@ -117,10 +117,10 @@
                             {% if form.orders.errors %}<p class="mt-1 text-xs text-red-600">{{ form.orders.errors|join:", " }}</p>{% endif %}
                         </div>
 
-                        <!-- Emitente (editável para grupo familiar) -->
+                        <!-- Emitente (herdado do produtor selecionado, somente leitura) -->
                         <div>
                             <label for="{{ form.issuer_name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.issuer_name.label }} <span class="text-[11px] font-normal text-[#8A948B]">(editável p/ grupo familiar)</span>
+                                {{ form.issuer_name.label }}
                             </label>
                             {{ form.issuer_name }}
                             {% if form.issuer_name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.issuer_name.errors|join:", " }}</p>{% endif %}

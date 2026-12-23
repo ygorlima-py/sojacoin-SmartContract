@@ -1133,12 +1133,19 @@ class CPRForm(forms.ModelForm):
         widgets = {
             "cpr_number": forms.TextInput(attrs={"placeholder": "Ex.: CPR-2026-0194"}),
             "issuer_name": forms.TextInput(
-                attrs={"placeholder": "Nome ou razão social do emitente na cédula"}
+                attrs={
+                    "placeholder": "Preenchido pelo produtor selecionado",
+                    "readonly": "readonly",
+                    "tabindex": "-1",
+                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-[#F9FAF7] text-[#5C685E]",
+                }
             ),
             "issuer_document": forms.TextInput(
                 attrs={
-                    "placeholder": "000.000.000-00 ou 00.000.000/0000-00",
-                    "inputmode": "numeric",
+                    "placeholder": "Preenchido pelo produtor selecionado",
+                    "readonly": "readonly",
+                    "tabindex": "-1",
+                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-[#F9FAF7] text-[#5C685E]",
                 }
             ),
             "initial_kg": forms.HiddenInput(),
@@ -1432,6 +1439,11 @@ class CPRForm(forms.ModelForm):
 
         participant = cleaned_data.get("participant")
         orders = cleaned_data.get("orders") or []
+        if participant is not None:
+            cleaned_data["issuer_name"] = participant.name
+            self.instance.issuer_name = participant.name
+            cleaned_data["issuer_document"] = participant.document or ""
+            self.instance.issuer_document = participant.document or ""
         if participant and orders:
             if any(order.participant_id != participant.pk for order in orders):
                 self.add_error(

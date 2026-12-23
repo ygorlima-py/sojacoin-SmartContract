@@ -2943,6 +2943,7 @@ class BarterViewTests(TestCase):
         )
         self.assertRedirects(create_post, detail_url)
         self.assertEqual(cpr.initial_kg, 60_000)
+        self.assertEqual(cpr.issuer_name, self.participant.name)
         self.assertEqual(cpr.issuer_document, "52998224725")
         self.assertEqual(cpr.formatted_issuer_document, "529.982.247-25")
         self.assertEqual(cpr.delivery_location, warehouse.formatted_address)

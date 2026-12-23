@@ -151,7 +151,7 @@
                     {{ cpr.original_creditor_display }}
                     {% if cpr.original_creditor %}
                         <div class="mt-0.5 text-[11px] font-normal text-[#5C685E]">
-                            {{ cpr.original_creditor.get_category_display }} · <span class="font-mono">{{ cpr.original_creditor.formatted_document }}</span>
+                            {% if cpr.original_creditor.category != 'other' %}{{ cpr.original_creditor.get_category_display }} · {% endif %}<span class="font-mono">{{ cpr.original_creditor.formatted_document }}</span>
                         </div>
                     {% endif %}
                 </dd>
@@ -163,7 +163,7 @@
                         Endossada para {{ cpr.endorsed_to_display }}
                         {% if cpr.endorsed_to_creditor %}
                             <div class="mt-0.5 text-[11px] font-normal text-[#5C685E]">
-                                {{ cpr.endorsed_to_creditor.get_category_display }} · <span class="font-mono">{{ cpr.endorsed_to_creditor.formatted_document }}</span>
+                                {% if cpr.endorsed_to_creditor.category != 'other' %}{{ cpr.endorsed_to_creditor.get_category_display }} · {% endif %}<span class="font-mono">{{ cpr.endorsed_to_creditor.formatted_document }}</span>
                             </div>
                         {% endif %}
                     {% else %}
