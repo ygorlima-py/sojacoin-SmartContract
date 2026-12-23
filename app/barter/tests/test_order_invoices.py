@@ -3,18 +3,23 @@
 from __future__ import annotations
 
 from datetime import date
-from unittest.mock import patch
+import json
+from unittest.mock import MagicMock, patch
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
+from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from kombu.exceptions import KombuError
 
 from barter.models import BarterOrder, BarterOrderInvoice
 from barter.services.invoices import parse_nfe_xml
 from barter.tests.base import BarterViewTestCase
 from integrations.ocr import BarterOrderInvoiceOCRResult
+from integrations.tasks import extract_document_ocr_task
 
 
 class BarterOrderInvoiceTests(BarterViewTestCase):
@@ -214,6 +219,18 @@ class BarterOrderInvoiceTests(BarterViewTestCase):
         self.assertEqual(bad_ext.status_code, 200)
         self.assertIn("document", bad_ext.context["invoice_form"].errors)
 
+        too_long_notes = self.client.post(
+            detail_url,
+            {
+                "action": "add_invoice",
+                "invoice_number": "20006",
+                "issued_at": today_str,
+                "notes": "x" * 301,
+            },
+        )
+        self.assertEqual(too_long_notes.status_code, 200)
+        self.assertIn("notes", too_long_notes.context["invoice_form"].errors)
+
         # Canceled order blocks adding or deleting invoices
         order.status = BarterOrder.Status.CANCELED
         order.save(update_fields=["status", "updated_at"])
@@ -299,3 +316,155 @@ class BarterOrderInvoiceTests(BarterViewTestCase):
                 {"document": SimpleUploadedFile("danfe.png", png_bytes, content_type="image/png")},
             )
         self.assertEqual(upstream_fail.status_code, 502)
+
+    @override_settings(
+        OCR_ASYNC_QUEUE_ENABLED=True,
+        OCR_CELERY_QUEUE="ocr",
+        OCR_TEMP_STORAGE_PREFIX="tmp_ocr",
+        OPENROUTER_API_KEY="test-key",
+        OPENROUTER_OCR_MODEL="test/ocr-model",
+    )
+    def test_order_invoice_extract_async_queue_and_status_polling(self) -> None:
+        cache.clear()
+        self.addCleanup(cache.clear)
+        order = self.create_order(order_number="PED-OCR-ASYNC-01")
+        extract_url = reverse(
+            "barter:order_invoice_extract",
+            kwargs={"company_id": self.company.pk, "order_id": order.pk},
+        )
+        nfe_key = "51261200000000000100550010000543211000543219"
+
+        # 1. XML remains instant (HTTP 200) even when async queue is active
+        xml_bytes = (
+            f'<nfeProc><NFe><infNFe Id="NFe{nfe_key}">'
+            f"<ide><nNF>54321</nNF><dhEmi>2026-12-23T09:00:00-03:00</dhEmi></ide>"
+            f"<total><ICMSTot><vNF>42100.00</vNF></ICMSTot></total>"
+            f"</infNFe></NFe></nfeProc>"
+        ).encode("utf-8")
+        xml_resp = self.client.post(
+            extract_url,
+            {"document": SimpleUploadedFile("nota.xml", xml_bytes, content_type="application/xml")},
+        )
+        self.assertEqual(xml_resp.status_code, 200)
+        self.assertEqual(xml_resp.json()["invoice_number"], "54321")
+
+        # 2. Invalid/spoofed PNG fails fast with 400 before queueing
+        bad_png = self.client.post(
+            extract_url,
+            {"document": SimpleUploadedFile("fake.png", b"not-a-png", content_type="image/png")},
+        )
+        self.assertEqual(bad_png.status_code, 400)
+
+        # 3. Unconfigured OpenRouter returns 503 immediately without queueing
+        png_bytes = b"\x89PNG\r\n\x1a\nfake-png"
+        with override_settings(OPENROUTER_API_KEY="", OPENROUTER_OCR_MODEL=""):
+            unconf_resp = self.client.post(
+                extract_url,
+                {"document": SimpleUploadedFile("danfe.png", png_bytes, content_type="image/png")},
+            )
+        self.assertEqual(unconf_resp.status_code, 503)
+
+        # 4. Valid PDF enqueues onto `ocr` queue via Claim-Check and returns 202 + status_url
+        pdf_bytes = b"%PDF-1.4\n%async-pdf\n%%EOF"
+        dispatched: dict[str, object] = {}
+
+        def _capture_apply_async(*, kwargs, task_id, queue):
+            dispatched["kwargs"] = kwargs
+            dispatched["task_id"] = task_id
+            dispatched["queue"] = queue
+
+        with patch(
+            "integrations.tasks.extract_document_ocr_task.apply_async",
+            side_effect=_capture_apply_async,
+        ):
+            queued_resp = self.client.post(
+                extract_url,
+                {"document": SimpleUploadedFile("danfe.pdf", pdf_bytes, content_type="application/pdf")},
+            )
+
+        self.assertEqual(queued_resp.status_code, 202)
+        queued_json = queued_resp.json()
+        self.assertEqual(queued_json["status"], "pending")
+        self.assertEqual(queued_json["task_id"], dispatched["task_id"])
+        self.assertEqual(dispatched["queue"], "ocr")
+        storage_key = dispatched["kwargs"]["storage_key"]
+        self.assertTrue(default_storage.exists(storage_key))
+
+        # 5. Simulate polling pending -> worker completion -> completed JSON
+        fake_async = MagicMock()
+        fake_async.state = "PENDING"
+        with patch("integrations.views.AsyncResult", return_value=fake_async):
+            poll_pending = self.client.get(queued_json["status_url"])
+        self.assertEqual(poll_pending.status_code, 200)
+        self.assertEqual(poll_pending.json()["status"], "pending")
+
+        mock_client = MagicMock()
+        mock_client.__enter__.return_value = mock_client
+        mock_client.chat.send.return_value = type(
+            "Resp",
+            (),
+            {
+                "choices": [
+                    type(
+                        "Choice",
+                        (),
+                        {
+                            "finish_reason": "stop",
+                            "message": type(
+                                "Msg",
+                                (),
+                                {
+                                    "content": json.dumps(
+                                        {
+                                            "invoice_number": "88990",
+                                            "issued_at": "2026-12-23",
+                                            "invoice_value": 64200.0,
+                                            "access_key": nfe_key,
+                                        }
+                                    )
+                                },
+                            )(),
+                        },
+                    )()
+                ]
+            },
+        )()
+        with patch("integrations.ocr.OpenRouter", return_value=mock_client):
+            worker_output = extract_document_ocr_task(**dispatched["kwargs"])
+        self.assertTrue(worker_output["ok"])
+        self.assertFalse(default_storage.exists(storage_key))
+
+        fake_async.state = "SUCCESS"
+        fake_async.result = worker_output
+        with patch("integrations.views.AsyncResult", return_value=fake_async):
+            poll_done = self.client.get(queued_json["status_url"])
+        self.assertEqual(poll_done.status_code, 200)
+        self.assertEqual(
+            poll_done.json(),
+            {
+                "status": "completed",
+                "task_id": queued_json["task_id"],
+                "data": {
+                    "invoice_number": "88990",
+                    "issued_at": "2026-12-23",
+                    "invoice_value": 64200.0,
+                    "access_key": nfe_key,
+                },
+            },
+        )
+
+        # 6. Broker outage returns 502 and leaves no orphaned temp files
+        with patch(
+            "integrations.tasks.extract_document_ocr_task.apply_async",
+            side_effect=KombuError("broker unreachable"),
+        ):
+            broker_err = self.client.post(
+                extract_url,
+                {"document": SimpleUploadedFile("danfe.png", png_bytes, content_type="image/png")},
+            )
+        self.assertEqual(broker_err.status_code, 502)
+        try:
+            _dirs, remaining = default_storage.listdir("tmp_ocr")
+        except FileNotFoundError:
+            remaining = []
+        self.assertEqual(remaining, [])

@@ -15,7 +15,11 @@ from .cpr import (
     get_cpr_list_kpis,
     resolve_order_cpr_defaults,
 )
-from .invoices import extract_barter_order_invoice_data, parse_nfe_xml
+from .invoices import (
+    extract_barter_order_invoice_data,
+    parse_nfe_xml,
+    start_barter_order_invoice_extraction,
+)
 from .operations import (
     cancel_barter_order,
     cancel_trading_contract,
@@ -70,6 +74,7 @@ __all__ = [
     "record_trading_delivery",
     "record_trading_settlement",
     "resolve_order_cpr_defaults",
+    "start_barter_order_invoice_extraction",
     "sync_completed_batch_to_barter",
     "sync_confirmed_receipt_to_barter",
     "sync_trading_contract_status",

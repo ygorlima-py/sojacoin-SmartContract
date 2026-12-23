@@ -59,23 +59,21 @@ Invoices are managed directly on `barter:order_detail` via `#invoice-modal` (`PO
 
 When a file is selected or dropped into the single upload dropzone of `#invoice-modal`, the backend extracts metadata before the user saves the form.
 
-### 3.1 Extraction Service (`app/barter/services/invoices.py`)
-`extract_barter_order_invoice_data(uploaded_file)` enforces a **15 MB** file limit (`BARTER_INVOICE_MAX_BYTES = 15 * 1024 * 1024`) and dispatches by extension:
+### 3.1 Extraction Service & Async Queue (`app/barter/services/invoices.py`, `app/integrations/ocr_queue.py`)
+`start_barter_order_invoice_extraction(uploaded_file, *, user_id, company_id)` (and its synchronous sibling `extract_barter_order_invoice_data`) enforces a **15 MB** file limit (`BARTER_INVOICE_MAX_BYTES = 15 * 1024 * 1024`) and dispatches by extension:
 
 1. **XML Files (`.xml` -> `parse_nfe_xml`):**
-   - Parsed deterministically on the server (no OpenRouter API call or external credentials required).
+   - Parsed deterministically on the server (always synchronous, no OpenRouter API call or external credentials required).
    - Rejects empty payloads and blocks `<!DOCTYPE` / `<!ENTITY` declarations (`_UNSAFE_XML_DECL_RE`) before parsing with `xml.etree.ElementTree`.
    - Uses namespace-agnostic tag traversal (`_local_name`) to locate `<infNFe>` and extract:
      - `access_key`: 44 digits from `<infNFe Id="...">`, falling back to `<protNFe>/<infProt>/<chNFe>`.
      - `invoice_number`: digits from `<ide>/<nNF>`.
      - `issued_at`: ISO `YYYY-MM-DD` date parsed from `<ide>/<dhEmi>` or `<ide>/<dEmi>`.
      - `invoice_value`: positive decimal parsed from `<total>/<ICMSTot>/<vNF>`.
-2. **PDF Files (`.pdf` -> `integrations.ocr.extract_document_fields`):**
-   - Base64-encodes the file and sends it using `OCRDocumentType.BARTER_ORDER_INVOICE`.
-   - `_as_pdf_data_url` verifies `%PDF-` header and `%%EOF` trailer before sending a `"type": "file"` data URL to OpenRouter.
-3. **Image Files (`.jpg`, `.jpeg`, `.png`, `.webp` -> `integrations.ocr.extract_document_fields_from_image`):**
-   - Isolated from `extract_document_fields` (which remains strictly PDF-only for existing `receipts` and `redemptions` contracts).
-   - `_as_image_data_url` verifies binary magic signatures (`_detect_image_mime`: JPEG `\xff\xd8\xff`, PNG `\x89PNG\r\n\x1a\n`, WEBP `RIFF....WEBP`) and sends an `"type": "image_url"` data URL to OpenRouter.
+2. **PDF & Image Files (`.pdf`, `.jpg`, `.jpeg`, `.png`, `.webp`) via Claim-Check Queue (`app/integrations/ocr_queue.py` & `app/integrations/tasks.py`):**
+   - When `OCR_ASYNC_QUEUE_ENABLED` is enabled (default at runtime, off during tests unless overridden), validates signature bytes up front (`validate_pdf_bytes` / `validate_image_bytes`), stores the upload under `default_storage` (`tmp_ocr/<uuid>.<ext>`), caches `{user_id, company_id}` task ownership in Redis, and enqueues `extract_document_ocr_task` onto the dedicated `ocr` Celery queue served by the `celery-ocr` Docker container.
+   - The worker reads from `default_storage`, calls `integrations.ocr.extract_document_fields` (PDF `"type": "file"`) or `extract_document_fields_from_image` (`"type": "image_url"`), returns a JSON-serializable result envelope, and deletes the temporary file in a `finally` block (with `cleanup_stale_ocr_temp_files_task` scheduled daily via `celery-beat` as a safety sweep).
+   - When `OCR_ASYNC_QUEUE_ENABLED=False` (sync mode), `extract_document_fields` / `extract_document_fields_from_image` execute inline.
 
 ### 3.2 Structured OCR Schema (`app/integrations/ocr.py`)
 - `BarterOrderInvoiceOCRResult(OCRResult)` (`extra="forbid"`):
@@ -85,15 +83,17 @@ When a file is selected or dropped into the single upload dropzone of `#invoice-
   - `access_key: str | None` (`pattern=r"^[0-9]{44}$"`)
 - Shared `_send_openrouter_ocr` sends `response_format={"type": "json_schema", ...}` with `strict: True` and `provider={"require_parameters": True}` using `settings.OPENROUTER_API_KEY` and `settings.OPENROUTER_OCR_MODEL`.
 
-### 3.3 AJAX Extraction Endpoint (`BarterOrderInvoiceOCRView`)
-- **Route:** `POST /barter/company/<company_id>/orders/<order_id>/invoices/extract/` (`barter:order_invoice_extract`).
-- **Access & Scoping:** Protected by `ActiveCompanyRequiredMixin` and `get_object_or_404(BarterOrder, pk=order_id, company=self.company)` (returns `404` across companies).
+### 3.3 AJAX Extraction & Status Polling (`BarterOrderInvoiceOCRView` & `OCRTaskStatusView`)
+- **Upload Route:** `POST /barter/company/<company_id>/orders/<order_id>/invoices/extract/` (`barter:order_invoice_extract`).
+- **Status Route:** `GET /integrations/ocr/tasks/<task_id>/` (`integrations:ocr_task_status`) — reusable polling view scoped to the requesting user (and active `CompanyMembership` when `company_id` is bound).
+- **Access & Scoping:** Upload protected by `ActiveCompanyRequiredMixin` and `get_object_or_404(BarterOrder, pk=order_id, company=self.company)` (returns `404` across companies).
 - **Request & Status Codes:**
   - `415`: request `content_type` is not `multipart/form-data`.
-  - `400`: missing `document` upload or `ValidationError` (invalid extension, empty file, > 15 MB, malformed/unsafe XML).
+  - `400`: missing `document` upload or `ValidationError` (invalid extension, empty file, > 15 MB, malformed/unsafe XML, corrupt PDF/image signature).
   - `503`: missing `OPENROUTER_API_KEY` or `OPENROUTER_OCR_MODEL` (`ImproperlyConfigured`).
-  - `502`: OpenRouter transport/runtime failure or structured schema validation failure (`OCRValidationError`).
-  - `200`: `JsonResponse` returning `{invoice_number, issued_at, invoice_value, access_key}`.
+  - `502`: OpenRouter transport/runtime failure, broker dispatch failure (`OCRQueueError`), or structured schema validation failure (`OCRValidationError`).
+  - `202`: `JsonResponse` returning `{"status": "pending", "task_id": ..., "status_url": ...}` when dispatched to the `ocr` queue.
+  - `200`: `JsonResponse` returning `{invoice_number, issued_at, invoice_value, access_key}` immediately for XML / synchronous mode.
 
 ---
 
@@ -119,10 +119,10 @@ When a file is selected or dropped into the single upload dropzone of `#invoice-
 | Component | Files / Symbols |
 | :--- | :--- |
 | **Model & Migration (`app/barter/`)** | `BarterOrderInvoice` (`models.py`), `migrations/0029_barterorderinvoice.py`, `BarterOrderInvoiceInline` (`admin.py`) |
-| **Routes (`app/barter/urls.py`)** | `barter:order_invoice_extract`, `barter:order_invoice_document`, `barter:order_detail` (`add_invoice` / `delete_invoice` actions) |
-| **Views (`app/barter/views/orders.py`, `common.py`)** | `BarterOrderDetailView`, `BarterOrderInvoiceOCRView`, `BarterOrderInvoiceDocumentView` |
+| **Routes (`urls.py`)** | `barter:order_invoice_extract`, `barter:order_invoice_document`, `barter:order_detail`, `integrations:ocr_task_status` (`app/integrations/urls.py`) |
+| **Views** | `BarterOrderDetailView`, `BarterOrderInvoiceOCRView`, `BarterOrderInvoiceDocumentView` (`app/barter/views/orders.py`), `OCRTaskStatusView` (`app/integrations/views.py`) |
 | **Forms (`app/barter/forms.py`)** | `BarterOrderInvoiceForm` |
-| **Services & OCR** | `app/barter/services/invoices.py` (`parse_nfe_xml`, `extract_barter_order_invoice_data`), `app/integrations/ocr.py` (`BarterOrderInvoiceOCRResult`, `OCRDocumentType.BARTER_ORDER_INVOICE`, `extract_document_fields`, `extract_document_fields_from_image`) |
+| **Services, Queue & OCR** | `app/barter/services/invoices.py` (`parse_nfe_xml`, `extract_barter_order_invoice_data`, `start_barter_order_invoice_extraction`), `app/integrations/ocr_queue.py` (`enqueue_ocr_extraction`, `run_ocr_extraction`, `cleanup_stale_ocr_temp_files`), `app/integrations/tasks.py` (`extract_document_ocr_task`, `cleanup_stale_ocr_temp_files_task`), `app/integrations/ocr.py` |
 | **Templates (`app/barter/templates/barter/`)** | `order_detail.html` (`#invoice-modal`, `#invoice-form`, `#invoice-ocr-status`), `_dropzone_field.html` |
-| **Static JS (`app/barter/static/barter/`)** | `order_detail.js` (`bindModal`, `bindInvoiceDropzone`, OCR autofill with `AbortController`), `utils.js` (`BarterUI.initDropzone`) |
-| **Tests** | `app/barter/tests/test_orders.py` (`test_order_document_view_and_link`), `app/barter/tests/test_order_invoices.py` (`test_order_invoice_extract_xml_pdf_and_image_ocr`, `test_order_invoice_document_headers_blank_keys_and_canceled_lock`, `test_order_invoice_extract_edge_cases_and_error_responses`), `app/integrations/tests.py` (`BarterOrderInvoiceOCRTests`) |
+| **Static JS** | `app/static/js/ocr_poller.js` (`SojacoinOCR.submitAndPoll`), `app/barter/static/barter/order_detail.js` (`bindModal`, `bindInvoiceDropzone`, OCR autofill with `AbortController`), `app/barter/static/barter/utils.js` (`BarterUI.initDropzone`) |
+| **Tests** | `app/barter/tests/test_orders.py` (`test_order_document_view_and_link`), `app/barter/tests/test_order_invoices.py` (`test_order_invoice_extract_*`, `test_order_invoice_document_*`), `app/integrations/tests.py` (`BarterOrderInvoiceOCRTests`, `OCRQueueTests`, `OCRTaskStatusViewTests`) |

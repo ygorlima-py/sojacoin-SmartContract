@@ -33,4 +33,5 @@ urlpatterns = [
     path('redemptions/', include('redemptions.urls')),
     path('geomonitoring/', include('geomonitoring.urls')),
     path('barter/', include('barter.urls')),
+    path('integrations/', include('integrations.urls')),
 ]

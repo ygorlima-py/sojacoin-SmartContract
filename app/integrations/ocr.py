@@ -205,6 +205,22 @@ def _detect_image_mime(raw_bytes: bytes) -> str | None:
     return None
 
 
+def validate_pdf_bytes(pdf_bytes: bytes) -> None:
+    """Verify raw bytes have a valid PDF header and EOF trailer."""
+
+    if not pdf_bytes.startswith(b"%PDF-") or b"%%EOF" not in pdf_bytes[-2048:]:
+        raise ValueError("The decoded file is not a complete PDF.")
+
+
+def validate_image_bytes(image_bytes: bytes) -> str:
+    """Verify raw bytes match a supported JPEG, PNG, or WEBP signature and return its MIME."""
+
+    detected_mime = _detect_image_mime(image_bytes)
+    if detected_mime is None:
+        raise ValueError("The decoded file is not a supported JPEG, PNG, or WEBP image.")
+    return detected_mime
+
+
 def _as_pdf_data_url(file_base64: str) -> str:
     """Validate base64 PDF data and format it as an OpenRouter data URL."""
 
@@ -225,9 +241,7 @@ def _as_pdf_data_url(file_base64: str) -> str:
     except (binascii.Error, ValueError) as error:
         raise ValueError("The PDF must contain valid base64 data.") from error
 
-    if not pdf_bytes.startswith(b"%PDF-") or b"%%EOF" not in pdf_bytes[-2048:]:
-        raise ValueError("The decoded file is not a complete PDF.")
-
+    validate_pdf_bytes(pdf_bytes)
     return f"{_PDF_DATA_URL_PREFIX}{encoded_data}"
 
 
@@ -253,10 +267,7 @@ def _as_image_data_url(file_base64: str) -> str:
     except (binascii.Error, ValueError) as error:
         raise ValueError("The image must contain valid base64 data.") from error
 
-    detected_mime = _detect_image_mime(image_bytes)
-    if detected_mime is None:
-        raise ValueError("The decoded file is not a supported JPEG, PNG, or WEBP image.")
-
+    detected_mime = validate_image_bytes(image_bytes)
     return f"data:{detected_mime};base64,{encoded_data}"
 
 

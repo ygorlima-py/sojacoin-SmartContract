@@ -141,25 +141,13 @@
                 body.append("document", file);
 
                 try {
-                    const resp = await fetch(ocrUrl, {
-                        method: "POST",
-                        headers: {
-                            Accept: "application/json",
-                            "X-CSRFToken": csrfToken,
-                        },
-                        body: body,
+                    const data = await window.SojacoinOCR.submitAndPoll({
+                        url: ocrUrl,
+                        formData: body,
+                        csrfToken: csrfToken,
                         signal: controller.signal,
                     });
-                    const data = await resp.json();
                     if (controller.signal.aborted) return;
-
-                    if (!resp.ok) {
-                        setOcrStatus(
-                            (data && data.error) || (ocrStatusEl && ocrStatusEl.getAttribute("data-error")),
-                            true
-                        );
-                        return;
-                    }
 
                     let changed = false;
                     fields.forEach(function (field) {
@@ -172,9 +160,12 @@
                     });
                     const msgKey = changed ? "data-complete" : "data-unchanged";
                     setOcrStatus(ocrStatusEl ? ocrStatusEl.getAttribute(msgKey) : "", false);
-                } catch (_err) {
+                } catch (err) {
                     if (!controller.signal.aborted) {
-                        setOcrStatus(ocrStatusEl ? ocrStatusEl.getAttribute("data-error") : "", true);
+                        setOcrStatus(
+                            (err && err.message) || (ocrStatusEl ? ocrStatusEl.getAttribute("data-error") : ""),
+                            true
+                        );
                     }
                 } finally {
                     if (activeController === controller) activeController = null;

@@ -5,10 +5,12 @@ from __future__ import annotations
 from base64 import b64encode
 from datetime import date
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 import re
 from typing import Any
 import xml.etree.ElementTree as ET
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
 
@@ -16,6 +18,12 @@ from integrations.ocr import (
     OCRDocumentType,
     extract_document_fields,
     extract_document_fields_from_image,
+)
+from integrations.ocr_queue import (
+    OCRExtractionJob,
+    OCRMediaKind,
+    enqueue_ocr_extraction,
+    validate_ocr_bytes,
 )
 
 BARTER_INVOICE_MAX_BYTES = 15 * 1024 * 1024
@@ -106,35 +114,90 @@ def parse_nfe_xml(xml_bytes: bytes) -> dict[str, Any]:
     }
 
 
-def extract_barter_order_invoice_data(uploaded_file: Any) -> dict[str, Any]:
-    """Extract NF-e fields from an uploaded PDF, image (OpenRouter OCR), or XML."""
+def _read_and_validate_invoice_upload(uploaded_file: Any) -> tuple[bytes, str]:
+    """Validate invoice upload presence, size limit, and supported extension."""
 
     if uploaded_file is None or not getattr(uploaded_file, "name", ""):
         raise ValidationError(_("Envie um arquivo PDF, imagem ou XML."))
 
-    filename = uploaded_file.name.lower()
+    ext = Path(uploaded_file.name).suffix.lower()
+    if ext != _XML_EXT and ext != _PDF_EXT and ext not in _IMAGE_EXTS:
+        raise ValidationError(
+            _("Envie a nota fiscal em PDF, imagem (JPG, PNG, WEBP) ou XML.")
+        )
+
     raw_bytes = uploaded_file.read(BARTER_INVOICE_MAX_BYTES + 1)
     if not raw_bytes:
         raise ValidationError(_("O arquivo enviado está vazio."))
     if len(raw_bytes) > BARTER_INVOICE_MAX_BYTES:
         raise ValidationError(_("O arquivo excede o limite de 15 MB para leitura."))
 
-    if filename.endswith(_XML_EXT):
-        return parse_nfe_xml(raw_bytes)
+    return raw_bytes, ext
+
+
+def _run_sync_invoice_extraction(raw_bytes: bytes, ext: str) -> dict[str, Any]:
+    """Run synchronous OpenRouter PDF or image OCR using module-level helpers."""
 
     encoded = b64encode(raw_bytes).decode("ascii")
-    if filename.endswith(_PDF_EXT):
+    if ext == _PDF_EXT:
         result = extract_document_fields(
             encoded, OCRDocumentType.BARTER_ORDER_INVOICE
         )
         return result.model_dump(mode="json")
 
-    if any(filename.endswith(ext) for ext in _IMAGE_EXTS):
-        result = extract_document_fields_from_image(
-            encoded, OCRDocumentType.BARTER_ORDER_INVOICE
-        )
-        return result.model_dump(mode="json")
+    result = extract_document_fields_from_image(
+        encoded, OCRDocumentType.BARTER_ORDER_INVOICE
+    )
+    return result.model_dump(mode="json")
 
-    raise ValidationError(
-        _("Envie a nota fiscal em PDF, imagem (JPG, PNG, WEBP) ou XML.")
+
+def extract_barter_order_invoice_data(uploaded_file: Any) -> dict[str, Any]:
+    """Extract NF-e fields synchronously from an uploaded PDF, image, or XML."""
+
+    raw_bytes, ext = _read_and_validate_invoice_upload(uploaded_file)
+    if ext == _XML_EXT:
+        return parse_nfe_xml(raw_bytes)
+    return _run_sync_invoice_extraction(raw_bytes, ext)
+
+
+def start_barter_order_invoice_extraction(
+    uploaded_file: Any,
+    *,
+    user_id: int | None = None,
+    company_id: int | None = None,
+    async_enabled: bool | None = None,
+) -> dict[str, Any] | OCRExtractionJob:
+    """Extract NF-e metadata immediately (XML/sync) or queue async OCR on Redis.
+
+    XML payloads are always parsed locally in-process. PDF and image uploads
+    dispatch to the dedicated ``ocr`` Celery queue via
+    :func:`~integrations.ocr_queue.enqueue_ocr_extraction` when
+    ``OCR_ASYNC_QUEUE_ENABLED`` is enabled.
+    """
+
+    raw_bytes, ext = _read_and_validate_invoice_upload(uploaded_file)
+    if ext == _XML_EXT:
+        return parse_nfe_xml(raw_bytes)
+
+    use_async = (
+        bool(getattr(settings, "OCR_ASYNC_QUEUE_ENABLED", False))
+        if async_enabled is None
+        else async_enabled
+    )
+    if not use_async:
+        return _run_sync_invoice_extraction(raw_bytes, ext)
+
+    media_kind = OCRMediaKind.PDF if ext == _PDF_EXT else OCRMediaKind.IMAGE
+    try:
+        validate_ocr_bytes(raw_bytes, media_kind)
+    except ValueError as exc:
+        raise ValidationError(_("Arquivo PDF ou imagem inválido para leitura OCR.")) from exc
+
+    return enqueue_ocr_extraction(
+        raw_bytes,
+        extension=ext,
+        document_type=OCRDocumentType.BARTER_ORDER_INVOICE,
+        media_kind=media_kind,
+        user_id=user_id,
+        company_id=company_id,
     )

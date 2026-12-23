@@ -21,10 +21,11 @@ from barter.forms import BarterOrderForm, BarterOrderInvoiceForm
 from barter.models import BarterOrder, BarterOrderInvoice, Currency, kg_to_bags
 from barter.services import (
     cancel_barter_order,
-    extract_barter_order_invoice_data,
     get_barter_order_cancel_block_reason,
     link_receipt_to_barter_order,
+    start_barter_order_invoice_extraction,
 )
+from integrations.ocr_queue import OCRExtractionJob
 from barter.views.common import (
     DELIVERY_DOC_CONTENT_TYPES,
     ORDER_DOC_CONTENT_TYPES,
@@ -427,7 +428,11 @@ class BarterOrderInvoiceOCRView(ActiveCompanyRequiredMixin, View):
             )
 
         try:
-            data = extract_barter_order_invoice_data(uploaded)
+            result = start_barter_order_invoice_extraction(
+                uploaded,
+                user_id=request.user.pk,
+                company_id=self.company.pk,
+            )
         except ValidationError as error:
             return JsonResponse({"error": " ".join(error.messages)}, status=400)
         except ImproperlyConfigured:
@@ -452,4 +457,14 @@ class BarterOrderInvoiceOCRView(ActiveCompanyRequiredMixin, View):
                 status=502,
             )
 
-        return JsonResponse(data)
+        if isinstance(result, OCRExtractionJob):
+            return JsonResponse(
+                {
+                    "status": "pending",
+                    "task_id": result.task_id,
+                    "status_url": result.status_url,
+                },
+                status=202,
+            )
+
+        return JsonResponse(result)

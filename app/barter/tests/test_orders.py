@@ -222,7 +222,7 @@ class BarterOrderTests(BarterViewTestCase):
                 "document": SimpleUploadedFile(
                     "danfe-10001.pdf", nfe_pdf_bytes, content_type="application/pdf"
                 ),
-                "notes": "Fertilizantes",
+                "notes": "Observacao interna lote alpha",
             },
         )
         self.assertRedirects(add_inv_1, detail_url)
@@ -237,7 +237,7 @@ class BarterOrderTests(BarterViewTestCase):
                 "document": SimpleUploadedFile(
                     "nfe-10002.xml", nfe_xml_bytes, content_type="application/xml"
                 ),
-                "notes": "Sementes",
+                "notes": "Observacao interna lote beta",
             },
         )
         self.assertRedirects(add_inv_2, detail_url)
@@ -267,6 +267,8 @@ class BarterOrderTests(BarterViewTestCase):
         detail_with_inv = self.client.get(detail_url)
         self.assertContains(detail_with_inv, "NF-e 10001")
         self.assertContains(detail_with_inv, "NF-e 10002")
+        self.assertNotContains(detail_with_inv, "Observacao interna lote alpha")
+        self.assertNotContains(detail_with_inv, "Observacao interna lote beta")
         self.assertContains(detail_with_inv, 'id="invoice-modal"')
 
         # Duplicate access_key on same order fails cleanly and keeps modal open

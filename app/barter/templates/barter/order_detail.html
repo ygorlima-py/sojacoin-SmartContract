@@ -190,7 +190,7 @@
                         <tr class="transition hover:bg-[#F9FAF7]">
                             <td class="px-5 py-3.5">
                                 <div class="font-semibold text-[#17211A]">NF-e {{ inv.invoice_number }}</div>
-                                <div class="text-[11px] text-[#8A948B]">Emissão {{ inv.issued_at|date:"d/m/Y" }}{% if inv.notes %} · {{ inv.notes }}{% endif %}</div>
+                                <div class="text-[11px] text-[#8A948B]">Emissão {{ inv.issued_at|date:"d/m/Y" }}</div>
                             </td>
                             <td class="px-5 py-3.5 font-mono text-[11px] text-[#344238]">
                                 {% if inv.access_key %}
@@ -361,7 +361,7 @@
                 <p id="invoice-ocr-status"
                    role="status"
                    aria-live="polite"
-                   data-reading="Lendo nota fiscal e preenchendo os campos..."
+                   data-reading="Aguarde, lendo documento..."
                    data-complete="Campos preenchidos automaticamente — confira antes de salvar."
                    data-unchanged="Arquivo anexado, mas nenhum campo novo foi identificado."
                    data-error="Não foi possível ler automaticamente; preencha os campos manualmente."
@@ -388,7 +388,7 @@
             </div>
 
             <div>
-                <label for="{{ invoice_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ invoice_form.notes.label }}</label>
+                <label for="{{ invoice_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ invoice_form.notes.label }} <span class="text-[11px] font-normal text-[#8A948B]">(opcional · máx. 300 caracteres)</span></label>
                 {{ invoice_form.notes }}
             </div>
 
@@ -402,5 +402,6 @@
 {% endif %}
 
 <script src="{% static 'barter/utils.js' %}" defer></script>
+<script src="{% static 'js/ocr_poller.js' %}" defer></script>
 <script src="{% static 'barter/order_detail.js' %}" defer></script>
 {% endblock %}

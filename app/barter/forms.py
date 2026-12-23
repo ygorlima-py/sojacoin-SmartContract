@@ -277,7 +277,10 @@ class BarterOrderInvoiceForm(forms.ModelForm):
                 attrs={"accept": ".pdf,.jpg,.jpeg,.png,.webp,.xml,application/pdf,image/*,text/xml,application/xml"}
             ),
             "notes": forms.TextInput(
-                attrs={"placeholder": "Ex.: Sementes / Defensivos / Fertilizantes (opcional)"}
+                attrs={
+                    "placeholder": "Ex.: Sementes / Defensivos / Fertilizantes (opcional)",
+                    "maxlength": "300",
+                }
             ),
         }
 
