@@ -12,6 +12,7 @@
     }
 
     function baseChartOptions(yLabel, suggestedMin, suggestedMax) {
+        var fontFamily = '"Hanken Grotesk", system-ui, -apple-system, sans-serif';
         return {
             responsive: true,
             maintainAspectRatio: false,
@@ -21,38 +22,45 @@
                     position: "top",
                     align: "end",
                     labels: {
-                        boxWidth: 10,
-                        boxHeight: 10,
+                        boxWidth: 8,
+                        boxHeight: 8,
+                        padding: 14,
                         usePointStyle: true,
                         pointStyle: "circle",
-                        color: "#334155",
-                        font: { size: 11, weight: "500" },
+                        color: "#465349",
+                        font: { family: fontFamily, size: 11, weight: "500" },
                     },
                 },
                 tooltip: {
-                    backgroundColor: "#0F172A",
-                    titleColor: "#F8FAFC",
-                    bodyColor: "#E2E8F0",
+                    backgroundColor: "#17211A",
+                    titleColor: "#F6F7F4",
+                    bodyColor: "#DCE3DD",
+                    borderColor: "rgba(255, 255, 255, 0.08)",
+                    borderWidth: 1,
                     padding: 10,
                     cornerRadius: 6,
+                    titleFont: { family: fontFamily, size: 11.5, weight: "600" },
+                    bodyFont: { family: fontFamily, size: 11.5, weight: "400" },
                 },
             },
             scales: {
                 x: {
+                    border: { display: false },
                     grid: { display: false },
-                    ticks: { color: "#78837A", font: { size: 11 }, maxRotation: 0 },
+                    ticks: { color: "#78837A", font: { family: fontFamily, size: 11 }, maxRotation: 0 },
                 },
                 y: {
+                    border: { display: false },
                     suggestedMin: suggestedMin,
                     suggestedMax: suggestedMax,
                     title: {
                         display: Boolean(yLabel),
                         text: yLabel || "",
                         color: "#78837A",
-                        font: { size: 11 },
+                        font: { family: fontFamily, size: 11, weight: "500" },
                     },
-                    grid: { color: "#F1F3EF" },
-                    ticks: { color: "#78837A", font: { size: 11 } },
+                    grid: { color: "#EFF1EC" },
+                    ticks: { color: "#78837A", font: { family: fontFamily, size: 11 } },
                 },
             },
         };
@@ -646,18 +654,18 @@
         function setBanner(message, kind) {
             if (!bannerBox) return;
             if (!message) {
-                bannerBox.className = "mt-4 hidden";
+                bannerBox.className = "mb-3 hidden";
                 bannerBox.innerHTML = "";
                 return;
             }
             var iconHtml =
                 kind === "error"
-                    ? '<i class="fa-solid fa-circle-exclamation shrink-0 text-[12px] text-rose-600" aria-hidden="true"></i>'
-                    : '<i class="fa-solid fa-circle-notch fa-spin shrink-0 text-[12px] text-[#B45309]" aria-hidden="true"></i>';
+                    ? '<i class="fa-solid fa-circle-exclamation shrink-0 text-[11px] text-[#C8372D]" aria-hidden="true"></i>'
+                    : '<i class="fa-solid fa-circle-notch fa-spin shrink-0 text-[11px] text-[#B45309]" aria-hidden="true"></i>';
             bannerBox.className =
                 kind === "error"
-                    ? "mt-4 flex items-center gap-2.5 rounded-[8px] border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-[12px] text-rose-800"
-                    : "mt-4 flex items-center gap-2.5 rounded-[8px] border border-[#EAD8A6] bg-[#FFFDF4] px-3.5 py-2.5 text-[12px] text-[#75520A]";
+                    ? "mb-3 flex items-center gap-2.5 border-l-2 border-[#C8372D] bg-[#FFF8F7] px-3.5 py-2.5 text-[12px] text-[#AE3026]"
+                    : "mb-3 flex items-center gap-2.5 border-l-2 border-[#D97706] bg-[#FCFBF7] px-3.5 py-2.5 text-[12px] text-[#6B4E12]";
             var span = document.createElement("span");
             span.textContent = message;
             bannerBox.innerHTML = iconHtml;
@@ -668,8 +676,8 @@
             if (!statusBox) return;
             statusBox.textContent = message || "";
             statusBox.className = isError
-                ? "mt-3 text-[12px] text-rose-600"
-                : "mt-3 text-[12px] text-[#647166]";
+                ? "text-[12px] text-[#AE3026]"
+                : "text-[12px] text-[#78837A]";
         }
 
         function hasUsableSeasonPoints(seasons) {
@@ -699,21 +707,21 @@
                 tbody.innerHTML = "";
                 seasons.forEach(function (season, idx) {
                     var tr = document.createElement("tr");
-                    tr.className = "border-b border-[#E2E5DE] last:border-0";
+                    tr.className = "border-b border-[#F0F2EE] transition hover:bg-[#FAFBF9] last:border-0";
                     var style = palette[idx % palette.length];
                     tr.innerHTML =
-                        '<td class="py-2 pr-3 font-medium text-[#17211A]"><span class="mr-2 inline-block h-2 w-2 rounded-full" style="background:' +
+                        '<td class="py-2.5 pr-4 text-left font-medium text-[#17211A]"><span class="inline-flex items-center gap-2"><span class="inline-block h-2 w-2 shrink-0 rounded-full" style="background:' +
                         style.color +
-                        '"></span>' +
+                        '"></span><span>' +
                         season.label +
-                        "</td>" +
-                        '<td class="py-2 px-3 tabular-nums text-[#38443B]">' +
+                        "</span></span></td>" +
+                        '<td class="py-2.5 px-4 text-right tabular-nums text-[#38443B]">' +
                         (season.peak_ndvi !== null ? season.peak_ndvi.toFixed(2) : "—") +
                         "</td>" +
-                        '<td class="py-2 px-3 tabular-nums text-[#38443B]">' +
+                        '<td class="py-2.5 px-4 text-right tabular-nums text-[#38443B]">' +
                         (season.mean_ndvi !== null ? season.mean_ndvi.toFixed(2) : "—") +
                         "</td>" +
-                        '<td class="py-2 pl-3 text-right tabular-nums text-[#647166]">' +
+                        '<td class="py-2.5 pl-4 text-right tabular-nums text-[#647166]">' +
                         season.usable_observations +
                         "</td>";
                     tbody.appendChild(tr);

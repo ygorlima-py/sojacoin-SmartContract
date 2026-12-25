@@ -15,13 +15,56 @@
     min-height: 460px;
 }
 
+.geo-map-frame--flush {
+    height: 440px;
+    min-height: 440px;
+    border: 0;
+    border-radius: 0;
+}
+
 .geo-map-frame--compact {
     min-height: 300px;
 }
 
+/* Refined, non-generic Leaflet controls */
+.geo-map-frame .leaflet-bar {
+    border: 1px solid rgba(23, 33, 26, 0.14) !important;
+    border-radius: 7px !important;
+    box-shadow: 0 1px 3px rgba(23, 33, 26, 0.08) !important;
+    overflow: hidden;
+}
+
+.geo-map-frame .leaflet-bar a {
+    color: #17211a;
+    background-color: rgba(255, 255, 255, 0.96);
+    border-bottom-color: #ecefea;
+    width: 30px;
+    height: 30px;
+    line-height: 30px;
+    font-size: 14px;
+}
+
+.geo-map-frame .leaflet-bar a:hover {
+    background-color: #f6f7f4;
+    color: #1e6b3c;
+}
+
+.geo-map-frame .leaflet-control-layers {
+    border: 1px solid rgba(23, 33, 26, 0.14) !important;
+    border-radius: 7px !important;
+    box-shadow: 0 1px 3px rgba(23, 33, 26, 0.08) !important;
+    background: rgba(255, 255, 255, 0.96);
+    color: #17211a;
+    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    font-size: 12px;
+}
+
 .geo-map-frame .leaflet-control-attribution {
     font-size: 10px;
-    background: rgba(255, 255, 255, 0.85);
+    color: #5c685e;
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: blur(4px);
+    padding: 1px 6px;
 }
 
 .geo-dropzone {
