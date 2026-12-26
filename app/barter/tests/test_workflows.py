@@ -13,20 +13,25 @@ from django.utils import timezone
 from barter.models import (
     CPR,
     BarterOrder,
+    SettlementCPRAllocation,
+    SettlementOrderAllocation,
     TradingContract,
     TradingContractAllocation,
     kg_to_bags,
 )
 from barter.services import (
+    delete_trading_settlement,
     link_receipt_to_barter_order,
     recalculate_overdue_statuses,
     record_trading_delivery,
     record_trading_settlement,
     sync_confirmed_receipt_to_barter,
+    update_trading_settlement,
 )
 from barter.services.own_unit import _apply_financial_settlement_to_order_and_cprs
 from barter.tests.base import BarterWorkflowTestCase
 from issuance_batches.models import IssuanceBatch
+from participants.models import Participant
 from receipts.models import Receipt, ReceiptDocument, WeighingTicket
 
 
@@ -395,3 +400,236 @@ class BarterWorkflowTests(BarterWorkflowTestCase):
         self.assertEqual(order.status, BarterOrder.Status.SETTLED)
         self.assertEqual(cpr.settled_kg, 30_000)
         self.assertEqual(cpr.status, CPR.Status.SETTLED)
+
+    def test_revenda_multi_producer_settlement_isolates_cprs_by_order_and_producer(self) -> None:
+        producer_b = Participant.objects.create(
+            company=self.company,
+            name="Maria Produtora",
+            wallet_address="0x" + "44" * 20,
+            created_by=self.user,
+        )
+        today = timezone.localdate()
+
+        # Producer A's order matures first, even though Producer B's CPR has lower priority number (1 < 2).
+        order_a = self._create_order(
+            order_number="PED-REV-A",
+            locked_kg=60_000,
+            due_date=today + timedelta(days=10),
+        )
+        cpr_a = CPR.objects.create(
+            company=self.company,
+            participant=self.participant,
+            cpr_number="CPR-REV-A",
+            crop_year="2025/2026",
+            initial_kg=60_000,
+            due_date=today + timedelta(days=30),
+            priority=2,
+            created_by=self.user,
+        )
+        cpr_a.orders.add(order_a)
+
+        order_b = BarterOrder.objects.create(
+            company=self.company,
+            participant=producer_b,
+            order_number="PED-REV-B",
+            crop_year="2025/2026",
+            package_description="Pacote Producer B",
+            package_value=Decimal("80000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=40_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=today + timedelta(days=20),
+            created_by=self.user,
+        )
+        cpr_b = CPR.objects.create(
+            company=self.company,
+            participant=producer_b,
+            cpr_number="CPR-REV-B",
+            crop_year="2025/2026",
+            initial_kg=40_000,
+            due_date=today + timedelta(days=30),
+            priority=1,
+            created_by=self.user,
+        )
+        cpr_b.orders.add(order_b)
+
+        contract = TradingContract.objects.create(
+            company=self.company,
+            contract_holder=TradingContract.ContractHolder.REVENDA,
+            participant=None,
+            trading_name="Amaggi Exportações",
+            trading_cnpj="77294254000194",
+            contract_number="CCV-REV-MULTI",
+            delivery_location="Sorriso - MT",
+            crop_year="2025/2026",
+            total_contract_kg=120_000,
+            assigned_to_revenda_kg=120_000,
+            price_per_bag=Decimal("120.00"),
+            created_by=self.user,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order_a,
+            allocated_kg=60_000,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order_b,
+            allocated_kg=40_000,
+        )
+
+        # Partial settlement of 70,000 kg: settles 60,000 kg of A and 10,000 kg of B.
+        # Each producer's CPR must be abated strictly up to that producer's settled order delta.
+        settlement_1 = record_trading_settlement(
+            trading_contract=contract,
+            settled_at=today,
+            settled_kg=70_000,
+            net_received_brl=Decimal("140000.00"),
+            created_by=self.user,
+        )
+        order_a.refresh_from_db()
+        order_b.refresh_from_db()
+        cpr_a.refresh_from_db()
+        cpr_b.refresh_from_db()
+
+        self.assertEqual(order_a.settled_financial_kg, 60_000)
+        self.assertEqual(order_a.status, BarterOrder.Status.SETTLED)
+        self.assertEqual(cpr_a.settled_kg, 60_000)
+        self.assertEqual(cpr_a.status, CPR.Status.SETTLED)
+
+        self.assertEqual(order_b.settled_financial_kg, 10_000)
+        self.assertEqual(order_b.status, BarterOrder.Status.PARTIAL_DELIVERY)
+        self.assertEqual(cpr_b.settled_kg, 10_000)
+        self.assertEqual(cpr_b.status, CPR.Status.PARTIAL)
+
+        self.assertEqual(
+            SettlementOrderAllocation.objects.get(
+                settlement=settlement_1, barter_order=order_a
+            ).settled_kg,
+            60_000,
+        )
+        self.assertEqual(
+            SettlementOrderAllocation.objects.get(
+                settlement=settlement_1, barter_order=order_b
+            ).settled_kg,
+            10_000,
+        )
+        self.assertEqual(
+            SettlementCPRAllocation.objects.get(settlement=settlement_1, cpr=cpr_a).settled_kg,
+            60_000,
+        )
+        self.assertEqual(
+            SettlementCPRAllocation.objects.get(settlement=settlement_1, cpr=cpr_b).settled_kg,
+            10_000,
+        )
+
+        # Updating settlement down to 50,000 kg cleanly rolls back B and adjusts A.
+        update_trading_settlement(
+            settlement=settlement_1,
+            settled_at=today,
+            settled_kg=50_000,
+            net_received_brl=Decimal("100000.00"),
+        )
+        order_a.refresh_from_db()
+        order_b.refresh_from_db()
+        cpr_a.refresh_from_db()
+        cpr_b.refresh_from_db()
+        self.assertEqual(order_a.settled_financial_kg, 50_000)
+        self.assertEqual(cpr_a.settled_kg, 50_000)
+        self.assertEqual(cpr_a.status, CPR.Status.PARTIAL)
+        self.assertEqual(order_b.settled_financial_kg, 0)
+        self.assertEqual(order_b.status, BarterOrder.Status.ACTIVE)
+        self.assertEqual(cpr_b.settled_kg, 0)
+        self.assertEqual(cpr_b.status, CPR.Status.OPEN)
+
+        # Deleting settlement restores everything cleanly.
+        delete_trading_settlement(settlement=settlement_1)
+        order_a.refresh_from_db()
+        cpr_a.refresh_from_db()
+        self.assertEqual(order_a.settled_financial_kg, 0)
+        self.assertEqual(cpr_a.settled_kg, 0)
+        self.assertEqual(cpr_a.status, CPR.Status.OPEN)
+
+    def test_revenda_settlement_shared_cpr_across_two_orders_caps_by_order_deltas(self) -> None:
+        today = timezone.localdate()
+        order_1 = self._create_order(
+            order_number="PED-SH-1",
+            locked_kg=30_000,
+            due_date=today + timedelta(days=10),
+        )
+        order_2 = self._create_order(
+            order_number="PED-SH-2",
+            locked_kg=30_000,
+            due_date=today + timedelta(days=20),
+        )
+        # Third order is covered by the same shared CPR, but is NOT allocated to this contract.
+        order_3 = self._create_order(
+            order_number="PED-SH-3",
+            locked_kg=30_000,
+            due_date=today + timedelta(days=30),
+        )
+        cpr_shared = CPR.objects.create(
+            company=self.company,
+            participant=self.participant,
+            cpr_number="CPR-SHARED-01",
+            crop_year="2025/2026",
+            initial_kg=90_000,
+            due_date=today + timedelta(days=45),
+            priority=1,
+            created_by=self.user,
+        )
+        cpr_shared.orders.add(order_1, order_2, order_3)
+
+        # Contract capacity (80,000 kg) exceeds allocated orders (60,000 kg) by 20,000 kg surplus.
+        contract = TradingContract.objects.create(
+            company=self.company,
+            contract_holder=TradingContract.ContractHolder.REVENDA,
+            participant=None,
+            trading_name="Cargill Agrícola",
+            trading_cnpj="60498706000157",
+            contract_number="CCV-SHARED-01",
+            delivery_location="Sorriso - MT",
+            crop_year="2025/2026",
+            total_contract_kg=80_000,
+            assigned_to_revenda_kg=80_000,
+            price_per_bag=Decimal("120.00"),
+            created_by=self.user,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order_1,
+            allocated_kg=30_000,
+        )
+        TradingContractAllocation.objects.create(
+            trading_contract=contract,
+            barter_order=order_2,
+            allocated_kg=30_000,
+        )
+
+        # Settling 75,000 kg settles order_1 (30t) + order_2 (30t) = 60t.
+        # Unallocated 15t contract surplus must NOT over-abate cpr_shared beyond 60t,
+        # and both orders must aggregate into a single SettlementCPRAllocation row.
+        settlement = record_trading_settlement(
+            trading_contract=contract,
+            settled_at=today,
+            settled_kg=75_000,
+            net_received_brl=Decimal("150000.00"),
+            created_by=self.user,
+        )
+        order_1.refresh_from_db()
+        order_2.refresh_from_db()
+        order_3.refresh_from_db()
+        cpr_shared.refresh_from_db()
+
+        self.assertEqual(order_1.settled_financial_kg, 30_000)
+        self.assertEqual(order_2.settled_financial_kg, 30_000)
+        self.assertEqual(order_3.settled_financial_kg, 0)
+        self.assertEqual(cpr_shared.settled_kg, 60_000)
+        self.assertEqual(cpr_shared.outstanding_kg, 30_000)
+        self.assertEqual(cpr_shared.status, CPR.Status.PARTIAL)
+
+        cpr_allocs = SettlementCPRAllocation.objects.filter(
+            settlement=settlement, cpr=cpr_shared
+        )
+        self.assertEqual(cpr_allocs.count(), 1)
+        self.assertEqual(cpr_allocs.get().settled_kg, 60_000)

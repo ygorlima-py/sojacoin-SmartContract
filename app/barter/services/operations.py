@@ -265,6 +265,74 @@ def delete_trading_delivery(*, delivery: TradingDelivery) -> None:
     )
 
 
+def _apply_cpr_settlement_for_orders(
+    contract: TradingContract,
+    settlement: TradingSettlement,
+    *,
+    settled_orders: list[tuple[BarterOrder, int]],
+    settled_at: date,
+) -> None:
+    """Abate non-canceled CPRs scoped per settled BarterOrder and producer."""
+
+    if not settled_orders:
+        return
+
+    cpr_deltas: dict[int, int] = {}
+    locked_cprs: dict[int, CPR] = {}
+
+    for order, order_delta in settled_orders:
+        if order_delta <= 0:
+            continue
+        if contract.participant_id and order.participant_id != contract.participant_id:
+            continue
+
+        candidate_ids = list(
+            CPR.objects.filter(
+                company_id=contract.company_id,
+                participant_id=order.participant_id,
+                orders=order,
+            )
+            .exclude(status=CPR.Status.CANCELED)
+            .distinct()
+            .order_by("priority", "due_date", "pk")
+            .values_list("pk", flat=True)
+        )
+        if not candidate_ids:
+            continue
+
+        unseen_ids = sorted(cid for cid in candidate_ids if cid not in locked_cprs)
+        if unseen_ids:
+            for locked_cpr in (
+                CPR.objects.select_for_update().filter(pk__in=unseen_ids).order_by("pk")
+            ):
+                locked_cprs[locked_cpr.pk] = locked_cpr
+
+        remaining_order_cpr_kg = order_delta
+        for cid in candidate_ids:
+            if remaining_order_cpr_kg <= 0:
+                break
+            cpr = locked_cprs[cid]
+            pending_cpr = max(0, cpr.outstanding_kg - cpr_deltas.get(cid, 0))
+            if pending_cpr <= 0:
+                continue
+            delta = min(remaining_order_cpr_kg, pending_cpr)
+            cpr_deltas[cid] = cpr_deltas.get(cid, 0) + delta
+            remaining_order_cpr_kg -= delta
+
+    for cid, total_delta in cpr_deltas.items():
+        if total_delta <= 0:
+            continue
+        cpr = locked_cprs[cid]
+        SettlementCPRAllocation.objects.create(
+            settlement=settlement,
+            cpr=cpr,
+            settled_kg=total_delta,
+        )
+        cpr.settled_kg += total_delta
+        _sync_cpr_status(cpr, today=settled_at)
+        cpr.save()
+
+
 def _apply_settlement_allocations(
     contract: TradingContract,
     settlement: TradingSettlement,
@@ -282,7 +350,7 @@ def _apply_settlement_allocations(
     )
 
     remaining_order_kg = settled_kg
-    affected_order_ids: list[int] = []
+    settled_orders: list[tuple[BarterOrder, int]] = []
     for alloc in allocations:
         if remaining_order_kg <= 0:
             break
@@ -301,44 +369,15 @@ def _apply_settlement_allocations(
         order.settled_financial_kg += delta
         _sync_order_status(order)
         order.save()
-        affected_order_ids.append(order.pk)
+        settled_orders.append((order, delta))
         remaining_order_kg -= delta
 
-    if affected_order_ids:
-        cpr_filters = {
-            "company_id": contract.company_id,
-            "orders__in": affected_order_ids,
-        }
-        if contract.participant_id:
-            cpr_filters["participant_id"] = contract.participant_id
-        cpr_ids = list(
-            CPR.objects.filter(**cpr_filters)
-            .exclude(status=CPR.Status.CANCELED)
-            .distinct()
-            .values_list("pk", flat=True)
-        )
-        cprs = (
-            CPR.objects.select_for_update()
-            .filter(pk__in=cpr_ids)
-            .order_by("priority", "due_date", "pk")
-        )
-        remaining_cpr_kg = settled_kg
-        for cpr in cprs:
-            if remaining_cpr_kg <= 0:
-                break
-            pending_cpr = cpr.outstanding_kg
-            if pending_cpr <= 0:
-                continue
-            delta = min(remaining_cpr_kg, pending_cpr)
-            SettlementCPRAllocation.objects.create(
-                settlement=settlement,
-                cpr=cpr,
-                settled_kg=delta,
-            )
-            cpr.settled_kg += delta
-            _sync_cpr_status(cpr, today=settled_at)
-            cpr.save()
-            remaining_cpr_kg -= delta
+    _apply_cpr_settlement_for_orders(
+        contract,
+        settlement,
+        settled_orders=settled_orders,
+        settled_at=settled_at,
+    )
 
 
 def _revert_settlement_allocations(settlement: TradingSettlement) -> None:
