@@ -84,7 +84,8 @@ Tracks physical CPR guarantees issued by a producer (`participant`) backing one 
   - Blocked if `CANCELED`, `SETTLED`, has `delivered_physical_kg > 0` or `settled_financial_kg > 0`, has `own_unit_deliveries`, has `settlement_allocations`, or is allocated to any `TradingContract` (`trading_allocations.exists()`).
   - Sets `status = BarterOrder.Status.CANCELED` while keeping the record intact.
 
-### 4.2 Overdue Recalculation (`recalculate_overdue_statuses`)
+### 4.2 Overdue Recalculation (`recalculate_overdue_statuses` & Celery Beat)
+- Executed daily at `03:15 UTC` across active companies by `barter.tasks.recalculate_all_companies_overdue_statuses_task` (`CELERY_BEAT_SCHEDULE["barter-daily-overdue-recalculation"]`):
 - For a given `company_id` and reference date `as_of` (defaults to `timezone.localdate()`):
   - Marks `ACTIVE` or `PARTIAL_DELIVERY` orders past `due_date` with `pending_financial_kg > 0` as `BarterOrder.Status.DEFAULTED`.
   - Marks `OPEN` or `PARTIAL` CPRs past `due_date` with `outstanding_kg > 0` as `CPR.Status.OVERDUE`.

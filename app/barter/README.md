@@ -1,6 +1,6 @@
 # Barter (`barter`)
 
-> **Status:** Planned (skeleton created via `startapp barter`). This document defines the domain architecture and phased implementation plan before models, views, or smart-contract changes are built.
+> **Status:** Implemented (Phases 1–2 off-chain & direct-warehouse integration live, plus daily Celery Beat overdue recalculation; Phase 3 Grain-Desk consolidated dashboard and Phase 4 smart-contract integration remain planned). See [order.md](docs/order.md), [order_invoice.md](docs/order_invoice.md), [contract.md](docs/contract.md), and [trading.md](docs/trading.md) for detailed implementation specs.
 
 The `barter` app manages commercial barter operations (**Pacotes de Insumos / Pedidos em Barter**), physical guarantees (**CPR Física**), triangular grain contracts with external tradings (**CCV + Cessão de Crédito / Ordem Irrevogável de Pagamento**), and physical/financial settlement tracking tailored to Brazilian agribusiness practices (especially **Mato Grosso** and **Rondônia**).
 
@@ -54,7 +54,7 @@ Under **Option B**:
 
 ---
 
-## 4. Planned Data Model
+## 4. Domain Data Model & Guard Rules
 
 ### 4.1 `BarterOrder` (Pacote / Pedido em Barter)
 - Links: `company` (Revenda), `participant` (Produtor), `farm_property` (optional `geomonitoring.FarmProperty`).
@@ -99,15 +99,14 @@ Under **Option B**:
 
 ## 5. Implementation Roadmap
 
-1. **Phase 1 — Off-chain Domain & Validations (`barter`):**
-   - Implement `BarterOrder`, `CPR`, `TradingContract`, `TradingDelivery`, and `TradingSettlement` models, migrations, and service layer (`services/`).
-   - Enforce invariants: unique NF-e access keys, duplicate `romaneio_number` prevention, allocation limits (`assigned_to_revenda_kg <= total_contract_kg`), and clean weight math.
-   - Add unit tests covering direct vs. triangular flows, partial deliveries, surplus, and shortfall.
-2. **Phase 2 — Direct Warehouse Integration (`receipts` → `barter`):**
-   - Link confirmed `Receipt` / `IssuanceBatch` records on `OWN_UNIT` orders to update `BarterOrder` delivery/settlement balances.
-3. **Phase 3 — Revenda Grain-Desk Dashboard & Alerts:**
-   - Pipeline view per crop year & producer: `Locked → Invoiced → Delivered (Scale) → NF-e Linked → Paid by Trading → CPR Closed`.
-   - Operational alerts: missing NF-e on delivered loads, contract-number mismatch on scale/NF-e, overdue orders, and harvest gap alerts cross-referenced with `geomonitoring`.
-4. **Phase 4 — Smart Contract Integration (`GuaranteesModule.sol`):**
+1. **Phase 1 — Off-chain Domain & Validations (`barter`) — Implemented:**
+   - Core models (`BarterOrder`, `BarterOrderInvoice`, `OwnUnitOrderDelivery`, `CPR`, `CPRDocument`, `ThirdPartyCreditor`, `TradingCompany`, `TradingWarehouse`, `TradingContract`, `TradingContractAllocation`, `TradingDelivery`, `TradingSettlement`, `SettlementOrderAllocation`, `SettlementCPRAllocation`), forms, views, services, and XML/OpenRouter OCR invoice extraction.
+   - Daily Celery Beat overdue task (`barter.tasks.recalculate_all_companies_overdue_statuses_task`, scheduled at `03:15 UTC` via `CELERY_BEAT_SCHEDULE`) marking past-due open orders and CPRs as `defaulted` / `overdue`.
+2. **Phase 2 — Direct Warehouse Integration (`receipts` / `issuance_batches` → `barter`) — Implemented:**
+   - Confirmed `Receipt` (`sync_confirmed_receipt_to_barter`) and completed `IssuanceBatch` (`sync_completed_batch_to_barter`) records linked via `OwnUnitOrderDelivery` update `BarterOrder` delivery/settlement balances and abate priority-ordered `CPR`s.
+3. **Phase 3 — Revenda Grain-Desk Dashboard & Alerts — Planned:**
+   - Unified pipeline view per crop year & producer: `Locked → Invoiced → Delivered (Scale) → NF-e Linked → Paid by Trading → CPR Closed`.
+   - Operational alerts: missing NF-e on delivered loads, contract-number mismatch on scale/NF-e, and harvest gap alerts cross-referenced with `geomonitoring`.
+4. **Phase 4 — Smart Contract Integration (`GuaranteesModule.sol`) — Planned:**
    - Build Django blockchain services calling `registerCPR`, `authorizeAlternativeCPRUnit`, `assignCPR`, and `closeCPRByAgreement` via `sojacoin_cpr.json`.
    - Evaluate extending `GuaranteesModule.sol` with an audited external-delivery settlement method that anchors `romaneio`, NF-e, and bank-settlement hashes on-chain without minting SJC.

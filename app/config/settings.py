@@ -285,6 +285,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "integrations.tasks.cleanup_stale_ocr_temp_files_task",
         "schedule": crontab(hour=3, minute=30),
     },
+    "barter-daily-overdue-recalculation": {
+        "task": "barter.tasks.recalculate_all_companies_overdue_statuses_task",
+        "schedule": crontab(hour=3, minute=15),
+    },
 }
 
 # Dedicated OCR queue & Claim-Check temp storage settings

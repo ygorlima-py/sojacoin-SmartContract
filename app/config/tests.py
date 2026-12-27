@@ -121,6 +121,7 @@ class DjangoCeleryBeatSchedulerTests(TransactionTestCase):
             weekly = PeriodicTask.objects.get(name="geomonitoring-weekly-satellite")
             layers = PeriodicTask.objects.get(name="geomonitoring-sync-geo-layers")
             cleanup = PeriodicTask.objects.get(name="celery.backend_cleanup")
+            barter_overdue = PeriodicTask.objects.get(name="barter-daily-overdue-recalculation")
 
             self.assertIsNone(weekly.interval_id)
             self.assertIsNotNone(weekly.crontab_id)
@@ -129,6 +130,8 @@ class DjangoCeleryBeatSchedulerTests(TransactionTestCase):
             self.assertIsNone(cleanup.interval_id)
             self.assertIsNotNone(cleanup.crontab_id)
             self.assertEqual(cleanup.expire_seconds, 43200)
+            self.assertIsNone(barter_overdue.interval_id)
+            self.assertIsNotNone(barter_overdue.crontab_id)
 
             # Force weekly entry overdue by 8 days so DatabaseScheduler dispatches and syncs it cleanly.
             PeriodicTask.objects.filter(pk=weekly.pk).update(

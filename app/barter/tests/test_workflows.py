@@ -6,6 +6,8 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
+from celery.schedules import crontab
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
@@ -29,7 +31,9 @@ from barter.services import (
     update_trading_settlement,
 )
 from barter.services.own_unit import _apply_financial_settlement_to_order_and_cprs
+from barter.tasks import recalculate_all_companies_overdue_statuses_task
 from barter.tests.base import BarterWorkflowTestCase
+from companies.models import Company
 from issuance_batches.models import IssuanceBatch
 from participants.models import Participant
 from receipts.models import Receipt, ReceiptDocument, WeighingTicket
@@ -633,3 +637,76 @@ class BarterWorkflowTests(BarterWorkflowTestCase):
         )
         self.assertEqual(cpr_allocs.count(), 1)
         self.assertEqual(cpr_allocs.get().settled_kg, 60_000)
+
+    def test_daily_overdue_celery_task_processes_active_companies_and_beat_schedule(self) -> None:
+        schedule = settings.CELERY_BEAT_SCHEDULE
+        self.assertIn("barter-daily-overdue-recalculation", schedule)
+        beat_entry = schedule["barter-daily-overdue-recalculation"]
+        self.assertEqual(
+            beat_entry["task"],
+            "barter.tasks.recalculate_all_companies_overdue_statuses_task",
+        )
+        self.assertIsInstance(beat_entry["schedule"], crontab)
+
+        today = timezone.localdate()
+        past_due = today - timedelta(days=3)
+        future_due = today + timedelta(days=3)
+
+        # Active company overdue + future records
+        overdue_order = self._create_order(
+            order_number="PED-TASK-DUE", locked_kg=30_000, due_date=past_due
+        )
+        future_order = self._create_order(
+            order_number="PED-TASK-FUT", locked_kg=30_000, due_date=future_due
+        )
+        overdue_cpr = CPR.objects.create(
+            company=self.company,
+            participant=self.participant,
+            cpr_number="CPR-TASK-DUE",
+            crop_year="2025/2026",
+            initial_kg=30_000,
+            due_date=past_due,
+            created_by=self.user,
+        )
+        overdue_cpr.orders.add(overdue_order)
+
+        # Inactive company overdue record must be skipped
+        Company.objects.filter(pk=self.other_company.pk).update(active=False)
+        inactive_order = BarterOrder.objects.create(
+            company=self.other_company,
+            participant=self.other_participant,
+            order_number="PED-INACTIVE-DUE",
+            crop_year="2025/2026",
+            package_value=Decimal("60000.00"),
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=30_000,
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            due_date=past_due,
+            created_by=self.user,
+        )
+
+        summary = recalculate_all_companies_overdue_statuses_task()
+        self.assertEqual(
+            summary,
+            {
+                "companies_processed": 1,
+                "orders_defaulted": 1,
+                "cprs_overdue": 1,
+            },
+        )
+        overdue_order.refresh_from_db()
+        future_order.refresh_from_db()
+        overdue_cpr.refresh_from_db()
+        inactive_order.refresh_from_db()
+        self.assertEqual(overdue_order.status, BarterOrder.Status.DEFAULTED)
+        self.assertEqual(future_order.status, BarterOrder.Status.ACTIVE)
+        self.assertEqual(overdue_cpr.status, CPR.Status.OVERDUE)
+        self.assertEqual(inactive_order.status, BarterOrder.Status.ACTIVE)
+
+        # Explicit as_of_iso moves reference clock forward to mark future_order overdue too
+        forward_summary = recalculate_all_companies_overdue_statuses_task(
+            as_of_iso=(future_due + timedelta(days=1)).isoformat()
+        )
+        self.assertEqual(forward_summary["orders_defaulted"], 1)
+        future_order.refresh_from_db()
+        self.assertEqual(future_order.status, BarterOrder.Status.DEFAULTED)
