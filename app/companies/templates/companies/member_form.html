@@ -60,9 +60,9 @@
                     {% with unit=access_row.unit %}
                         <fieldset class="space-y-3 px-4 py-3" {% if not unit.active %}disabled{% endif %}>
                             <legend class="mb-1">
-                                <span class="inline-flex flex-col items-center">
+                                <span class="inline-flex flex-col items-start">
                                     <span class="relative top-1 inline-flex items-center rounded-[6px] border border-[#1E6B3C] bg-[#1E6B3C] px-2 py-1 text-[12px] font-semibold text-white">{{ unit.name }}</span>
-                                    <span class="mt-2 block text-[10.5px] font-normal text-[#8A948B]">{% translate "Código" %} {{ unit.code }}{% if not unit.active %} · {% translate "Inativa" %}{% endif %}</span>
+                                    {% if not unit.active %}<span class="mt-2 block text-[10.5px] font-normal text-[#8A948B]">{% translate "Inativa" %}</span>{% endif %}
                                 </span>
                             </legend>
                             {% if unit.active %}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from django.core.exceptions import ValidationError
 from django.db import models, transaction
+from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from barter.models import CPR, BarterOrder, OwnUnitOrderDelivery
@@ -82,18 +83,22 @@ def _apply_financial_settlement_to_order_and_cprs(
 
 @transaction.atomic
 def sync_confirmed_receipt_to_barter(receipt: Receipt) -> int:
-    """Apply confirmed Receipt physical weight to linked OwnUnitOrderDelivery records."""
+    """Apply physical delivery and Barter/CPR settlement when a Receipt confirms."""
 
-    if receipt.status != Receipt.Status.BLOCKCHAIN_CONFIRMED:
+    if not receipt.is_confirmed:
         return 0
     deliveries = (
         OwnUnitOrderDelivery.objects.select_for_update()
-        .filter(receipt_id=receipt.pk, physical_applied=False)
+        .filter(receipt_id=receipt.pk)
+        .filter(Q(physical_applied=False) | Q(financial_settled=False))
         .order_by("pk")
     )
     applied = 0
     for delivery in deliveries:
-        _apply_physical_delivery_to_order(delivery)
+        if not delivery.physical_applied:
+            _apply_physical_delivery_to_order(delivery)
+        if not delivery.financial_settled:
+            _apply_financial_settlement_to_order_and_cprs(delivery)
         applied += 1
     return applied
 
@@ -135,6 +140,8 @@ def link_receipt_to_barter_order(
     order = BarterOrder.objects.select_for_update().get(pk=barter_order.pk)
     if order.status == BarterOrder.Status.CANCELED:
         raise ValidationError(_("Não é possível vincular recebimento a pedido cancelado."))
+    if receipt.status == Receipt.Status.CANCELLED:
+        raise ValidationError(_("Não é possível vincular um recebimento cancelado."))
 
     ticket = getattr(receipt, "weighing_ticket", None)
     if allocated_kg is None:
@@ -163,8 +170,10 @@ def link_receipt_to_barter_order(
     )
     delivery.save()
 
-    if receipt.status == Receipt.Status.BLOCKCHAIN_CONFIRMED:
+    if receipt.is_confirmed:
         _apply_physical_delivery_to_order(delivery)
+        _apply_financial_settlement_to_order_and_cprs(delivery)
+        return delivery
 
     completed_link = (
         IssuanceBatchReceipt.objects.select_related("batch")

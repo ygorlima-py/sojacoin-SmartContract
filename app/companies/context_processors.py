@@ -26,11 +26,19 @@ def company_navigation(request: HttpRequest) -> dict[str, Any]:
     company_has_units = bool(
         selected_membership and selected_membership.company.units.exists()
     )
+    company_has_warehouses = bool(
+        selected_membership
+        and selected_membership.company.units.filter(
+            active=True,
+            is_warehouse=True,
+        ).exists()
+    )
     return {
         "company_memberships": memberships,
         "selected_company_membership": selected_membership,
         "has_multiple_companies": len(memberships) > 1,
         "company_has_units": company_has_units,
+        "company_has_warehouses": company_has_warehouses,
         # This controls navigation visibility only; company views enforce roles.
         "can_manage_company": can_manage_company,
     }

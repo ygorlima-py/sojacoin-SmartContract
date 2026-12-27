@@ -229,9 +229,9 @@ def save_receipt_draft(
                 company_id,
                 data.unit_id,
             )
-            if not unit.chain_unit_id:
+            if not unit.is_warehouse:
                 raise ValidationError(
-                    {"unit": "Registre a unidade na blockchain antes de criar recebimentos."}
+                    {"unit": "Selecione uma unidade configurada como armazém próprio."}
                 )
 
             participant = (

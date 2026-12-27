@@ -55,6 +55,7 @@ class BarterWorkflowTestCase(_IsolatedMediaMixin, TestCase):
             name="Armazém Sorriso",
             code="SOR-01",
             cnpj="11444777000595",
+            is_warehouse=True,
         )
         self.participant = Participant.objects.create(
             company=self.company,

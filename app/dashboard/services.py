@@ -136,6 +136,7 @@ def _receipt_status_presentation(receipt: Receipt) -> tuple[str, Tone]:
     presentation: dict[str, tuple[str, Tone]] = {
         Receipt.Status.READY_FOR_BLOCKCHAIN: (gettext("Aguardando confirmação"), "warning"),
         Receipt.Status.BLOCKCHAIN_IN_PROGRESS: (gettext("Em andamento"), "warning"),
+        Receipt.Status.CONFIRMED: (gettext("Confirmado"), "success"),
         Receipt.Status.BLOCKCHAIN_CONFIRMED: (gettext("Confirmado"), "success"),
         Receipt.Status.NEEDS_REVIEW: (gettext("Precisa de conferência"), "danger"),
         Receipt.Status.CANCELLED: (gettext("Cancelado"), "neutral"),
@@ -366,7 +367,13 @@ def build_home_snapshot(
             receipt_queryset = receipt_queryset.filter(unit_id__in=readable_unit_ids)
         receipt_summary = receipt_queryset.aggregate(
             confirmed=Count(
-                "pk", filter=Q(status=Receipt.Status.BLOCKCHAIN_CONFIRMED)
+                "pk",
+                filter=Q(
+                    status__in=(
+                        Receipt.Status.CONFIRMED,
+                        Receipt.Status.BLOCKCHAIN_CONFIRMED,
+                    )
+                ),
             ),
             pending=Count(
                 "pk",

@@ -458,21 +458,23 @@ class UnitFormTests(TestCase):
         self.assertEqual(
             set(form.fields),
             {
-                "name", "code", "cnpj", "state_registration", "postal_code", "state",
-                "municipality", "neighborhood", "street_address", "address_number",
-                "latitude", "longitude", "contact_email", "contact_phone",
+                "name", "cnpj", "state_registration", "is_warehouse",
+                "postal_code", "state", "municipality", "neighborhood",
+                "street_address", "address_number", "latitude", "longitude",
+                "contact_email", "contact_phone",
             },
         )
+        self.assertNotIn("code", form.fields)
         self.assertNotIn("company", form.fields)
         self.assertNotIn("registration_hash", form.fields)
         self.assertNotIn("chain_unit_id", form.fields)
         self.assertNotIn("active", form.fields)
 
-    def test_form_normalizes_code_and_cnpj(self) -> None:
+    def test_form_normalizes_cnpj_and_auto_fills_internal_code(self) -> None:
         form = UnitForm(
             {
                 "name": "Armazém Primavera",
-                "code": " prim ",
+                "is_warehouse": True,
                 "postal_code": "76801-000",
                 "state": "RO",
                 "municipality": "Porto Velho",
@@ -487,8 +489,9 @@ class UnitFormTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         unit = form.save()
 
-        self.assertEqual(unit.code, "PRIM")
         self.assertEqual(unit.cnpj, "11222333000181")
+        self.assertEqual(unit.code, "U-11222333000181")
+        self.assertTrue(unit.is_warehouse)
 
     def test_form_rejects_invalid_cnpj(self) -> None:
         form = UnitForm(
@@ -611,12 +614,12 @@ class UnitRegistrationPersistenceTests(TestCase):
         saved.refresh_from_db()
 
         self.assertEqual(saved.name, "Armazém Primavera")
-        self.assertEqual(saved.code, "PRIM")
+        self.assertEqual(saved.code, "U-11222333000181")
         self.assertEqual(saved.street_address, "Rua das Flores")
         self.assertEqual(saved.address_number, "10")
         self.assertEqual(saved.postal_code, "76801000")
         self.assertEqual(saved.state_registration, "SP-123")
-        self.assertEqual(saved.registration_hash, calculate_unit_registration_hash(data))
+        self.assertEqual(saved.registration_hash, calculate_unit_registration_hash(form.cleaned_data))
         self.assertIsNone(saved.chain_unit_id)
 
     def test_edit_preserves_chain_id_and_recalculates_hash(self) -> None:
@@ -1037,7 +1040,6 @@ class UnitViewTests(TestCase):
 
         data = {
             "name": "New Unit",
-            "code": "NEW",
             "state": "RO",
             "municipality": "Ariquemes",
             "street_address": "New Street",
@@ -1218,6 +1220,7 @@ class UnitViewTests(TestCase):
 
         self.unit.registration_hash = "0x" + ("b" * 64)
         self.unit.chain_unit_id = 17
+        self.unit.is_warehouse = True
         self.unit.save()
         self.client.force_login(self.admin_user)
 
@@ -1226,6 +1229,8 @@ class UnitViewTests(TestCase):
 
         self.assertNotContains(detail_response, "Registro confirmado na blockchain")
         self.assertNotContains(detail_response, "On-chain")
+        self.assertContains(detail_response, "Armazém próprio")
+        self.assertContains(list_response, "Armazém próprio")
         self.assertNotContains(list_response, "Registrada")
         self.assertNotContains(list_response, "Não registrada")
 
@@ -1235,8 +1240,9 @@ class UnitViewTests(TestCase):
 
         response = self.client.post(self.new_url(), self.valid_unit_data())
 
-        created = Unit.objects.get(company=self.company, code="NEW")
+        created = Unit.objects.get(company=self.company, cnpj="11222333000181")
         self.assertRedirects(response, self.detail_url(created.pk))
+        self.assertEqual(created.code, "U-11222333000181")
         self.assertEqual(created.registration_hash[:2], "0x")
         self.assertEqual(len(created.registration_hash), 66)
         self.assertIsNone(created.chain_unit_id)
@@ -1252,7 +1258,6 @@ class UnitViewTests(TestCase):
             self.edit_url(self.unit.pk),
             self.valid_unit_data(
                 name="Updated Unit",
-                code="UPDATED",
                 cnpj="11.222.333/0001-81",
             ),
         )
@@ -1260,7 +1265,7 @@ class UnitViewTests(TestCase):
         self.assertRedirects(response, self.detail_url(self.unit.pk))
         self.unit.refresh_from_db()
         self.assertEqual(self.unit.name, "Updated Unit")
-        self.assertEqual(self.unit.code, "UPDATED")
+        self.assertEqual(self.unit.code, "MAIN")
         self.assertEqual(self.unit.chain_unit_id, 17)
         self.assertEqual(BlockchainTransaction.objects.count(), transaction_count)
 

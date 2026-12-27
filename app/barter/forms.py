@@ -190,9 +190,14 @@ class BarterOrderForm(forms.ModelForm):
         ).order_by("name")
         self.fields["farm_property"].required = False
         self.fields["farm_property"].label_from_instance = lambda farm: farm.name
-        self.fields["delivery_unit"].queryset = Unit.objects.filter(
-            company=company
-        ).order_by("name")
+        order_unit_filter = Q(active=True, is_warehouse=True)
+        if self.instance.pk and self.instance.delivery_unit_id:
+            order_unit_filter |= Q(pk=self.instance.delivery_unit_id)
+        self.fields["delivery_unit"].queryset = (
+            Unit.objects.filter(company=company)
+            .filter(order_unit_filter)
+            .order_by("name")
+        )
         self.fields["delivery_unit"].required = False
         self.fields["crop_year"] = forms.ChoiceField(
             label=_("Safra"),
@@ -1341,9 +1346,14 @@ class CPRForm(forms.ModelForm):
             company=company
         ).order_by("name")
         self.fields["participant"].label_from_instance = lambda obj: obj.name
-        self.fields["delivery_unit"].queryset = Unit.objects.filter(
-            company=company
-        ).order_by("name")
+        cpr_unit_filter = Q(active=True, is_warehouse=True)
+        if self.instance.pk and self.instance.delivery_unit_id:
+            cpr_unit_filter |= Q(pk=self.instance.delivery_unit_id)
+        self.fields["delivery_unit"].queryset = (
+            Unit.objects.filter(company=company)
+            .filter(cpr_unit_filter)
+            .order_by("name")
+        )
         self.fields["delivery_unit"].required = False
 
         warehouse_filter = Q(is_active=True)

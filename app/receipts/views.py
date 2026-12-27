@@ -44,6 +44,7 @@ from .services.blockchain import (
 from .services.cancellation import cancel_receipt_before_blockchain
 from .services.confirmation import confirm_receipt_attempt
 from .services.documents import read_valid_receipt_pdf, receipt_pdf_max_size
+from .services.offchain import confirm_receipt_offchain
 from .services.drafts import (
     DraftInvoiceData,
     DraftWeighingData,
@@ -282,7 +283,7 @@ class ReceiptListView(ReceiptBrowsingAccessMixin, ListView):
         )
 
     def _has_accessible_registered_units(self) -> bool:
-        """Return whether either authorized role has a grant to an active on-chain unit."""
+        """Return whether either authorized role has a grant to an active warehouse unit."""
 
         access_filters: list[QuerySet[UnitAccess]] = []
         if self.receiving_membership is not None:
@@ -292,7 +293,7 @@ class ReceiptListView(ReceiptBrowsingAccessMixin, ListView):
                     active=True,
                     can_receive=True,
                     unit__active=True,
-                    unit__chain_unit_id__gt=0,
+                    unit__is_warehouse=True,
                 )
             )
         if self.issuance_membership is not None:
@@ -302,7 +303,7 @@ class ReceiptListView(ReceiptBrowsingAccessMixin, ListView):
                     active=True,
                     can_issue=True,
                     unit__active=True,
-                    unit__chain_unit_id__gt=0,
+                    unit__is_warehouse=True,
                 )
             )
         return any(access_filter.exists() for access_filter in access_filters)
@@ -394,7 +395,7 @@ class ReceiptFormView(ReceivingCompanyAccessMixin, FormView):
 
         messages.success(
             self.request,
-            _("Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."),
+            _("Recebimento salvo com sucesso. Confira os dados e confirme a entrada."),
         )
         return redirect(self.get_success_url())
 
@@ -726,8 +727,39 @@ class ReceiptCancelView(ReceivingCompanyAccessMixin, View):
         return redirect("receipts:list", company_id=company_id)
 
 
+class ReceiptConfirmView(ReceivingCompanyAccessMixin, View):
+    """Confirm a warehouse receipt off-chain and sync any linked Barter orders."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        receipt_id: int,
+    ) -> HttpResponse:
+        try:
+            confirm_receipt_offchain(
+                user=request.user,
+                company_id=company_id,
+                receipt_id=receipt_id,
+            )
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+        else:
+            messages.success(
+                request,
+                _("Recebimento confirmado com sucesso."),
+            )
+        return redirect(
+            "receipts:detail",
+            company_id=company_id,
+            receipt_id=receipt_id,
+        )
+
+
 class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
-    """Show receipt details to receiving staff and authorized issuers."""
+    """Show receipt details to receiving staff and authorized company members."""
 
     template_name = "receipts/receipt_detail.html"
     context_object_name = "receipt"
@@ -750,6 +782,7 @@ class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
             status__in=(
                 Receipt.Status.READY_FOR_BLOCKCHAIN,
                 Receipt.Status.BLOCKCHAIN_IN_PROGRESS,
+                Receipt.Status.CONFIRMED,
                 Receipt.Status.BLOCKCHAIN_CONFIRMED,
                 Receipt.Status.NEEDS_REVIEW,
                 Receipt.Status.CANCELLED,
@@ -759,26 +792,25 @@ class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
         return receipt
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Show the ordered transaction state and eligible saved networks."""
+        """Expose receipt edit, cancellation, and off-chain confirmation permissions."""
 
         context = super().get_context_data(**kwargs)
-        context["can_manage_receipt_blockchain"] = self.receiving_membership is not None
-        if self.receiving_membership is not None:
-            context.update(get_receipt_blockchain_context(self.object))
-            if self.object.can_edit_before_blockchain():
-                try:
-                    require_receiving_access(self.request.user, self.company.pk, self.object.unit_id)
-                except PermissionDenied:
-                    pass
-                else:
-                    context["can_edit_receipt"] = True
-                    context["can_cancel_receipt"] = True
-        else:
-            context["blockchain_operation"] = getattr(
-                self.object,
-                "blockchain_operation",
-                None,
-            )
+        context["can_manage_receipt_blockchain"] = False
+        context["can_confirm_receipt"] = False
+        context["blockchain_operation"] = getattr(
+            self.object,
+            "blockchain_operation",
+            None,
+        )
+        if self.receiving_membership is not None and self.object.can_edit_before_blockchain():
+            try:
+                require_receiving_access(self.request.user, self.company.pk, self.object.unit_id)
+            except PermissionDenied:
+                pass
+            else:
+                context["can_edit_receipt"] = True
+                context["can_cancel_receipt"] = True
+                context["can_confirm_receipt"] = bool(self.object.unit.is_warehouse)
         context["can_create_issuance_batch"] = False
         return context
 

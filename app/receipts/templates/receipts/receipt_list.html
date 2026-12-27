@@ -21,7 +21,7 @@
 
         {% if not has_accessible_units %}
             <div class="m-5 rounded-[8px] border border-[#F0D6A4] bg-[#FFF9EA] p-4 text-[12px] leading-5 text-[#76530E]">
-                {% if can_create_receipt %}{% translate "Para registrar uma carga, você precisa de acesso de recebimento a uma unidade ativa que já tenha sido registrada na blockchain." %}{% else %}{% translate "Você ainda não tem acesso de emissão a uma unidade ativa. Peça ao administrador para revisar seu acesso." %}{% endif %}
+                {% if can_create_receipt %}{% translate "Para registrar uma carga, você precisa de acesso de recebimento a uma unidade ativa configurada como armazém próprio." %}{% else %}{% translate "Você ainda não tem acesso a uma unidade ativa configurada como armazém próprio. Peça ao administrador para revisar seu acesso." %}{% endif %}
             </div>
         {% elif receipts %}
             <div class="overflow-x-auto">
@@ -41,7 +41,7 @@
                             <th class="px-5 py-3 text-left">{% translate "Unidade" %}</th>
                             <th class="px-5 py-3 text-center">{% translate "Safra" %}</th>
                             <th class="px-5 py-3 text-right">{% translate "Peso líquido" %}</th>
-                            <th class="px-5 py-3 text-center">{% translate "Blockchain" %}</th>
+                            <th class="px-5 py-3 text-center">{% translate "Situação" %}</th>
                             <th class="px-5 py-3 text-center">{% translate "Criado em" %}</th>
                             <th class="px-5 py-3 text-right"><span class="sr-only">{% translate "Ação" %}</span></th>
                         </tr>
@@ -54,12 +54,12 @@
                                 <td class="px-5 py-4 text-center text-[#465349]">{{ receipt.crop_year }}</td>
                                 <td class="px-5 py-4 text-right font-semibold tabular-nums text-[#17211A]">{{ receipt.weighing_ticket.net_weight_kg }} kg</td>
                                 <td class="px-5 py-4 text-center">
-                                    {% if receipt.status == "blockchain_confirmed" %}
+                                    {% if receipt.status == "confirmed" or receipt.status == "blockchain_confirmed" %}
                                         <span class="inline-flex rounded-full bg-[#E9F2EC] px-2.5 py-1 text-[10.5px] font-semibold text-[#1E6B3C]">{% translate "Confirmado" %}</span>
                                     {% elif receipt.status == "needs_review" %}
                                         <span class="inline-flex rounded-full bg-[#FCEBE8] px-2.5 py-1 text-[10.5px] font-semibold text-[#9C352A]">{% translate "Precisa de conferência" %}</span>
                                     {% elif receipt.status == "ready_for_blockchain" %}
-                                        <span class="inline-flex rounded-full bg-[#FFF1E6] px-2.5 py-1 text-[10.5px] font-semibold text-[#B45309]">{% translate "Pendente" %}</span>
+                                        <span class="inline-flex rounded-full bg-[#FFF1E6] px-2.5 py-1 text-[10.5px] font-semibold text-[#B45309]">{% translate "Aguardando confirmação" %}</span>
                                     {% elif receipt.status == "cancelled" %}
                                         <span class="inline-flex rounded-full bg-[#F2F4F1] px-2.5 py-1 text-[10.5px] font-semibold text-[#657268]">{% translate "Cancelado" %}</span>
                                     {% else %}

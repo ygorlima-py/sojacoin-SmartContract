@@ -8,12 +8,14 @@ from unittest.mock import patch
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.storage import default_storage
+from django.urls import reverse
 from django.utils import timezone
 from web3 import Web3
 
 from companies.models import Company, Unit
 from participants.models import Participant
 from receipts.models import Receipt, ReceiptDocument, TaxInvoice, WeighingTicket
+from receipts.services.offchain import confirm_receipt_offchain
 from receipts.services.receipt_creation import (
     percentage_to_basis_points,
     save_complete_receipt,
@@ -207,6 +209,11 @@ class CompleteReceiptServiceTests(ReceiptServiceTestCase):
 
         self.unit.chain_unit_id = None
         self.unit.save(update_fields=("chain_unit_id",))
+        offchain_receipt = save_complete_receipt(**self.complete_receipt_kwargs())
+        self.assertEqual(offchain_receipt.status, Receipt.Status.READY_FOR_BLOCKCHAIN)
+
+        self.unit.is_warehouse = False
+        self.unit.save(update_fields=("is_warehouse",))
         with self.assertRaises(ValidationError):
             save_complete_receipt(**self.complete_receipt_kwargs())
 
@@ -331,3 +338,52 @@ class CompleteReceiptServiceTests(ReceiptServiceTestCase):
         self.assertFalse(ReceiptDocument.objects.exists())
         self.assertTrue(stored_names)
         self.assertTrue(all(not default_storage.exists(name) for name in stored_names))
+
+    def test_offchain_confirmation_service_and_view_confirm_without_chain_id(self) -> None:
+        """A warehouse receipt without chain_unit_id confirms off-chain and locks edits."""
+
+        self.unit.chain_unit_id = None
+        self.unit.save(update_fields=("chain_unit_id",))
+        receipt = self.create_complete_receipt()
+
+        self.client.force_login(self.operator)
+        detail_url = reverse(
+            "receipts:detail",
+            kwargs={"company_id": self.company.pk, "receipt_id": receipt.pk},
+        )
+        confirm_url = reverse(
+            "receipts:confirm",
+            kwargs={"company_id": self.company.pk, "receipt_id": receipt.pk},
+        )
+
+        before_resp = self.client.get(detail_url)
+        self.assertEqual(before_resp.status_code, 200)
+        self.assertContains(before_resp, "Confirmar recebimento")
+        self.assertNotContains(before_resp, "Registrar o recebimento na blockchain")
+
+        post_resp = self.client.post(confirm_url)
+        self.assertRedirects(post_resp, detail_url)
+
+        receipt.refresh_from_db()
+        self.assertEqual(receipt.status, Receipt.Status.CONFIRMED)
+        self.assertTrue(receipt.is_confirmed)
+        self.assertFalse(receipt.can_edit_before_blockchain())
+
+        # Re-confirming is idempotent, and editing a confirmed receipt is rejected.
+        confirm_receipt_offchain(
+            user=self.operator,
+            company_id=self.company.pk,
+            receipt_id=receipt.pk,
+        )
+        with self.assertRaises(ValidationError):
+            save_complete_receipt(**self.complete_receipt_kwargs(receipt_id=receipt.pk))
+
+        after_resp = self.client.get(detail_url)
+        self.assertContains(after_resp, "Recebimento confirmado")
+        self.assertNotContains(after_resp, "Confirmar recebimento")
+
+        list_resp = self.client.get(
+            reverse("receipts:list", kwargs={"company_id": self.company.pk})
+        )
+        self.assertContains(list_resp, "Confirmado")
+        self.assertNotContains(list_resp, "registrada na blockchain")

@@ -350,12 +350,20 @@ class ReceiptDraftServiceTests(ReceiptServiceTestCase):
                 data=self.draft_data(),
             )
 
-    def test_draft_save_rejects_a_unit_without_chain_registration(self) -> None:
-        """An otherwise valid draft cannot be assigned to a unit without an on-chain ID."""
+    def test_draft_save_allows_warehouse_without_chain_id_and_rejects_non_warehouse(self) -> None:
+        """Drafts work for warehouse units without on-chain registration and reject regular branches."""
 
         self.unit.chain_unit_id = None
         self.unit.save(update_fields=("chain_unit_id",))
+        draft = save_receipt_draft(
+            user=self.operator,
+            company_id=self.company.pk,
+            data=self.draft_data(),
+        )
+        self.assertEqual(draft.status, Receipt.Status.DRAFT)
 
+        self.unit.is_warehouse = False
+        self.unit.save(update_fields=("is_warehouse",))
         with self.assertRaises(ValidationError):
             save_receipt_draft(
                 user=self.operator,

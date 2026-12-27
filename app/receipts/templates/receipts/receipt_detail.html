@@ -14,33 +14,36 @@
         </a>
     </div>
 
-    <div class="flex items-center gap-3.5 rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
-        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[14px] {% if blockchain_operation.status == 'confirmed' %}text-[#1E6B3C]{% elif blockchain_operation.status == 'needs_review' or blockchain_attempt_status == 'needs_review' %}text-[#A33C2E]{% else %}text-[#536057]{% endif %}" aria-hidden="true">
-            {% if receipt.status == 'cancelled' %}<i class="fa-solid fa-ban"></i>{% elif blockchain_operation.status == 'confirmed' %}<i class="fa-solid fa-circle-check"></i>{% elif blockchain_operation.status == 'needs_review' or blockchain_attempt_status == 'needs_review' %}<i class="fa-solid fa-triangle-exclamation"></i>{% else %}<i class="fa-solid fa-clock"></i>{% endif %}
-        </span>
-        <div class="min-w-0 flex-1">
-            {% if receipt.status == 'cancelled' %}
-                <div class="text-[13.5px] font-semibold text-[#536057]">{% translate "Recebimento cancelado" %}</div>
-                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Nenhuma transação foi enviada à blockchain. O registro permanece no histórico." %}</p>
-            {% elif blockchain_operation.status == 'confirmed' %}
-                <div class="flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-                    <span class="text-[13.5px] font-semibold text-[#1E6B3C]">{% translate "Recebimento confirmado na blockchain" %}</span>
-                    <span class="rounded-full border border-[#E2E5DE] bg-[#FAFBF9] px-3 py-1 text-[11.5px] font-medium text-[#465349]">{% translate "ID do recebimento na SojaCoin:" %} <strong class="font-semibold text-[#17211A]">#{{ blockchain_operation.deposit_id }}</strong></span>
-                </div>
-            {% elif blockchain_operation.status == 'needs_review' or blockchain_attempt_status == 'needs_review' %}
-                <div class="text-[13.5px] font-semibold text-[#A33C2E]">{% translate "Recebimento precisa de conferência" %}</div>
-                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Há uma divergência ou tentativa anterior que precisa ser conferida antes de continuar." %}</p>
-            {% elif blockchain_attempt_status == 'cancelled' %}
-                <div class="text-[13.5px] font-semibold text-[#536057]">{% translate "Envio cancelado" %}</div>
-                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Nenhuma transação foi transmitida. O recebimento continua salvo." %}</p>
-            {% elif blockchain_operation %}
-                <div class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Envio à blockchain em andamento" %}</div>
-                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "A confirmação do recebimento depende de uma única transação." %}</p>
-            {% else %}
-                <div class="text-[13.5px] font-semibold text-[#17211A]">{{ receipt.get_status_display }}</div>
-                <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Registro salvo na plataforma. Nenhuma transação foi enviada à blockchain." %}</p>
-            {% endif %}
+    <div class="flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4 sm:px-6">
+        <div class="flex min-w-0 flex-1 items-center gap-3.5">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[14px] {% if receipt.is_confirmed %}text-[#1E6B3C]{% elif receipt.status == 'needs_review' %}text-[#A33C2E]{% else %}text-[#536057]{% endif %}" aria-hidden="true">
+                {% if receipt.status == 'cancelled' %}<i class="fa-solid fa-ban"></i>{% elif receipt.is_confirmed %}<i class="fa-solid fa-circle-check"></i>{% elif receipt.status == 'needs_review' %}<i class="fa-solid fa-triangle-exclamation"></i>{% else %}<i class="fa-solid fa-clock"></i>{% endif %}
+            </span>
+            <div class="min-w-0 flex-1">
+                {% if receipt.status == 'cancelled' %}
+                    <div class="text-[13.5px] font-semibold text-[#536057]">{% translate "Recebimento cancelado" %}</div>
+                    <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "O registro permanece no histórico e não entra em saldos." %}</p>
+                {% elif receipt.is_confirmed %}
+                    <div class="text-[13.5px] font-semibold text-[#1E6B3C]">{% translate "Recebimento confirmado" %}</div>
+                    <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Pesagem e NF-e confirmadas no armazém próprio e integradas aos pedidos vinculados." %}</p>
+                {% elif receipt.status == 'needs_review' %}
+                    <div class="text-[13.5px] font-semibold text-[#A33C2E]">{% translate "Recebimento precisa de conferência" %}</div>
+                    <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Há uma divergência que precisa ser conferida antes de continuar." %}</p>
+                {% else %}
+                    <div class="text-[13.5px] font-semibold text-[#17211A]">{{ receipt.get_status_display }}</div>
+                    <p class="mt-0.5 text-[12px] leading-5 text-[#657268]">{% translate "Pesagem e documentos salvos. Confira os dados e confirme a entrada no armazém." %}</p>
+                {% endif %}
+            </div>
         </div>
+        {% if can_confirm_receipt %}
+            <form method="post" action="{% url 'receipts:confirm' company_id=company.pk receipt_id=receipt.pk %}">
+                {% csrf_token %}
+                <button type="submit" class="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185832]">
+                    <i class="fa-solid fa-circle-check text-[12px]" aria-hidden="true"></i>
+                    <span>{% translate "Confirmar recebimento" %}</span>
+                </button>
+            </form>
+        {% endif %}
     </div>
 
     <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
@@ -49,12 +52,6 @@
                 <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
                 <h2 class="text-[16px] font-semibold text-[#17211A]">{% translate "Identificação da carga" %}</h2>
             </div>
-            {% if receipt.unit.chain_unit_id %}
-                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#536057]">
-                    <i class="fa-solid fa-hexagon-nodes text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
-                    {% translate "ID na rede:" %} #{{ receipt.unit.chain_unit_id }}
-                </span>
-            {% endif %}
         </div>
 
         <dl class="grid gap-3.5 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.1fr)_minmax(130px,0.7fr)_minmax(180px,0.95fr)]">
@@ -100,13 +97,6 @@
                 <i class="fa-regular fa-clock text-[#7A867D]" aria-hidden="true"></i>
                 {% translate "Criado em" %}: <strong class="font-medium text-[#465349]">{{ receipt.created_at|date }}</strong>
             </span>
-            <details class="group">
-                <summary class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-[#1E6B3C] hover:underline">
-                    <i class="fa-solid fa-wallet text-[11px]" aria-hidden="true"></i>
-                    {% translate "Carteira pública" %}
-                </summary>
-                <code class="mt-2 block break-all rounded-[6px] border border-[#E2E5DE] bg-white px-2.5 py-1.5 font-mono text-[10.5px] text-[#465349]">{{ receipt.participant.wallet_address_normalized }}</code>
-            </details>
         </div>
     </section>
 
@@ -581,7 +571,7 @@
     {% endif %}
 
     {% if can_edit_receipt %}
-        {% translate "Cancelar este recebimento? Ele permanecerá no histórico e não poderá ser enviado à blockchain." as cancel_confirmation %}
+        {% translate "Cancelar este recebimento? Ele permanecerá no histórico." as cancel_confirmation %}
         <div class="flex justify-end gap-2.5">
             {% if can_cancel_receipt %}
                 <form method="post" action="{% url 'receipts:cancel' company_id=company.pk receipt_id=receipt.pk %}" onsubmit="return window.confirm('{{ cancel_confirmation|escapejs }}');">
@@ -602,7 +592,9 @@
 {% endblock %}
 
 {% block extra_scripts %}
-<script src="{% static 'receipts/receipt_blockchain.js' %}" defer></script>
+{% if can_manage_receipt_blockchain %}
+    <script src="{% static 'receipts/receipt_blockchain.js' %}" defer></script>
+{% endif %}
 {% if can_create_issuance_batch %}
     <script src="{% static 'issuance_batches/issuance_batch.js' %}" defer></script>
 {% endif %}

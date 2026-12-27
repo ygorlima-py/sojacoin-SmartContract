@@ -81,6 +81,7 @@ class ReceiptServiceTestCase(TestCase):
             name="Test receiving unit",
             code="TEST-UNIT",
             cnpj="11444777000404",
+            is_warehouse=True,
             chain_unit_id=1,
             registration_hash="0x" + "44" * 32,
         )

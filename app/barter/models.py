@@ -74,7 +74,7 @@ class BarterOrder(TimestampedModel):
     """Commercial input package order locked in soybean bags between Revenda and Producer."""
 
     class DeliveryMode(models.TextChoices):
-        OWN_UNIT = "own_unit", _("Armazém próprio (gera SJC)")
+        OWN_UNIT = "own_unit", _("Armazém próprio")
         EXTERNAL_TRADING = "external_trading", _("Trading externa (triangular)")
 
     class Status(models.TextChoices):
@@ -240,6 +240,32 @@ class BarterOrder(TimestampedModel):
                     )
                 }
             )
+        if self.delivery_mode == self.DeliveryMode.OWN_UNIT and self.delivery_unit_id:
+            if self._state.adding:
+                unit_is_warehouse = self.delivery_unit.is_warehouse
+            else:
+                previous = (
+                    type(self)
+                    .objects.only("delivery_mode", "delivery_unit_id")
+                    .filter(pk=self.pk)
+                    .first()
+                )
+                selection_changed = (
+                    previous is None
+                    or previous.delivery_mode != self.delivery_mode
+                    or previous.delivery_unit_id != self.delivery_unit_id
+                )
+                unit_is_warehouse = (
+                    self.delivery_unit.is_warehouse if selection_changed else True
+                )
+            if not unit_is_warehouse:
+                raise ValidationError(
+                    {
+                        "delivery_unit": _(
+                            "Selecione uma unidade configurada como armazém próprio."
+                        )
+                    }
+                )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.full_clean()
@@ -1849,6 +1875,10 @@ class OwnUnitOrderDelivery(TimestampedModel):
             if self.receipt.unit_id != self.barter_order.delivery_unit_id:
                 raise ValidationError(
                     {"receipt": _("O recebimento deve ser na mesma unidade de entrega do pedido.")}
+                )
+            if not self.receipt.unit.is_warehouse:
+                raise ValidationError(
+                    {"receipt": _("A unidade do recebimento deve estar configurada como armazém próprio.")}
                 )
             if self.receipt.crop_year != self.barter_order.crop_year:
                 raise ValidationError(

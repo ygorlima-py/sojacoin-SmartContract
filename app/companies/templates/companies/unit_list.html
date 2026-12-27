@@ -21,17 +21,19 @@
     </div>
     {% if units %}
         <div class="overflow-x-auto">
-            <table class="w-full min-w-[700px] table-fixed border-collapse">
+            <table class="w-full min-w-[780px] table-fixed border-collapse">
                 <colgroup>
-                    <col class="w-[44%]">
-                    <col class="w-[26%]">
-                    <col class="w-[18%]">
+                    <col class="w-[36%]">
+                    <col class="w-[22%]">
+                    <col class="w-[16%]">
+                    <col class="w-[14%]">
                     <col class="w-[12%]">
                 </colgroup>
                 <thead class="bg-[#F9FAF7]">
                     <tr class="border-b border-[#E2E5DE] text-[10px] font-semibold uppercase tracking-[0.45px] text-[#657168]">
                         <th scope="col" class="px-4 py-3 text-left">{% translate "Nome" %}</th>
                         <th scope="col" class="px-4 py-3 text-left">{% translate "CNPJ" %}</th>
+                        <th scope="col" class="px-4 py-3 text-center">{% translate "Tipo" %}</th>
                         <th scope="col" class="px-4 py-3 text-center">{% translate "Situação" %}</th>
                         <th scope="col" class="px-3 py-3"><span class="sr-only">{% translate "Ações" %}</span></th>
                     </tr>
@@ -42,10 +44,19 @@
                             <td class="px-4 py-3 text-left">
                                 <a href="{% url 'companies:unit_detail' company_id=company.pk unit_id=unit.pk %}" class="block min-w-0 rounded-[5px] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20">
                                     <span class="block truncate text-[13px] font-semibold text-[#17211A]">{{ unit.name }}</span>
-                                    <span class="mt-0.5 block truncate text-[11px] text-[#8A948B]">{% translate "Código" %} {{ unit.code }}</span>
+                                    {% if unit.municipality %}
+                                        <span class="mt-0.5 block truncate text-[11px] text-[#8A948B]">{{ unit.municipality }}{% if unit.state %}/{{ unit.state }}{% endif %}</span>
+                                    {% endif %}
                                 </a>
                             </td>
                             <td class="px-4 py-3 text-left font-mono text-[12px] text-[#344238]">{{ unit.cnpj }}</td>
+                            <td class="px-4 py-3 text-center">
+                                {% if unit.is_warehouse %}
+                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#1E6B3C] bg-[#F5F9F5] px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#1E6B3C]">{% translate "Armazém próprio" %}</span>
+                                {% else %}
+                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#CCD3C9] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#69756B]">{% translate "Filial" %}</span>
+                                {% endif %}
+                            </td>
                             <td class="px-4 py-3 text-center">
                                 {% if unit.active %}
                                     <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#1E6B3C] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#1E6B3C]">{% translate "Ativa" %}</span>

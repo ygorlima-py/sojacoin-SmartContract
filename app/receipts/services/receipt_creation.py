@@ -109,8 +109,8 @@ def save_complete_receipt(
     """
 
     _membership, unit, _unit_access = require_receiving_access(user, company_id, unit_id)
-    if not unit.chain_unit_id:
-        raise ValidationError({"unit": "Registre a unidade na blockchain antes de criar recebimentos."})
+    if not unit.is_warehouse:
+        raise ValidationError({"unit": "Selecione uma unidade configurada como armazém próprio."})
 
     participant = (
         Participant.objects.filter(

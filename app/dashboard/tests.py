@@ -409,43 +409,52 @@ class CompanyHomeStageOneTests(TestCase):
         self.assertEqual(participants_response.status_code, 200)
         self.assertContains(participants_response, "Produtor Teste")
 
-    def test_company_with_unit_shows_receipts_nav_but_keeps_sjc_hidden_on_receipt_detail(self) -> None:
-        """When units exist, Recebimentos appears in nav, while SJC issuance UI stays hidden."""
+    def test_company_with_branch_unit_only_hides_receipts_nav_until_warehouse_enabled(self) -> None:
+        """Non-warehouse branch units keep OPERAÇÕES/Recebimentos hidden; warehouse units unlock it."""
 
+        branch_unit = Unit.objects.create(
+            company=self.company,
+            name="Filial Comercial",
+            code="FILIAL-COM",
+            cnpj="11444777000676",
+            is_warehouse=False,
+        )
+        home_url = reverse("dashboard:home", kwargs={"company_id": self.company.pk})
+        receipts_list_url = reverse("receipts:list", kwargs={"company_id": self.company.pk})
+        branch_home = self.client.get(home_url)
+        self.assertEqual(branch_home.status_code, 200)
+        self.assertNotContains(branch_home, f'href="{receipts_list_url}"')
+
+        branch_unit.delete()
         unit = Unit.objects.create(
             company=self.company,
             name="Filial Armazém",
             code="FILIAL1",
             cnpj="11444777000323",
+            is_warehouse=True,
         )
         MembershipRole.objects.create(
             membership=self.membership,
             role=MembershipRole.Role.RECEIVING,
             granted_by=self.grantor,
         )
-        MembershipRole.objects.create(
-            membership=self.membership,
-            role=MembershipRole.Role.ISSUANCE,
-            granted_by=self.grantor,
-        )
         UnitAccess.objects.create(
             membership=self.membership,
             unit=unit,
             can_receive=True,
-            can_issue=True,
         )
         receipt = Receipt.objects.create(
             company=self.company,
             participant=self.participant,
             unit=unit,
             crop_year="2025/2026",
-            status=Receipt.Status.BLOCKCHAIN_CONFIRMED,
+            status=Receipt.Status.CONFIRMED,
             created_by=self.admin,
         )
 
-        home_response = self.client.get(reverse("dashboard:home", kwargs={"company_id": self.company.pk}))
-        receipts_list_url = reverse("receipts:list", kwargs={"company_id": self.company.pk})
+        home_response = self.client.get(home_url)
         self.assertContains(home_response, f'href="{receipts_list_url}"')
+        self.assertContains(home_response, "Confirmado")
         self.assertNotContains(home_response, "Emissões recentes")
         self.assertNotContains(home_response, "Resgates")
         self.assertNotContains(home_response, "Saldos")
@@ -460,3 +469,4 @@ class CompanyHomeStageOneTests(TestCase):
         self.assertNotContains(detail_response, "issuance-batch-ui")
         self.assertNotContains(detail_response, "Lote de emissão")
         self.assertNotContains(detail_response, "issuance_batch.js")
+        self.assertNotContains(detail_response, "Registrar o recebimento na blockchain")

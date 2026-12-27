@@ -212,7 +212,11 @@ def _format_registration_address(location: Mapping[str, str]) -> str:
     )
 
 
-def normalize_unit_registration_data(data: Mapping[str, object]) -> dict[str, str]:
+def normalize_unit_registration_data(
+    data: Mapping[str, object],
+    *,
+    fallback_code: str = "",
+) -> dict[str, str]:
     """Return the canonical fields that participate in a unit registration.
 
     Database identifiers, timestamps, ``active`` and ``chain_unit_id`` are
@@ -222,11 +226,16 @@ def normalize_unit_registration_data(data: Mapping[str, object]) -> dict[str, st
     key in the hash payload.
     """
     location = _normalize_unit_location(data)
+    normalized_cnpj = normalize_cnpj(_normalize_text(data.get("cnpj")))
+    resolved_code = _normalize_text(data.get("code")).upper() or fallback_code.strip().upper()
+    if not resolved_code and normalized_cnpj:
+        resolved_code = f"U-{normalized_cnpj}"
+
     normalized = {
         # Keep the existing hash schema and registerUnit(bytes32) interface.
         "address": _format_registration_address(location),
-        "cnpj": normalize_cnpj(_normalize_text(data.get("cnpj"))),
-        "code": _normalize_text(data.get("code")).upper(),
+        "cnpj": normalized_cnpj,
+        "code": resolved_code,
         "name": _normalize_text(data.get("name")),
         "state_registration": _normalize_text(data.get("state_registration")).upper(),
     }
@@ -245,9 +254,13 @@ def normalize_unit_registration_data(data: Mapping[str, object]) -> dict[str, st
     return normalized
 
 
-def build_unit_registration_payload(data: Mapping[str, object]) -> str:
+def build_unit_registration_payload(
+    data: Mapping[str, object],
+    *,
+    fallback_code: str = "",
+) -> str:
     """Build the deterministic JSON payload used as the hash input."""
-    normalized = normalize_unit_registration_data(data)
+    normalized = normalize_unit_registration_data(data, fallback_code=fallback_code)
     return json.dumps(
         normalized,
         ensure_ascii=False,
@@ -256,9 +269,13 @@ def build_unit_registration_payload(data: Mapping[str, object]) -> str:
     )
 
 
-def calculate_unit_registration_hash(data: Mapping[str, object]) -> str:
+def calculate_unit_registration_hash(
+    data: Mapping[str, object],
+    *,
+    fallback_code: str = "",
+) -> str:
     """Return the ``0x``-prefixed hash sent as ``registrationHash`` on-chain."""
-    payload = build_unit_registration_payload(data)
+    payload = build_unit_registration_payload(data, fallback_code=fallback_code)
     return f"0x{keccak256(payload.encode('utf-8')).hex()}"
 
 
@@ -274,8 +291,9 @@ def save_unit_registration(unit: "Unit", data: Mapping[str, object]) -> "Unit":
     ``UnitRegistered`` event is confirmed, its handler fills ``chain_unit_id``.
     """
     is_new_unit = unit._state.adding
-    normalized = normalize_unit_registration_data(data)
-    new_registration_hash = calculate_unit_registration_hash(data)
+    fallback_code = unit.code if not is_new_unit else ""
+    normalized = normalize_unit_registration_data(data, fallback_code=fallback_code)
+    new_registration_hash = calculate_unit_registration_hash(data, fallback_code=fallback_code)
     if not is_new_unit:
         open_attempt = UnitRegistrationAttempt.objects.filter(
             unit_id=unit.pk,
@@ -307,6 +325,7 @@ def save_unit_registration(unit: "Unit", data: Mapping[str, object]) -> "Unit":
     unit.longitude = None if longitude in (None, "") else longitude
     unit.contact_email = _normalize_text(data.get("contact_email"))
     unit.contact_phone = _normalize_text(data.get("contact_phone"))
+    unit.is_warehouse = bool(data.get("is_warehouse", False))
     unit.registration_hash = new_registration_hash
     if is_new_unit:
         unit.chain_unit_id = None

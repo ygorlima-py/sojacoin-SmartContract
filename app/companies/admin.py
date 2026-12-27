@@ -222,11 +222,12 @@ class UnitAdmin(admin.ModelAdmin):
         "name",
         "code",
         "company",
+        "is_warehouse",
         "chain_unit_id",
         "registration_hash",
         "active",
     )
-    list_filter = ("active", "company")
+    list_filter = ("active", "is_warehouse", "company")
     search_fields = (
         "name",
         "code",

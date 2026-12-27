@@ -132,9 +132,9 @@ class UnitForm(forms.ModelForm):
         model = Unit
         fields = (
             "name",
-            "code",
             "cnpj",
             "state_registration",
+            "is_warehouse",
             "postal_code",
             "state",
             "municipality",
@@ -148,13 +148,18 @@ class UnitForm(forms.ModelForm):
         )
         labels = {
             "name": "Nome da unidade",
-            "code": "Código",
             "cnpj": "CNPJ",
             "state_registration": "Inscrição estadual",
+            "is_warehouse": "Possui armazém próprio",
             "neighborhood": "Bairro ou localidade",
             "street_address": "Endereço",
             "contact_email": "E-mail da unidade",
             "contact_phone": "Telefone da unidade",
+        }
+        widgets = {
+            "is_warehouse": forms.CheckboxInput(
+                attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] accent-[#1E6B3C]"}
+            )
         }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -174,6 +179,8 @@ class UnitForm(forms.ModelForm):
             "contact_phone",
         }
         for field_name, field in self.fields.items():
+            if field_name == "is_warehouse":
+                continue
             field.widget.attrs["class"] = (
                 "unit-form-input"
                 if field_name in location_fields
@@ -281,20 +288,6 @@ class UnitForm(forms.ModelForm):
             self.add_error("latitude", message)
             self.add_error("longitude", message)
         return cleaned_data
-
-    def clean_code(self) -> str:
-        """Return the company-scoped unit code in canonical uppercase form."""
-
-        normalized = (self.cleaned_data.get("code") or "").strip().upper()
-        existing = Unit.objects.filter(
-            company_id=self.instance.company_id,
-            code=normalized,
-        )
-        if self.instance.pk:
-            existing = existing.exclude(pk=self.instance.pk)
-        if normalized and existing.exists():
-            raise forms.ValidationError("Já existe uma unidade com este código.")
-        return normalized
 
     def clean_cnpj(self) -> str:
         """Normalize and validate the unit CNPJ before it is saved."""

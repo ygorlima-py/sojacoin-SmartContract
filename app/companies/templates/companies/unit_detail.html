@@ -37,9 +37,12 @@
                         <span class="inline-flex items-center rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[11px] font-medium {% if unit.active %}text-[#1E6B3C]{% else %}text-[#657268]{% endif %}">
                             {% if unit.active %}{% translate "Ativa" %}{% else %}{% translate "Inativa" %}{% endif %}
                         </span>
+                        <span class="inline-flex items-center rounded-full border {% if unit.is_warehouse %}border-[#CBE0CE] bg-[#F5F9F5] text-[#1E6B3C]{% else %}border-[#E2E5DE] bg-white text-[#536057]{% endif %} px-2.5 py-0.5 text-[11px] font-medium">
+                            {% if unit.is_warehouse %}{% translate "Armazém próprio" %}{% else %}{% translate "Filial comercial" %}{% endif %}
+                        </span>
                     </div>
                     <p class="mt-0.5 text-[12px] text-[#657268]">
-                        {% translate "Código" %}: {{ unit.code }} · CNPJ: {{ unit.cnpj }}
+                        CNPJ: {{ unit.cnpj }}
                         {% if unit.municipality %} · {{ unit.municipality }}{% if unit.state %}/{{ unit.state }}{% endif %}{% endif %}
                     </p>
                 </div>
@@ -76,14 +79,10 @@
                 {# Grupo 1: Identificação (grid 2x2 simétrico com borda cinza clara) #}
                 <div>
                     <h3 class="mb-2 text-[10.5px] font-semibold uppercase tracking-[.08em] text-[#7A867D]">{% translate "Identificação" %}</h3>
-                    <dl class="grid gap-2.5 sm:grid-cols-2">
+                    <dl class="grid gap-2.5 sm:grid-cols-3">
                         <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
                             <dt class="text-[11px] font-medium text-[#657268]">{% translate "Nome" %}</dt>
                             <dd class="mt-1 break-words text-[13px] font-medium text-[#17211A]">{{ unit.name }}</dd>
-                        </div>
-                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
-                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Código" %}</dt>
-                            <dd class="mt-1 break-words font-mono text-[12.5px] text-[#17211A]">{{ unit.code }}</dd>
                         </div>
                         <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 transition hover:border-[#CBD6CC]">
                             <dt class="text-[11px] font-medium text-[#657268]">CNPJ</dt>

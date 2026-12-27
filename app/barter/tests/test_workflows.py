@@ -30,11 +30,9 @@ from barter.services import (
     sync_confirmed_receipt_to_barter,
     update_trading_settlement,
 )
-from barter.services.own_unit import _apply_financial_settlement_to_order_and_cprs
 from barter.tasks import recalculate_all_companies_overdue_statuses_task
 from barter.tests.base import BarterWorkflowTestCase
-from companies.models import Company
-from issuance_batches.models import IssuanceBatch
+from companies.models import Company, Unit
 from participants.models import Participant
 from receipts.models import Receipt, ReceiptDocument, WeighingTicket
 
@@ -42,9 +40,23 @@ from receipts.models import Receipt, ReceiptDocument, WeighingTicket
 class BarterWorkflowTests(BarterWorkflowTestCase):
     """Verify domain invariants and two-stage abatement across direct and triangular barter."""
 
-    def test_own_unit_order_requires_delivery_unit_and_rejects_cross_company(self) -> None:
+    def test_own_unit_order_requires_warehouse_and_rejects_cross_company(self) -> None:
         with self.assertRaises(ValidationError):
             self._create_order(delivery_mode=BarterOrder.DeliveryMode.OWN_UNIT, delivery_unit=None)
+
+        branch_only = Unit.objects.create(
+            company=self.company,
+            name="Filial Comercial",
+            code="FIL-01",
+            cnpj="11444777000757",
+            is_warehouse=False,
+        )
+        with self.assertRaises(ValidationError):
+            self._create_order(
+                order_number="PED-BRANCH-ERR",
+                delivery_mode=BarterOrder.DeliveryMode.OWN_UNIT,
+                delivery_unit=branch_only,
+            )
 
         with self.assertRaises(ValidationError):
             BarterOrder.objects.create(
@@ -296,7 +308,7 @@ class BarterWorkflowTests(BarterWorkflowTestCase):
         self.assertEqual(order.status, BarterOrder.Status.DEFAULTED)
         self.assertEqual(cpr.status, CPR.Status.OVERDUE)
 
-    def test_own_unit_receipt_confirmation_and_batch_completion_sync_barter(self) -> None:
+    def test_own_unit_offchain_receipt_confirmation_settles_order_and_cpr(self) -> None:
         order = self._create_order(
             order_number="PED-OWN-SYNC",
             locked_kg=30_000,
@@ -321,7 +333,7 @@ class BarterWorkflowTests(BarterWorkflowTestCase):
             unit=self.unit,
             crop_year="2025/2026",
             crop_year_bytes32="0x" + "11" * 32,
-            status=Receipt.Status.DRAFT,
+            status=Receipt.Status.READY_FOR_BLOCKCHAIN,
             created_by=self.user,
         )
         pdf = SimpleUploadedFile(
@@ -362,12 +374,11 @@ class BarterWorkflowTests(BarterWorkflowTestCase):
         delivery = link_receipt_to_barter_order(barter_order=order, receipt=receipt)
         self.assertEqual(delivery.allocated_kg, 30_000)
         self.assertFalse(delivery.physical_applied)
+        self.assertFalse(delivery.financial_settled)
 
-        # Confirm receipt on-chain -> physical_applied=True, order becomes PARTIAL_DELIVERY.
-        Receipt.objects.filter(pk=receipt.pk).update(
-            status=Receipt.Status.BLOCKCHAIN_CONFIRMED
-        )
-        receipt.refresh_from_db()
+        # Confirm receipt off-chain -> applies physical AND settles order + CPR immediately (no SJC batch).
+        receipt.status = Receipt.Status.CONFIRMED
+        receipt.save(update_fields=("status", "updated_at"))
         applied = sync_confirmed_receipt_to_barter(receipt)
         self.assertEqual(applied, 1)
         # Idempotent second call does nothing.
@@ -377,32 +388,59 @@ class BarterWorkflowTests(BarterWorkflowTestCase):
         order.refresh_from_db()
         cpr.refresh_from_db()
         self.assertTrue(delivery.physical_applied)
-        self.assertEqual(order.delivered_physical_kg, 30_000)
-        self.assertEqual(order.settled_financial_kg, 0)
-        self.assertEqual(order.status, BarterOrder.Status.PARTIAL_DELIVERY)
-        self.assertEqual(cpr.settled_kg, 0)
-
-        # Complete IssuanceBatch -> settles order and CPR.
-        fake_batch = MagicMock(spec=IssuanceBatch)
-        fake_batch.pk = 999
-        fake_batch.status = IssuanceBatch.Status.COMPLETED
-        fake_batch._state = MagicMock()
-        fake_batch._state.db = "default"
-        with patch(
-            "barter.services.own_unit.IssuanceBatchReceipt.objects.filter"
-        ) as mock_filter, patch.object(
-            delivery.__class__, "save", autospec=True, wraps=delivery.__class__.save
-        ):
-            mock_filter.return_value.values_list.return_value = [receipt.pk]
-            _apply_financial_settlement_to_order_and_cprs(delivery)
-
-        delivery.refresh_from_db()
-        order.refresh_from_db()
-        cpr.refresh_from_db()
         self.assertTrue(delivery.financial_settled)
+        self.assertIsNone(delivery.issuance_batch_id)
+        self.assertEqual(order.delivered_physical_kg, 30_000)
         self.assertEqual(order.settled_financial_kg, 30_000)
         self.assertEqual(order.status, BarterOrder.Status.SETTLED)
         self.assertEqual(cpr.settled_kg, 30_000)
+        self.assertEqual(cpr.status, CPR.Status.SETTLED)
+
+        # Linking an already confirmed off-chain receipt to a second order settles immediately on link.
+        partial_order = self._create_order(
+            order_number="PED-OWN-PARTIAL",
+            locked_kg=15_000,
+            delivery_mode=BarterOrder.DeliveryMode.OWN_UNIT,
+            delivery_unit=self.unit,
+        )
+        confirmed_receipt = Receipt.objects.create(
+            company=self.company,
+            participant=self.participant,
+            unit=self.unit,
+            crop_year="2025/2026",
+            crop_year_bytes32="0x" + "22" * 32,
+            status=Receipt.Status.CONFIRMED,
+            created_by=self.user,
+        )
+        ReceiptDocument.objects.create(
+            receipt=confirmed_receipt,
+            kind=ReceiptDocument.Kind.WEIGHING_TICKET,
+            pdf_file=SimpleUploadedFile(
+                "romaneio2.pdf", b"%PDF-1.7\nRomaneio2\n%%EOF\n", content_type="application/pdf"
+            ),
+            original_filename="romaneio2.pdf",
+            uploaded_by=self.user,
+        )
+        WeighingTicket.objects.create(
+            receipt=confirmed_receipt,
+            gross_weight_kg=25_000,
+            tare_weight_kg=10_000,
+            moisture_bps=0,
+            impurities_bps=0,
+            damaged_grain_bps=0,
+            moisture_deduction_kg=0,
+            impurities_deduction_kg=0,
+            damaged_grain_deduction_kg=0,
+            other_deductions_kg=0,
+            weighed_at=timezone.now() - timedelta(hours=1),
+        )
+        immediate_delivery = link_receipt_to_barter_order(
+            barter_order=partial_order, receipt=confirmed_receipt
+        )
+        partial_order.refresh_from_db()
+        self.assertTrue(immediate_delivery.physical_applied)
+        self.assertTrue(immediate_delivery.financial_settled)
+        self.assertEqual(partial_order.status, BarterOrder.Status.SETTLED)
         self.assertEqual(cpr.status, CPR.Status.SETTLED)
 
     def test_revenda_multi_producer_settlement_isolates_cprs_by_order_and_producer(self) -> None:

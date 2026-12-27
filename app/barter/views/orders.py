@@ -337,7 +337,7 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
                     crop_year=order.crop_year,
                 )
                 .exclude(pk__in=linked_ids)
-                .exclude(status=Receipt.Status.CANCELLED)
+                .exclude(status__in=(Receipt.Status.DRAFT, Receipt.Status.CANCELLED))
                 .select_related("weighing_ticket")
                 .order_by("-created_at")
             )

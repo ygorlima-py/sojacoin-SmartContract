@@ -70,7 +70,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h2 class="text-sm font-semibold text-[#17211A]">Entregas no Armazém Próprio ({{ order.delivery_unit.name }})</h2>
-                <p class="text-xs text-[#5C685E]">Recebimentos confirmados atualizam o físico; lotes de SJC concluídos liquidam o pedido e as CPRs.</p>
+                <p class="text-xs text-[#5C685E]">Recebimentos confirmados no armazém próprio atualizam a entrega física e liquidam o pedido e as CPRs vinculadas.</p>
             </div>
             {% if available_receipts and order.status != 'canceled' %}
             <form method="post" class="flex items-center gap-2">
@@ -92,7 +92,7 @@
                         <th class="px-3 py-2 text-left">Recebimento</th>
                         <th class="px-3 py-2 text-right">Volume alocado</th>
                         <th class="px-3 py-2 text-left">Físico aplicado</th>
-                        <th class="px-3 py-2 text-left">Liquidado por SJC</th>
+                        <th class="px-3 py-2 text-left">Liquidação / baixa</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-[#E2E5DE]">
@@ -101,7 +101,7 @@
                         <td class="px-3 py-2 font-medium">#{{ item.receipt_id }}</td>
                         <td class="px-3 py-2 text-right tabular-nums">{{ item.allocated_kg }} kg</td>
                         <td class="px-3 py-2">{% if item.physical_applied %}Sim{% else %}Aguardando confirmação{% endif %}</td>
-                        <td class="px-3 py-2">{% if item.financial_settled %}Sim (Lote #{{ item.issuance_batch_id|default:"-" }}){% else %}Aguardando emissão SJC{% endif %}</td>
+                        <td class="px-3 py-2">{% if item.financial_settled %}Sim{% if item.issuance_batch_id %} (Lote #{{ item.issuance_batch_id }}){% endif %}{% else %}Aguardando confirmação{% endif %}</td>
                     </tr>
                     {% empty %}
                     <tr><td colspan="4" class="px-3 py-4 text-center text-[#8A948B]">Nenhum recebimento vinculado ainda.</td></tr>

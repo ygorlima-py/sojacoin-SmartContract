@@ -1,4 +1,5 @@
 from typing import Any, NoReturn
+from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -293,8 +294,8 @@ class Unit(TimestampedModel):
     # Human-readable name shown in the SaaS.
     name = models.CharField("Nome", max_length=200)
 
-    # Company-scoped code used by operators and integrations.
-    code = models.CharField("Código", max_length=64)
+    # Legacy internal identifier; auto-generated from CNPJ when omitted by the form.
+    code = models.CharField("Código", max_length=64, blank=True)
 
     # Structured location fields support both urban addresses and rural references.
     postal_code = models.CharField("CEP", max_length=8, blank=True)
@@ -349,6 +350,9 @@ class Unit(TimestampedModel):
     # Inactive units remain queryable but cannot receive new operations.
     active = models.BooleanField("Ativa", default=True)
 
+    # Distinguishes commercial branch offices from units with own grain storage.
+    is_warehouse = models.BooleanField("Possui armazém próprio", default=False)
+
     # Unit ID returned by the on-chain unit registry after confirmation.
     chain_unit_id = models.PositiveBigIntegerField(
         "ID da unidade na rede",
@@ -393,11 +397,20 @@ class Unit(TimestampedModel):
             ),
         ]
 
+    def _resolved_internal_code(self) -> str:
+        """Preserve an explicit code or derive an internal unique value from CNPJ."""
+        explicit = (self.code or "").strip().upper()
+        if explicit:
+            return explicit
+        if self.cnpj:
+            return f"U-{self.cnpj}"
+        return f"U-{uuid4().hex[:12].upper()}"
+
     def clean(self) -> None:
         """Normalize unit identifiers and validate the address coordinates."""
         super().clean()
-        self.code = (self.code or "").strip().upper()
         self.cnpj = normalize_cnpj(self.cnpj or "")
+        self.code = self._resolved_internal_code()
         self.postal_code = "".join(
             character
             for character in (self.postal_code or "")
@@ -422,9 +435,6 @@ class Unit(TimestampedModel):
                 }
             )
 
-        if not self.code:
-            raise ValidationError({"code": "Informe o código da unidade."})
-
         if not is_valid_cnpj(self.cnpj):
             raise ValidationError({"cnpj": "Informe um CNPJ válido."})
 
@@ -436,8 +446,8 @@ class Unit(TimestampedModel):
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Keep identifiers normalized for direct saves as well."""
-        self.code = (self.code or "").strip().upper()
         self.cnpj = normalize_cnpj(self.cnpj or "")
+        self.code = self._resolved_internal_code()
         self.postal_code = "".join(
             character
             for character in (self.postal_code or "")
@@ -475,7 +485,7 @@ class Unit(TimestampedModel):
         return " · ".join(p for p in (place_part, city_uf, cep_part) if p)
 
     def __str__(self) -> str:
-        return f"{self.name} ({self.code})"
+        return self.name
 
 
 class UnitAccess(TimestampedModel):

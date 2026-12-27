@@ -34,12 +34,12 @@ FILE_CLASSES = (
 
 
 class RegisteredUnitChoiceField(forms.ModelChoiceField):
-    """Show the human unit code and on-chain ID in each authorized choice."""
+    """Show the human unit name in each authorized warehouse choice."""
 
     def label_from_instance(self, unit: Unit) -> str:
-        """Return a label that distinguishes similarly named storage units."""
+        """Return a clear label for warehouse branches."""
 
-        return f"{unit.name} — {unit.code} (ID na rede: {unit.chain_unit_id})"
+        return unit.name
 
 
 class ReceiptCreateForm(forms.Form):
@@ -59,7 +59,7 @@ class ReceiptCreateForm(forms.Form):
     crop_year = forms.CharField(
         label="Safra",
         max_length=32,
-        help_text="Exemplo: 2026/2027. O valor também será convertido para bytes32.",
+        help_text="Exemplo: 2026/2027.",
         widget=forms.TextInput(attrs={"placeholder": "2026/2027", "autocomplete": "off"}),
     )
     gross_weight_kg = forms.IntegerField(
@@ -188,7 +188,7 @@ class ReceiptCreateForm(forms.Form):
         self.fields["unit"].queryset = Unit.objects.filter(
             company_id=company_id,
             active=True,
-            chain_unit_id__gt=0,
+            is_warehouse=True,
             access_grants__membership=membership,
             access_grants__active=True,
             access_grants__can_receive=True,

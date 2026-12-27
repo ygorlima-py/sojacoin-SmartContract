@@ -120,9 +120,10 @@ class Receipt(TimestampedModel):
 
     class Status(models.TextChoices):
         DRAFT = "draft", _("Rascunho")
-        READY_FOR_BLOCKCHAIN = "ready_for_blockchain", _("Aguardando envio à blockchain")
+        READY_FOR_BLOCKCHAIN = "ready_for_blockchain", _("Aguardando confirmação")
         BLOCKCHAIN_IN_PROGRESS = "blockchain_in_progress", _("Envio à blockchain em andamento")
-        BLOCKCHAIN_CONFIRMED = "blockchain_confirmed", _("Confirmado na blockchain")
+        CONFIRMED = "confirmed", _("Confirmado")
+        BLOCKCHAIN_CONFIRMED = "blockchain_confirmed", _("Confirmado")
         NEEDS_REVIEW = "needs_review", _("Precisa de conferência")
         CANCELLED = "cancelled", _("Cancelado")
 
@@ -221,8 +222,10 @@ class Receipt(TimestampedModel):
             allowed_transitions = {
                 (self.Status.DRAFT, self.Status.BLOCKCHAIN_IN_PROGRESS),
                 (self.Status.DRAFT, self.Status.NEEDS_REVIEW),
+                (self.Status.READY_FOR_BLOCKCHAIN, self.Status.CONFIRMED),
                 (self.Status.READY_FOR_BLOCKCHAIN, self.Status.CANCELLED),
                 (self.Status.READY_FOR_BLOCKCHAIN, self.Status.BLOCKCHAIN_IN_PROGRESS),
+                (self.Status.CONFIRMED, self.Status.NEEDS_REVIEW),
                 (self.Status.BLOCKCHAIN_IN_PROGRESS, self.Status.BLOCKCHAIN_CONFIRMED),
                 (self.Status.BLOCKCHAIN_IN_PROGRESS, self.Status.NEEDS_REVIEW),
                 (self.Status.BLOCKCHAIN_CONFIRMED, self.Status.NEEDS_REVIEW),
@@ -246,8 +249,14 @@ class Receipt(TimestampedModel):
         self.full_clean()
         super().save(*args, **kwargs)
 
+    @property
+    def is_confirmed(self) -> bool:
+        """Return whether this receipt has been confirmed off-chain or on-chain."""
+
+        return self.status in (self.Status.CONFIRMED, self.Status.BLOCKCHAIN_CONFIRMED)
+
     def can_edit_before_blockchain(self) -> bool:
-        """Allow changes to a complete receipt until its blockchain operation exists."""
+        """Allow changes to a saved receipt until it is confirmed or dispatched."""
 
         return self.status == self.Status.READY_FOR_BLOCKCHAIN and not hasattr(
             self, "blockchain_operation"
