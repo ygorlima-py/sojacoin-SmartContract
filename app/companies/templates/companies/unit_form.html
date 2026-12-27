@@ -18,15 +18,7 @@
 {% endblock %}
 
 {% block content %}
-<div class="mx-auto max-w-[1320px] space-y-4">
-    <div class="flex items-start gap-3 rounded-[10px] border border-[#DCE6DD] bg-[#F4F8F4] px-4 py-3.5" role="note">
-        <i class="fa-solid fa-circle-info mt-0.5 text-[15px] text-[#52705A]" aria-hidden="true"></i>
-        <div>
-            <p class="text-[12.5px] font-semibold text-[#344238]">{% translate "Cadastro da unidade" %}</p>
-            <p class="mt-1 text-[12px] leading-5 text-[#66736A]">{% translate "Endereço, localização e contatos serão salvos com os dados da unidade." %}</p>
-        </div>
-    </div>
-
+<div class="mx-auto max-w-[1140px] space-y-4">
     <form id="unit-registration-form" method="post" class="space-y-4" data-unit-location-form
         data-postal-loading="{% translate 'Consultando o CEP…' %}"
         data-postal-not-found="{% translate 'CEP não encontrado. Preencha o endereço manualmente.' %}"
@@ -50,18 +42,22 @@
                     <p class="mt-0.5 text-[11.5px] text-[#7A857C]">{% translate "Dados usados no cadastro atual." %}</p>
                 </div>
             </header>
-            <div class="grid gap-x-5 gap-y-4 p-5 md:grid-cols-3">
-                {% include "companies/_unit_form_field.html" with field=form.name %}
-                {% include "companies/_unit_form_field.html" with field=form.cnpj %}
-                {% include "companies/_unit_form_field.html" with field=form.state_registration %}
-                <div class="md:col-span-3">
-                    <label for="{{ form.is_warehouse.id_for_label }}" class="inline-flex cursor-pointer items-start gap-2.5 rounded-[9px] border border-[#E2E5DE] bg-[#FAFBF9] px-3.5 py-2.5 transition hover:border-[#CBD6CC] has-[:checked]:border-[#1E6B3C] has-[:checked]:bg-[#F5F9F5]">
-                        <span class="mt-0.5 shrink-0">{{ form.is_warehouse }}</span>
-                        <span class="min-w-0">
-                            <span class="block text-[12.5px] font-semibold text-[#17211A]">{% translate "Possui armazém próprio (recebe grãos no local)" %}</span>
-                            <span class="mt-0.5 block text-[11px] leading-4 text-[#657268]">{% translate "Marque apenas se esta filial possuir silo/balança para recebimento direto de soja. Filiais comerciais comuns ficam desmarcadas." %}</span>
-                        </span>
+            <div class="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-12">
+                <div class="sm:col-span-2 xl:col-span-6">
+                    {% include "companies/_unit_form_field.html" with field=form.name %}
+                </div>
+                <div class="xl:col-span-3">
+                    {% include "companies/_unit_form_field.html" with field=form.cnpj %}
+                </div>
+                <div class="xl:col-span-3">
+                    {% include "companies/_unit_form_field.html" with field=form.state_registration %}
+                </div>
+                <div class="sm:col-span-2 xl:col-span-12">
+                    <label for="{{ form.is_warehouse.id_for_label }}" class="inline-flex cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] px-3.5 py-2 transition hover:border-[#CBD6CC] has-[:checked]:border-[#1E6B3C] has-[:checked]:bg-[#F5F9F5]">
+                        {{ form.is_warehouse }}
+                        <span class="text-[12.5px] font-semibold text-[#17211A]">{% translate "Possui armazém próprio (recebe grãos no local)" %}</span>
                     </label>
+                    <p class="mt-1 text-[11px] text-[#657268]">{% translate "Marque apenas se esta filial possuir silo/balança para recebimento direto de soja." %}</p>
                     {% for error in form.is_warehouse.errors %}<p class="mt-1.5 text-[11px] text-[#AE3026]">{% translate error %}</p>{% endfor %}
                 </div>
             </div>
@@ -126,9 +122,13 @@
                     <p class="mt-0.5 text-[11.5px] text-[#7A857C]">{% translate "Contato direto com esta unidade." %}</p>
                 </div>
             </header>
-            <div class="grid gap-4 p-5 md:grid-cols-2">
-                {% include "companies/_unit_form_field.html" with field=form.contact_email %}
-                {% include "companies/_unit_form_field.html" with field=form.contact_phone %}
+            <div class="grid gap-4 p-5 md:grid-cols-12">
+                <div class="md:col-span-7 lg:col-span-5">
+                    {% include "companies/_unit_form_field.html" with field=form.contact_email %}
+                </div>
+                <div class="md:col-span-5 lg:col-span-3">
+                    {% include "companies/_unit_form_field.html" with field=form.contact_phone %}
+                </div>
             </div>
         </section>
 
