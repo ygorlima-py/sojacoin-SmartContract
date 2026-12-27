@@ -21,19 +21,17 @@
     </div>
     {% if units %}
         <div class="overflow-x-auto">
-            <table class="w-full min-w-[860px] table-fixed border-collapse">
+            <table class="w-full min-w-[700px] table-fixed border-collapse">
                 <colgroup>
-                    <col class="w-[34%]">
-                    <col class="w-[21%]">
-                    <col class="w-[21%]">
-                    <col class="w-[14%]">
-                    <col class="w-[10%]">
+                    <col class="w-[44%]">
+                    <col class="w-[26%]">
+                    <col class="w-[18%]">
+                    <col class="w-[12%]">
                 </colgroup>
                 <thead class="bg-[#F9FAF7]">
                     <tr class="border-b border-[#E2E5DE] text-[10px] font-semibold uppercase tracking-[0.45px] text-[#657168]">
                         <th scope="col" class="px-4 py-3 text-left">{% translate "Nome" %}</th>
                         <th scope="col" class="px-4 py-3 text-left">{% translate "CNPJ" %}</th>
-                        <th scope="col" class="px-4 py-3 text-center">{% translate "Blockchain" %}</th>
                         <th scope="col" class="px-4 py-3 text-center">{% translate "Situação" %}</th>
                         <th scope="col" class="px-3 py-3"><span class="sr-only">{% translate "Ações" %}</span></th>
                     </tr>
@@ -48,19 +46,6 @@
                                 </a>
                             </td>
                             <td class="px-4 py-3 text-left font-mono text-[12px] text-[#344238]">{{ unit.cnpj }}</td>
-                            <td class="px-4 py-3 text-center">
-                                {% if unit.chain_unit_id %}
-                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#1E6B3C] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#1E6B3C]">{% translate "Registrada" %}</span>
-                                {% elif unit.latest_blockchain_registration_status == "submitted" %}
-                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#D9B579] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#8A5200]">{% translate "Aguardando confirmação" %}</span>
-                                {% elif unit.latest_blockchain_registration_status == "prepared" %}
-                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#D9B579] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#8A5200]">{% translate "Preparada" %}</span>
-                                {% elif unit.latest_blockchain_registration_status == "confirmed" or unit.latest_blockchain_registration_status == "reorged" %}
-                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#D9B579] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#8A5200]">{% translate "Precisa de conferência" %}</span>
-                                {% else %}
-                                    <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#CCD3C9] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#69756B]">{% translate "Não registrada" %}</span>
-                                {% endif %}
-                            </td>
                             <td class="px-4 py-3 text-center">
                                 {% if unit.active %}
                                     <span class="inline-flex min-h-[28px] items-center justify-center rounded-[6px] border border-[#1E6B3C] bg-white px-2.5 text-[10px] font-semibold uppercase tracking-[0.35px] text-[#1E6B3C]">{% translate "Ativa" %}</span>

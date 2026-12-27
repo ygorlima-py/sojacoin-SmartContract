@@ -1196,8 +1196,8 @@ class UnitViewTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    def test_unit_detail_shows_local_hash_and_pending_chain_state(self) -> None:
-        """Show the local hash and pending state without inventing a transaction."""
+    def test_unit_detail_shows_local_hash_and_hides_legacy_blockchain_ui(self) -> None:
+        """Keep the local hash visible while hiding legacy blockchain/audit UI panels."""
 
         self.unit.registration_hash = "0x" + ("a" * 64)
         self.unit.save()
@@ -1207,24 +1207,27 @@ class UnitViewTests(TestCase):
 
         self.assertContains(response, "Hash de identificação da unidade")
         self.assertContains(response, self.unit.registration_hash)
-        self.assertContains(response, "Aguardando registro na blockchain")
-        self.assertContains(response, "chain_unit_id")
-        self.assertNotContains(response, "Transação associada")
+        self.assertNotContains(response, "Registro blockchain")
+        self.assertNotContains(response, "Aguardando registro na blockchain")
+        self.assertNotContains(response, "Auditoria")
+        self.assertNotContains(response, "unit-blockchain-onboarding-slot")
+        self.assertNotContains(response, "unit-wallet-permissions")
 
-    def test_unit_detail_shows_confirmed_chain_id(self) -> None:
-        """Show confirmation only when the unit has an on-chain identifier."""
+    def test_unit_detail_and_list_hide_chain_badges_even_when_chain_id_set(self) -> None:
+        """Legacy chain badges remain hidden on unit list and detail templates."""
 
         self.unit.registration_hash = "0x" + ("b" * 64)
         self.unit.chain_unit_id = 17
         self.unit.save()
         self.client.force_login(self.admin_user)
 
-        response = self.client.get(self.detail_url(self.unit.pk))
+        detail_response = self.client.get(self.detail_url(self.unit.pk))
+        list_response = self.client.get(self.list_url())
 
-        self.assertContains(response, "Registro confirmado na blockchain")
-        self.assertContains(response, "ID da unidade na rede")
-        self.assertContains(response, "17")
-        self.assertNotContains(response, "Aguardando registro na blockchain")
+        self.assertNotContains(detail_response, "Registro confirmado na blockchain")
+        self.assertNotContains(detail_response, "On-chain")
+        self.assertNotContains(list_response, "Registrada")
+        self.assertNotContains(list_response, "Não registrada")
 
     def test_administrator_can_create_unit_locally(self) -> None:
         self.client.force_login(self.admin_user)
@@ -1902,7 +1905,7 @@ class MemberUnitAccessViewTests(TestCase):
         self.assertTrue(form_page.context["form"].initial["can_authorize_withdrawal"])
         self.assertTrue(form_page.context["form"].initial["can_complete_withdrawal"])
 
-    def test_onchain_unit_redirects_to_wallet_onboarding_modal_when_signature_missing(self) -> None:
+    def test_onchain_unit_redirects_directly_without_wallet_onboarding_modal(self) -> None:
         self.unit.chain_unit_id = 1
         self.unit.save(update_fields=["chain_unit_id"])
         self.client.force_login(self.admin_user)
@@ -1910,18 +1913,12 @@ class MemberUnitAccessViewTests(TestCase):
         response = self.client.post(
             self.access_url(),
             {"can_view": "on", "can_authorize_withdrawal": "on"},
-            follow=True,
         )
 
-        self.assertRedirects(response, f"{self.access_url()}?wallet_onboarding=1")
-        self.assertTrue(response.context["show_wallet_onboarding_modal"])
-        self.assertContains(response, "Assine a permissão na unidade")
-        self.assertContains(response, "Autorizar retirada")
-        unit_wallet_url = reverse(
-            "companies:unit_detail",
-            kwargs={"company_id": self.company.pk, "unit_id": self.unit.pk},
-        )
-        self.assertContains(response, f"{unit_wallet_url}#unit-wallet-permissions")
+        self.assertRedirects(response, self.detail_url())
+        form_page = self.client.get(self.access_url())
+        self.assertFalse(form_page.context["show_wallet_onboarding_modal"])
+        self.assertNotContains(form_page, "Ir para permissões de carteira da unidade")
 
     def test_onchain_unit_skips_wallet_onboarding_modal_for_saas_only_flags(self) -> None:
         self.unit.chain_unit_id = 1

@@ -28,55 +28,29 @@
 
             <nav class="min-h-0 flex-1 space-y-px overflow-y-auto px-2.5 pb-4" aria-label="{% translate 'Navegação principal' %}">
                 {% block sidebar_nav %}
-                    {% if nav_company_id and company_has_units %}
+                    {% if nav_company_id %}
                         <a href="{% url 'dashboard:home' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'dashboard' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
                             <i class="fa-solid fa-house w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
                             <span>{% translate "Início" %}</span>
                         </a>
-                    {% elif nav_company_id %}
-                        {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-house w-[15px] shrink-0 text-center text-[12px]" label="Início" %}
                     {% else %}
                         {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-house w-[15px] shrink-0 text-center text-[12px]" label="Início" %}
                     {% endif %}
 
+                    {% if nav_company_id and company_has_units %}
                     <section class="mt-4 border-t border-[#E2E5DE] pt-3" aria-labelledby="sidebar-operations">
                         <h2 id="sidebar-operations" class="flex items-center gap-2 px-2.5 text-[9.5px] font-bold tracking-[0.8px] text-[#5C685E]">
                             <i class="fa-solid fa-arrows-rotate w-[14px] text-center text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
                             <span>{% translate "OPERAÇÕES" %}</span>
                         </h2>
                         <div class="ml-3 mt-1 pl-2">
-                            {% if nav_company_id and company_has_units %}
                             <a href="{% url 'receipts:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'receipts' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
                                 <i class="fa-solid fa-truck w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
                                 <span>{% translate "Recebimentos" %}</span>
                             </a>
-                            {% elif nav_company_id %}
-                            {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-truck w-[15px] shrink-0 text-center text-[12px]" label="Recebimentos" %}
-                            {% else %}
-                            {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-truck w-[15px] shrink-0 text-center text-[12px]" label="Recebimentos" %}
-                            {% endif %}
-                            {% if nav_company_id and company_has_units %}
-                                <a href="{% url 'issuance_batches:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'issuance_batches' and request.resolver_match.url_name == 'list' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
-                                    <i class="fa-solid fa-boxes-stacked w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
-                                    <span>{% translate "Emissões" %}</span>
-                                </a>
-                            {% elif nav_company_id %}
-                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-boxes-stacked w-[15px] shrink-0 text-center text-[12px]" label="Emissões" %}
-                            {% else %}
-                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-boxes-stacked w-[15px] shrink-0 text-center text-[12px]" label="Emissões" %}
-                            {% endif %}
-                            {% if nav_company_id and company_has_units %}
-                                <a href="{% url 'redemptions:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'redemptions' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
-                                    <i class="fa-solid fa-fire w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
-                                    <span>{% translate "Resgates" %}</span>
-                                </a>
-                            {% elif nav_company_id %}
-                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-fire w-[15px] shrink-0 text-center text-[12px]" label="Resgates" %}
-                            {% else %}
-                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-fire w-[15px] shrink-0 text-center text-[12px]" label="Resgates" %}
-                            {% endif %}
                         </div>
                     </section>
+                    {% endif %}
 
                     <section class="mt-4 border-t border-[#E2E5DE] pt-3" aria-labelledby="sidebar-barter">
                         <h2 id="sidebar-barter" class="flex items-center gap-2 px-2.5 text-[9.5px] font-bold tracking-[0.8px] text-[#5C685E]">
@@ -116,17 +90,11 @@
                             <span>{% translate "CADASTROS" %}</span>
                         </h2>
                         <div class="ml-3 mt-1 pl-2">
-                            {% if nav_company_id and company_has_units %}
-                            <a href="{% url 'participants:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'participants' and request.resolver_match.url_name != 'accept' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
-                                <i class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
-                                <span>{% translate "Participantes" %}</span>
-                            </a>
-                            {% elif nav_company_id %}
-                            {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" label="Participantes" %}
-                            {% else %}
-                            {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" label="Participantes" %}
-                            {% endif %}
                             {% if nav_company_id %}
+                                <a href="{% url 'participants:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'participants' and request.resolver_match.url_name != 'accept' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
+                                    <i class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
+                                    <span>{% translate "Participantes" %}</span>
+                                </a>
                                 <a href="{% url 'companies:unit_list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.url_name == 'unit_list' or request.resolver_match.url_name == 'unit_detail' or request.resolver_match.url_name == 'unit_new' or request.resolver_match.url_name == 'unit_edit' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
                                     <i class="fa-solid fa-warehouse w-[15px] text-center text-[13px]" aria-hidden="true"></i>
                                     <span>{% translate "Unidades" %}</span>
@@ -136,21 +104,10 @@
                                     <span>{% translate "Fazendas e Talhões" %}</span>
                                 </a>
                             {% else %}
-                            {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-warehouse w-[15px] text-center text-[13px]" label="Unidades" %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" label="Participantes" %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-warehouse w-[15px] text-center text-[13px]" label="Unidades" %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-draw-polygon w-[15px] text-center text-[12px]" label="Fazendas e Talhões" %}
                             {% endif %}
-                        </div>
-                    </section>
-
-                    <section class="mt-4 border-t border-[#E2E5DE] pt-3" aria-labelledby="sidebar-finance">
-                        <h2 id="sidebar-finance" class="flex items-center gap-2 px-2.5 text-[9.5px] font-bold tracking-[0.8px] text-[#5C685E]">
-                            <i class="fa-solid fa-chart-column w-[14px] text-center text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
-                            <span>{% translate "FINANCEIRO" %}</span>
-                        </h2>
-                        <div class="ml-3 mt-1 pl-2">
-                            <span class="flex min-h-[38px] cursor-not-allowed items-center gap-[9px] rounded-[6px] px-2.5 py-1 text-[12.5px] font-medium text-[#8A948B]" aria-disabled="true">
-                                <i class="fa-solid fa-chart-line w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
-                                <span>{% translate "Saldos" %}</span>
-                            </span>
                         </div>
                     </section>
 

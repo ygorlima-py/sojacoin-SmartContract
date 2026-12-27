@@ -841,27 +841,7 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
         context["permission_groups"] = permission_groups
         context["can_grant_role"] = member.user_id != self.request.user.pk
 
-        pending_wallet_labels = (
-            self._pending_wallet_permission_labels(member, unit, current_access)
-            if self.request.GET.get("wallet_onboarding") == "1"
-            else []
-        )
-        context["show_wallet_onboarding_modal"] = bool(pending_wallet_labels)
-        if pending_wallet_labels:
-            context["pending_wallet_permission_labels"] = pending_wallet_labels
-            context["member_has_verified_wallet"] = UserWallet.objects.filter(
-                user_id=member.user_id,
-                verification_status=UserWallet.VerificationStatus.VERIFIED,
-                wallet__active=True,
-            ).exists()
-            context["unit_wallet_permissions_url"] = (
-                reverse(
-                    "companies:unit_detail",
-                    kwargs={"company_id": self.company.pk, "unit_id": unit.pk},
-                )
-                + "#unit-wallet-permissions"
-            )
-            context["member_detail_url"] = self.get_success_url()
+        context["show_wallet_onboarding_modal"] = False
         return context
 
     @staticmethod
@@ -929,19 +909,6 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
             return self.form_invalid(form)
 
         messages.success(self.request, _("Acesso à unidade atualizado."))
-        if self._pending_wallet_permission_labels(member, unit, access):
-            onboarding_url = (
-                reverse(
-                    "companies:member_unit_access",
-                    kwargs={
-                        "company_id": self.company.pk,
-                        "membership_id": member.pk,
-                        "unit_id": unit.pk,
-                    },
-                )
-                + "?wallet_onboarding=1"
-            )
-            return HttpResponseRedirect(onboarding_url)
         return HttpResponseRedirect(self.get_success_url())
 
 
@@ -1298,33 +1265,8 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
                 )
 
         context["can_manage_units"] = can_manage_units
-        context["can_view_unit_audit"] = bool(
-            can_manage_units
-            or (
-                self.membership.roles.filter(
-                    role=MembershipRole.Role.AUDITOR,
-                    active=True,
-                ).exists()
-                and UnitAccess.objects.filter(
-                    membership=self.membership,
-                    unit=self.object,
-                    active=True,
-                    can_audit=True,
-                ).exists()
-            )
-        )
-        context["show_unit_blockchain_onboarding"] = bool(
-            can_manage_units
-            and self.company.active
-            and self.object.active
-            and self.object.chain_unit_id is None
-            and not self.request.session.get(
-                unit_blockchain_onboarding_session_key(
-                    self.company.pk,
-                    self.object.pk,
-                )
-            )
-        )
+        context["can_view_unit_audit"] = False
+        context["show_unit_blockchain_onboarding"] = False
         context["unit_registry_options"] = registry_rows
         context["unit_registration_attempt"] = open_attempt or latest_attempt
         context["blockchain_transaction"] = (

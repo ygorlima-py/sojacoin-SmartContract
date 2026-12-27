@@ -25,9 +25,9 @@
         </div>
     </div>
 
-    {# Calm 3-layer permission flow bar #}
+    {# Fluxo em 2 camadas na plataforma #}
     <section class="rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4">
-        <ol class="grid gap-3 text-[12px] sm:grid-cols-3 sm:gap-5">
+        <ol class="grid gap-3 text-[12px] sm:grid-cols-2 sm:gap-5">
             <li class="flex items-start gap-2.5">
                 <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#CBD6CC] bg-[#F7FAF7] text-[11px] font-bold text-[#1E6B3C]">1</span>
                 <div>
@@ -40,13 +40,6 @@
                 <div>
                     <div class="font-semibold text-[#17211A]">{% translate "Acesso na unidade" %}</div>
                     <p class="mt-0.5 text-[11.5px] text-[#657268]">{% translate "Libera as telas operacionais de cada filial no sistema." %}</p>
-                </div>
-            </li>
-            <li class="flex items-start gap-2.5">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#CBD6CC] bg-[#F7FAF7] text-[11px] font-bold text-[#1E6B3C]">3</span>
-                <div>
-                    <div class="font-semibold text-[#17211A]">{% translate "Permissão na carteira" %}</div>
-                    <p class="mt-0.5 text-[11.5px] text-[#657268]">{% translate "Autoriza a carteira MetaMask do membro na página da unidade." %}</p>
                 </div>
             </li>
         </ol>
@@ -175,21 +168,6 @@
                                 {% endif %}
                             </div>
                         {% endif %}
-
-                        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F3EE] pt-2.5 text-[11.5px]">
-                            <span class="text-[#657268]">
-                                {% if row.wallet_permissions %}
-                                    <i class="fa-solid fa-circle-check mr-1 text-[#1E6B3C]" aria-hidden="true"></i>
-                                    {% translate "Carteira autorizada on-chain nesta unidade" %}
-                                {% else %}
-                                    <i class="fa-regular fa-circle mr-1 text-[#9CA3AF]" aria-hidden="true"></i>
-                                    {% translate "Nenhuma permissão on-chain registrada nesta unidade" %}
-                                {% endif %}
-                            </span>
-                            <a href="{% url 'companies:unit_detail' company_id=company.pk unit_id=row.unit.pk %}" class="font-semibold text-[#1E6B3C] hover:underline">
-                                {% translate "Abrir unidade e carteiras" %} <i class="fa-solid fa-arrow-right ml-0.5 text-[10px]" aria-hidden="true"></i>
-                            </a>
-                        </div>
                     </div>
                 {% empty %}
                     <p class="py-6 text-center text-[12.5px] text-[#657268]">{% translate "Nenhuma unidade cadastrada." %}</p>

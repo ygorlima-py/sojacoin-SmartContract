@@ -56,7 +56,6 @@ from .forms import ReceiptCreateForm, ReceiptDraftForm
 from .models import Receipt, ReceiptDocument, TaxInvoice, WeighingTicket
 from .services.preparation import prepare_receipt_call
 from .services.receipt_creation import save_complete_receipt
-from issuance_batches.services import get_batch_status_label, get_receipt_issuance_context
 
 
 logger = logging.getLogger(__name__)
@@ -780,23 +779,7 @@ class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
                 "blockchain_operation",
                 None,
             )
-        if (
-            self.issuance_membership is not None
-            and self.object.status != Receipt.Status.CANCELLED
-        ):
-            context.update(get_receipt_issuance_context(self.object))
-            context["can_create_issuance_batch"] = True
-            default_deadline = timezone.localtime(timezone.now() + timedelta(days=2))
-            batch = context.get("issuance_batch")
-            if batch is not None:
-                default_deadline = timezone.localtime(
-                    datetime.fromtimestamp(batch.approval_deadline, tz=timezone.get_current_timezone())
-                )
-            context["issuance_deadline_input"] = default_deadline.strftime("%Y-%m-%dT%H:%M")
-            if batch is not None:
-                context["issuance_batch_status_label"] = get_batch_status_label(batch)
-        else:
-            context["can_create_issuance_batch"] = False
+        context["can_create_issuance_batch"] = False
         return context
 
 

@@ -793,13 +793,15 @@ class WalletLinkingFlowTests(TestCase):
             private_key=signer.key,
         ).signature.hex()
 
-    def test_profile_shows_wallet_section_and_active_network(self) -> None:
+    def test_profile_hides_wallet_section_and_keeps_security(self) -> None:
         response = self.client.get(reverse("accounts:profile"))
 
-        self.assertContains(response, "Minha carteira")
-        self.assertContains(response, "Conectar carteira")
-        self.assertContains(response, "Anvil Local (ID 31337)")
-        self.assertContains(response, "Nenhuma carteira vinculada.")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Seu perfil")
+        self.assertContains(response, "Segurança")
+        self.assertNotContains(response, "Minha carteira")
+        self.assertNotContains(response, "Conectar carteira")
+        self.assertNotContains(response, "wallet_verification.js")
 
     def test_authenticated_user_can_create_and_consume_valid_signature(self) -> None:
         challenge_response = self.client.post(

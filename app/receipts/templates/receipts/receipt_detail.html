@@ -603,5 +603,7 @@
 
 {% block extra_scripts %}
 <script src="{% static 'receipts/receipt_blockchain.js' %}" defer></script>
-<script src="{% static 'issuance_batches/issuance_batch.js' %}" defer></script>
+{% if can_create_issuance_batch %}
+    <script src="{% static 'issuance_batches/issuance_batch.js' %}" defer></script>
+{% endif %}
 {% endblock %}
