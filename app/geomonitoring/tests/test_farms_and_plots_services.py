@@ -77,13 +77,21 @@ class FarmPropertyServiceTests(TestCase):
             role=MembershipRole.Role.ADMINISTRATOR,
             granted_by=cls.system_granter,
         )
-        m_reg = CompanyMembership.objects.create(company=cls.company_a, user=cls.reg_a)
+        m_reg = CompanyMembership.objects.create(
+            company=cls.company_a,
+            user=cls.reg_a,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
         MembershipRole.objects.create(
             membership=m_reg,
             role=MembershipRole.Role.REGISTRATION,
             granted_by=cls.system_granter,
         )
-        m_aud = CompanyMembership.objects.create(company=cls.company_a, user=cls.auditor_a)
+        m_aud = CompanyMembership.objects.create(
+            company=cls.company_a,
+            user=cls.auditor_a,
+            visibility_scope=CompanyMembership.VisibilityScope.OWN_RECORDS,
+        )
         MembershipRole.objects.create(
             membership=m_aud,
             role=MembershipRole.Role.AUDITOR,
@@ -183,12 +191,18 @@ class FarmPropertyServiceTests(TestCase):
                 participant=self.participant_b,
             )
 
-        with self.assertRaises(PermissionDenied):
+        # Member restricted to SELECTED_UNITS with no assigned units cannot create in company without unit
+        m_restricted = self.auditor_a.company_memberships.get(company=self.company_a)
+        m_restricted.visibility_scope = CompanyMembership.VisibilityScope.SELECTED_UNITS
+        m_restricted.save(update_fields=["visibility_scope"])
+        with self.assertRaises(FarmPropertyError):
             create_farm_property(
                 self.auditor_a,
-                FarmPropertyInput(name="Sem Permissao"),
+                FarmPropertyInput(name="Sem Filial Atribuida"),
                 company_id=self.company_a.pk,
             )
+        m_restricted.visibility_scope = CompanyMembership.VisibilityScope.OWN_RECORDS
+        m_restricted.save(update_fields=["visibility_scope"])
 
         with self.assertRaises(Http404):
             create_farm_property(
@@ -272,13 +286,21 @@ class FieldPlotServiceTests(TestCase):
         cls.company_a = Company.objects.create(legal_name="Talhoes Alpha", cnpj="66666666000196")
         cls.company_b = Company.objects.create(legal_name="Talhoes Beta", cnpj="77777777000197")
 
-        m_reg = CompanyMembership.objects.create(company=cls.company_a, user=cls.reg_a)
+        m_reg = CompanyMembership.objects.create(
+            company=cls.company_a,
+            user=cls.reg_a,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
         MembershipRole.objects.create(
             membership=m_reg,
             role=MembershipRole.Role.REGISTRATION,
             granted_by=cls.system_granter,
         )
-        m_aud = CompanyMembership.objects.create(company=cls.company_a, user=cls.auditor_a)
+        m_aud = CompanyMembership.objects.create(
+            company=cls.company_a,
+            user=cls.auditor_a,
+            visibility_scope=CompanyMembership.VisibilityScope.OWN_RECORDS,
+        )
         MembershipRole.objects.create(
             membership=m_aud,
             role=MembershipRole.Role.AUDITOR,
@@ -369,7 +391,7 @@ class FieldPlotServiceTests(TestCase):
                         company_id=self.company_a.pk,
                     )
 
-                # Auditor cannot create plots in ERP
+                # Creator-only user cannot create plots in another user's farm
                 with self.assertRaises(PermissionDenied):
                     import_field_plots_from_file(
                         self.auditor_a,

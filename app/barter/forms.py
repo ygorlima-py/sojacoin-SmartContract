@@ -26,10 +26,18 @@ from barter.models import (
     TradingWarehouse,
 )
 from barter.services.cpr import resolve_order_cpr_defaults
-from companies.models import Company, Unit
-from utils.identifiers import is_valid_cnpj, is_valid_cpf_or_cnpj, normalize_cnpj
+from companies.models import Company, CompanyMembership, Unit
+from companies.rules.permissions import (
+    effective_visibility_scope,
+    get_accessible_units,
+    resolve_unit_for_membership,
+    visible_participants_for_membership,
+    visible_queryset_for_membership,
+)
 from geomonitoring.models import FarmProperty
+from geomonitoring.rules import visible_farms_for_user
 from participants.models import Participant
+from utils.identifiers import is_valid_cnpj, is_valid_cpf_or_cnpj, normalize_cnpj
 
 INPUT_CLASS = (
     "w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm "
@@ -123,6 +131,63 @@ def get_crop_year_choices(current_value: str = "") -> list[tuple[str, str]]:
     return choices
 
 
+def _configure_branch_unit_field(
+    form: forms.ModelForm,
+    *,
+    company: Company,
+    membership: CompanyMembership | None,
+) -> None:
+    """Scope the owning branch `unit` field according to the member's visibility."""
+
+    form.membership = membership
+    unit_field = form.fields["unit"]
+    if membership is None:
+        unit_qs = Unit.objects.filter(company=company, active=True).order_by("name", "pk")
+        if form.instance.pk and form.instance.unit_id:
+            unit_qs = Unit.objects.filter(
+                Q(company=company, active=True) | Q(pk=form.instance.unit_id)
+            ).order_by("name", "pk")
+        unit_field.queryset = unit_qs
+        unit_field.required = False
+        unit_field.empty_label = _("Matriz / Geral (todas as filiais)")
+        return
+
+    scope = effective_visibility_scope(membership)
+    if scope == CompanyMembership.VisibilityScope.ALL_UNITS:
+        unit_qs = Unit.objects.filter(company=company, active=True).order_by("name", "pk")
+        if form.instance.pk and form.instance.unit_id:
+            unit_qs = Unit.objects.filter(
+                Q(company=company, active=True) | Q(pk=form.instance.unit_id)
+            ).order_by("name", "pk")
+        unit_field.queryset = unit_qs
+        unit_field.required = False
+        unit_field.empty_label = _("Matriz / Geral (todas as filiais)")
+        return
+
+    accessible_units = get_accessible_units(membership, active_only=True)
+    unit_list = list(accessible_units)
+    unit_field.queryset = accessible_units
+    unit_field.required = bool(unit_list)
+    unit_field.empty_label = _("Selecione a filial")
+    if not form.is_bound and not form.instance.pk and len(unit_list) == 1:
+        form.initial.setdefault("unit", unit_list[0].pk)
+
+
+def _resolve_branch_unit_in_clean(form: forms.ModelForm, cleaned_data: dict) -> None:
+    """Validate and auto-resolve the owning branch `unit` in form clean."""
+
+    membership = getattr(form, "membership", None)
+    if membership is None:
+        return
+    try:
+        resolved = resolve_unit_for_membership(membership, cleaned_data.get("unit"))
+    except ValidationError as exc:
+        form.add_error("unit", exc.messages[0])
+        return
+    cleaned_data["unit"] = resolved
+    form.instance.unit = resolved
+
+
 class BarterOrderForm(forms.ModelForm):
     """Create a company-scoped BarterOrder with bag-based auto-calculation."""
 
@@ -140,6 +205,7 @@ class BarterOrderForm(forms.ModelForm):
         model = BarterOrder
         fields = (
             "order_number",
+            "unit",
             "participant",
             "farm_property",
             "crop_year",
@@ -169,10 +235,17 @@ class BarterOrderForm(forms.ModelForm):
             ),
         }
 
-    def __init__(self, *args, company: Company, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        company: Company,
+        membership: CompanyMembership | None = None,
+        **kwargs,
+    ) -> None:
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
+        _configure_branch_unit_field(self, company=company, membership=membership)
         if self.instance.pk and self.instance.locked_kg:
             self.initial.setdefault(
                 "locked_bags",
@@ -181,13 +254,21 @@ class BarterOrderForm(forms.ModelForm):
                 ),
             )
 
-        self.fields["participant"].queryset = Participant.objects.filter(
-            company=company
-        ).order_by("name")
+        if membership is not None:
+            self.fields["participant"].queryset = visible_participants_for_membership(
+                membership
+            ).order_by("name")
+            self.fields["farm_property"].queryset = visible_farms_for_user(
+                membership.user, company=company
+            ).order_by("name")
+        else:
+            self.fields["participant"].queryset = Participant.objects.filter(
+                company=company
+            ).order_by("name")
+            self.fields["farm_property"].queryset = FarmProperty.objects.filter(
+                company=company
+            ).order_by("name")
         self.fields["participant"].label_from_instance = lambda obj: obj.name
-        self.fields["farm_property"].queryset = FarmProperty.objects.filter(
-            company=company
-        ).order_by("name")
         self.fields["farm_property"].required = False
         self.fields["farm_property"].label_from_instance = lambda farm: farm.name
         order_unit_filter = Q(active=True, is_warehouse=True)
@@ -234,6 +315,7 @@ class BarterOrderForm(forms.ModelForm):
 
     def clean(self) -> dict:
         cleaned_data = super().clean()
+        _resolve_branch_unit_in_clean(self, cleaned_data)
         bags = cleaned_data.get("locked_bags")
         price = cleaned_data.get("locked_price_per_bag")
         if bags and price:
@@ -509,6 +591,7 @@ class TradingContractForm(forms.ModelForm):
     class Meta:
         model = TradingContract
         fields = (
+            "unit",
             "contract_holder",
             "participant",
             "origin_farms",
@@ -549,10 +632,17 @@ class TradingContractForm(forms.ModelForm):
             "withholding_notes": forms.Textarea(attrs={"rows": 2}),
         }
 
-    def __init__(self, *args, company: Company, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        company: Company,
+        membership: CompanyMembership | None = None,
+        **kwargs,
+    ) -> None:
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
+        _configure_branch_unit_field(self, company=company, membership=membership)
         current_year = timezone.localdate().year
         self.fields["formula_cbot_year"].choices = [("", "Ano...")] + [
             (str(y), str(y)) for y in range(current_year, current_year + 5)
@@ -587,15 +677,25 @@ class TradingContractForm(forms.ModelForm):
             choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
         )
 
-        self.fields["participant"].queryset = Participant.objects.filter(
-            company=company
-        ).order_by("name")
+        if membership is not None:
+            self.fields["participant"].queryset = visible_participants_for_membership(
+                membership
+            ).order_by("name")
+            self.fields["origin_farms"].queryset = (
+                visible_farms_for_user(membership.user, company=company)
+                .select_related("participant")
+                .order_by("name")
+            )
+        else:
+            self.fields["participant"].queryset = Participant.objects.filter(
+                company=company
+            ).order_by("name")
+            self.fields["origin_farms"].queryset = (
+                FarmProperty.objects.filter(company=company)
+                .select_related("participant")
+                .order_by("name")
+            )
         self.fields["participant"].label_from_instance = lambda obj: obj.name
-        self.fields["origin_farms"].queryset = (
-            FarmProperty.objects.filter(company=company)
-            .select_related("participant")
-            .order_by("name")
-        )
         if self.instance.pk and not self.is_bound:
             self.initial["total_contract_kg"] = self.instance.total_contract_bags
             self.initial["assigned_to_revenda_kg"] = self.instance.assigned_to_revenda_bags
@@ -626,6 +726,7 @@ class TradingContractForm(forms.ModelForm):
 
     def clean(self) -> dict:
         cleaned_data = super().clean()
+        _resolve_branch_unit_in_clean(self, cleaned_data)
         trading_company = cleaned_data.get("trading_company")
         warehouse = cleaned_data.get("warehouse")
         if trading_company is not None:
@@ -844,7 +945,13 @@ class TradingContractAllocationForm(forms.ModelForm):
         model = TradingContractAllocation
         fields = ("barter_order", "allocated_kg")
 
-    def __init__(self, *args, trading_contract: TradingContract, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        trading_contract: TradingContract,
+        membership: CompanyMembership | None = None,
+        **kwargs,
+    ) -> None:
         self.trading_contract = trading_contract
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
@@ -867,6 +974,8 @@ class TradingContractAllocationForm(forms.ModelForm):
             .select_related("participant", "farm_property")
             .order_by("due_date", "order_number")
         )
+        if membership is not None:
+            orders_qs = visible_queryset_for_membership(orders_qs, membership)
         if trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER:
             orders_qs = orders_qs.filter(participant_id=trading_contract.participant_id)
 
@@ -1025,6 +1134,7 @@ class TradingDeliveryForm(forms.ModelForm):
         self,
         *args,
         trading_contract: TradingContract,
+        membership: CompanyMembership | None = None,
         read_only: bool = False,
         **kwargs,
     ) -> None:
@@ -1034,10 +1144,13 @@ class TradingDeliveryForm(forms.ModelForm):
         self.instance.trading_contract = trading_contract
 
         farms_qs = (
-            FarmProperty.objects.filter(company_id=trading_contract.company_id)
-            .select_related("participant")
-            .order_by("name")
+            visible_farms_for_user(
+                membership.user, company=trading_contract.company
+            )
+            if membership is not None
+            else FarmProperty.objects.filter(company_id=trading_contract.company_id)
         )
+        farms_qs = farms_qs.select_related("participant").order_by("name")
         if (
             trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER
             and trading_contract.participant_id
@@ -1210,6 +1323,7 @@ class CPRForm(forms.ModelForm):
         model = CPR
         fields = (
             "cpr_number",
+            "unit",
             "modality",
             "participant",
             "issuer_name",
@@ -1288,6 +1402,7 @@ class CPRForm(forms.ModelForm):
         self,
         *args,
         company: Company,
+        membership: CompanyMembership | None = None,
         initial_order: BarterOrder | None = None,
         initial_contract: TradingContract | None = None,
         **kwargs,
@@ -1295,6 +1410,7 @@ class CPRForm(forms.ModelForm):
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
+        _configure_branch_unit_field(self, company=company, membership=membership)
 
         for optional_defaulted in (
             "modality",
@@ -1342,9 +1458,14 @@ class CPRForm(forms.ModelForm):
             self.fields[creditor_field_name].empty_label = empty_label
             self.fields[creditor_field_name].label_from_instance = format_creditor_label
 
-        self.fields["participant"].queryset = Participant.objects.filter(
-            company=company
-        ).order_by("name")
+        if membership is not None:
+            self.fields["participant"].queryset = visible_participants_for_membership(
+                membership
+            ).order_by("name")
+        else:
+            self.fields["participant"].queryset = Participant.objects.filter(
+                company=company
+            ).order_by("name")
         self.fields["participant"].label_from_instance = lambda obj: obj.name
         cpr_unit_filter = Q(active=True, is_warehouse=True)
         if self.instance.pk and self.instance.delivery_unit_id:
@@ -1370,12 +1491,15 @@ class CPRForm(forms.ModelForm):
             lambda wh: f"{wh.trading_company.name} — {wh.display_location}"
         )
 
-        self.fields["orders"].queryset = (
+        orders_qs = (
             BarterOrder.objects.filter(company=company)
             .exclude(status=BarterOrder.Status.CANCELED)
             .select_related("participant")
             .order_by("-created_at", "-pk")
         )
+        if membership is not None:
+            orders_qs = visible_queryset_for_membership(orders_qs, membership)
+        self.fields["orders"].queryset = orders_qs
         self.fields["orders"].required = False
         self.fields["orders"].label_from_instance = (
             lambda obj: f"{obj.order_number} — {obj.participant.name} ({obj.locked_bags} sc)"
@@ -1505,6 +1629,7 @@ class CPRForm(forms.ModelForm):
 
     def clean(self) -> dict[str, Any]:
         cleaned_data = super().clean()
+        _resolve_branch_unit_in_clean(self, cleaned_data)
         defaults = {
             "modality": CPR.Modality.PHYSICAL,
             "original_creditor_type": CPR.CreditorType.OWN_COMPANY,

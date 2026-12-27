@@ -59,34 +59,27 @@ def create_and_send_company_invitation(
     *,
     company: Company,
     email: str,
-    company_roles: Collection[str],
-    unit_permissions: Mapping[int, Mapping[str, bool]],
     actor: AbstractBaseUser,
     site_base_url: str,
+    company_roles: Collection[str] = (),
+    unit_permissions: Mapping[int, Mapping[str, bool]] | None = None,
+    visibility_scope: str | None = None,
+    is_admin: bool | None = None,
+    unit_ids: Collection[int] = (),
+    module_permissions: Mapping[str, bool] | None = None,
 ) -> CompanyInvitation:
-    """Persist and email one invitation without creating an account or membership.
-
-    The inviter's company is supplied by the authorized view. Unit IDs and
-    permission names are checked again here so a crafted POST cannot grant
-    access outside that company. Email delivery is synchronous because the
-    current console backend writes to the terminal; a production mail queue is
-    outside this implementation.
-    """
+    """Persist and email one invitation without creating an account or membership."""
 
     normalized_email = email.strip().casefold()
     inviter_email = (getattr(actor, "email", "") or "").strip().casefold()
     if not company.active:
         raise ValidationError(_("Não é possível convidar pessoas para uma empresa inativa."))
-    
+
     if not normalized_email:
         raise ValidationError(_("Informe o e-mail de quem será convidado."))
-    
+
     if inviter_email and normalized_email == inviter_email:
         raise ValidationError(_("Você não pode convidar o próprio e-mail."))
-    
-    selected_company_roles = set(company_roles)
-    if selected_company_roles - _COMPANY_WIDE_ROLES:
-        raise ValidationError(_("Uma função geral selecionada não é válida."))
 
     if CompanyMembership.objects.filter(
         company=company,
@@ -96,31 +89,125 @@ def create_and_send_company_invitation(
             _("Este e-mail já pertence a uma pessoa vinculada a esta empresa.")
         )
 
+    unit_permissions = unit_permissions or {}
+    module_permissions = dict(module_permissions or {})
+    selected_company_roles = set(company_roles)
+    if selected_company_roles - _COMPANY_WIDE_ROLES:
+        raise ValidationError(_("Uma função geral selecionada não é válida."))
+
     permission_keys = set(unit_permissions)
     allowed_permissions = set(_PERMISSION_FIELDS)
     if any(set(values) - allowed_permissions for values in unit_permissions.values()):
         raise ValidationError(_("O convite contém uma permissão de unidade inválida."))
 
-    active_units = {
-        unit.pk: unit
-        for unit in Unit.objects.filter(
-            company=company,
-            active=True,
-            pk__in=permission_keys,
+    resolved_is_admin = (
+        bool(is_admin)
+        if is_admin is not None
+        else MembershipRole.Role.ADMINISTRATOR in selected_company_roles
+    )
+    resolved_scope = visibility_scope
+    if resolved_scope is None:
+        if resolved_is_admin or MembershipRole.Role.REGISTRATION in selected_company_roles:
+            resolved_scope = CompanyMembership.VisibilityScope.ALL_UNITS
+        else:
+            resolved_scope = CompanyMembership.VisibilityScope.SELECTED_UNITS
+    valid_scopes = {c for c, _label in CompanyMembership.VisibilityScope.choices}
+    if resolved_scope not in valid_scopes:
+        raise ValidationError(_("Opção de visualização inválida."))
+
+    if resolved_is_admin:
+        resolved_scope = CompanyMembership.VisibilityScope.ALL_UNITS
+        can_manage_producers = True
+        can_manage_orders = True
+        can_manage_cprs = True
+        can_manage_contracts = True
+        can_receive_grains = True
+    else:
+        reg_legacy = MembershipRole.Role.REGISTRATION in selected_company_roles
+        rec_legacy = any(
+            vals.get("can_receive", False) for vals in unit_permissions.values()
         )
-    }
-    if permission_keys != set(active_units):
-        raise ValidationError(
-            _("Uma das unidades selecionadas não pertence à empresa ativa.")
+        can_manage_producers = bool(
+            module_permissions.get("can_manage_producers", reg_legacy)
+        )
+        can_manage_orders = bool(
+            module_permissions.get("can_manage_orders", reg_legacy)
+        )
+        can_manage_cprs = bool(module_permissions.get("can_manage_cprs", reg_legacy))
+        can_manage_contracts = bool(
+            module_permissions.get("can_manage_contracts", reg_legacy)
+        )
+        can_receive_grains = bool(
+            module_permissions.get("can_receive_grains", rec_legacy)
         )
 
+    requested_unit_ids = set(permission_keys) | {int(uid) for uid in unit_ids}
+    if resolved_scope == CompanyMembership.VisibilityScope.ALL_UNITS or resolved_is_admin:
+        if permission_keys:
+            active_units = {
+                unit.pk: unit
+                for unit in Unit.objects.filter(
+                    company=company, active=True, pk__in=permission_keys
+                )
+            }
+            if permission_keys != set(active_units):
+                raise ValidationError(
+                    _("Uma das unidades selecionadas não pertence à empresa ativa.")
+                )
+        else:
+            active_units = {}
+        assigned_unit_ids: set[int] = set()
+    else:
+        active_units = {
+            unit.pk: unit
+            for unit in Unit.objects.filter(
+                company=company,
+                active=True,
+                pk__in=requested_unit_ids,
+            )
+        }
+        if requested_unit_ids != set(active_units):
+            raise ValidationError(
+                _("Uma das unidades selecionadas não pertence à empresa ativa.")
+            )
+        assigned_unit_ids = requested_unit_ids
+        if (
+            resolved_scope == CompanyMembership.VisibilityScope.SELECTED_UNITS
+            and not assigned_unit_ids
+        ):
+            raise ValidationError(
+                _("Selecione ao menos uma unidade para o membro visualizar.")
+            )
+        if (
+            resolved_scope == CompanyMembership.VisibilityScope.OWN_RECORDS
+            and not assigned_unit_ids
+            and Unit.objects.filter(company=company, active=True).exists()
+        ):
+            raise ValidationError(
+                _("Selecione em qual unidade essa pessoa trabalha.")
+            )
+
     invitation_roles = set(selected_company_roles)
+    if resolved_is_admin:
+        invitation_roles.add(MembershipRole.Role.ADMINISTRATOR)
     for submitted_permissions in unit_permissions.values():
         for permission_name, role_name in _PERMISSION_ROLES.items():
             if submitted_permissions.get(permission_name, False):
                 invitation_roles.add(role_name)
-    if not invitation_roles:
-        raise ValidationError(_("Selecione ao menos uma função ou ação para o convite."))
+
+    has_any_grant = bool(
+        invitation_roles
+        or resolved_is_admin
+        or assigned_unit_ids
+        or can_manage_producers
+        or can_manage_orders
+        or can_manage_cprs
+        or can_manage_contracts
+        or can_receive_grains
+        or resolved_scope == CompanyMembership.VisibilityScope.ALL_UNITS
+    )
+    if not has_any_grant:
+        raise ValidationError(_("Selecione ao menos uma permissão ou unidade para o convite."))
 
     now = timezone.now()
     try:
@@ -155,6 +242,13 @@ def create_and_send_company_invitation(
                 invited_by=actor,
                 token_digest=token_digest,
                 expires_at=now + INVITATION_VALIDITY,
+                visibility_scope=resolved_scope,
+                is_admin=resolved_is_admin,
+                can_manage_producers=can_manage_producers,
+                can_manage_orders=can_manage_orders,
+                can_manage_cprs=can_manage_cprs,
+                can_manage_contracts=can_manage_contracts,
+                can_receive_grains=can_receive_grains,
             )
 
             for role_name in sorted(invitation_roles):
@@ -163,17 +257,20 @@ def create_and_send_company_invitation(
                     role=role_name,
                 )
 
-            for unit_id, submitted_permissions in unit_permissions.items():
+            for unit_id in sorted(assigned_unit_ids | set(unit_permissions)):
+                submitted_permissions = unit_permissions.get(unit_id, {})
                 values = {
                     field_name: bool(submitted_permissions.get(field_name, False))
                     for field_name in _PERMISSION_FIELDS
                 }
-                if any(values.values()):
-                    CompanyInvitationUnitAccess.objects.create(
-                        invitation=invitation,
-                        unit=active_units[unit_id],
-                        **values,
-                    )
+                if unit_id in assigned_unit_ids and can_receive_grains and active_units[unit_id].is_warehouse:
+                    values["can_receive"] = True
+                CompanyInvitationUnitAccess.objects.create(
+                    invitation=invitation,
+                    unit=active_units[unit_id],
+                    can_view=True,
+                    **values,
+                )
 
             base_url = site_base_url.rstrip("/")
             invitation_url = f"{base_url}{reverse('companies:invitation_accept', kwargs={'token': raw_token})}"
@@ -220,7 +317,7 @@ def resend_company_invitation(
     with transaction.atomic():
         invitation = (
             CompanyInvitation.objects.select_for_update()
-            .select_related("company", "invited_by", "invited_by__profile")
+            .select_related("company", "invited_by")
             .get(pk=invitation_id, company=company)
         )
         now = timezone.now()

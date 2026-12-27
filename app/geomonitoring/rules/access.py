@@ -16,17 +16,18 @@ from companies.rules.company_access import (
     get_membership_for_user,
     require_active_company,
 )
+from companies.rules.permissions import (
+    can_membership_see_participant,
+    can_membership_see_record,
+    visible_queryset_for_membership,
+)
 from geomonitoring.models import ComplianceCheck, FarmProperty, FieldPlot
 from geomonitoring.types import MonitoringActorContext
 from participants.models import Participant
 
-# Single extension point for company-level management roles in geomonitoring.
-# Future field roles (e.g. an AGRONOMIST / FIELD_TECHNICIAN role in `companies`)
-# can be added here once defined in `MembershipRole.Role`.
-ERP_GEOMONITORING_MANAGE_ROLES: tuple[str, ...] = (
-    MembershipRole.Role.ADMINISTRATOR,
-    MembershipRole.Role.REGISTRATION,
-)
+# Geomonitoring is freely available to all active company members within their
+# Step 1 visibility scope (all units, assigned units, or creator-only).
+ERP_GEOMONITORING_MANAGE_ROLES: tuple[str, ...] = tuple(MembershipRole.Role.values)
 
 
 def require_monitoring_user(user: AbstractBaseUser | None) -> AbstractBaseUser:
@@ -37,11 +38,8 @@ def require_monitoring_user(user: AbstractBaseUser | None) -> AbstractBaseUser:
 
 
 def has_erp_geomonitoring_manage_role(membership: CompanyMembership) -> bool:
-    """Return True if the active membership holds a role allowed to manage farms/plots."""
-    return membership.roles.filter(
-        role__in=ERP_GEOMONITORING_MANAGE_ROLES,
-        active=True,
-    ).exists()
+    """Geomonitoring is open to every active company member within their scope."""
+    return bool(membership.active)
 
 
 def require_company_monitoring_access(
@@ -54,33 +52,33 @@ def require_company_monitoring_access(
     """Authorize a user to view or manage geomonitoring records inside a company.
 
     Raises `Http404` when the user has no active membership in `company_id` (hiding
-    other tenants' existence) and `PermissionDenied` when company status, role,
-    or participant isolation checks fail.
+    other tenants' existence) and `PermissionDenied` when company status or
+    participant visibility checks fail.
     """
     active_user = require_monitoring_user(user)
     membership = get_membership_for_user(active_user, company_id)
-    has_manage_role = has_erp_geomonitoring_manage_role(membership)
 
     if manage:
-        if not has_manage_role:
-            raise PermissionDenied(
-                "Sua função na empresa não tem permissão para cadastrar ou alterar fazendas e talhões."
-            )
         company = require_active_company(membership)
     else:
         company = membership.company
 
-    if participant is not None and participant.company_id != company.pk:
-        raise PermissionDenied(
-            "O produtor participante informado não pertence à empresa selecionada."
-        )
+    if participant is not None:
+        if participant.company_id != company.pk:
+            raise PermissionDenied(
+                "O produtor participante informado não pertence à empresa selecionada."
+            )
+        if not can_membership_see_participant(membership, participant):
+            raise PermissionDenied(
+                "Você não tem acesso ao produtor participante informado."
+            )
 
     return MonitoringActorContext(
         user=active_user,
         company=company,
         membership=membership,
         participant=participant,
-        can_manage=has_manage_role and company.active,
+        can_manage=company.active,
     )
 
 
@@ -128,11 +126,19 @@ def require_farm_access(
     active_user = require_monitoring_user(user)
 
     if farm_property.company_id is not None:
-        return require_company_monitoring_access(
+        context = require_company_monitoring_access(
             active_user,
             farm_property.company_id,
             manage=manage,
+        )
+        if not can_membership_see_record(context.membership, farm_property):
+            raise PermissionDenied("Você não tem permissão para acessar esta fazenda.")
+        return MonitoringActorContext(
+            user=context.user,
+            company=context.company,
+            membership=context.membership,
             participant=farm_property.participant,
+            can_manage=context.can_manage,
         )
 
     if farm_property.created_by_id != active_user.pk:
@@ -267,11 +273,14 @@ def visible_farms_for_user(
         )
 
     try:
-        require_company_monitoring_access(user, company.pk, manage=False)
+        context = require_company_monitoring_access(user, company.pk, manage=False)
     except (PermissionDenied, Http404):
         return FarmProperty.objects.none()
 
-    return FarmProperty.objects.filter(company=company)
+    return visible_queryset_for_membership(
+        FarmProperty.objects.filter(company=company),
+        context.membership,
+    )
 
 
 def visible_plots_for_user(
@@ -284,7 +293,7 @@ def visible_plots_for_user(
     - When `company` is `None`: returns loose plots owned by `user` plus plots in `user`'s
       standalone farms (`company is None`).
     - When `company` is provided: validates active company membership and returns plots belonging
-      to that company's farms.
+      to that company's visible farms.
     """
     if not is_active_account(user):
         return FieldPlot.objects.none()
@@ -296,8 +305,13 @@ def visible_plots_for_user(
         )
 
     try:
-        require_company_monitoring_access(user, company.pk, manage=False)
+        context = require_company_monitoring_access(user, company.pk, manage=False)
     except (PermissionDenied, Http404):
         return FieldPlot.objects.none()
 
-    return FieldPlot.objects.filter(farm_property__company=company)
+    return visible_queryset_for_membership(
+        FieldPlot.objects.filter(farm_property__company=company),
+        context.membership,
+        unit_field="farm_property__unit_id",
+        creator_field="farm_property__created_by_id",
+    )

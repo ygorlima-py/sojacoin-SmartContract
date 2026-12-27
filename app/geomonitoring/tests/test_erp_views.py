@@ -55,13 +55,21 @@ class ErpGeomonitoringViewsTests(TestCase):
         cls.company_a = Company.objects.create(legal_name="Cooperativa Alpha", cnpj="88888888000198")
         cls.company_b = Company.objects.create(legal_name="Cooperativa Beta", cnpj="99999999000199")
 
-        m_reg = CompanyMembership.objects.create(company=cls.company_a, user=cls.reg_user)
+        m_reg = CompanyMembership.objects.create(
+            company=cls.company_a,
+            user=cls.reg_user,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
         MembershipRole.objects.create(
             membership=m_reg,
             role=MembershipRole.Role.REGISTRATION,
             granted_by=cls.granter,
         )
-        m_aud = CompanyMembership.objects.create(company=cls.company_a, user=cls.auditor_user)
+        m_aud = CompanyMembership.objects.create(
+            company=cls.company_a,
+            user=cls.auditor_user,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
         MembershipRole.objects.create(
             membership=m_aud,
             role=MembershipRole.Role.AUDITOR,
@@ -114,9 +122,9 @@ class ErpGeomonitoringViewsTests(TestCase):
         self.assertContains(resp, "Sinop / MT")
         self.assertContains(resp, "MT-5107909-123")
         self.assertNotContains(resp, "data-geo-display-map")
-        # Auditor does not see write CTA
-        self.assertNotContains(resp, "Nova fazenda")
-        self.assertNotContains(resp, f'aria-label="Editar fazenda {self.farm_a.name}"')
+        # Geomonitoring is open to any active member without needing extra permissions
+        self.assertContains(resp, "Nova fazenda")
+        self.assertContains(resp, f'aria-label="Editar fazenda {self.farm_a.name}"')
 
         # Search and participant filtering work cleanly
         filtered = self.client.get(url, {"q": "Sinop", "participant": str(self.participant_a.pk)})
@@ -137,9 +145,9 @@ class ErpGeomonitoringViewsTests(TestCase):
     def test_farm_crud_views_and_participant_detail_integration(self) -> None:
         create_url = reverse("geomonitoring:erp_farm_create", kwargs={"company_id": self.company_a.pk})
 
-        # Auditor blocked from create page
+        # Creator-only member without unit cannot open another member's farm; member with ALL_UNITS can create
         self.client.force_login(self.auditor_user)
-        self.assertEqual(self.client.get(create_url).status_code, 403)
+        self.assertEqual(self.client.get(create_url).status_code, 200)
 
         self.client.force_login(self.reg_user)
         # Participant detail links to farm and offers preselected farm creation

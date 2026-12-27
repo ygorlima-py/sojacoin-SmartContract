@@ -14,6 +14,11 @@ from django.contrib.gis.geos import Point
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
+from companies.models import Unit
+from companies.rules.permissions import (
+    can_membership_see_participant,
+    resolve_unit_for_membership,
+)
 from geomonitoring.exceptions import FarmPropertyError
 from geomonitoring.models import FarmProperty
 from geomonitoring.rules import require_farm_access, resolve_monitoring_context
@@ -30,27 +35,36 @@ def create_farm_property(
     *,
     company_id: int | None = None,
     participant: Participant | None = None,
+    unit: Unit | None = None,
 ) -> FarmProperty:
-    """Create a validated `FarmProperty` in either standalone or ERP mode.
-
-    - Standalone (`company_id is None`): binds `created_by=actor`, keeps
-      `company=None` and `participant=None`, and requires `producer_name` or
-      allows free-text farmer identification.
-    - ERP (`company_id is not None`): requires active company management access
-      and verifies `participant` (when given) belongs to the same company.
-    """
+    """Create a validated `FarmProperty` in either standalone or ERP mode."""
     context = resolve_monitoring_context(
         actor,
         company_id=company_id,
         participant=participant,
         manage=True,
     )
+    resolved_unit: Unit | None = None
+    if context.is_erp_mode and context.membership is not None:
+        try:
+            resolved_unit = resolve_unit_for_membership(context.membership, unit)
+        except ValidationError as exc:
+            raise FarmPropertyError(
+                "; ".join(exc.messages),
+                code="invalid_unit",
+            ) from exc
+    elif unit is not None:
+        raise PermissionDenied(
+            "Não é possível vincular filial no modo de monitoramento avulso."
+        )
+
     farm_name = _validate_farm_name(payload.name)
     location = _build_farm_location(payload.latitude, payload.longitude)
 
     farm = FarmProperty(
         created_by=context.user,
         company=context.company,
+        unit=resolved_unit,
         participant=context.participant,
         producer_name=(payload.producer_name or "").strip(),
         name=farm_name,
@@ -71,19 +85,31 @@ def update_farm_property(
     payload: FarmPropertyInput,
     *,
     participant: Participant | None = _UNSET,
+    unit: Unit | None = _UNSET,
 ) -> FarmProperty:
-    """Update an existing `FarmProperty` after verifying management authorization.
-
-    Pass `participant=...` only when changing or clearing (`None`) the ERP
-    participant link; omit it to preserve the current participant association.
-    """
-    require_farm_access(actor, farm_property, manage=True)
+    """Update an existing `FarmProperty` after verifying management authorization."""
+    context = require_farm_access(actor, farm_property, manage=True)
     farm_name = _validate_farm_name(payload.name)
     location = _build_farm_location(payload.latitude, payload.longitude)
 
     if participant is not _UNSET:
         _validate_participant_for_farm(farm_property, participant)
+        if (
+            participant is not None
+            and context.membership is not None
+            and not can_membership_see_participant(context.membership, participant)
+        ):
+            raise PermissionDenied("Você não tem acesso ao produtor informado.")
         farm_property.participant = participant
+
+    if unit is not _UNSET and context.is_erp_mode and context.membership is not None:
+        try:
+            farm_property.unit = resolve_unit_for_membership(context.membership, unit)
+        except ValidationError as exc:
+            raise FarmPropertyError(
+                "; ".join(exc.messages),
+                code="invalid_unit",
+            ) from exc
 
     farm_property.name = farm_name
     farm_property.producer_name = (payload.producer_name or "").strip()

@@ -24,8 +24,15 @@ from pydantic import ValidationError as OCRValidationError
 from web3.exceptions import Web3Exception
 
 from accounts.rules.account_access import ActiveAccountRequiredMixin
-from companies.models import CompanyMembership, UnitAccess
+from companies.models import CompanyMembership, Unit, UnitAccess
 from companies.rules.company_access import CompanyAccessMixin
+from companies.rules.permissions import (
+    can_membership_see_record,
+    effective_visibility_scope,
+    has_module_permission,
+    is_company_admin,
+    visible_queryset_for_membership,
+)
 from companies.rules.role_access import (
     CompanyAction,
     require_company_action,
@@ -250,40 +257,68 @@ class ReceiptListView(ReceiptBrowsingAccessMixin, ListView):
     paginate_by = 25
 
     def get_queryset(self) -> QuerySet[Receipt]:
-        """Apply company and active unit-receiving filters at the database layer."""
+        """Apply company, unit-receiving, and creator visibility filters."""
 
-        access_filters = []
-        if self.receiving_membership is not None:
-            access_filters.append(
-                UnitAccess.objects.filter(
-                    membership=self.receiving_membership,
-                    active=True,
-                    can_receive=True,
-                    unit__active=True,
-                ).values_list("unit_id", flat=True)
+        if (
+            is_company_admin(self.membership)
+            or (
+                has_module_permission(self.membership, "can_receive_grains")
+                and effective_visibility_scope(self.membership)
+                == CompanyMembership.VisibilityScope.ALL_UNITS
             )
-        if self.issuance_membership is not None:
-            access_filters.append(
-                UnitAccess.objects.filter(
-                    membership=self.issuance_membership,
-                    active=True,
-                    can_issue=True,
-                    unit__active=True,
-                ).values_list("unit_id", flat=True)
+        ):
+            qs = Receipt.objects.filter(company=self.company)
+        else:
+            access_filters = []
+            if self.receiving_membership is not None:
+                access_filters.append(
+                    UnitAccess.objects.filter(
+                        membership=self.receiving_membership,
+                        active=True,
+                        can_receive=True,
+                        unit__active=True,
+                    ).values_list("unit_id", flat=True)
+                )
+            if self.issuance_membership is not None:
+                access_filters.append(
+                    UnitAccess.objects.filter(
+                        membership=self.issuance_membership,
+                        active=True,
+                        can_issue=True,
+                        unit__active=True,
+                    ).values_list("unit_id", flat=True)
+                )
+            accessible_unit_ids = set().union(*(set(queryset) for queryset in access_filters))
+            qs = visible_queryset_for_membership(
+                Receipt.objects.filter(
+                    company=self.company,
+                    unit_id__in=accessible_unit_ids,
+                ),
+                self.membership,
             )
-        accessible_unit_ids = set().union(*(set(queryset) for queryset in access_filters))
+
         return (
-            Receipt.objects.filter(
-                company=self.company,
-                unit_id__in=accessible_unit_ids,
-            )
-            .exclude(status=Receipt.Status.DRAFT)
+            qs.exclude(status=Receipt.Status.DRAFT)
             .select_related("participant", "unit", "created_by", "weighing_ticket")
             .order_by("-created_at", "-pk")
         )
 
     def _has_accessible_registered_units(self) -> bool:
-        """Return whether either authorized role has a grant to an active warehouse unit."""
+        """Return whether the user can access an active warehouse unit."""
+
+        if (
+            is_company_admin(self.membership)
+            or (
+                has_module_permission(self.membership, "can_receive_grains")
+                and effective_visibility_scope(self.membership)
+                == CompanyMembership.VisibilityScope.ALL_UNITS
+            )
+        ):
+            return Unit.objects.filter(
+                company=self.company,
+                active=True,
+                is_warehouse=True,
+            ).exists()
 
         access_filters: list[QuerySet[UnitAccess]] = []
         if self.receiving_membership is not None:
@@ -425,6 +460,8 @@ class ReceiptUpdateView(ReceiptFormView):
             company=self.company,
         )
         require_receiving_access(request.user, self.company.pk, self.receipt.unit_id)
+        if not can_membership_see_record(self.membership, self.receipt):
+            raise Http404(_("Este recebimento não está disponível."))
         if not self.receipt.can_edit_before_blockchain():
             raise Http404(_("Este recebimento não está mais disponível para edição."))
 
@@ -536,21 +573,32 @@ class ReceiptDraftSaveView(ReceivingCompanyAccessMixin, View):
     http_method_names = ["get", "post"]
 
     def _draft_queryset(self) -> QuerySet[Receipt]:
-        """Return only drafts in units where this member currently receives loads."""
+        """Return only drafts in units/creator scope accessible to this member."""
 
-        accessible_unit_ids = UnitAccess.objects.filter(
-            membership=self.receiving_membership,
-            active=True,
-            can_receive=True,
-        ).values("unit_id")
-        return (
-            Receipt.objects.filter(
-                company=self.company,
-                status=Receipt.Status.DRAFT,
-                unit_id__in=accessible_unit_ids,
-                unit__active=True,
+        qs = Receipt.objects.filter(
+            company=self.company,
+            status=Receipt.Status.DRAFT,
+            unit__active=True,
+        )
+        if not (
+            is_company_admin(self.receiving_membership)
+            or (
+                has_module_permission(self.receiving_membership, "can_receive_grains")
+                and effective_visibility_scope(self.receiving_membership)
+                == CompanyMembership.VisibilityScope.ALL_UNITS
             )
-            .select_related("participant", "unit", "weighing_ticket", "tax_invoice__document")
+        ):
+            accessible_unit_ids = UnitAccess.objects.filter(
+                membership=self.receiving_membership,
+                active=True,
+                can_receive=True,
+            ).values("unit_id")
+            qs = visible_queryset_for_membership(
+                qs.filter(unit_id__in=accessible_unit_ids),
+                self.receiving_membership,
+            )
+        return (
+            qs.select_related("participant", "unit", "weighing_ticket", "tax_invoice__document")
             .prefetch_related("documents")
             .order_by("-created_at", "-pk")
         )
@@ -789,6 +837,8 @@ class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
             ),
         )
         self.check_unit_browsing_access(receipt.unit_id)
+        if not can_membership_see_record(self.membership, receipt):
+            raise Http404(_("Este recebimento não está disponível."))
         return receipt
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
@@ -980,6 +1030,8 @@ class ReceiptDocumentFileView(ReceiptBrowsingAccessMixin, View):
             company=self.company,
         )
         self.check_unit_browsing_access(receipt.unit_id)
+        if not can_membership_see_record(self.membership, receipt):
+            raise Http404("Este recebimento não está disponível.")
         document = get_object_or_404(
             ReceiptDocument,
             pk=document_id,

@@ -91,6 +91,14 @@ class BarterOrder(TimestampedModel):
         related_name="barter_orders",
         verbose_name=_("Empresa"),
     )
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.PROTECT,
+        related_name="owned_barter_orders",
+        null=True,
+        blank=True,
+        verbose_name=_("Unidade / Filial"),
+    )
     participant = models.ForeignKey(
         Participant,
         on_delete=models.PROTECT,
@@ -176,6 +184,7 @@ class BarterOrder(TimestampedModel):
         indexes = [
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
+            models.Index(fields=("company", "unit")),
         ]
 
     @property
@@ -227,6 +236,14 @@ class BarterOrder(TimestampedModel):
         if self.farm_property_id and self.farm_property.company_id != self.company_id:
             raise ValidationError(
                 {"farm_property": _("A fazenda deve pertencer à mesma empresa.")}
+            )
+        if self.unit_id and self.unit.company_id != self.company_id:
+            raise ValidationError(
+                {"unit": _("A filial deve pertencer à mesma empresa.")}
+            )
+        if self.unit_id and self.unit.company_id != self.company_id:
+            raise ValidationError(
+                {"unit": _("A filial deve pertencer à mesma empresa.")}
             )
         if self.delivery_unit_id and self.delivery_unit.company_id != self.company_id:
             raise ValidationError(
@@ -485,6 +502,14 @@ class CPR(TimestampedModel):
         related_name="cprs",
         verbose_name=_("Empresa"),
     )
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.PROTECT,
+        related_name="owned_cprs",
+        null=True,
+        blank=True,
+        verbose_name=_("Unidade / Filial"),
+    )
     participant = models.ForeignKey(
         Participant,
         on_delete=models.PROTECT,
@@ -652,6 +677,7 @@ class CPR(TimestampedModel):
         indexes = [
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
+            models.Index(fields=("company", "unit")),
         ]
 
     @property
@@ -797,6 +823,10 @@ class CPR(TimestampedModel):
                 {"due_date": _("O vencimento não pode ser anterior à data de emissão.")}
             )
 
+        if self.unit_id and self.unit.company_id != self.company_id:
+            raise ValidationError(
+                {"unit": _("A filial deve pertencer à mesma empresa.")}
+            )
         if self.delivery_unit_id and self.delivery_unit.company_id != self.company_id:
             raise ValidationError(
                 {"delivery_unit": _("A unidade de entrega deve pertencer à mesma empresa.")}
@@ -1147,6 +1177,14 @@ class TradingContract(TimestampedModel):
         related_name="trading_contracts",
         verbose_name=_("Empresa"),
     )
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.PROTECT,
+        related_name="owned_trading_contracts",
+        null=True,
+        blank=True,
+        verbose_name=_("Unidade / Filial"),
+    )
     contract_holder = models.CharField(
         _("Titular do contrato (CCV)"),
         max_length=16,
@@ -1299,6 +1337,7 @@ class TradingContract(TimestampedModel):
         indexes = [
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
+            models.Index(fields=("company", "unit")),
         ]
 
     @property
@@ -1358,6 +1397,10 @@ class TradingContract(TimestampedModel):
 
     def clean(self) -> None:
         super().clean()
+        if self.unit_id and self.unit.company_id != self.company_id:
+            raise ValidationError(
+                {"unit": _("A filial deve pertencer à mesma empresa.")}
+            )
         if self.trading_company_id:
             if self.trading_company.company_id != self.company_id:
                 raise ValidationError(

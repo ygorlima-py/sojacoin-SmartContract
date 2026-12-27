@@ -39,7 +39,7 @@
                     <p class="text-xs text-[#5C685E]">Dados comerciais, entrega e vigência do CCV {{ contract.contract_number }}.</p>
                 </div>
             </div>
-            {% if can_edit_contract or not cancel_block_reason %}
+            {% if can_edit_contract or can_manage_contracts and not cancel_block_reason %}
             <div class="flex flex-wrap items-center gap-2">
                 {% if can_edit_contract %}
                 <a href="{% url 'barter:contract_edit' company_id=company.pk contract_id=contract.pk %}"
@@ -48,7 +48,7 @@
                     <span>Editar contrato</span>
                 </a>
                 {% endif %}
-                {% if not cancel_block_reason %}
+                {% if can_manage_contracts and not cancel_block_reason %}
                 <button type="button"
                         id="open-cancel-contract-modal-btn"
                         class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50">

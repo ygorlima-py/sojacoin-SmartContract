@@ -35,25 +35,33 @@ from barter.services import (
 )
 from barter.views.common import (
     ORDER_DOC_CONTENT_TYPES,
+    BarterPermissionMixin,
     attach_validation_errors,
     pct,
     stream_private_document,
 )
 from companies.models import Unit
 from companies.rules.company_access import ActiveCompanyRequiredMixin
+from companies.rules.permissions import (
+    require_module_permission,
+    visible_participants_for_membership,
+    visible_queryset_for_membership,
+)
 from participants.models import Participant
 
 
-class CPRListView(ActiveCompanyRequiredMixin, ListView):
+class CPRListView(BarterPermissionMixin, ListView):
     """List CPR guarantees with priority, registry alert, and settlement progress."""
 
     model = CPR
     template_name = "barter/cprs_list.html"
     context_object_name = "cprs"
+    barter_permission_flag = "can_manage_cprs"
 
     def get_queryset(self):
         return filter_company_cprs(
             self.company,
+            membership=self.membership,
             q=self.request.GET.get("q") or "",
             status=self.request.GET.get("status") or "",
             registration_status=self.request.GET.get("registration_status") or "",
@@ -67,10 +75,11 @@ class CPRListView(ActiveCompanyRequiredMixin, ListView):
         for cpr in cprs:
             cpr.settled_pct = pct(cpr.settled_kg, cpr.initial_kg)
 
-        summary = get_cpr_list_kpis(self.company)
+        summary = get_cpr_list_kpis(self.company, membership=self.membership)
         ctx.update(
             {
                 "cprs": cprs,
+                "can_manage_cprs": self.has_barter_permission(),
                 "status_choices": CPR.Status.choices,
                 "registration_status_choices": CPR.RegistrationStatus.choices,
                 "modality_choices": CPR.Modality.choices,
@@ -90,32 +99,40 @@ class CPRListView(ActiveCompanyRequiredMixin, ListView):
         return ctx
 
 
-class _CPRFormMixin(ActiveCompanyRequiredMixin):
+class _CPRFormMixin(BarterPermissionMixin):
     """Shared form wiring and inheritance metadata for CPR create/update views."""
 
     model = CPR
     form_class = CPRForm
     template_name = "barter/cpr_form.html"
+    barter_permission_flag = "can_manage_cprs"
+    require_write_permission = True
 
     def get_form_kwargs(self) -> dict[str, Any]:
         kwargs = super().get_form_kwargs()
         kwargs["company"] = self.company
+        kwargs["membership"] = self.membership
         if getattr(self, "object", None) is None:
             kwargs["initial_order"] = get_cpr_initial_order(
                 self.company,
                 self.request.GET.get("order") or self.request.POST.get("order"),
+                membership=self.membership,
             )
             kwargs["initial_contract"] = get_cpr_initial_contract(
                 self.company,
                 self.request.GET.get("contract") or self.request.POST.get("contract"),
+                membership=self.membership,
             )
         return kwargs
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
-        ctx["order_metadata_map"] = build_cpr_order_metadata_map(self.company)
+        ctx["order_metadata_map"] = build_cpr_order_metadata_map(
+            self.company,
+            membership=self.membership,
+        )
         participants = list(
-            Participant.objects.filter(company=self.company).only("id", "name", "document")
+            visible_participants_for_membership(self.membership).only("id", "name", "document")
         )
         ctx["participant_name_map"] = {
             str(p.pk): p.name for p in participants
@@ -174,7 +191,10 @@ class CPRUpdateView(_CPRFormMixin, UpdateView):
     pk_url_kwarg = "cpr_id"
 
     def get_queryset(self):
-        return CPR.objects.filter(company=self.company)
+        return visible_queryset_for_membership(
+            CPR.objects.filter(company=self.company),
+            self.membership,
+        )
 
     def _guard_immutable_cpr(self) -> HttpResponse | None:
         reason = get_cpr_edit_block_reason(self.object)
@@ -210,19 +230,24 @@ class CPRUpdateView(_CPRFormMixin, UpdateView):
         return response
 
 
-class CPRDetailView(ActiveCompanyRequiredMixin, DetailView):
+class CPRDetailView(BarterPermissionMixin, DetailView):
     """Inspect a CPR guarantee, manage amendments/discharge PDFs, and view settlements."""
 
     model = CPR
     template_name = "barter/cpr_detail.html"
     context_object_name = "cpr"
     pk_url_kwarg = "cpr_id"
+    barter_permission_flag = "can_manage_cprs"
 
     def get_queryset(self):
         return (
-            CPR.objects.filter(company=self.company)
+            visible_queryset_for_membership(
+                CPR.objects.filter(company=self.company),
+                self.membership,
+            )
             .select_related(
                 "participant",
+                "unit",
                 "delivery_unit",
                 "delivery_warehouse__trading_company",
                 "created_by",
@@ -235,6 +260,7 @@ class CPRDetailView(ActiveCompanyRequiredMixin, DetailView):
         )
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        require_module_permission(request.user, self.company.pk, "can_manage_cprs")
         self.object = self.get_object()
         action = request.POST.get("action")
 
@@ -289,17 +315,23 @@ class CPRDetailView(ActiveCompanyRequiredMixin, DetailView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
         cpr = self.object
+        can_manage_cprs = self.has_barter_permission()
+        ctx["can_manage_cprs"] = can_manage_cprs
         ctx["settled_pct"] = pct(cpr.settled_kg, cpr.initial_kg)
         ctx["document_form"] = kwargs.get("document_form") or CPRDocumentForm()
-        ctx["can_edit_cpr"] = get_cpr_edit_block_reason(cpr) is None
+        ctx["can_edit_cpr"] = (
+            can_manage_cprs and get_cpr_edit_block_reason(cpr) is None
+        )
         ctx["cancel_block_reason"] = get_cpr_cancel_block_reason(cpr)
         return ctx
 
 
-class CPRCancelView(ActiveCompanyRequiredMixin, View):
+class CPRCancelView(BarterPermissionMixin, View):
     """Cancel an un-settled CPR while preserving its historical record."""
 
     http_method_names = ["post"]
+    barter_permission_flag = "can_manage_cprs"
+    require_write_permission = True
 
     def post(
         self,
@@ -307,7 +339,13 @@ class CPRCancelView(ActiveCompanyRequiredMixin, View):
         company_id: int,
         cpr_id: int,
     ) -> HttpResponse:
-        cpr = get_object_or_404(CPR, pk=cpr_id, company=self.company)
+        cpr = get_object_or_404(
+            visible_queryset_for_membership(
+                CPR.objects.filter(company=self.company),
+                self.membership,
+            ),
+            pk=cpr_id,
+        )
         try:
             cancel_cpr(cpr=cpr)
             messages.success(
@@ -351,7 +389,13 @@ class CPRDocumentDownloadView(ActiveCompanyRequiredMixin, View):
         spec = _CPR_DOC_STREAM_SPEC.get(doc_kind)
         if spec is None:
             raise Http404("Tipo de documento da CPR inválido.")
-        cpr = get_object_or_404(CPR, pk=cpr_id, company=self.company)
+        cpr = get_object_or_404(
+            visible_queryset_for_membership(
+                CPR.objects.filter(company=self.company),
+                self.membership,
+            ),
+            pk=cpr_id,
+        )
         field_name, suffix, missing_msg, unavailable_msg = spec
         return stream_private_document(
             getattr(cpr, field_name),
@@ -372,7 +416,13 @@ class CPRAttachmentDocumentView(ActiveCompanyRequiredMixin, View):
         cpr_id: int,
         doc_id: int,
     ) -> FileResponse:
-        cpr = get_object_or_404(CPR, pk=cpr_id, company=self.company)
+        cpr = get_object_or_404(
+            visible_queryset_for_membership(
+                CPR.objects.filter(company=self.company),
+                self.membership,
+            ),
+            pk=cpr_id,
+        )
         doc = get_object_or_404(CPRDocument, pk=doc_id, cpr=cpr)
         return stream_private_document(
             doc.document,
@@ -383,8 +433,11 @@ class CPRAttachmentDocumentView(ActiveCompanyRequiredMixin, View):
         )
 
 
-class ThirdPartyCreditorQuickCreateView(ActiveCompanyRequiredMixin, View):
+class ThirdPartyCreditorQuickCreateView(BarterPermissionMixin, View):
     """AJAX endpoint for quick-creating a ThirdPartyCreditor from the CPR form modal."""
+
+    barter_permission_flag = "can_manage_cprs"
+    require_write_permission = True
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
         form = ThirdPartyCreditorForm(

@@ -5,7 +5,12 @@ from typing import Any
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from companies.models import Company, Unit
+from companies.models import Company, CompanyMembership, Unit
+from companies.rules.permissions import (
+    effective_visibility_scope,
+    get_accessible_units,
+    visible_participants_for_membership,
+)
 from geomonitoring.models import FarmProperty
 from geomonitoring.rules import visible_farms_for_user
 from geomonitoring.types import FarmPropertyInput
@@ -37,7 +42,14 @@ class ErpFarmPropertyForm(forms.Form):
         required=False,
         empty_label=_("Sem vínculo com participante no momento"),
         label=_("Produtor participante (ERP)"),
-        help_text=_("Opcional. Lista apenas produtores cadastrados nesta empresa."),
+        help_text=_("Opcional. Lista apenas produtores visíveis para você."),
+    )
+    unit = forms.ModelChoiceField(
+        queryset=Unit.objects.none(),
+        required=False,
+        empty_label=_("Matriz / Geral (todas as filiais)"),
+        label=_("Filial / Unidade"),
+        help_text=_("Define qual filial administra esta fazenda."),
     )
     producer_name = forms.CharField(
         max_length=150,
@@ -93,11 +105,37 @@ class ErpFarmPropertyForm(forms.Form):
         widget=forms.NumberInput(attrs={"step": "0.000001", "placeholder": "-55.721100"}),
     )
 
-    def __init__(self, *args: Any, company: Company, **kwargs: Any) -> None:
-        """Scope participant choices to `company` and apply shared UI styles."""
+    def __init__(
+        self,
+        *args: Any,
+        company: Company,
+        membership: CompanyMembership | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Scope participant and unit choices to `company` / `membership`."""
         super().__init__(*args, **kwargs)
         self.company = company
-        self.fields["participant"].queryset = Participant.objects.filter(company=company).order_by("name")
+        self.membership = membership
+
+        if membership is not None:
+            self.fields["participant"].queryset = visible_participants_for_membership(
+                membership
+            ).order_by("name")
+            accessible_units = get_accessible_units(membership, active_only=True)
+            self.fields["unit"].queryset = accessible_units
+            if effective_visibility_scope(membership) != CompanyMembership.VisibilityScope.ALL_UNITS:
+                unit_list = list(accessible_units)
+                self.fields["unit"].empty_label = _("Selecione a filial")
+                self.fields["unit"].required = bool(unit_list)
+                if not self.is_bound and len(unit_list) == 1:
+                    self.initial.setdefault("unit", unit_list[0].pk)
+        else:
+            self.fields["participant"].queryset = Participant.objects.filter(
+                company=company
+            ).order_by("name")
+            self.fields["unit"].queryset = Unit.objects.filter(
+                company=company, active=True
+            ).order_by("name")
 
         for name, field in self.fields.items():
             if isinstance(field.widget, forms.Select):

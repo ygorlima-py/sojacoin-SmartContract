@@ -6,6 +6,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.contrib.auth.models import AbstractBaseUser
+from django.db.models import Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -16,6 +17,13 @@ from .models import (
     MembershipRole,
     Unit,
     UnitAccess,
+)
+from .rules.permissions import (
+    MODULE_PERMISSION_FIELDS,
+    effective_visibility_scope,
+    get_assigned_unit_ids,
+    has_module_permission,
+    is_company_admin,
 )
 from utils.identifiers import is_valid_cnpj, normalize_cnpj
 
@@ -358,13 +366,134 @@ class CompanyMembershipForm(forms.Form):
         return user
 
 
-class CompanyInvitationForm(forms.Form):
-    """Collect an email invitation and its initial SaaS access settings.
+_CHECKBOX_ATTRS = {"class": "h-4 w-4 rounded border-[#CCD3C9] accent-[#1E6B3C]"}
 
-    The company and actor are supplied by the authorized view, never by POST
-    data. Dynamic permission fields are built only for active units belonging
-    to that company.
-    """
+
+class _MemberPermissionFormMixin:
+    """Shared 2-question permission fields and validation for invites and member edits."""
+
+    VISIBILITY_OPTIONS: tuple[tuple[str, str, str], ...] = (
+        (
+            CompanyMembership.VisibilityScope.ALL_UNITS,
+            _("Tudo da empresa"),
+            _("Vê dados de todas as unidades e de toda a equipe."),
+        ),
+        (
+            CompanyMembership.VisibilityScope.SELECTED_UNITS,
+            _("Só das unidades marcadas"),
+            _("Vê tudo o que acontecer dentro das filiais que você marcar (mesmo o que outro colega lançou lá)."),
+        ),
+        (
+            CompanyMembership.VisibilityScope.OWN_RECORDS,
+            _("Só o que ela mesma cadastrar"),
+            _("Vê apenas os clientes, fazendas, pedidos, contratos e CPRs que ela própria criou (não vê os dos colegas)."),
+        ),
+    )
+
+    ACTION_OPTIONS: tuple[tuple[str, str], ...] = (
+        ("can_manage_producers", _("Cadastrar e editar produtores")),
+        ("can_manage_orders", _("Fazer pedidos")),
+        ("can_manage_cprs", _("Fazer CPR")),
+        ("can_manage_contracts", _("Fazer contratos com trading")),
+        ("can_receive_grains", _("Receber grãos no armazém (NF-e e romaneio)")),
+    )
+
+    def _build_permission_fields(self, company: Company) -> None:
+        self.company = company
+        self.company_units = list(
+            company.units.filter(active=True).order_by("name", "pk")
+        )
+        self.company_has_warehouses = any(u.is_warehouse for u in self.company_units)
+
+        self.fields["visibility_scope"] = forms.ChoiceField(
+            label=_("O que essa pessoa pode ver?"),
+            choices=CompanyMembership.VisibilityScope.choices,
+            initial=CompanyMembership.VisibilityScope.SELECTED_UNITS,
+            widget=forms.RadioSelect(
+                attrs={"class": "h-4 w-4 border-[#CCD3C9] accent-[#1E6B3C]"}
+            ),
+        )
+        self.fields["is_admin"] = forms.BooleanField(
+            label=_("Também administra a empresa, unidades e equipe"),
+            required=False,
+            widget=forms.CheckboxInput(attrs=dict(_CHECKBOX_ATTRS)),
+        )
+        self.fields["units"] = forms.ModelMultipleChoiceField(
+            label=_("Unidades"),
+            queryset=Unit.objects.filter(company=company, active=True).order_by("name", "pk"),
+            required=False,
+            widget=forms.CheckboxSelectMultiple(attrs=dict(_CHECKBOX_ATTRS)),
+        )
+        for field_name, label in self.ACTION_OPTIONS:
+            self.fields[field_name] = forms.BooleanField(
+                label=label,
+                required=False,
+                widget=forms.CheckboxInput(attrs=dict(_CHECKBOX_ATTRS)),
+            )
+
+    def clean_permission_fields(self, cleaned_data: dict[str, Any]) -> dict[str, Any]:
+        scope = cleaned_data.get("visibility_scope")
+        is_admin = bool(cleaned_data.get("is_admin"))
+        units = list(cleaned_data.get("units") or [])
+
+        if is_admin and scope != CompanyMembership.VisibilityScope.ALL_UNITS:
+            self.add_error(
+                "is_admin",
+                _("Para administrar a empresa e a equipe, selecione 'Tudo da empresa'."),
+            )
+            return cleaned_data
+
+        if is_admin:
+            cleaned_data["visibility_scope"] = CompanyMembership.VisibilityScope.ALL_UNITS
+            cleaned_data["units"] = Unit.objects.none()
+            for field_name in MODULE_PERMISSION_FIELDS:
+                cleaned_data[field_name] = True
+            return cleaned_data
+
+        if scope == CompanyMembership.VisibilityScope.ALL_UNITS:
+            cleaned_data["units"] = Unit.objects.none()
+        elif scope == CompanyMembership.VisibilityScope.SELECTED_UNITS:
+            if not units:
+                self.add_error(
+                    "units",
+                    _("Selecione ao menos uma unidade para o membro visualizar."),
+                )
+        elif scope == CompanyMembership.VisibilityScope.OWN_RECORDS:
+            if self.company_units and not units:
+                self.add_error(
+                    "units",
+                    _("Selecione em qual unidade essa pessoa trabalha."),
+                )
+        return cleaned_data
+
+    def get_visibility_option_rows(self) -> list[dict[str, Any]]:
+        bound_field = self["visibility_scope"]
+        subwidgets = {widget.data["value"]: widget for widget in bound_field}
+        return [
+            {
+                "value": value,
+                "label": label,
+                "description": description,
+                "widget": subwidgets.get(value),
+            }
+            for value, label, description in self.VISIBILITY_OPTIONS
+        ]
+
+    def get_action_option_rows(self) -> list[dict[str, Any]]:
+        return [
+            {"field": self[field_name], "label": label, "name": field_name}
+            for field_name, label in self.ACTION_OPTIONS
+        ]
+
+    def get_module_permissions_dict(self) -> dict[str, bool]:
+        return {
+            field_name: bool(self.cleaned_data.get(field_name, False))
+            for field_name in MODULE_PERMISSION_FIELDS
+        }
+
+
+class CompanyInvitationForm(_MemberPermissionFormMixin, forms.Form):
+    """Collect an email invitation and its 2-question permissions."""
 
     email = forms.EmailField(
         label=_("E-mail do funcionário"),
@@ -377,28 +506,6 @@ class CompanyInvitationForm(forms.Form):
             }
         ),
     )
-    can_manage_company = forms.BooleanField(
-        label=_("Administrar equipe e unidades"),
-        required=False,
-        widget=forms.CheckboxInput(
-            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] accent-[#1E6B3C]"}
-        ),
-    )
-    can_register_participants = forms.BooleanField(
-        label=_("Cadastrar participantes"),
-        required=False,
-        widget=forms.CheckboxInput(
-            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] accent-[#1E6B3C]"}
-        ),
-    )
-
-    UNIT_PERMISSION_FIELDS = (
-        ("receive", "can_receive", _("Registrar recebimentos")),
-        ("issue", "can_issue", _("Criar lotes de emissão")),
-        ("audit", "can_audit", _("Registrar auditorias")),
-        ("authorize_withdrawal", "can_authorize_withdrawal", _("Autorizar retiradas")),
-        ("complete_withdrawal", "can_complete_withdrawal", _("Concluir retiradas")),
-    )
 
     def __init__(
         self,
@@ -407,33 +514,11 @@ class CompanyInvitationForm(forms.Form):
         actor: AbstractBaseUser,
         **kwargs: Any,
     ) -> None:
-        """Bind company units to explicit, server-defined permission fields."""
-
-        self.company = company
         self.actor = actor
         super().__init__(*args, **kwargs)
-
-        self.units = list(company.units.order_by("name", "pk"))
-        self.unit_access_rows: list[dict[str, Any]] = []
-        for unit in self.units:
-            row: dict[str, Any] = {"unit": unit, "permissions": []}
-
-            if unit.active:
-                for suffix, _permission_name, label in self.UNIT_PERMISSION_FIELDS:
-                    field_name = f"unit_{unit.pk}_{suffix}"
-                    self.fields[field_name] = forms.BooleanField(
-                        required=False,
-                        label=label,
-                        widget=forms.CheckboxInput(
-                            attrs={
-                                "class": "h-4 w-4 rounded border-[#CCD3C9] accent-[#1E6B3C]"
-                            }
-                        ),
-                    )
-                    row["permissions"].append(
-                        {"field": self[field_name], "label": label}
-                    )
-            self.unit_access_rows.append(row)
+        self._build_permission_fields(company)
+        if not self.is_bound and len(self.company_units) == 1:
+            self.initial["units"] = [self.company_units[0].pk]
 
     def clean_email(self) -> str:
         """Normalize the address and prevent self or duplicate invitations."""
@@ -463,54 +548,56 @@ class CompanyInvitationForm(forms.Form):
         return email
 
     def clean(self) -> dict[str, Any]:
-        """Require at least one company role or unit action in the invitation."""
-
         cleaned_data = super().clean()
-        has_company_role = any(
-            cleaned_data.get(field_name, False)
-            for field_name in ("can_manage_company", "can_register_participants")
+        return self.clean_permission_fields(cleaned_data)
+
+    def get_unit_ids(self) -> list[int]:
+        return [unit.pk for unit in (self.cleaned_data.get("units") or [])]
+
+
+class MemberPermissionsForm(_MemberPermissionFormMixin, forms.Form):
+    """Edit an existing member's 2-question visibility and module permissions."""
+
+    def __init__(
+        self,
+        *args: Any,
+        membership: CompanyMembership,
+        actor: AbstractBaseUser,
+        **kwargs: Any,
+    ) -> None:
+        self.membership = membership
+        self.actor = actor
+        self.is_self_admin = (
+            actor.pk == membership.user_id and is_company_admin(membership)
         )
-        has_unit_permission = any(
-            any(
-                cleaned_data.get(f"unit_{unit.pk}_{suffix}", False)
-                for suffix, _permission_name, _label in self.UNIT_PERMISSION_FIELDS
-            )
-            for unit in self.units
-            if unit.active
+        super().__init__(*args, **kwargs)
+        self._build_permission_fields(membership.company)
+
+        assigned_unit_ids = get_assigned_unit_ids(membership, active_units_only=False)
+        self.fields["units"].queryset = (
+            Unit.objects.filter(company=membership.company)
+            .filter(Q(active=True) | Q(pk__in=assigned_unit_ids))
+            .order_by("name", "pk")
         )
-        if not has_company_role and not has_unit_permission:
-            raise forms.ValidationError(
-                _("Escolha ao menos uma função da empresa ou uma ação em uma unidade.")
-            )
-        return cleaned_data
+        if not self.is_bound:
+            self.initial["visibility_scope"] = effective_visibility_scope(membership)
+            self.initial["is_admin"] = is_company_admin(membership)
+            self.initial["units"] = sorted(assigned_unit_ids)
+            for field_name in MODULE_PERMISSION_FIELDS:
+                self.initial[field_name] = has_module_permission(membership, field_name)
 
-    def get_company_roles(self) -> list[str]:
-        """Return company-wide roles selected separately from unit actions."""
+        if self.is_self_admin:
+            self.fields["is_admin"].disabled = True
 
-        roles: list[str] = []
-        if self.cleaned_data.get("can_manage_company"):
-            roles.append(MembershipRole.Role.ADMINISTRATOR)
-        if self.cleaned_data.get("can_register_participants"):
-            roles.append(MembershipRole.Role.REGISTRATION)
-        return roles
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        if self.is_self_admin:
+            cleaned_data["is_admin"] = True
+            cleaned_data["visibility_scope"] = CompanyMembership.VisibilityScope.ALL_UNITS
+        return self.clean_permission_fields(cleaned_data)
 
-    def get_unit_permissions(self) -> dict[int, dict[str, bool]]:
-        """Return selected flags keyed by active unit ID for the service layer."""
-
-        selected: dict[int, dict[str, bool]] = {}
-        for unit in self.units:
-            if not unit.active:
-                continue
-
-            permissions = {
-                permission_name: bool(
-                    self.cleaned_data.get(f"unit_{unit.pk}_{suffix}", False)
-                )
-                for suffix, permission_name, _label in self.UNIT_PERMISSION_FIELDS
-            }
-            if any(permissions.values()):
-                selected[unit.pk] = permissions
-        return selected
+    def get_unit_ids(self) -> list[int]:
+        return [unit.pk for unit in (self.cleaned_data.get("units") or [])]
 
 
 class CompanyInvitationAcceptanceForm(UserCreationForm):
@@ -585,7 +672,11 @@ class CompanyInvitationAcceptanceForm(UserCreationForm):
 class MembershipRoleForm(forms.Form):
     """Select one SaaS function to grant to a company member."""
 
-    ROLE_CHOICES = MembershipRole.Role.choices
+    ROLE_CHOICES = (
+        (MembershipRole.Role.ADMINISTRATOR, _("Administrador")),
+        (MembershipRole.Role.REGISTRATION, _("Cadastro")),
+        (MembershipRole.Role.RECEIVING, _("Recebimento")),
+    )
 
     role = forms.ChoiceField(
         choices=ROLE_CHOICES,

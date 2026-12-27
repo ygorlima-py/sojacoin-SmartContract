@@ -11,6 +11,7 @@ from django.template.loader import render_to_string
 from django.utils.translation import gettext as _
 
 from ..models import CompanyInvitation
+from ..rules.permissions import summarize_invitation_permissions
 
 
 def send_company_invitation_email(
@@ -20,17 +21,16 @@ def send_company_invitation_email(
     inviter_name: str,
     unit_accesses: Sequence[dict[str, Any]],
 ) -> int:
-    """Render the invitation message and send it using configured Django mail.
+    """Render the invitation message and send it using configured Django mail."""
 
-    The project currently configures ``console.EmailBackend``. During this
-    phase the message, including its one-time URL, is printed in the Django
-    server terminal instead of being delivered to an external mailbox.
-    """
-
+    summary = summarize_invitation_permissions(invitation)
     context = {
         "company_name": invitation.company.trade_name or invitation.company.legal_name,
         "recipient_email": invitation.email,
         "inviter_name": inviter_name,
+        "visibility_label": summary["scope_label"],
+        "unit_names": summary["unit_names"],
+        "action_labels": summary["actions"],
         "role_names": [
             invitation_role.get_role_display()
             for invitation_role in invitation.roles.order_by("role")

@@ -51,7 +51,11 @@ class ComplianceServiceTests(TestCase):
         cls.outsider_user = User.objects.create_user(username="comp_outsider", password="secret")
 
         cls.company = Company.objects.create(legal_name="Compliance Agro", cnpj="12121212000112")
-        m_aud = CompanyMembership.objects.create(company=cls.company, user=cls.auditor_user)
+        m_aud = CompanyMembership.objects.create(
+            company=cls.company,
+            user=cls.auditor_user,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
         MembershipRole.objects.create(
             membership=m_aud,
             role=MembershipRole.Role.AUDITOR,

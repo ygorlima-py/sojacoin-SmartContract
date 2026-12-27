@@ -36,6 +36,7 @@
             <div class="grid gap-x-5 gap-y-4 p-5 md:grid-cols-2 xl:grid-cols-3">
                 {% include "geomonitoring/partials/_form_field.html" with field=form.name %}
                 {% include "geomonitoring/partials/_form_field.html" with field=form.participant is_select=True %}
+                {% include "geomonitoring/partials/_form_field.html" with field=form.unit is_select=True %}
                 {% include "geomonitoring/partials/_form_field.html" with field=form.producer_name %}
                 {% include "geomonitoring/partials/_form_field.html" with field=form.state_registration %}
                 {% include "geomonitoring/partials/_form_field.html" with field=form.car_code %}

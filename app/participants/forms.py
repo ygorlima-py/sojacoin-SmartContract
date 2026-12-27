@@ -7,7 +7,11 @@ from typing import Any
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from companies.models import Unit
+from companies.models import CompanyMembership, Unit
+from companies.rules.permissions import (
+    effective_visibility_scope,
+    get_accessible_units,
+)
 from utils.identifiers import (
     format_postal_code_display,
     format_tax_document_display,
@@ -78,6 +82,14 @@ class ParticipantForm(forms.ModelForm):
         required=False,
         widget=forms.EmailInput(attrs={"autocomplete": "email"}),
     )
+    units = forms.ModelMultipleChoiceField(
+        label=_("Filiais / Unidades atendidas"),
+        queryset=Unit.objects.none(),
+        required=False,
+        widget=forms.CheckboxSelectMultiple(
+            attrs={"class": "h-4 w-4 rounded border-[#D7DDD4] accent-[#1E6B3C]"}
+        ),
+    )
 
     class Meta:
         model = Participant
@@ -119,22 +131,51 @@ class ParticipantForm(forms.ModelForm):
             "notes": forms.Textarea(attrs={"rows": 3}),
         }
 
-    def __init__(self, *args: Any, company_id: int, **kwargs: Any) -> None:
-        """Apply consistent styling, placeholders, and company duplicate checks."""
+    def __init__(
+        self,
+        *args: Any,
+        company_id: int,
+        membership: CompanyMembership | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Apply consistent styling, placeholders, and company/branch unit scoping."""
 
         super().__init__(*args, **kwargs)
         self.company_id = company_id
+        self.membership = membership
+
+        if membership is not None:
+            accessible_units = get_accessible_units(membership, active_only=True)
+        else:
+            accessible_units = Unit.objects.filter(
+                company_id=company_id, active=True
+            ).order_by("name", "pk")
+        self.fields["units"].queryset = accessible_units
 
         if not self.is_bound and self.instance.pk:
             if self.instance.document:
                 self.initial["document"] = format_tax_document_display(self.instance.document)
             if self.instance.postal_code:
                 self.initial["postal_code"] = format_postal_code_display(self.instance.postal_code)
+            allowed_pks = set(accessible_units.values_list("pk", flat=True))
+            self.initial["units"] = [
+                pk
+                for pk in self.instance.units.values_list("pk", flat=True)
+                if pk in allowed_pks
+            ]
+        elif (
+            not self.is_bound
+            and membership is not None
+            and effective_visibility_scope(membership) != CompanyMembership.VisibilityScope.ALL_UNITS
+        ):
+            self.initial["units"] = list(accessible_units.values_list("pk", flat=True))
 
         if not self.instance.pk:
             self.fields.pop("active", None)
 
         for field_name, field in self.fields.items():
+            if field_name == "units":
+                continue
             if field_name == "active":
                 field.widget.attrs["class"] = (
                     "h-4 w-4 rounded border-[#D7DDD4] text-[#1E6B3C] focus:ring-[#1E6B3C]"

@@ -7,13 +7,14 @@ from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth.models import AbstractBaseUser
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from web3 import Web3
 
+from companies.rules.permissions import can_membership_see_participant
 from companies.rules.role_access import require_receiving_access
 from participants.models import Participant
 
@@ -123,6 +124,8 @@ def save_complete_receipt(
         raise ValidationError(
             {"participant": "Selecione um participante pertencente a esta empresa."}
         )
+    if not can_membership_see_participant(_membership, participant):
+        raise PermissionDenied("Você não tem acesso ao participante informado.")
 
     crop_year_to_bytes32(crop_year)
     if not INVOICE_ACCESS_KEY_RE.fullmatch(invoice_access_key.strip()):

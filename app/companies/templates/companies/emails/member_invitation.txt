@@ -3,11 +3,8 @@
 {% blocktranslate with inviter=inviter_name company=company_name %}{{ inviter }} convidou você para acessar {{ company }} no SojaCoin.{% endblocktranslate %}
 
 {% translate "E-mail" %}: {{ recipient_email }}
-{% translate "Funções incluídas" %}: {{ role_names|join:", " }}
-
-{% if unit_accesses %}{% translate "Acessos iniciais por unidade" %}:
-{% for access in unit_accesses %}- {{ access.unit_name }}: {{ access.permissions|join:", " }}
-{% endfor %}{% else %}{% translate "Nenhum acesso a unidade foi selecionado neste convite." %}{% endif %}
+{% translate "O que você poderá ver" %}: {{ visibility_label }}{% if unit_names %} ({{ unit_names|join:", " }}){% endif %}
+{% if action_labels %}{% translate "O que você poderá fazer" %}: {{ action_labels|join:", " }}{% endif %}
 
 {% translate "Link individual do convite" %}: {{ invitation_url }}
 {% blocktranslate with expiry=expires_at|date:"d/m/Y H:i" %}Validade até {{ expiry }}.{% endblocktranslate %}

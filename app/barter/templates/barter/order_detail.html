@@ -244,7 +244,7 @@
         </div>
     </div>
 
-    {% if can_edit_order or not cancel_block_reason %}
+    {% if can_edit_order or can_manage_orders and not cancel_block_reason %}
         <div class="flex flex-wrap items-center justify-end gap-2.5">
             {% if can_edit_order %}
                 <a href="{% url 'barter:order_edit' company_id=company.pk order_id=order.pk %}" class="inline-flex items-center gap-1.5 rounded-lg border border-[#D4DDD6] bg-white px-3.5 py-2 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
@@ -252,7 +252,7 @@
                     <span>Editar pedido</span>
                 </a>
             {% endif %}
-            {% if not cancel_block_reason %}
+            {% if can_manage_orders and not cancel_block_reason %}
                 <button type="button" id="open-cancel-order-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3.5 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-50">
                     <i class="fa-solid fa-ban" aria-hidden="true"></i>
                     <span>Cancelar pedido</span>

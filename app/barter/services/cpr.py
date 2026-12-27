@@ -18,30 +18,35 @@ from barter.models import (
     TradingContract,
     kg_to_bags,
 )
-from companies.models import Company
+from companies.models import Company, CompanyMembership
+from companies.rules.permissions import visible_queryset_for_membership
 
 
 def filter_company_cprs(
     company: Company,
     *,
+    membership: CompanyMembership | None = None,
     q: str = "",
     status: str = "",
     registration_status: str = "",
     modality: str = "",
     crop_year: str = "",
 ) -> QuerySet[CPR]:
-    """Return company-scoped CPRs filtered by search text, statuses, modality, and crop year."""
+    """Return company-scoped CPRs filtered by visibility, search text, statuses, and crop year."""
 
     qs = (
         CPR.objects.filter(company=company)
         .select_related(
             "participant",
+            "unit",
             "delivery_unit",
             "delivery_warehouse__trading_company",
         )
         .prefetch_related("orders", "documents")
         .order_by("priority", "due_date", "pk")
     )
+    if membership is not None:
+        qs = visible_queryset_for_membership(qs, membership)
     q_clean = q.strip()
     if q_clean:
         qs = qs.filter(
@@ -62,10 +67,17 @@ def filter_company_cprs(
     return qs
 
 
-def get_cpr_list_kpis(company: Company) -> dict[str, Any]:
+def get_cpr_list_kpis(
+    company: Company,
+    *,
+    membership: CompanyMembership | None = None,
+) -> dict[str, Any]:
     """Compute aggregate KPI totals, registration alerts, and distinct crop years for CPRs."""
 
-    all_cprs = CPR.objects.filter(company=company).exclude(status=CPR.Status.CANCELED)
+    scoped_cprs = CPR.objects.filter(company=company)
+    if membership is not None:
+        scoped_cprs = visible_queryset_for_membership(scoped_cprs, membership)
+    all_cprs = scoped_cprs.exclude(status=CPR.Status.CANCELED)
     agg = all_cprs.aggregate(
         initial_kg=Sum("initial_kg"),
         settled_kg=Sum("settled_kg"),
@@ -81,7 +93,7 @@ def get_cpr_list_kpis(company: Company) -> dict[str, Any]:
         .count()
     )
     crop_years = list(
-        CPR.objects.filter(company=company)
+        scoped_cprs
         .values_list("crop_year", flat=True)
         .distinct()
         .order_by("-crop_year")
@@ -99,30 +111,36 @@ def get_cpr_list_kpis(company: Company) -> dict[str, Any]:
     }
 
 
-def get_cpr_initial_order(company: Company, raw_order_id: Any) -> BarterOrder | None:
+def get_cpr_initial_order(
+    company: Company,
+    raw_order_id: Any,
+    *,
+    membership: CompanyMembership | None = None,
+) -> BarterOrder | None:
     """Resolve an optional company-scoped BarterOrder ID for CPR form prefill."""
 
     if not raw_order_id or not str(raw_order_id).isdigit():
         return None
-    return (
-        BarterOrder.objects.filter(pk=int(raw_order_id), company=company)
-        .select_related("participant", "delivery_unit")
-        .first()
-    )
+    qs = BarterOrder.objects.filter(pk=int(raw_order_id), company=company)
+    if membership is not None:
+        qs = visible_queryset_for_membership(qs, membership)
+    return qs.select_related("participant", "delivery_unit").first()
 
 
 def get_cpr_initial_contract(
-    company: Company, raw_contract_id: Any
+    company: Company,
+    raw_contract_id: Any,
+    *,
+    membership: CompanyMembership | None = None,
 ) -> TradingContract | None:
     """Resolve an optional company-scoped TradingContract ID for CPR form prefill."""
 
     if not raw_contract_id or not str(raw_contract_id).isdigit():
         return None
-    return (
-        TradingContract.objects.filter(pk=int(raw_contract_id), company=company)
-        .select_related("participant", "warehouse")
-        .first()
-    )
+    qs = TradingContract.objects.filter(pk=int(raw_contract_id), company=company)
+    if membership is not None:
+        qs = visible_queryset_for_membership(qs, membership)
+    return qs.select_related("participant", "warehouse").first()
 
 
 def resolve_order_cpr_defaults(
@@ -174,7 +192,11 @@ def resolve_order_cpr_defaults(
     }
 
 
-def build_cpr_order_metadata_map(company: Company) -> dict[str, dict[str, Any]]:
+def build_cpr_order_metadata_map(
+    company: Company,
+    *,
+    membership: CompanyMembership | None = None,
+) -> dict[str, dict[str, Any]]:
     """Build per-order inheritance metadata for CPR create/edit client-side autofill."""
 
     orders_qs = (
@@ -184,6 +206,8 @@ def build_cpr_order_metadata_map(company: Company) -> dict[str, dict[str, Any]]:
         .prefetch_related("trading_allocations__trading_contract__warehouse")
         .order_by("-created_at", "-pk")
     )
+    if membership is not None:
+        orders_qs = visible_queryset_for_membership(orders_qs, membership)
     return {
         str(order.pk): resolve_order_cpr_defaults(order)
         for order in orders_qs

@@ -21,17 +21,26 @@ from barter.services import (
 )
 from barter.views.common import (
     DELIVERY_DOC_CONTENT_TYPES,
+    BarterPermissionMixin,
     attach_validation_errors,
     htmx_contract_redirect,
     stream_private_document,
 )
 from companies.rules.company_access import ActiveCompanyRequiredMixin
+from companies.rules.permissions import visible_queryset_for_membership
 
 
 def _get_contract_and_delivery(
-    company: Any, contract_id: int, delivery_id: int
+    company: Any,
+    contract_id: int,
+    delivery_id: int,
+    *,
+    membership: Any = None,
 ) -> tuple[TradingContract, TradingDelivery]:
-    contract = get_object_or_404(TradingContract, pk=contract_id, company=company)
+    contract_qs = TradingContract.objects.filter(company=company)
+    if membership is not None:
+        contract_qs = visible_queryset_for_membership(contract_qs, membership)
+    contract = get_object_or_404(contract_qs, pk=contract_id)
     delivery = get_object_or_404(
         TradingDelivery.objects.select_related("farm_property"),
         pk=delivery_id,
@@ -83,11 +92,12 @@ class TradingDeliveryDetailView(ActiveCompanyRequiredMixin, View):
         delivery_id: int,
     ) -> HttpResponse:
         contract, delivery = _get_contract_and_delivery(
-            self.company, contract_id, delivery_id
+            self.company, contract_id, delivery_id, membership=self.membership
         )
         delivery_form = TradingDeliveryForm(
             instance=delivery,
             trading_contract=contract,
+            membership=self.membership,
             read_only=True,
             auto_id="id_delivery_view_%s",
         )
@@ -101,8 +111,11 @@ class TradingDeliveryDetailView(ActiveCompanyRequiredMixin, View):
         )
 
 
-class TradingDeliveryUpdateView(ActiveCompanyRequiredMixin, View):
+class TradingDeliveryUpdateView(BarterPermissionMixin, View):
     """Switch delivery modal to edit mode on GET and persist updates via HTMX POST."""
+
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def get(
         self,
@@ -112,12 +125,13 @@ class TradingDeliveryUpdateView(ActiveCompanyRequiredMixin, View):
         delivery_id: int,
     ) -> HttpResponse:
         contract, delivery = _get_contract_and_delivery(
-            self.company, contract_id, delivery_id
+            self.company, contract_id, delivery_id, membership=self.membership
         )
         can_edit = contract.status != TradingContract.Status.CANCELED
         delivery_form = TradingDeliveryForm(
             instance=delivery,
             trading_contract=contract,
+            membership=self.membership,
             read_only=not can_edit,
             auto_id="id_delivery_edit_%s" if can_edit else "id_delivery_view_%s",
         )
@@ -138,13 +152,14 @@ class TradingDeliveryUpdateView(ActiveCompanyRequiredMixin, View):
         delivery_id: int,
     ) -> HttpResponse:
         contract, delivery = _get_contract_and_delivery(
-            self.company, contract_id, delivery_id
+            self.company, contract_id, delivery_id, membership=self.membership
         )
         delivery_form = TradingDeliveryForm(
             request.POST,
             request.FILES,
             instance=delivery,
             trading_contract=contract,
+            membership=self.membership,
             auto_id="id_delivery_edit_%s",
         )
         if delivery_form.is_valid():
@@ -178,8 +193,11 @@ class TradingDeliveryUpdateView(ActiveCompanyRequiredMixin, View):
         )
 
 
-class TradingDeliveryDeleteView(ActiveCompanyRequiredMixin, View):
+class TradingDeliveryDeleteView(BarterPermissionMixin, View):
     """Render HTMX confirmation modal on GET and delete TradingDelivery on POST."""
+
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def _render_confirm(
         self,
@@ -209,7 +227,7 @@ class TradingDeliveryDeleteView(ActiveCompanyRequiredMixin, View):
         delivery_id: int,
     ) -> HttpResponse:
         contract, delivery = _get_contract_and_delivery(
-            self.company, contract_id, delivery_id
+            self.company, contract_id, delivery_id, membership=self.membership
         )
         return self._render_confirm(request, contract=contract, delivery=delivery)
 
@@ -221,7 +239,7 @@ class TradingDeliveryDeleteView(ActiveCompanyRequiredMixin, View):
         delivery_id: int,
     ) -> HttpResponse:
         contract, delivery = _get_contract_and_delivery(
-            self.company, contract_id, delivery_id
+            self.company, contract_id, delivery_id, membership=self.membership
         )
         try:
             delete_trading_delivery(delivery=delivery)
@@ -251,11 +269,8 @@ class TradingDeliveryDocumentView(ActiveCompanyRequiredMixin, View):
         delivery_id: int,
         doc_kind: str,
     ) -> FileResponse:
-        contract = get_object_or_404(
-            TradingContract, pk=contract_id, company=self.company
-        )
-        delivery = get_object_or_404(
-            TradingDelivery, pk=delivery_id, trading_contract=contract
+        contract, delivery = _get_contract_and_delivery(
+            self.company, contract_id, delivery_id, membership=self.membership
         )
         if doc_kind == "proof":
             file_field = delivery.romaneio_document

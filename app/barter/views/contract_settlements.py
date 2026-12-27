@@ -21,17 +21,26 @@ from barter.services import (
 )
 from barter.views.common import (
     ORDER_DOC_CONTENT_TYPES,
+    BarterPermissionMixin,
     attach_validation_errors,
     htmx_contract_redirect,
     stream_private_document,
 )
 from companies.rules.company_access import ActiveCompanyRequiredMixin
+from companies.rules.permissions import visible_queryset_for_membership
 
 
 def _get_contract_and_settlement(
-    company: Any, contract_id: int, settlement_id: int
+    company: Any,
+    contract_id: int,
+    settlement_id: int,
+    *,
+    membership: Any = None,
 ) -> tuple[TradingContract, TradingSettlement]:
-    contract = get_object_or_404(TradingContract, pk=contract_id, company=company)
+    contract_qs = TradingContract.objects.filter(company=company)
+    if membership is not None:
+        contract_qs = visible_queryset_for_membership(contract_qs, membership)
+    contract = get_object_or_404(contract_qs, pk=contract_id)
     settlement = get_object_or_404(
         TradingSettlement.objects.prefetch_related("deliveries"),
         pk=settlement_id,
@@ -77,11 +86,8 @@ class TradingSettlementDocumentView(ActiveCompanyRequiredMixin, View):
         contract_id: int,
         settlement_id: int,
     ) -> FileResponse:
-        contract = get_object_or_404(
-            TradingContract, pk=contract_id, company=self.company
-        )
-        settlement = get_object_or_404(
-            TradingSettlement, pk=settlement_id, trading_contract=contract
+        contract, settlement = _get_contract_and_settlement(
+            self.company, contract_id, settlement_id, membership=self.membership
         )
         return stream_private_document(
             settlement.payment_proof,
@@ -103,7 +109,7 @@ class TradingSettlementDetailView(ActiveCompanyRequiredMixin, View):
         settlement_id: int,
     ) -> HttpResponse:
         contract, settlement = _get_contract_and_settlement(
-            self.company, contract_id, settlement_id
+            self.company, contract_id, settlement_id, membership=self.membership
         )
         settlement_form = TradingSettlementForm(
             instance=settlement,
@@ -121,8 +127,11 @@ class TradingSettlementDetailView(ActiveCompanyRequiredMixin, View):
         )
 
 
-class TradingSettlementUpdateView(ActiveCompanyRequiredMixin, View):
+class TradingSettlementUpdateView(BarterPermissionMixin, View):
     """Switch settlement modal to edit mode on GET and persist updates via HTMX POST."""
+
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def get(
         self,
@@ -132,7 +141,7 @@ class TradingSettlementUpdateView(ActiveCompanyRequiredMixin, View):
         settlement_id: int,
     ) -> HttpResponse:
         contract, settlement = _get_contract_and_settlement(
-            self.company, contract_id, settlement_id
+            self.company, contract_id, settlement_id, membership=self.membership
         )
         can_edit = contract.status != TradingContract.Status.CANCELED
         settlement_form = TradingSettlementForm(
@@ -158,7 +167,7 @@ class TradingSettlementUpdateView(ActiveCompanyRequiredMixin, View):
         settlement_id: int,
     ) -> HttpResponse:
         contract, settlement = _get_contract_and_settlement(
-            self.company, contract_id, settlement_id
+            self.company, contract_id, settlement_id, membership=self.membership
         )
         settlement_form = TradingSettlementForm(
             request.POST,
@@ -197,8 +206,11 @@ class TradingSettlementUpdateView(ActiveCompanyRequiredMixin, View):
         )
 
 
-class TradingSettlementDeleteView(ActiveCompanyRequiredMixin, View):
+class TradingSettlementDeleteView(BarterPermissionMixin, View):
     """Render HTMX confirmation modal on GET and delete TradingSettlement on POST."""
+
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def _render_confirm(
         self,
@@ -228,7 +240,7 @@ class TradingSettlementDeleteView(ActiveCompanyRequiredMixin, View):
         settlement_id: int,
     ) -> HttpResponse:
         contract, settlement = _get_contract_and_settlement(
-            self.company, contract_id, settlement_id
+            self.company, contract_id, settlement_id, membership=self.membership
         )
         return self._render_confirm(request, contract=contract, settlement=settlement)
 
@@ -240,7 +252,7 @@ class TradingSettlementDeleteView(ActiveCompanyRequiredMixin, View):
         settlement_id: int,
     ) -> HttpResponse:
         contract, settlement = _get_contract_and_settlement(
-            self.company, contract_id, settlement_id
+            self.company, contract_id, settlement_id, membership=self.membership
         )
         try:
             delete_trading_settlement(settlement=settlement)

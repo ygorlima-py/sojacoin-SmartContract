@@ -62,6 +62,8 @@ class ParticipantRegistrationTests(TestCase):
             company=cls.company,
             user=cls.registrar,
             active=True,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            can_manage_producers=True,
         )
         MembershipRole.objects.create(
             membership=registrar_membership,
@@ -73,11 +75,14 @@ class ParticipantRegistrationTests(TestCase):
             company=cls.company,
             user=cls.viewer,
             active=True,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
         )
         other_membership = CompanyMembership.objects.create(
             company=cls.other_company,
             user=cls.outsider,
             active=True,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            can_manage_producers=True,
         )
         MembershipRole.objects.create(
             membership=other_membership,

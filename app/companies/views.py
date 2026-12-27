@@ -42,6 +42,7 @@ from .forms import (
     CompanyForm,
     CompanyInvitationAcceptanceForm,
     CompanyInvitationForm,
+    MemberPermissionsForm,
     MembershipRoleForm,
     UnitAccessForm,
     UnitForm,
@@ -61,6 +62,10 @@ from .rules.company_access import (
     CompanyAdministratorRequiredMixin,
     has_administrator_role,
 )
+from .rules.permissions import (
+    summarize_invitation_permissions,
+    summarize_membership_permissions,
+)
 from .rules.role_access import require_administrator_access, require_role_grant_access
 from .navigation import (
     get_active_company_memberships,
@@ -73,6 +78,7 @@ from .services.access_history import (
     grant_membership_role,
     revoke_membership_role,
     set_unit_access,
+    update_member_permissions,
 )
 from .services.invitations import create_and_send_company_invitation, resend_company_invitation
 from .services.invitation_acceptance import (
@@ -227,16 +233,23 @@ class MemberListView(CompanyAccessMixin, ListView):
                     "roles",
                     queryset=MembershipRole.objects.filter(active=True),
                     to_attr="active_roles",
-                )
+                ),
+                Prefetch(
+                    "unit_accesses",
+                    queryset=UnitAccess.objects.filter(active=True).select_related("unit"),
+                    to_attr="active_unit_accesses",
+                ),
             )
             .order_by("user__username")
         )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Expose the administrator-only add-member action state."""
+        """Expose the administrator-only add-member action state and plain summaries."""
 
         context = super().get_context_data(**kwargs)
         context["can_manage_team"] = has_administrator_role(self.membership)
+        for member in context["members"]:
+            member.permission_summary = summarize_membership_permissions(member)
         return context
 
 
@@ -280,8 +293,10 @@ class MemberCreateView(CompanyAdministratorRequiredMixin, FormView):
             create_and_send_company_invitation(
                 company=self.company,
                 email=form.cleaned_data["email"],
-                company_roles=form.get_company_roles(),
-                unit_permissions=form.get_unit_permissions(),
+                visibility_scope=form.cleaned_data["visibility_scope"],
+                is_admin=bool(form.cleaned_data.get("is_admin", False)),
+                unit_ids=form.get_unit_ids(),
+                module_permissions=form.get_module_permissions_dict(),
                 actor=self.request.user,
                 site_base_url=self.request.build_absolute_uri("/"),
             )
@@ -453,6 +468,7 @@ class CompanyInvitationAcceptView(View):
             context["unit_accesses"] = list(
                 invitation.unit_accesses.select_related("unit").all()
             )
+            context["invitation_summary"] = summarize_invitation_permissions(invitation)
             context["matching_account"] = find_account_by_email(invitation.email)
             matching_account = context["matching_account"]
             if matching_account is not None:
@@ -528,7 +544,7 @@ def _add_validation_errors(
 
 
 class MemberDetailView(CompanyAccessMixin, DetailView):
-    """Display a membership belonging to the selected company."""
+    """Display and edit a membership's 2-question permissions inside the selected company."""
 
     model = CompanyMembership
     template_name = "companies/member_detail.html"
@@ -554,84 +570,57 @@ class MemberDetailView(CompanyAccessMixin, DetailView):
             )
         )
 
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """Persist updated 2-question permissions when edited by an administrator."""
+
+        self.object = self.get_object()
+        require_administrator_access(request.user, self.company.pk)
+        if not self.object.active:
+            raise PermissionDenied("O vínculo do membro está inativo.")
+
+        form = MemberPermissionsForm(
+            request.POST,
+            membership=self.object,
+            actor=request.user,
+        )
+        if form.is_valid():
+            try:
+                update_member_permissions(
+                    membership=self.object,
+                    actor=request.user,
+                    visibility_scope=form.cleaned_data["visibility_scope"],
+                    is_admin=bool(form.cleaned_data.get("is_admin", False)),
+                    unit_ids=form.get_unit_ids(),
+                    **form.get_module_permissions_dict(),
+                )
+            except ValidationError as error:
+                for message in error.messages:
+                    form.add_error(None, message)
+            else:
+                messages.success(request, _("Permissões do membro atualizadas com sucesso."))
+                return HttpResponseRedirect(
+                    reverse(
+                        "companies:member_detail",
+                        kwargs={"company_id": self.company.pk, "membership_id": self.object.pk},
+                    )
+                )
+
+        return self.render_to_response(self.get_context_data(form=form))
+
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Expose role-management actions only to company administrators."""
+        """Expose unified permissions form for administrators and clear summary for everyone."""
 
         context = super().get_context_data(**kwargs)
-        can_manage_roles = has_administrator_role(self.membership)
-        context["can_manage_roles"] = can_manage_roles
-        context["can_grant_roles"] = (
-            can_manage_roles
-            and self.object.active
-            and self.object.user_id != self.request.user.pk
-        )
-        grants = {
-            access.unit_id: access
-            for access in UnitAccess.objects.filter(
+        can_manage_team = has_administrator_role(self.membership)
+        can_edit_permissions = can_manage_team and self.object.active
+        context["can_manage_team"] = can_manage_team
+        context["can_edit_permissions"] = can_edit_permissions
+        context["permission_summary"] = summarize_membership_permissions(self.object)
+        if can_edit_permissions:
+            context["form"] = kwargs.get("form") or MemberPermissionsForm(
                 membership=self.object,
-            ).select_related("unit")
-        }
-        wallet_perms_by_unit: dict[int, list[UnitWalletPermission]] = {}
-        for perm in (
-            UnitWalletPermission.objects.filter(
-                membership=self.object,
-                sync_status=UnitWalletPermission.SyncStatus.CONFIRMED,
-                permission_mask__gt=0,
-                unit__company=self.company,
+                actor=self.request.user,
             )
-            .order_by("unit_id", "pk")
-        ):
-            wallet_perms_by_unit.setdefault(perm.unit_id, []).append(perm)
-
-        active_role_codes = {role.role for role in self.object.active_roles}
-        role_access_requirements = [
-            (
-                MembershipRole.Role.RECEIVING,
-                "can_receive",
-                _("Recebimento"),
-            ),
-            (
-                MembershipRole.Role.ISSUANCE,
-                "can_issue",
-                _("Emissão"),
-            ),
-            (
-                MembershipRole.Role.AUDITOR,
-                "can_audit",
-                _("Auditoria"),
-            ),
-            (
-                MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
-                "can_authorize_withdrawal",
-                _("Autorizar retiradas"),
-            ),
-            (
-                MembershipRole.Role.WITHDRAWAL_COMPLETER,
-                "can_complete_withdrawal",
-                _("Concluir retiradas"),
-            ),
-        ]
-
-        unit_access_rows = []
-        for unit in self.company.units.all().order_by("name"):
-            access = grants.get(unit.pk)
-            missing_unit_flags = []
-            for role_code, field_name, label in role_access_requirements:
-                if role_code in active_role_codes and (
-                    access is None or not access.active or not getattr(access, field_name, False)
-                ):
-                    missing_unit_flags.append(label)
-            unit_access_rows.append(
-                {
-                    "unit": unit,
-                    "access": access,
-                    "wallet_permissions": wallet_perms_by_unit.get(unit.pk, []),
-                    "missing_unit_flags": missing_unit_flags,
-                }
-            )
-
-        context["can_manage_unit_access"] = can_manage_roles and self.object.active
-        context["unit_access_rows"] = unit_access_rows
         return context
 
 
@@ -989,29 +978,64 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
         details: list[dict[str, str]] = []
 
         if change.action == AccessChange.Action.UNIT_ACCESS_UPDATED:
-            if current.get("active") is False:
-                action_label = _("Acesso à unidade revogado")
-
-            elif not previous:
-                action_label = _("Acesso à unidade criado")
-
-            elif previous.get("active") is False:
-                action_label = _("Acesso à unidade reativado")
-
-            for field, label in self.PERMISSION_LABELS.items():
+            if "visibility_scope" in current:
+                action_label = _("Permissões do membro atualizadas")
+                scope_labels = dict(CompanyMembership.VisibilityScope.choices)
+                if "visibility_scope" in current:
+                    old_scope = previous.get("visibility_scope")
+                    new_scope = current.get("visibility_scope")
+                    if old_scope != new_scope or not previous:
+                        details.append(
+                            {
+                                "label": _("Visibilidade"),
+                                "before": str(scope_labels.get(old_scope, "")) if old_scope else "",
+                                "after": str(scope_labels.get(new_scope, new_scope)),
+                            }
+                        )
+                module_labels = {
+                    "can_manage_producers": _("Cadastrar e editar produtores"),
+                    "can_manage_orders": _("Fazer pedidos"),
+                    "can_manage_cprs": _("Fazer CPR"),
+                    "can_manage_contracts": _("Fazer contratos com trading"),
+                    "can_receive_grains": _("Receber grãos no armazém"),
+                }
+                for field, label in module_labels.items():
+                    if field in current:
+                        old_val = previous.get(field)
+                        new_val = current[field]
+                        if field in previous and old_val == new_val:
+                            continue
+                        details.append(
+                            {
+                                "label": str(label),
+                                "before": self._permission_text(old_val) if field in previous else "",
+                                "after": self._permission_text(new_val),
+                            }
+                        )
+            else:
                 if current.get("active") is False:
-                    if field in previous:
-                        details.append({"label": label, "after": self._permission_text(previous[field]), "before": ""})
+                    action_label = _("Acesso à unidade revogado")
 
-                elif field in current:
-                    old = previous.get(field)
-                    new = current[field]
+                elif not previous:
+                    action_label = _("Acesso à unidade criado")
 
-                    if previous.get("active") is True and field in previous and old == new:
-                        continue
+                elif previous.get("active") is False:
+                    action_label = _("Acesso à unidade reativado")
 
-                    before = self._permission_text(old) if previous.get("active") is True and field in previous else ""
-                    details.append({"label": label, "before": before, "after": self._permission_text(new)})
+                for field, label in self.PERMISSION_LABELS.items():
+                    if current.get("active") is False:
+                        if field in previous:
+                            details.append({"label": label, "after": self._permission_text(previous[field]), "before": ""})
+
+                    elif field in current:
+                        old = previous.get(field)
+                        new = current[field]
+
+                        if previous.get("active") is True and field in previous and old == new:
+                            continue
+
+                        before = self._permission_text(old) if previous.get("active") is True and field in previous else ""
+                        details.append({"label": label, "before": before, "after": self._permission_text(new)})
 
         elif change.action in {AccessChange.Action.ROLE_GRANTED, AccessChange.Action.ROLE_REVOKED}:
             role = current.get("role", previous.get("role"))

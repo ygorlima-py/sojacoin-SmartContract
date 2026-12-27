@@ -1,0 +1,92 @@
+{% load i18n %}
+
+<div class="space-y-6">
+    {# Pergunta 1: O que essa pessoa pode VER? #}
+    <fieldset class="space-y-3">
+        <legend class="text-[13.5px] font-semibold text-[#17211A]">
+            {% translate "1. O que essa pessoa pode VER?" %}
+            <span class="ml-1 text-[11.5px] font-normal text-[#657268]">{% translate "(escolha 1)" %}</span>
+        </legend>
+
+        <div class="space-y-2.5">
+            {% for option in form.get_visibility_option_rows %}
+                <div class="rounded-[10px] border border-[#E2E5DE] bg-white transition duration-150 has-[:checked]:border-[#1E6B3C] has-[:checked]:bg-[#F7FAF7]">
+                    <label for="{{ option.widget.id_for_label }}" class="flex cursor-pointer items-start gap-3 p-3.5">
+                        <span class="mt-0.5 shrink-0">{{ option.widget.tag }}</span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block text-[13px] font-semibold text-[#17211A]">{{ option.label }}</span>
+                            <span class="mt-0.5 block text-[11.5px] leading-4 text-[#657268]">{{ option.description }}</span>
+                        </span>
+                    </label>
+
+                    {% if option.value == "all_units" %}
+                        <div data-admin-option class="border-t border-[#ECEFEA] px-3.5 py-2.5 pl-10">
+                            <label for="{{ form.is_admin.id_for_label }}" class="flex cursor-pointer items-start gap-2.5 text-[12.5px] text-[#17211A]">
+                                <span class="mt-0.5 shrink-0">{{ form.is_admin }}</span>
+                                <span>
+                                    <span class="font-medium">{{ form.is_admin.label }}</span>
+                                    {% if form.is_self_admin %}
+                                        <span class="mt-0.5 block text-[11px] text-[#657268]">{% translate "Você não pode remover seu próprio acesso de administrador." %}</span>
+                                    {% endif %}
+                                </span>
+                            </label>
+                            {% for error in form.is_admin.errors %}<p class="mt-1 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            {% endfor %}
+        </div>
+        {% for error in form.visibility_scope.errors %}<p class="text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+
+        {# Seletor de unidades quando "Só das unidades marcadas" ou "Só o que ela mesma cadastrar" #}
+        <div data-units-picker class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] p-4">
+            <div class="mb-2.5">
+                <p class="text-[12.5px] font-semibold text-[#17211A]">{% translate "Em quais unidades?" %}</p>
+                <p class="mt-0.5 text-[11px] text-[#657268]">
+                    {% translate "Se marcou 'Só o que ela mesma cadastrar', escolha em qual unidade ela trabalha para os lançamentos entrarem na filial certa." %}
+                </p>
+            </div>
+
+            {% if form.fields.units.queryset.exists %}
+                <div class="grid gap-2 sm:grid-cols-2">
+                    {% for unit_choice in form.units %}
+                        <label for="{{ unit_choice.id_for_label }}" class="flex cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#E2E5DE] bg-white px-3 py-2 text-[12.5px] text-[#17211A] transition hover:border-[#CBD6CC] has-[:checked]:border-[#1E6B3C] has-[:checked]:bg-[#F5F9F5]">
+                            {{ unit_choice.tag }}
+                            <span class="min-w-0 flex-1 truncate font-medium">{{ unit_choice.choice_label }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+            {% else %}
+                <p class="text-[12px] text-[#657268]">{% translate "Nenhuma unidade ativa cadastrada ainda nesta empresa." %}</p>
+            {% endif %}
+            {% for error in form.units.errors %}<p class="mt-2 text-[11px] font-medium text-[#AE3026]">{{ error }}</p>{% endfor %}
+        </div>
+    </fieldset>
+
+    {# Pergunta 2: O que essa pessoa pode FAZER? #}
+    <fieldset class="space-y-3 border-t border-[#ECEFEA] pt-5">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <legend class="text-[13.5px] font-semibold text-[#17211A]">
+                {% translate "2. O que essa pessoa pode FAZER?" %}
+                <span class="ml-1 text-[11.5px] font-normal text-[#657268]">{% translate "(só marcar as caixinhas)" %}</span>
+            </legend>
+            <span data-admin-actions-hint class="hidden rounded-full border border-[#CBD6CC] bg-[#F5F9F5] px-2.5 py-0.5 text-[11px] font-medium text-[#1E6B3C]">
+                {% translate "Tudo liberado para administrador" %}
+            </span>
+        </div>
+
+        <div class="grid gap-2 sm:grid-cols-2">
+            {% for action in form.get_action_option_rows %}
+                <label data-action-checkbox for="{{ action.field.id_for_label }}" class="flex cursor-pointer items-center gap-2.5 rounded-[8px] border border-[#E2E5DE] bg-white px-3.5 py-2.5 text-[12.5px] text-[#17211A] transition hover:border-[#CBD6CC] has-[:checked]:border-[#1E6B3C] has-[:checked]:bg-[#F7FAF7]">
+                    {{ action.field }}
+                    <span class="font-medium">{{ action.label }}</span>
+                </label>
+            {% endfor %}
+        </div>
+
+        <div class="rounded-[8px] border border-[#E2E5DE] bg-[#F9FAF7] px-3.5 py-2.5 text-[12px] text-[#465349]">
+            <span class="font-semibold text-[#17211A]">{% translate "Fazendas e talhões:" %}</span>
+            {% translate "Já vem liberado para toda a equipe cadastrar fazendas, desenhar talhões e acompanhar satélite — mostrando só o que a pessoa pode ver no item 1." %}
+        </div>
+    </fieldset>
+</div>

@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils.translation import gettext as _
 from django.views import View
 
+from companies.rules.permissions import visible_participants_for_membership
 from geomonitoring.exceptions import FarmPropertyError, GeomonitoringError
 from geomonitoring.forms import ErpFarmPropertyForm
 from geomonitoring.services import (
@@ -39,7 +40,9 @@ class ErpMonitoringDashboardView(ErpGeomonitoringContextMixin, View):
             search_query=search_query,
             participant_id=participant_id,
         )
-        company_participants = Participant.objects.filter(company=self.company).order_by("name")
+        company_participants = visible_participants_for_membership(
+            self.monitoring_context.membership
+        ).order_by("name")
 
         context = self.get_context_data(
             dashboard=dashboard,
@@ -58,7 +61,9 @@ class ErpFarmCreateView(ErpGeomonitoringContextMixin, View):
         raw_id = request.GET.get("participant", "").strip()
         if not raw_id.isdigit():
             return None
-        return Participant.objects.filter(company=self.company, pk=int(raw_id)).first()
+        return visible_participants_for_membership(
+            self.monitoring_context.membership
+        ).filter(pk=int(raw_id)).first()
 
     def get(self, request: HttpRequest, company_id: int) -> HttpResponse:
         preselected = self._get_preselected_participant(request)
@@ -66,20 +71,30 @@ class ErpFarmCreateView(ErpGeomonitoringContextMixin, View):
         if preselected is not None:
             initial["participant"] = preselected.pk
 
-        form = ErpFarmPropertyForm(company=self.company, initial=initial)
+        form = ErpFarmPropertyForm(
+            company=self.company,
+            membership=self.monitoring_context.membership,
+            initial=initial,
+        )
         context = self.get_context_data(form=form, farm=None, is_edit=False)
         return render(request, self.template_name, context)
 
     def post(self, request: HttpRequest, company_id: int) -> HttpResponse:
-        form = ErpFarmPropertyForm(request.POST, company=self.company)
+        form = ErpFarmPropertyForm(
+            request.POST,
+            company=self.company,
+            membership=self.monitoring_context.membership,
+        )
         if form.is_valid():
             participant = form.cleaned_data.get("participant")
+            unit = form.cleaned_data.get("unit")
             try:
                 farm = create_farm_property(
                     request.user,
                     form.to_service_input(),
                     company_id=self.company.pk,
                     participant=participant,
+                    unit=unit,
                 )
             except GeomonitoringError as exc:
                 form.add_error(None, exc.message)
@@ -126,6 +141,7 @@ class ErpFarmUpdateView(ErpGeomonitoringContextMixin, View):
         initial = {
             "name": farm.name,
             "participant": farm.participant_id,
+            "unit": farm.unit_id,
             "producer_name": farm.producer_name,
             "state_registration": farm.state_registration,
             "car_code": farm.car_code,
@@ -135,23 +151,33 @@ class ErpFarmUpdateView(ErpGeomonitoringContextMixin, View):
             "latitude": f"{farm.location.y:.6f}" if farm.location is not None else None,
             "longitude": f"{farm.location.x:.6f}" if farm.location is not None else None,
         }
-        form = ErpFarmPropertyForm(company=self.company, initial=initial)
+        form = ErpFarmPropertyForm(
+            company=self.company,
+            membership=self.monitoring_context.membership,
+            initial=initial,
+        )
         context = self.get_context_data(form=form, farm=farm, is_edit=True)
         return render(request, self.template_name, context)
 
     def post(self, request: HttpRequest, company_id: int, farm_id: int) -> HttpResponse:
         detail = get_erp_farm_detail(request.user, self.company, farm_id)
         farm = detail.farm
-        form = ErpFarmPropertyForm(request.POST, company=self.company)
+        form = ErpFarmPropertyForm(
+            request.POST,
+            company=self.company,
+            membership=self.monitoring_context.membership,
+        )
 
         if form.is_valid():
             participant = form.cleaned_data.get("participant")
+            unit = form.cleaned_data.get("unit")
             try:
                 updated = update_farm_property(
                     request.user,
                     farm,
                     form.to_service_input(),
                     participant=participant,
+                    unit=unit,
                 )
             except GeomonitoringError as exc:
                 form.add_error(None, exc.message)

@@ -113,12 +113,15 @@ class ReceiptServiceTestCase(TestCase):
         """Create a participant belonging to the active or given company."""
 
         owner = company or self.company
-        return Participant.objects.create(
+        participant = Participant.objects.create(
             company=owner,
             name=name,
             wallet_address=wallet_address,
             created_by=self.operator,
         )
+        if owner == self.company:
+            participant.units.add(self.unit)
+        return participant
 
     def complete_receipt_kwargs(self, **overrides: object) -> dict[str, object]:
         """Return a valid complete-receipt service input with fresh uploaded files."""

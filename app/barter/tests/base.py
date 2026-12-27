@@ -117,6 +117,12 @@ class BarterViewTestCase(_IsolatedMediaMixin, TestCase):
             company=self.company,
             user=self.user,
             active=True,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            can_manage_producers=True,
+            can_manage_orders=True,
+            can_manage_cprs=True,
+            can_manage_contracts=True,
+            can_receive_grains=True,
         )
         self.other_company = Company.objects.create(
             legal_name="Empresa Terceira Ltda",

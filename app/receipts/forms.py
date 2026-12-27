@@ -10,7 +10,12 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from companies.models import CompanyMembership, Unit, UnitAccess
+from companies.models import CompanyMembership, Unit
+from companies.rules.permissions import (
+    effective_visibility_scope,
+    is_company_admin,
+    visible_participants_for_membership,
+)
 from participants.models import Participant
 
 from .services.documents import (
@@ -181,18 +186,31 @@ class ReceiptCreateForm(forms.Form):
         self.membership = membership
         self.draft_mode = draft_mode
         self.fields["participant"].queryset = (
-            Participant.objects.filter(company_id=company_id)
+            visible_participants_for_membership(membership)
             .order_by("name", "pk")
         )
-        
-        self.fields["unit"].queryset = Unit.objects.filter(
-            company_id=company_id,
-            active=True,
-            is_warehouse=True,
-            access_grants__membership=membership,
-            access_grants__active=True,
-            access_grants__can_receive=True,
-        ).order_by("name", "code")
+
+        if (
+            is_company_admin(membership)
+            or (
+                membership.can_receive_grains
+                and effective_visibility_scope(membership) == CompanyMembership.VisibilityScope.ALL_UNITS
+            )
+        ):
+            self.fields["unit"].queryset = Unit.objects.filter(
+                company_id=company_id,
+                active=True,
+                is_warehouse=True,
+            ).order_by("name", "code")
+        else:
+            self.fields["unit"].queryset = Unit.objects.filter(
+                company_id=company_id,
+                active=True,
+                is_warehouse=True,
+                access_grants__membership=membership,
+                access_grants__active=True,
+                access_grants__can_receive=True,
+            ).order_by("name", "code")
         
         self.fields["weighed_at"].initial = timezone.localtime(timezone.now()).strftime(
             "%Y-%m-%dT%H:%M"

@@ -18,6 +18,13 @@ from blockchain.models import (
     UNIT_REGISTRATION_OPERATION_TYPE,
 )
 from companies.models import Company, CompanyMembership, MembershipRole, Unit, UnitAccess
+from companies.rules.permissions import (
+    effective_visibility_scope,
+    has_module_permission,
+    is_company_admin,
+    visible_participants_for_membership,
+    visible_queryset_for_membership,
+)
 from participants.models import Participant
 from receipts.models import Receipt
 
@@ -148,16 +155,26 @@ def _accessible_units(
     company: Company,
     membership: CompanyMembership,
 ) -> tuple[set[int], set[int]]:
-    """Return unit IDs the member may browse through receiving or issuance.
-
-    Receipt browsing follows the existing receipt pages: an active receiving
-    role plus ``can_receive``, or an active issuance role plus ``can_issue``.
-    Company administrators do not gain operational visibility from their role
-    alone.
-    """
+    """Return unit IDs the member may browse through receiving or issuance."""
 
     if not company.active:
         return set(), set()
+
+    if (
+        is_company_admin(membership)
+        or (
+            has_module_permission(membership, "can_receive_grains")
+            and effective_visibility_scope(membership) == CompanyMembership.VisibilityScope.ALL_UNITS
+        )
+    ):
+        all_unit_ids = set(
+            Unit.objects.filter(
+                company_id=company.pk,
+                active=True,
+                is_warehouse=True,
+            ).values_list("pk", flat=True)
+        )
+        return all_unit_ids, set()
 
     active_roles = set(
         membership.roles.filter(active=True).values_list("role", flat=True)
@@ -171,7 +188,7 @@ def _accessible_units(
 
     receiving_unit_ids: set[int] = set()
     issuance_unit_ids: set[int] = set()
-    if MembershipRole.Role.RECEIVING in active_roles:
+    if has_module_permission(membership, "can_receive_grains"):
         receiving_unit_ids = set(
             grants.filter(can_receive=True).values_list("unit_id", flat=True)
         )
@@ -185,6 +202,7 @@ def _accessible_units(
 def _metric_cards(
     *,
     company: Company,
+    membership: CompanyMembership,
     barter_counts: dict[str, int],
     receipt_counts: dict[str, int],
     can_browse_receipts: bool,
@@ -234,7 +252,7 @@ def _metric_cards(
                 ),
                 HomeMetric(
                     label=gettext("Participantes cadastrados"),
-                    value=Participant.objects.filter(company=company).count(),
+                    value=visible_participants_for_membership(membership).count(),
                     icon="fa-solid fa-users",
                     url=_company_url("participants:list", company_id),
                 ),
@@ -280,7 +298,7 @@ def _pending_tasks(
     if can_browse_receipts or is_company_administrator:
         receipt_url = (
             _company_url("receipts:list", company_id)
-            if can_browse_receipts and not is_company_administrator
+            if can_browse_receipts
             else None
         )
         if receipt_counts["needs_review"]:
@@ -319,11 +337,22 @@ def build_home_snapshot(
     active_roles = set(
         membership.roles.filter(active=True).values_list("role", flat=True)
     )
-    is_company_administrator = (
-        MembershipRole.Role.ADMINISTRATOR in active_roles
+    is_company_administrator = is_company_admin(membership)
+
+    scoped_orders = visible_queryset_for_membership(
+        BarterOrder.objects.filter(company=company),
+        membership,
+    )
+    scoped_cprs = visible_queryset_for_membership(
+        CPR.objects.filter(company=company),
+        membership,
+    )
+    scoped_contracts = visible_queryset_for_membership(
+        TradingContract.objects.filter(company=company),
+        membership,
     )
 
-    order_summary = BarterOrder.objects.filter(company=company).aggregate(
+    order_summary = scoped_orders.aggregate(
         active_orders=Count(
             "pk",
             filter=Q(
@@ -336,15 +365,14 @@ def build_home_snapshot(
         ),
         overdue_orders=Count("pk", filter=Q(status=BarterOrder.Status.DEFAULTED)),
     )
-    cpr_summary = CPR.objects.filter(company=company).aggregate(
+    cpr_summary = scoped_cprs.aggregate(
         open_cprs=Count(
             "pk",
             filter=Q(status__in=(CPR.Status.OPEN, CPR.Status.PARTIAL, CPR.Status.OVERDUE)),
         ),
         overdue_cprs=Count("pk", filter=Q(status=CPR.Status.OVERDUE)),
     )
-    active_contracts = TradingContract.objects.filter(
-        company=company,
+    active_contracts = scoped_contracts.filter(
         status__in=(
             TradingContract.Status.ACTIVE,
             TradingContract.Status.PARTIAL_DELIVERY,
@@ -364,7 +392,10 @@ def build_home_snapshot(
     if can_browse_receipts or is_company_administrator:
         receipt_queryset: QuerySet[Receipt] = Receipt.objects.filter(company=company)
         if not is_company_administrator:
-            receipt_queryset = receipt_queryset.filter(unit_id__in=readable_unit_ids)
+            receipt_queryset = visible_queryset_for_membership(
+                receipt_queryset.filter(unit_id__in=readable_unit_ids),
+                membership,
+            )
         receipt_summary = receipt_queryset.aggregate(
             confirmed=Count(
                 "pk",
@@ -388,9 +419,12 @@ def build_home_snapshot(
         )
         receipt_counts = {key: int(value or 0) for key, value in receipt_summary.items()}
         if can_browse_receipts:
-            recent_queryset = Receipt.objects.filter(
-                company=company,
-                unit_id__in=readable_unit_ids,
+            recent_queryset = visible_queryset_for_membership(
+                Receipt.objects.filter(
+                    company=company,
+                    unit_id__in=readable_unit_ids,
+                ),
+                membership,
             )
             recent_rows = list(
                 recent_queryset.select_related(
@@ -405,6 +439,7 @@ def build_home_snapshot(
 
     metrics = _metric_cards(
         company=company,
+        membership=membership,
         barter_counts=barter_counts,
         receipt_counts=receipt_counts,
         can_browse_receipts=can_browse_receipts,

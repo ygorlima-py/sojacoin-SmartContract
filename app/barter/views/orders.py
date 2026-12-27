@@ -33,27 +33,38 @@ from integrations.ocr_queue import OCRExtractionJob
 from barter.views.common import (
     DELIVERY_DOC_CONTENT_TYPES,
     ORDER_DOC_CONTENT_TYPES,
+    BarterPermissionMixin,
     pct,
     stream_private_document,
 )
 from companies.rules.company_access import ActiveCompanyRequiredMixin
+from companies.rules.permissions import (
+    has_module_permission,
+    require_module_permission,
+    visible_queryset_for_membership,
+)
 from geomonitoring.models import FarmProperty
+from geomonitoring.rules import visible_farms_for_user
 from receipts.models import Receipt
 
 logger = logging.getLogger(__name__)
 
 
-class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
+class BarterOrderListView(BarterPermissionMixin, ListView):
     """List commercial barter orders with physical vs. financial KPIs."""
 
     model = BarterOrder
     template_name = "barter/orders_list.html"
     context_object_name = "orders"
+    barter_permission_flag = "can_manage_orders"
 
     def get_queryset(self):
+        qs = visible_queryset_for_membership(
+            BarterOrder.objects.filter(company=self.company),
+            self.membership,
+        )
         qs = (
-            BarterOrder.objects.filter(company=self.company)
-            .select_related("participant", "farm_property", "delivery_unit")
+            qs.select_related("participant", "unit", "farm_property", "delivery_unit")
             .annotate(invoiced_total=Sum("invoices__invoice_value"))
             .order_by("-created_at", "-pk")
         )
@@ -77,9 +88,11 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
-        all_orders = BarterOrder.objects.filter(company=self.company).exclude(
-            status=BarterOrder.Status.CANCELED
+        scoped_orders = visible_queryset_for_membership(
+            BarterOrder.objects.filter(company=self.company),
+            self.membership,
         )
+        all_orders = scoped_orders.exclude(status=BarterOrder.Status.CANCELED)
         agg = all_orders.aggregate(
             total_locked_kg=Sum("locked_kg"),
             total_physical_kg=Sum("delivered_physical_kg"),
@@ -87,8 +100,7 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
             total_usd=Sum("package_value", filter=Q(currency=Currency.USD)),
         )
         invoice_agg = (
-            BarterOrderInvoice.objects.filter(barter_order__company=self.company)
-            .exclude(barter_order__status=BarterOrder.Status.CANCELED)
+            BarterOrderInvoice.objects.filter(barter_order__in=all_orders)
             .aggregate(
                 invoiced_brl=Sum(
                     "invoice_value",
@@ -123,10 +135,11 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
         ctx.update(
             {
                 "orders": orders,
+                "can_manage_orders": self.has_barter_permission(),
                 "status_choices": BarterOrder.Status.choices,
                 "mode_choices": BarterOrder.DeliveryMode.choices,
                 "crop_years": list(
-                    BarterOrder.objects.filter(company=self.company)
+                    scoped_orders
                     .values_list("crop_year", flat=True)
                     .distinct()
                     .order_by("-crop_year")
@@ -154,22 +167,25 @@ class BarterOrderListView(ActiveCompanyRequiredMixin, ListView):
         return ctx
 
 
-class _BarterOrderFormMixin(ActiveCompanyRequiredMixin):
+class _BarterOrderFormMixin(BarterPermissionMixin):
     """Shared form wiring and company-scoped farm context for BarterOrder create/update views."""
 
     model = BarterOrder
     form_class = BarterOrderForm
     template_name = "barter/order_form.html"
+    barter_permission_flag = "can_manage_orders"
+    require_write_permission = True
 
     def get_form_kwargs(self) -> dict[str, Any]:
         kwargs = super().get_form_kwargs()
         kwargs["company"] = self.company
+        kwargs["membership"] = self.membership
         return kwargs
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
         farms = list(
-            FarmProperty.objects.filter(company=self.company)
+            visible_farms_for_user(self.request.user, company=self.company)
             .select_related("company", "participant")
             .order_by("name")
         )
@@ -203,7 +219,10 @@ class BarterOrderUpdateView(_BarterOrderFormMixin, UpdateView):
     pk_url_kwarg = "order_id"
 
     def get_queryset(self):
-        return BarterOrder.objects.filter(company=self.company)
+        return visible_queryset_for_membership(
+            BarterOrder.objects.filter(company=self.company),
+            self.membership,
+        )
 
     def _guard_immutable_order(self) -> HttpResponse | None:
         if self.object.status in (BarterOrder.Status.CANCELED, BarterOrder.Status.SETTLED):
@@ -241,18 +260,22 @@ class BarterOrderUpdateView(_BarterOrderFormMixin, UpdateView):
         return response
 
 
-class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
+class BarterOrderDetailView(BarterPermissionMixin, DetailView):
     """Inspect a BarterOrder, linked contracts, CPRs, and own-unit deliveries."""
 
     model = BarterOrder
     template_name = "barter/order_detail.html"
     context_object_name = "order"
     pk_url_kwarg = "order_id"
+    barter_permission_flag = "can_manage_orders"
 
     def get_queryset(self):
         return (
-            BarterOrder.objects.filter(company=self.company)
-            .select_related("participant", "farm_property", "delivery_unit", "created_by")
+            visible_queryset_for_membership(
+                BarterOrder.objects.filter(company=self.company),
+                self.membership,
+            )
+            .select_related("participant", "unit", "farm_property", "delivery_unit", "created_by")
             .prefetch_related(
                 "cprs",
                 "invoices__created_by",
@@ -264,6 +287,7 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
         )
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        require_module_permission(request.user, self.company.pk, "can_manage_orders")
         self.object = self.get_object()
         action = request.POST.get("action")
         if action == "link_receipt":
@@ -272,7 +296,11 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
                 messages.error(request, _("Selecione um recebimento para vincular."))
             else:
                 receipt = get_object_or_404(
-                    Receipt, pk=receipt_id, company=self.company
+                    visible_queryset_for_membership(
+                        Receipt.objects.filter(company=self.company),
+                        self.membership,
+                    ),
+                    pk=receipt_id,
                 )
                 try:
                     link_receipt_to_barter_order(
@@ -347,28 +375,33 @@ class BarterOrderDetailView(ActiveCompanyRequiredMixin, DetailView):
             ((inv.invoice_value or Decimal("0.00")) for inv in order.invoices.all()),
             Decimal("0.00"),
         )
+        can_manage_orders = self.has_barter_permission()
         ctx.update(
             {
+                "can_manage_orders": can_manage_orders,
                 "physical_pct": pct(order.delivered_physical_kg, order.locked_kg),
                 "invoiced_total_value": invoiced_total_value,
                 "invoiced_pct": pct(invoiced_total_value, order.package_value),
                 "available_receipts": available_receipts,
-                "can_add_invoices": add_invoice_block_reason is None,
+                "can_add_invoices": can_manage_orders and add_invoice_block_reason is None,
                 "add_invoice_block_reason": add_invoice_block_reason,
-                "can_delete_invoices": delete_invoice_block_reason is None,
+                "can_delete_invoices": can_manage_orders and delete_invoice_block_reason is None,
                 "delete_invoice_block_reason": delete_invoice_block_reason,
                 "cancel_block_reason": get_barter_order_cancel_block_reason(order),
-                "can_edit_order": order.status
+                "can_edit_order": can_manage_orders
+                and order.status
                 not in (BarterOrder.Status.CANCELED, BarterOrder.Status.SETTLED),
             }
         )
         return ctx
 
 
-class BarterOrderCancelView(ActiveCompanyRequiredMixin, View):
+class BarterOrderCancelView(BarterPermissionMixin, View):
     """Cancel an open BarterOrder while preserving its historical record."""
 
     http_method_names = ["post"]
+    barter_permission_flag = "can_manage_orders"
+    require_write_permission = True
 
     def post(
         self,
@@ -376,7 +409,13 @@ class BarterOrderCancelView(ActiveCompanyRequiredMixin, View):
         company_id: int,
         order_id: int,
     ) -> HttpResponse:
-        order = get_object_or_404(BarterOrder, pk=order_id, company=self.company)
+        order = get_object_or_404(
+            visible_queryset_for_membership(
+                BarterOrder.objects.filter(company=self.company),
+                self.membership,
+            ),
+            pk=order_id,
+        )
         try:
             cancel_barter_order(order=order)
             messages.success(
@@ -401,7 +440,13 @@ class BarterOrderDocumentView(ActiveCompanyRequiredMixin, View):
         company_id: int,
         order_id: int,
     ) -> FileResponse:
-        order = get_object_or_404(BarterOrder, pk=order_id, company=self.company)
+        order = get_object_or_404(
+            visible_queryset_for_membership(
+                BarterOrder.objects.filter(company=self.company),
+                self.membership,
+            ),
+            pk=order_id,
+        )
         return stream_private_document(
             order.order_document,
             download_stem=f"pedido-{order.order_number or order.pk}",
@@ -421,11 +466,15 @@ class BarterOrderInvoiceDocumentView(ActiveCompanyRequiredMixin, View):
         order_id: int,
         invoice_id: int,
     ) -> FileResponse:
+        visible_orders = visible_queryset_for_membership(
+            BarterOrder.objects.filter(company=self.company),
+            self.membership,
+        )
         invoice = get_object_or_404(
             BarterOrderInvoice,
             pk=invoice_id,
             barter_order_id=order_id,
-            barter_order__company=self.company,
+            barter_order__in=visible_orders,
         )
         return stream_private_document(
             invoice.document,
@@ -436,10 +485,12 @@ class BarterOrderInvoiceDocumentView(ActiveCompanyRequiredMixin, View):
         )
 
 
-class BarterOrderInvoiceOCRView(ActiveCompanyRequiredMixin, View):
+class BarterOrderInvoiceOCRView(BarterPermissionMixin, View):
     """Extract NF-e fields from a PDF, image (OpenRouter OCR), or XML for a BarterOrder."""
 
     http_method_names = ["post"]
+    barter_permission_flag = "can_manage_orders"
+    require_write_permission = True
 
     def post(
         self,
@@ -453,7 +504,13 @@ class BarterOrderInvoiceOCRView(ActiveCompanyRequiredMixin, View):
                 status=415,
             )
 
-        get_object_or_404(BarterOrder, pk=order_id, company=self.company)
+        get_object_or_404(
+            visible_queryset_for_membership(
+                BarterOrder.objects.filter(company=self.company),
+                self.membership,
+            ),
+            pk=order_id,
+        )
         uploaded = request.FILES.get("document")
         if uploaded is None:
             return JsonResponse(

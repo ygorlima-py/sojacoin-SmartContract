@@ -118,6 +118,12 @@ class Participant(TimestampedModel):
         editable=False,
     )
     notes = models.TextField("Observações", blank=True, default="")
+    units = models.ManyToManyField(
+        Unit,
+        related_name="participants",
+        blank=True,
+        verbose_name="Unidades / Filiais",
+    )
     active = models.BooleanField("Ativo", default=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

@@ -1,22 +1,13 @@
 {% load i18n %}
-{% for role in member.active_roles %}
-    {% if role.role == 'administrator' %}
-        {% translate "Administrador" %}
-    {% elif role.role == 'registration' %}
-        {% translate "Cadastro" %}
-    {% elif role.role == 'receiving' %}
-        {% translate "Recebimento" %}
-    {% elif role.role == 'issuance' %}
-        {% translate "Emissão" %}
-    {% elif role.role == 'auditor' %}
-        {% translate "Auditoria" %}
-    {% else %}
-        {{ role.get_role_display }}
-    {% endif %}
-    
-    {% if not forloop.last %}
-        , 
-    {% endif %}
+{% if member.permission_summary %}
+    {{ member.permission_summary.scope_label }}{% if member.permission_summary.unit_names %} ({{ member.permission_summary.unit_names|join:", " }}){% endif %}{% if member.permission_summary.actions %} · {{ member.permission_summary.actions|join:", " }}{% endif %}
+{% else %}
+    {% for role in member.active_roles %}
+        {% if role.role == 'administrator' %}{% translate "Administrador" %}
+        {% elif role.role == 'registration' %}{% translate "Cadastro" %}
+        {% elif role.role == 'receiving' %}{% translate "Recebimento" %}
+        {% else %}{{ role.get_role_display }}{% endif %}{% if not forloop.last %}, {% endif %}
     {% empty %}
-    {% translate "Sem função atribuída" %}
-{% endfor %}
+        {% translate "Somente visualização" %}
+    {% endfor %}
+{% endif %}

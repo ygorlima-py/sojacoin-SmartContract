@@ -138,7 +138,7 @@
                 <h2 class="text-[14.5px] font-semibold tracking-[-0.01em] text-[#17211A]">Resumo da Cédula (CPR)</h2>
                 <p class="mt-0.5 text-[11.5px] text-[#78837A]">Dados jurídicos, emitente, credor, endosso e local de entrega da CPR {{ cpr.cpr_number }}.</p>
             </div>
-            {% if not cancel_block_reason %}
+            {% if can_manage_cprs and not cancel_block_reason %}
                 <button type="button" id="open-cancel-cpr-modal-btn" class="inline-flex h-[32px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#F0CECA] bg-white px-3 text-[11.5px] font-medium text-[#AE3026] transition hover:bg-[#FDF2F1]">
                     <i class="fa-solid fa-ban text-[10.5px]" aria-hidden="true"></i>
                     <span>Cancelar CPR</span>

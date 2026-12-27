@@ -136,6 +136,13 @@ class Company(TimestampedModel):
 class CompanyMembership(TimestampedModel):
     """Connect a Django user to one company without sharing company scope."""
 
+    class VisibilityScope(models.TextChoices):
+        """Controls which records inside the company a member can view."""
+
+        ALL_UNITS = "all_units", _("Tudo da empresa")
+        SELECTED_UNITS = "selected_units", _("Só das unidades marcadas")
+        OWN_RECORDS = "own_records", _("Só o que ela mesma cadastrar")
+
     # Company that owns this membership and all records accessed through it.
     company = models.ForeignKey(
         Company,
@@ -149,6 +156,34 @@ class CompanyMembership(TimestampedModel):
         on_delete=models.PROTECT,
         related_name="company_memberships",
         verbose_name="Usuário",
+    )
+    # Visibility scope inside the company (all units, assigned units, or own records).
+    visibility_scope = models.CharField(
+        "Visibilidade na empresa",
+        max_length=24,
+        choices=VisibilityScope.choices,
+        default=VisibilityScope.SELECTED_UNITS,
+    )
+    # Simplified module permissions configured directly per member.
+    can_manage_producers = models.BooleanField(
+        "Cadastrar e editar produtores",
+        default=False,
+    )
+    can_manage_orders = models.BooleanField(
+        "Fazer pedidos",
+        default=False,
+    )
+    can_manage_cprs = models.BooleanField(
+        "Fazer CPR",
+        default=False,
+    )
+    can_manage_contracts = models.BooleanField(
+        "Fazer contratos com trading",
+        default=False,
+    )
+    can_receive_grains = models.BooleanField(
+        "Receber grãos no armazém (NF-e e romaneio)",
+        default=False,
     )
     # Deactivation removes application access without deleting the audit trail.
     active = models.BooleanField("Ativo", default=True)
@@ -604,6 +639,36 @@ class CompanyInvitation(TimestampedModel):
     )
     revoked_at = models.DateTimeField("Revogado em", null=True, blank=True)
     expired_at = models.DateTimeField("Expirado em", null=True, blank=True)
+    visibility_scope = models.CharField(
+        "Visibilidade na empresa",
+        max_length=24,
+        choices=CompanyMembership.VisibilityScope.choices,
+        default=CompanyMembership.VisibilityScope.SELECTED_UNITS,
+    )
+    is_admin = models.BooleanField(
+        "Também administra a empresa, unidades e equipe",
+        default=False,
+    )
+    can_manage_producers = models.BooleanField(
+        "Cadastrar e editar produtores",
+        default=False,
+    )
+    can_manage_orders = models.BooleanField(
+        "Fazer pedidos",
+        default=False,
+    )
+    can_manage_cprs = models.BooleanField(
+        "Fazer CPR",
+        default=False,
+    )
+    can_manage_contracts = models.BooleanField(
+        "Fazer contratos com trading",
+        default=False,
+    )
+    can_receive_grains = models.BooleanField(
+        "Receber grãos no armazém (NF-e e romaneio)",
+        default=False,
+    )
 
     class Meta:
         ordering = ["-created_at"]
@@ -684,6 +749,7 @@ class CompanyInvitationUnitAccess(TimestampedModel):
         related_name="invitation_accesses",
         verbose_name="Unidade",
     )
+    can_view = models.BooleanField("Pode visualizar", default=True)
     can_receive = models.BooleanField("Pode registrar recebimentos", default=False)
     can_issue = models.BooleanField("Pode criar emissões", default=False)
     can_audit = models.BooleanField("Pode registrar auditorias", default=False)
@@ -701,7 +767,8 @@ class CompanyInvitationUnitAccess(TimestampedModel):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(can_receive=True)
+                    Q(can_view=True)
+                    | Q(can_receive=True)
                     | Q(can_issue=True)
                     | Q(can_audit=True)
                     | Q(can_authorize_withdrawal=True)
@@ -723,6 +790,7 @@ class CompanyInvitationUnitAccess(TimestampedModel):
             if self._state.adding and not self.unit.active:
                 raise ValidationError({"unit": "Não é possível convidar acesso a uma unidade inativa."})
         if not any((
+            self.can_view,
             self.can_receive,
             self.can_issue,
             self.can_audit,

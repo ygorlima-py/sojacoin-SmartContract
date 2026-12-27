@@ -14,15 +14,20 @@ from django.views.generic import CreateView, DetailView, ListView, UpdateView, V
 
 from barter.forms import TradingCompanyForm, TradingWarehouseForm
 from barter.models import TradingCompany, TradingContract, TradingWarehouse
-from companies.rules.company_access import ActiveCompanyRequiredMixin
+from barter.views.common import BarterPermissionMixin
+from companies.rules.permissions import (
+    require_module_permission,
+    visible_queryset_for_membership,
+)
 
 
-class TradingCompanyListView(ActiveCompanyRequiredMixin, ListView):
+class TradingCompanyListView(BarterPermissionMixin, ListView):
     """List external Trading counterparties and their warehouses for the active company."""
 
     model = TradingCompany
     template_name = "barter/tradings_list.html"
     context_object_name = "tradings"
+    barter_permission_flag = "can_manage_contracts"
 
     def get_queryset(self):
         qs = (
@@ -48,6 +53,7 @@ class TradingCompanyListView(ActiveCompanyRequiredMixin, ListView):
         all_tradings = TradingCompany.objects.filter(company=self.company)
         ctx.update(
             {
+                "can_manage_contracts": self.has_barter_permission(),
                 "q": self.request.GET.get("q", ""),
                 "kpis": {
                     "count": all_tradings.count(),
@@ -55,8 +61,11 @@ class TradingCompanyListView(ActiveCompanyRequiredMixin, ListView):
                     "warehouses_count": TradingWarehouse.objects.filter(
                         company=self.company
                     ).count(),
-                    "contracts_count": TradingContract.objects.filter(
-                        company=self.company, trading_company__isnull=False
+                    "contracts_count": visible_queryset_for_membership(
+                        TradingContract.objects.filter(
+                            company=self.company, trading_company__isnull=False
+                        ),
+                        self.membership,
                     ).count(),
                 },
             }
@@ -64,12 +73,14 @@ class TradingCompanyListView(ActiveCompanyRequiredMixin, ListView):
         return ctx
 
 
-class TradingCompanyCreateView(ActiveCompanyRequiredMixin, CreateView):
+class TradingCompanyCreateView(BarterPermissionMixin, CreateView):
     """Create a new external Trading counterparty for the active company."""
 
     model = TradingCompany
     form_class = TradingCompanyForm
     template_name = "barter/trading_form.html"
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def get_form_kwargs(self) -> dict[str, Any]:
         kwargs = super().get_form_kwargs()
@@ -93,13 +104,15 @@ class TradingCompanyCreateView(ActiveCompanyRequiredMixin, CreateView):
         )
 
 
-class TradingCompanyUpdateView(ActiveCompanyRequiredMixin, UpdateView):
+class TradingCompanyUpdateView(BarterPermissionMixin, UpdateView):
     """Edit an existing Trading counterparty."""
 
     model = TradingCompany
     form_class = TradingCompanyForm
     template_name = "barter/trading_form.html"
     pk_url_kwarg = "trading_id"
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def get_queryset(self):
         return TradingCompany.objects.filter(company=self.company)
@@ -121,13 +134,14 @@ class TradingCompanyUpdateView(ActiveCompanyRequiredMixin, UpdateView):
         )
 
 
-class TradingCompanyDetailView(ActiveCompanyRequiredMixin, DetailView):
+class TradingCompanyDetailView(BarterPermissionMixin, DetailView):
     """Inspect a Trading counterparty, manage its warehouses, and list linked contracts."""
 
     model = TradingCompany
     template_name = "barter/trading_detail.html"
     context_object_name = "trading"
     pk_url_kwarg = "trading_id"
+    barter_permission_flag = "can_manage_contracts"
 
     def get_queryset(self):
         return (
@@ -137,6 +151,7 @@ class TradingCompanyDetailView(ActiveCompanyRequiredMixin, DetailView):
         )
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        require_module_permission(request.user, self.company.pk, "can_manage_contracts")
         self.object = self.get_object()
         action = request.POST.get("action")
 
@@ -206,16 +221,20 @@ class TradingCompanyDetailView(ActiveCompanyRequiredMixin, DetailView):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
+        ctx["can_manage_contracts"] = self.has_barter_permission()
         ctx["warehouse_form"] = kwargs.get(
             "warehouse_form"
         ) or TradingWarehouseForm(trading_company=self.object)
         ctx["editing_warehouse"] = kwargs.get("editing_warehouse")
         ctx["warehouses"] = self.object.warehouses.order_by("-is_active", "name", "city")
-        ctx["contracts"] = self.object.contracts.select_related("participant", "warehouse").order_by("-created_at")
+        ctx["contracts"] = visible_queryset_for_membership(
+            self.object.contracts.select_related("participant", "warehouse"),
+            self.membership,
+        ).order_by("-created_at")
         return ctx
 
 
-class TradingWarehouseUpdateView(ActiveCompanyRequiredMixin, UpdateView):
+class TradingWarehouseUpdateView(BarterPermissionMixin, UpdateView):
     """Edit one warehouse belonging to a TradingCompany."""
 
     model = TradingWarehouse
@@ -223,6 +242,8 @@ class TradingWarehouseUpdateView(ActiveCompanyRequiredMixin, UpdateView):
     template_name = "barter/warehouse_form.html"
     context_object_name = "warehouse"
     pk_url_kwarg = "warehouse_id"
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def get_queryset(self):
         return TradingWarehouse.objects.filter(
@@ -250,8 +271,11 @@ class TradingWarehouseUpdateView(ActiveCompanyRequiredMixin, UpdateView):
         )
 
 
-class TradingQuickCreateView(ActiveCompanyRequiredMixin, View):
+class TradingQuickCreateView(BarterPermissionMixin, View):
     """AJAX endpoint for quick-creating a TradingCompany directly from the contract form."""
+
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
         form = TradingCompanyForm(
@@ -282,8 +306,11 @@ class TradingQuickCreateView(ActiveCompanyRequiredMixin, View):
         )
 
 
-class WarehouseQuickCreateView(ActiveCompanyRequiredMixin, View):
+class WarehouseQuickCreateView(BarterPermissionMixin, View):
     """AJAX endpoint for quick-creating a TradingWarehouse directly from the contract form."""
+
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
         trading = TradingCompany.objects.filter(

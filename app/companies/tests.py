@@ -258,16 +258,22 @@ class InvitationAcceptanceTests(TestCase):
                 self.assertFalse(User.objects.filter(username="newmember").exists())
 
     def test_administrator_can_send_invitation_with_unit_permissions(self) -> None:
-        """The sending form exposes selected unit flags to the email service."""
+        """The sending form exposes selected unit scope and actions to the email service."""
 
         self.client.force_login(self.admin)
         response = self.client.post(
             reverse("companies:member_new", kwargs={"company_id": self.company.pk}),
-            {"email": "second@example.com", f"unit_{self.unit.pk}_receive": "on"},
+            {
+                "email": "second@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.SELECTED_UNITS,
+                "units": [self.unit.pk],
+                "can_receive_grains": "on",
+            },
         )
         self.assertEqual(response.status_code, 302)
         invitation = CompanyInvitation.objects.get(email="second@example.com")
-        self.assertTrue(invitation.unit_accesses.get(unit=self.unit).can_receive)
+        self.assertTrue(invitation.can_receive_grains)
+        self.assertTrue(invitation.unit_accesses.filter(unit=self.unit).exists())
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("/companies/invitations/", mail.outbox[0].body)
         self.assertNotIn(invitation.token_digest, mail.outbox[0].body)
@@ -1131,7 +1137,7 @@ class UnitViewTests(TestCase):
 
         self.assertEqual(own_response.status_code, 200)
         self.assertContains(own_response, self.member_user.username)
-        self.assertContains(own_response, "Permissões na plataforma")
+        self.assertContains(own_response, "Seus acessos nesta empresa")
         self.assertNotContains(own_response, self.admin_user.username)
         self.assertEqual(self.client.get(other_url).status_code, 404)
 
@@ -1392,7 +1398,11 @@ class MemberCreateViewTests(TestCase):
 
         response = self.client.post(
             self.new_url(),
-            {"email": self.target_user.email, "can_register_participants": "on"},
+            {
+                "email": self.target_user.email,
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_manage_producers": "on",
+            },
             follow=True,
         )
 
@@ -1405,7 +1415,8 @@ class MemberCreateViewTests(TestCase):
         )
         self.assertEqual(invitation.invited_by, self.admin_user)
         self.assertFalse(CompanyMembership.objects.filter(company=self.company, user=self.target_user).exists())
-        self.assertTrue(invitation.roles.filter(role=MembershipRole.Role.REGISTRATION).exists())
+        self.assertEqual(invitation.visibility_scope, CompanyMembership.VisibilityScope.ALL_UNITS)
+        self.assertTrue(invitation.can_manage_producers)
 
     def test_duplicate_membership_is_rejected(self) -> None:
         CompanyMembership.objects.create(
@@ -1416,7 +1427,11 @@ class MemberCreateViewTests(TestCase):
 
         response = self.client.post(
             self.new_url(),
-            {"email": self.target_user.email, "can_register_participants": "on"},
+            {
+                "email": self.target_user.email,
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_manage_producers": "on",
+            },
         )
 
         self.assertEqual(response.status_code, 200)
@@ -1437,7 +1452,8 @@ class MemberCreateViewTests(TestCase):
             self.new_url(),
             {
                 "email": self.target_user.email,
-                "can_register_participants": "on",
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_manage_producers": "on",
                 "company": self.other_company.pk,
             },
         )
@@ -1632,7 +1648,7 @@ class MemberRoleViewTests(TestCase):
         )
         self.assertEqual(history.actor, self.admin_user)
         self.assertEqual(history.new_value["role"], MembershipRole.Role.RECEIVING)
-        self.assertContains(self.client.get(self.detail_url()), "Recebimento")
+        self.assertContains(self.client.get(self.detail_url()), "Receber grãos")
 
     def test_duplicate_active_role_is_rejected(self) -> None:
         MembershipRole.objects.create(
@@ -1728,7 +1744,7 @@ class MemberRoleViewTests(TestCase):
     def test_revoked_role_can_be_granted_again_as_a_new_active_record(self) -> None:
         role = MembershipRole.objects.create(
             membership=self.target_membership,
-            role=MembershipRole.Role.ISSUANCE,
+            role=MembershipRole.Role.REGISTRATION,
             granted_by=self.grantor,
         )
         role.active = False
@@ -1737,18 +1753,32 @@ class MemberRoleViewTests(TestCase):
 
         response = self.client.post(
             self.role_new_url(),
-            {"role": MembershipRole.Role.ISSUANCE},
+            {"role": MembershipRole.Role.REGISTRATION},
         )
 
         self.assertRedirects(response, self.detail_url())
         self.assertEqual(
             MembershipRole.objects.filter(
                 membership=self.target_membership,
-                role=MembershipRole.Role.ISSUANCE,
+                role=MembershipRole.Role.REGISTRATION,
                 active=True,
             ).count(),
             1,
         )
+
+        # Tokenization roles are excluded from the UI form
+        for legacy_role in (
+            MembershipRole.Role.ISSUANCE,
+            MembershipRole.Role.AUDITOR,
+            MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
+            MembershipRole.Role.WITHDRAWAL_COMPLETER,
+        ):
+            form = MembershipRoleForm(
+                data={"role": legacy_role},
+                membership=self.target_membership,
+            )
+            self.assertFalse(form.is_valid())
+            self.assertIn("role", form.errors)
 
 
 class MemberUnitAccessViewTests(TestCase):
@@ -1963,8 +1993,9 @@ class MemberUnitAccessViewTests(TestCase):
         response = self.client.get(self.detail_url())
 
         self.assertContains(response, self.unit.name)
-        self.assertContains(response, "Configurar")
-        self.assertContains(response, self.access_url())
+        self.assertContains(response, "1. O que essa pessoa pode VER?")
+        self.assertContains(response, "2. O que essa pessoa pode FAZER?")
+        self.assertContains(response, "Salvar permissões")
 
     def test_all_flags_false_deactivates_access_without_deleting_record(self) -> None:
         access = UnitAccess.objects.create(
@@ -2627,3 +2658,354 @@ class RoleAccessTests(TestCase):
             require_withdrawal_authorization_access(
                 self.issuance_user, self.company.pk, self.unit.pk
             )
+
+
+class UnifiedMemberPermissionsTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username="unified_admin",
+            email="unified_admin@example.com",
+            password="pass",
+        )
+        self.member_user = User.objects.create_user(
+            username="unified_member",
+            email="unified_member@example.com",
+            password="pass",
+        )
+        self.second_admin_user = User.objects.create_user(
+            username="unified_admin2",
+            email="unified_admin2@example.com",
+            password="pass",
+        )
+        self.company = Company.objects.create(
+            legal_name="Empresa Unificada LTDA",
+            trade_name="Empresa Unificada",
+            cnpj="12345678000195",
+        )
+        self.other_company = Company.objects.create(
+            legal_name="Empresa Externa LTDA",
+            trade_name="Empresa Externa",
+            cnpj="98765432000198",
+        )
+        self.unit_a = Unit.objects.create(
+            company=self.company,
+            name="Filial Sul",
+            cnpj="12345678000276",
+            is_warehouse=True,
+        )
+        self.unit_b = Unit.objects.create(
+            company=self.company,
+            name="Filial Norte",
+            cnpj="12345678000357",
+            is_warehouse=False,
+        )
+        self.outside_unit = Unit.objects.create(
+            company=self.other_company,
+            name="Filial Externa",
+            cnpj="98765432000279",
+            is_warehouse=True,
+        )
+        self.admin_membership = CompanyMembership.objects.create(
+            company=self.company,
+            user=self.admin_user,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            can_manage_producers=True,
+            can_manage_orders=True,
+            can_manage_cprs=True,
+            can_manage_contracts=True,
+            can_receive_grains=True,
+        )
+        MembershipRole.objects.create(
+            membership=self.admin_membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            granted_by=self.second_admin_user,
+        )
+        self.member_membership = CompanyMembership.objects.create(
+            company=self.company,
+            user=self.member_user,
+            visibility_scope=CompanyMembership.VisibilityScope.SELECTED_UNITS,
+        )
+        UnitAccess.objects.create(
+            membership=self.member_membership,
+            unit=self.unit_a,
+            can_view=True,
+        )
+
+    def test_invite_selected_units_and_own_records_validation_and_acceptance(self):
+        self.client.force_login(self.admin_user)
+        invite_url = reverse("companies:member_new", kwargs={"company_id": self.company.pk})
+
+        # selected_units without any unit selected must fail form validation
+        bad_resp = self.client.post(
+            invite_url,
+            {
+                "email": "novomembro@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.SELECTED_UNITS,
+                "can_manage_orders": "on",
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertFormError(
+            bad_resp.context["form"],
+            "units",
+            "Selecione ao menos uma unidade para o membro visualizar.",
+        )
+
+        # own_records with cross-company unit ID must be rejected
+        cross_resp = self.client.post(
+            invite_url,
+            {
+                "email": "externo@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.OWN_RECORDS,
+                "units": [self.outside_unit.pk],
+                "can_manage_producers": "on",
+            },
+        )
+        self.assertEqual(cross_resp.status_code, 200)
+        self.assertTrue(cross_resp.context["form"].errors.get("units"))
+
+        # Valid OWN_RECORDS invitation with Filial Norte + producers & cprs
+        ok_resp = self.client.post(
+            invite_url,
+            {
+                "email": "consultor.norte@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.OWN_RECORDS,
+                "units": [self.unit_b.pk],
+                "can_manage_producers": "on",
+                "can_manage_cprs": "on",
+            },
+        )
+        self.assertRedirects(ok_resp, invite_url)
+
+        invitation = CompanyInvitation.objects.get(email="consultor.norte@example.com")
+        self.assertEqual(
+            invitation.visibility_scope,
+            CompanyMembership.VisibilityScope.OWN_RECORDS,
+        )
+        self.assertFalse(invitation.is_admin)
+        self.assertTrue(invitation.can_manage_producers)
+        self.assertFalse(invitation.can_manage_orders)
+        self.assertTrue(invitation.can_manage_cprs)
+        self.assertFalse(invitation.can_manage_contracts)
+        self.assertFalse(invitation.can_receive_grains)
+
+        # Generate a fresh deterministic raw token via service for end-to-end acceptance
+        from companies.services.invitations import create_and_send_company_invitation
+
+        create_and_send_company_invitation(
+            company=self.company,
+            email="consultor2@example.com",
+            actor=self.admin_user,
+            site_base_url="http://testserver",
+            visibility_scope=CompanyMembership.VisibilityScope.OWN_RECORDS,
+            is_admin=False,
+            unit_ids=[self.unit_b.pk],
+            module_permissions={
+                "can_manage_producers": True,
+                "can_manage_cprs": True,
+            },
+        )
+        token = mail.outbox[-1].body.split("/companies/invitations/")[1].split("/")[0]
+        invited_user_2 = User.objects.create_user(
+            username="consultor2",
+            email="consultor2@example.com",
+            password="pass",
+        )
+        self.client.force_login(invited_user_2)
+        resp_accept = self.client.post(
+            reverse("companies:invitation_accept", kwargs={"token": token}),
+        )
+        self.assertEqual(resp_accept.status_code, 302)
+
+        accepted_membership = CompanyMembership.objects.get(
+            company=self.company,
+            user=invited_user_2,
+        )
+        self.assertEqual(
+            accepted_membership.visibility_scope,
+            CompanyMembership.VisibilityScope.OWN_RECORDS,
+        )
+        self.assertTrue(accepted_membership.can_manage_producers)
+        self.assertTrue(accepted_membership.can_manage_cprs)
+        self.assertFalse(accepted_membership.can_manage_orders)
+        self.assertFalse(
+            accepted_membership.roles.filter(
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+            ).exists()
+        )
+        self.assertEqual(
+            list(
+                UnitAccess.objects.filter(
+                    membership=accepted_membership, active=True
+                ).values_list("unit_id", flat=True)
+            ),
+            [self.unit_b.pk],
+        )
+
+    def test_admin_can_receive_grains_without_explicit_unit_access(self):
+        # Administrators are no longer blocked from receiving grain loads
+        membership, unit, _access = require_receiving_access(
+            self.admin_user,
+            self.company.pk,
+            self.unit_a.pk,
+        )
+        self.assertEqual(membership, self.admin_membership)
+        self.assertEqual(unit, self.unit_a)
+
+        # Inactive unit still blocks receiving even for admin
+        self.unit_b.active = False
+        self.unit_b.save(update_fields=("active", "updated_at"))
+        with self.assertRaises(PermissionDenied):
+            require_receiving_access(
+                self.admin_user,
+                self.company.pk,
+                self.unit_b.pk,
+            )
+
+    def test_member_detail_edit_guards_self_demotion_last_admin_and_non_admin_post(self):
+        # Create legacy registration role on member to verify cleanup on unified edit
+        legacy_role = MembershipRole.objects.create(
+            membership=self.member_membership,
+            role=MembershipRole.Role.REGISTRATION,
+            granted_by=self.admin_user,
+        )
+
+        # Non-admin user cannot POST permission edits
+        self.client.force_login(self.member_user)
+        member_url = reverse(
+            "companies:member_detail",
+            kwargs={
+                "company_id": self.company.pk,
+                "membership_id": self.member_membership.pk,
+            },
+        )
+        resp_forbidden = self.client.post(
+            member_url,
+            {
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "is_admin": "on",
+            },
+        )
+        self.assertEqual(resp_forbidden.status_code, 403)
+
+        # Admin edits member to ALL_UNITS + can_receive_grains (not admin)
+        self.client.force_login(self.admin_user)
+        resp_update = self.client.post(
+            member_url,
+            {
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_receive_grains": "on",
+                "can_manage_contracts": "on",
+            },
+        )
+        self.assertRedirects(ok_url := resp_update, member_url)
+        self.member_membership.refresh_from_db()
+        legacy_role.refresh_from_db()
+        self.assertFalse(legacy_role.active)
+        self.assertEqual(
+            self.member_membership.visibility_scope,
+            CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
+        self.assertTrue(self.member_membership.can_receive_grains)
+        self.assertTrue(self.member_membership.can_manage_contracts)
+        self.assertFalse(self.member_membership.can_manage_orders)
+        self.assertTrue(
+            AccessChange.objects.filter(
+                company=self.company,
+                membership=self.member_membership,
+            ).exists()
+        )
+
+        # Self-demotion guard on admin_membership: disabled form keeps admin active
+        admin_url = reverse(
+            "companies:member_detail",
+            kwargs={
+                "company_id": self.company.pk,
+                "membership_id": self.admin_membership.pk,
+            },
+        )
+        self_demote_resp = self.client.post(
+            admin_url,
+            {
+                "visibility_scope": CompanyMembership.VisibilityScope.SELECTED_UNITS,
+                "units": [self.unit_a.pk],
+                # is_admin omitted
+            },
+        )
+        self.assertRedirects(self_demote_resp, admin_url)
+        self.admin_membership.refresh_from_db()
+        self.assertEqual(
+            self.admin_membership.visibility_scope,
+            CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
+        self.assertTrue(
+            self.admin_membership.roles.filter(
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+            ).exists()
+        )
+
+        # Direct service call blocks removing the sole admin (self-demotion / last admin)
+        from companies.services.access_history import update_member_permissions
+
+        with self.assertRaises(ValidationError):
+            update_member_permissions(
+                membership=self.admin_membership,
+                actor=self.admin_user,
+                visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+                is_admin=False,
+            )
+
+        # Granting a second admin allows demoting the second admin, while leaving the last admin intact
+        second_admin_membership = CompanyMembership.objects.create(
+            company=self.company,
+            user=self.second_admin_user,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
+        MembershipRole.objects.create(
+            membership=second_admin_membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            granted_by=self.admin_user,
+        )
+        update_member_permissions(
+            membership=second_admin_membership,
+            actor=self.admin_user,
+            visibility_scope=CompanyMembership.VisibilityScope.SELECTED_UNITS,
+            unit_ids=[self.unit_a.pk],
+            is_admin=False,
+        )
+        self.assertFalse(
+            second_admin_membership.roles.filter(
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+            ).exists()
+        )
+
+    def test_tokenization_roles_are_hidden_from_ui_forms(self):
+        self.client.force_login(self.admin_user)
+        resp_invite = self.client.get(
+            reverse("companies:member_new", kwargs={"company_id": self.company.pk})
+        )
+        self.assertEqual(resp_invite.status_code, 200)
+        html_invite = resp_invite.content.decode()
+        for legacy_label in ("Auditor", "Emissao", "Retirada"):
+            self.assertNotIn(legacy_label, html_invite)
+
+        resp_role = self.client.get(
+            reverse(
+                "companies:member_role_new",
+                kwargs={
+                    "company_id": self.company.pk,
+                    "membership_id": self.member_membership.pk,
+                },
+            )
+        )
+        self.assertEqual(resp_role.status_code, 200)
+        role_choices = [
+            choice[0] for choice in resp_role.context["form"].fields["role"].choices
+        ]
+        self.assertNotIn(MembershipRole.Role.ISSUANCE, role_choices)
+        self.assertNotIn(MembershipRole.Role.AUDITOR, role_choices)
+        self.assertNotIn(MembershipRole.Role.WITHDRAWAL_AUTHORIZER, role_choices)
+        self.assertNotIn(MembershipRole.Role.WITHDRAWAL_COMPLETER, role_choices)

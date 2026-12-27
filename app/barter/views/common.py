@@ -8,12 +8,34 @@ import re
 from pathlib import Path
 from typing import Any
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 
+from companies.rules.company_access import ActiveCompanyRequiredMixin
+from companies.rules.permissions import has_module_permission, require_module_permission
+
 logger = logging.getLogger(__name__)
+
+
+class BarterPermissionMixin(ActiveCompanyRequiredMixin):
+    """Base mixin for barter views supporting read scoping and optional write gate."""
+
+    barter_permission_flag: str = ""
+    require_write_permission: bool = False
+
+    def check_company_permissions(self, request: HttpRequest) -> None:
+        if self.require_write_permission and self.barter_permission_flag:
+            require_module_permission(
+                request.user,
+                self.company.pk,
+                self.barter_permission_flag,
+            )
+
+    def has_barter_permission(self, flag_name: str | None = None) -> bool:
+        target = flag_name or self.barter_permission_flag
+        return bool(target and has_module_permission(self.membership, target))
 
 ORDER_DOC_CONTENT_TYPES = {
     ".pdf": "application/pdf",

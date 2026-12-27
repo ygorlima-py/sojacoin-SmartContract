@@ -38,14 +38,26 @@ from barter.services import (
     record_trading_settlement,
     sync_trading_contract_status,
 )
-from barter.views.common import attach_validation_errors, is_htmx_request, pct
+from barter.views.common import (
+    BarterPermissionMixin,
+    attach_validation_errors,
+    is_htmx_request,
+    pct,
+)
 from companies.rules.company_access import ActiveCompanyRequiredMixin
+from companies.rules.permissions import (
+    has_module_permission,
+    require_module_permission,
+    visible_participants_for_membership,
+    visible_queryset_for_membership,
+)
 from geomonitoring.models import (
     ComplianceCheck,
     FarmProperty,
     FieldPlot,
     PlotLandUseHistory,
 )
+from geomonitoring.rules import visible_farms_for_user
 from participants.models import Participant
 
 
@@ -271,17 +283,21 @@ def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any
     return list(farms_by_id.values())
 
 
-class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
+class TradingContractListView(BarterPermissionMixin, ListView):
     """List external Trading contracts (CCV + assignment)."""
 
     model = TradingContract
     template_name = "barter/contracts_list.html"
     context_object_name = "contracts"
+    barter_permission_flag = "can_manage_contracts"
 
     def get_queryset(self):
         qs = (
-            TradingContract.objects.filter(company=self.company)
-            .select_related("participant")
+            visible_queryset_for_membership(
+                TradingContract.objects.filter(company=self.company),
+                self.membership,
+            )
+            .select_related("participant", "unit")
             .annotate(deliveries_count=Count("deliveries", distinct=True))
             .order_by("-created_at", "-pk")
         )
@@ -304,7 +320,11 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
-        all_contracts = TradingContract.objects.filter(company=self.company).exclude(
+        scoped_contracts = visible_queryset_for_membership(
+            TradingContract.objects.filter(company=self.company),
+            self.membership,
+        )
+        all_contracts = scoped_contracts.exclude(
             status=TradingContract.Status.CANCELED
         )
         agg = all_contracts.aggregate(
@@ -325,7 +345,7 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
                 assigned_brl += val
         settled_brl = (
             TradingSettlement.objects.filter(
-                trading_contract__company=self.company
+                trading_contract__in=scoped_contracts
             ).aggregate(total=Sum("net_received_brl"))["total"]
             or Decimal("0.00")
         )
@@ -342,9 +362,10 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
         ctx.update(
             {
                 "contracts": contracts,
+                "can_manage_contracts": self.has_barter_permission(),
                 "status_choices": TradingContract.Status.choices,
                 "crop_years": list(
-                    TradingContract.objects.filter(company=self.company)
+                    scoped_contracts
                     .values_list("crop_year", flat=True)
                     .distinct()
                     .order_by("-crop_year")
@@ -369,27 +390,30 @@ class TradingContractListView(ActiveCompanyRequiredMixin, ListView):
         return ctx
 
 
-class _TradingContractFormMixin(ActiveCompanyRequiredMixin):
+class _TradingContractFormMixin(BarterPermissionMixin):
     """Shared form and context wiring for creating and updating TradingContracts."""
 
     model = TradingContract
     form_class = TradingContractForm
     template_name = "barter/contract_form.html"
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def get_form_kwargs(self) -> dict[str, Any]:
         kwargs = super().get_form_kwargs()
         kwargs["company"] = self.company
+        kwargs["membership"] = self.membership
         return kwargs
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         ctx = super().get_context_data(**kwargs)
         ctx["company_farms"] = (
-            FarmProperty.objects.filter(company=self.company)
+            visible_farms_for_user(self.request.user, company=self.company)
             .select_related("participant")
             .order_by("name")
         )
-        ctx["company_participants"] = Participant.objects.filter(
-            company=self.company
+        ctx["company_participants"] = visible_participants_for_membership(
+            self.membership
         ).order_by("name")
         ctx["company_tradings"] = TradingCompany.objects.filter(
             company=self.company, is_active=True
@@ -431,7 +455,10 @@ class TradingContractUpdateView(_TradingContractFormMixin, UpdateView):
     pk_url_kwarg = "contract_id"
 
     def get_queryset(self):
-        return TradingContract.objects.filter(company=self.company)
+        return visible_queryset_for_membership(
+            TradingContract.objects.filter(company=self.company),
+            self.membership,
+        )
 
     def _guard_immutable_contract(self) -> HttpResponse | None:
         if self.object.status in (
@@ -473,10 +500,12 @@ class TradingContractUpdateView(_TradingContractFormMixin, UpdateView):
         return response
 
 
-class TradingContractCancelView(ActiveCompanyRequiredMixin, View):
+class TradingContractCancelView(BarterPermissionMixin, View):
     """Cancel an open TradingContract while preserving its historical record."""
 
     http_method_names = ["post"]
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def post(
         self,
@@ -485,7 +514,11 @@ class TradingContractCancelView(ActiveCompanyRequiredMixin, View):
         contract_id: int,
     ) -> HttpResponse:
         contract = get_object_or_404(
-            TradingContract, pk=contract_id, company=self.company
+            visible_queryset_for_membership(
+                TradingContract.objects.filter(company=self.company),
+                self.membership,
+            ),
+            pk=contract_id,
         )
         try:
             cancel_trading_contract(contract=contract)
@@ -502,18 +535,22 @@ class TradingContractCancelView(ActiveCompanyRequiredMixin, View):
         )
 
 
-class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
+class TradingContractDetailView(BarterPermissionMixin, DetailView):
     """Grain-desk command center for one TradingContract (allocations, romaneios, NF-e, settlements)."""
 
     model = TradingContract
     template_name = "barter/contract_detail.html"
     context_object_name = "contract"
     pk_url_kwarg = "contract_id"
+    barter_permission_flag = "can_manage_contracts"
 
     def get_queryset(self):
         return (
-            TradingContract.objects.filter(company=self.company)
-            .select_related("company", "participant", "trading_company", "warehouse", "created_by")
+            visible_queryset_for_membership(
+                TradingContract.objects.filter(company=self.company),
+                self.membership,
+            )
+            .select_related("company", "unit", "participant", "trading_company", "warehouse", "created_by")
             .prefetch_related(
                 "origin_farms__participant",
                 "allocations__barter_order__participant",
@@ -526,19 +563,27 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
         )
 
     def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        require_module_permission(
+            request.user, self.company.pk, "can_manage_contracts"
+        )
         self.object = self.get_object()
         action = request.POST.get("action")
 
         if action == "allocate_order":
             alloc_form = TradingContractAllocationForm(
-                request.POST, trading_contract=self.object, auto_id="id_alloc_%s"
+                request.POST,
+                trading_contract=self.object,
+                membership=self.membership,
+                auto_id="id_alloc_%s",
             )
             if alloc_form.is_valid():
                 alloc_form.save()
                 if is_htmx_request(request):
                     refreshed = self.get_object()
                     fresh_form = TradingContractAllocationForm(
-                        trading_contract=refreshed, auto_id="id_alloc_%s"
+                        trading_contract=refreshed,
+                        membership=self.membership,
+                        auto_id="id_alloc_%s",
                     )
                     return _render_contract_allocations_card(
                         request,
@@ -565,7 +610,10 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
 
         if action == "record_delivery":
             delivery_form = TradingDeliveryForm(
-                request.POST, request.FILES, trading_contract=self.object
+                request.POST,
+                request.FILES,
+                trading_contract=self.object,
+                membership=self.membership,
             )
             if delivery_form.is_valid():
                 cd = delivery_form.cleaned_data
@@ -642,10 +690,18 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
         ctx.setdefault(
             "alloc_form",
             TradingContractAllocationForm(
-                trading_contract=contract, auto_id="id_alloc_%s"
+                trading_contract=contract,
+                membership=self.membership,
+                auto_id="id_alloc_%s",
             ),
         )
-        ctx.setdefault("delivery_form", TradingDeliveryForm(trading_contract=contract))
+        ctx.setdefault(
+            "delivery_form",
+            TradingDeliveryForm(
+                trading_contract=contract,
+                membership=self.membership,
+            ),
+        )
         ctx.setdefault(
             "settlement_form",
             TradingSettlementForm(
@@ -662,8 +718,10 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
         settlements_total_brl = sum(
             (s.net_received_brl for s in settlements_list), Decimal("0.00")
         )
+        can_manage_contracts = self.has_barter_permission()
         ctx.update(
             {
+                "can_manage_contracts": can_manage_contracts,
                 "currency_mismatch_orders": currency_mismatch_orders,
                 "origin_farms_summary": _build_origin_farms_summary(contract),
                 "alloc_producers": ctx["alloc_form"].order_producers,
@@ -672,7 +730,8 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
                 "settlements_total_bags": kg_to_bags(settlements_total_kg),
                 "settlements_total_brl": settlements_total_brl,
                 "cancel_block_reason": get_trading_contract_cancel_block_reason(contract),
-                "can_edit_contract": contract.status
+                "can_edit_contract": can_manage_contracts
+                and contract.status
                 not in (
                     TradingContract.Status.CANCELED,
                     TradingContract.Status.SETTLED,
@@ -688,10 +747,12 @@ class TradingContractDetailView(ActiveCompanyRequiredMixin, DetailView):
         return ctx
 
 
-class TradingContractAllocationDeleteView(ActiveCompanyRequiredMixin, View):
+class TradingContractAllocationDeleteView(BarterPermissionMixin, View):
     """Remove a BarterOrder allocation from a company-scoped TradingContract."""
 
     http_method_names = ["post"]
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = True
 
     def post(
         self,
@@ -701,7 +762,11 @@ class TradingContractAllocationDeleteView(ActiveCompanyRequiredMixin, View):
         allocation_id: int,
     ) -> HttpResponse:
         contract = get_object_or_404(
-            TradingContract, pk=contract_id, company=self.company
+            visible_queryset_for_membership(
+                TradingContract.objects.filter(company=self.company),
+                self.membership,
+            ),
+            pk=contract_id,
         )
         allocation = get_object_or_404(
             TradingContractAllocation, pk=allocation_id, trading_contract=contract

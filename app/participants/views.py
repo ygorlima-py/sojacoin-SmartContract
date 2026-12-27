@@ -9,17 +9,26 @@ from django.core.exceptions import ValidationError
 from django.db.models import Q, QuerySet
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
-from django.views.generic import DetailView, FormView, ListView
+from django.views.generic import DetailView, FormView, ListView, View
 
-from companies.models import MembershipRole, Unit
+from companies.models import Unit
 from companies.rules.company_access import CompanyAccessMixin
-from companies.rules.role_access import require_registration_access
+from companies.rules.permissions import (
+    effective_visibility_scope,
+    has_module_permission,
+    require_module_permission,
+    visible_participants_for_membership,
+)
 from geomonitoring.services import get_participant_farms_summary
 from utils.identifiers import normalize_cnpj
 
 from .forms import ParticipantForm
 from .models import Participant
-from .services import create_participant, update_participant
+from .services import (
+    create_participant,
+    link_participant_to_member_units,
+    update_participant,
+)
 
 
 def _apply_validation_error(form: ParticipantForm, error: ValidationError) -> None:
@@ -50,6 +59,7 @@ def _service_kwargs_from_form(form: ParticipantForm) -> dict[str, Any]:
         "state_uf": data["state_uf"],
         "wallet_address": data.get("wallet_address", ""),
         "notes": data.get("notes", ""),
+        "unit_ids": [unit.pk for unit in (data.get("units") or [])],
     }
 
 
@@ -61,9 +71,12 @@ class ParticipantListView(CompanyAccessMixin, ListView):
     paginate_by = 30
 
     def get_queryset(self) -> QuerySet[Participant]:
-        """Filter company participants by search query, person type, state, and active status."""
+        """Filter company participants by visibility scope, search, type, state, and status."""
 
-        qs = Participant.objects.filter(company=self.company).select_related("created_by")
+        qs = visible_participants_for_membership(
+            self.membership,
+            Participant.objects.filter(company=self.company).select_related("created_by"),
+        )
         status = (self.request.GET.get("status") or "active").strip()
         if status == "active":
             qs = qs.filter(active=True)
@@ -112,13 +125,7 @@ class ParticipantListView(CompanyAccessMixin, ListView):
         context["state_choices"] = Unit.BrazilianState.choices
         context["can_prepare_participant"] = (
             self.company.active
-            and self.membership.roles.filter(
-                active=True,
-                role__in=(
-                    MembershipRole.Role.ADMINISTRATOR,
-                    MembershipRole.Role.REGISTRATION,
-                ),
-            ).exists()
+            and has_module_permission(self.membership, "can_manage_producers")
         )
         return context
 
@@ -130,19 +137,36 @@ class ParticipantCreateView(CompanyAccessMixin, FormView):
     form_class = ParticipantForm
 
     def check_company_permissions(self, request: HttpRequest) -> None:
-        """Only a registration operator or company administrator may add one."""
+        """Require producer-management permission on an active company."""
 
-        require_registration_access(request.user, self.company.pk)
+        require_module_permission(request.user, self.company.pk, "can_manage_producers")
 
     def get_form_kwargs(self) -> dict[str, Any]:
         kwargs = super().get_form_kwargs()
         kwargs["company_id"] = self.company.pk
+        kwargs["membership"] = self.membership
         return kwargs
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         context["company"] = self.company
         context["is_editing"] = False
+        form = context.get("form")
+        existing_link_candidate = None
+        if form is not None and form.is_bound and "document" in form.errors:
+            raw_doc = normalize_cnpj(self.request.POST.get("document", ""))
+            if raw_doc:
+                candidate = Participant.objects.filter(
+                    company=self.company,
+                    document=raw_doc,
+                ).first()
+                if (
+                    candidate is not None
+                    and effective_visibility_scope(self.membership)
+                    == self.membership.VisibilityScope.SELECTED_UNITS
+                ):
+                    existing_link_candidate = candidate
+        context["existing_link_candidate"] = existing_link_candidate
         return context
 
     def form_valid(self, form: ParticipantForm) -> HttpResponse:
@@ -164,6 +188,40 @@ class ParticipantCreateView(CompanyAccessMixin, FormView):
         )
 
 
+class ParticipantLinkUnitView(CompanyAccessMixin, View):
+    """Link an existing company participant (matched by CPF/CNPJ) to the user's branch unit(s)."""
+
+    http_method_names = ["post"]
+
+    def check_company_permissions(self, request: HttpRequest) -> None:
+        require_module_permission(request.user, self.company.pk, "can_manage_producers")
+
+    def post(self, request: HttpRequest, company_id: int, participant_id: int) -> HttpResponse:
+        participant = get_object_or_404(
+            Participant.objects.filter(company=self.company),
+            pk=participant_id,
+        )
+        try:
+            link_participant_to_member_units(
+                user=request.user,
+                company_id=self.company.pk,
+                participant_id=participant.pk,
+            )
+        except ValidationError as error:
+            messages.error(request, "; ".join(error.messages))
+            return redirect("participants:list", company_id=self.company.pk)
+
+        messages.success(
+            request,
+            f"Produtor {participant.name} vinculado às suas unidades com sucesso.",
+        )
+        return redirect(
+            "participants:detail",
+            company_id=self.company.pk,
+            participant_id=participant.pk,
+        )
+
+
 class ParticipantUpdateView(CompanyAccessMixin, FormView):
     """Update an existing company-scoped participant."""
 
@@ -171,7 +229,7 @@ class ParticipantUpdateView(CompanyAccessMixin, FormView):
     form_class = ParticipantForm
 
     def check_company_permissions(self, request: HttpRequest) -> None:
-        require_registration_access(request.user, self.company.pk)
+        require_module_permission(request.user, self.company.pk, "can_manage_producers")
 
     def dispatch(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         self.participant_obj: Participant | None = None
@@ -179,8 +237,12 @@ class ParticipantUpdateView(CompanyAccessMixin, FormView):
 
     def _get_participant(self) -> Participant:
         if self.participant_obj is None:
-            self.participant_obj = get_object_or_404(
+            scoped_qs = visible_participants_for_membership(
+                self.membership,
                 Participant.objects.filter(company=self.company),
+            )
+            self.participant_obj = get_object_or_404(
+                scoped_qs,
                 pk=self.kwargs["participant_id"],
             )
         return self.participant_obj
@@ -188,6 +250,7 @@ class ParticipantUpdateView(CompanyAccessMixin, FormView):
     def get_form_kwargs(self) -> dict[str, Any]:
         kwargs = super().get_form_kwargs()
         kwargs["company_id"] = self.company.pk
+        kwargs["membership"] = self.membership
         kwargs["instance"] = self._get_participant()
         return kwargs
 
@@ -228,17 +291,17 @@ class ParticipantDetailView(CompanyAccessMixin, DetailView):
     pk_url_kwarg = "participant_id"
 
     def get_queryset(self) -> QuerySet[Participant]:
-        return Participant.objects.filter(company=self.company).select_related(
-            "company", "created_by"
+        return visible_participants_for_membership(
+            self.membership,
+            Participant.objects.filter(company=self.company).select_related(
+                "company", "created_by"
+            ),
         )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         participant: Participant = self.object
-        role_allowed = self.membership.roles.filter(
-            active=True,
-            role__in=(MembershipRole.Role.ADMINISTRATOR, MembershipRole.Role.REGISTRATION),
-        ).exists()
+        role_allowed = has_module_permission(self.membership, "can_manage_producers")
         participant_farms, participant_farms_area_ha = get_participant_farms_summary(
             self.request.user,
             self.company,
