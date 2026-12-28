@@ -4543,6 +4543,7 @@ class PortfolioTransferAndAssignmentTests(TestCase):
         )
         get_resp = self.client.get(f"{transfer_url}?source={self.member_a.pk}")
         self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, "Observação: o que é transferir uma carteira?")
         self.assertContains(get_resp, "Transferência completa de responsabilidade")
         self.assertContains(get_resp, "pt_member_a")
 
@@ -4552,11 +4553,15 @@ class PortfolioTransferAndAssignmentTests(TestCase):
                 "source_user": str(self.member_a.pk),
                 "target_user": str(self.member_b.pk),
             },
+            follow=True,
         )
         self.assertRedirects(
             post_resp,
             reverse("companies:member_list", kwargs={"company_id": self.company.pk}),
         )
+        self.assertContains(post_resp, "Carteira transferida com sucesso")
+        self.assertContains(post_resp, 'data-slide-dismiss="true"')
+        self.assertContains(post_resp, "toast_slide.js")
 
         # Every entity moved to member_b while preserving original created_by and unit
         for key in ("participant", "farm", "order", "cpr", "contract", "receipt"):

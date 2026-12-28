@@ -789,6 +789,7 @@ class PortfolioTransferView(CorporateAdministratorRequiredMixin, FormView):
             self.request,
             _("Carteira transferida com sucesso (%(total)s registro(s) atualizado(s)).")
             % {"total": result["total"]},
+            extra_tags="portfolio-transferred",
         )
         return redirect("companies:member_list", company_id=self.company.pk)
 

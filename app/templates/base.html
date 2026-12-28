@@ -183,13 +183,38 @@
 
             <main class="flex-1 px-4 py-6 sm:px-7">
                 {% if messages %}
-                    <div class="mb-[18px] space-y-3" aria-live="polite">
+                    <div class="mb-[18px] space-y-3 empty:hidden" aria-live="polite">
                         {% for message in messages %}
-                            <div class="rounded-[8px] border border-[#E2E5DE] bg-white px-4 py-3 text-[12px] text-[#5C685E] {% if message.extra_tags == 'invite-sent' %}transition-opacity duration-300{% endif %}"
-                                 {% if message.extra_tags == "invite-sent" %}data-auto-dismiss="true" role="status" aria-live="polite"{% endif %}>
-                                {% if message.extra_tags == "invite-sent" %}<i class="fa-solid fa-circle-check mr-2 text-[#1E6B3C]" aria-hidden="true"></i>{% endif %}
-                                {% translate message.message %}
-                            </div>
+                            {% if message.extra_tags != "portfolio-transferred" %}
+                                <div class="rounded-[8px] border border-[#E2E5DE] bg-white px-4 py-3 text-[12px] text-[#5C685E] {% if message.extra_tags == 'invite-sent' %}transition-opacity duration-300{% endif %}"
+                                     {% if message.extra_tags == "invite-sent" %}data-auto-dismiss="true" role="status" aria-live="polite"{% endif %}>
+                                    {% if message.extra_tags == "invite-sent" %}<i class="fa-solid fa-circle-check mr-2 text-[#1E6B3C]" aria-hidden="true"></i>{% endif %}
+                                    {% translate message.message %}
+                                </div>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                    <div class="pointer-events-none fixed top-5 right-5 z-50 flex w-[calc(100vw-2.5rem)] max-w-sm flex-col gap-2.5" aria-live="polite">
+                        {% for message in messages %}
+                            {% if message.extra_tags == "portfolio-transferred" %}
+                                <div class="pointer-events-auto flex items-start gap-3 rounded-[10px] border border-[#CFE2D4] bg-white px-4 py-3.5 text-[#17211A] shadow-lg transform transition-all duration-500 ease-in-out translate-x-0 opacity-100"
+                                     data-slide-dismiss="true"
+                                     role="status"
+                                     aria-live="polite">
+                                    <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#E9F2EC] text-[12px] text-[#1E6B3C]" aria-hidden="true">
+                                        <i class="fa-solid fa-circle-check"></i>
+                                    </span>
+                                    <p class="min-w-0 flex-1 text-[12.5px] font-medium leading-snug text-[#17211A]">
+                                        {% translate message.message %}
+                                    </p>
+                                    <button type="button"
+                                            data-slide-dismiss-close
+                                            aria-label="{% translate 'Fechar notificação' %}"
+                                            class="shrink-0 cursor-pointer rounded p-1 text-[#8A948B] transition hover:bg-[#F5F7F4] hover:text-[#17211A]">
+                                        <i class="fa-solid fa-xmark text-[12px]" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                            {% endif %}
                         {% endfor %}
                     </div>
                 {% endif %}
@@ -198,6 +223,7 @@
         </div>
     </div>
 
+    <script src="{% static 'js/toast_slide.js' %}" defer></script>
     {% block extra_scripts %}{% endblock %}
 </body>
 </html>
