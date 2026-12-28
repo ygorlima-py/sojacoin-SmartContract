@@ -1,5 +1,22 @@
 """Domain services for farms, plot ingestion/CRUD, compliance checks, and NDVI collection."""
 
+from geomonitoring.services.analytics import (
+    analyze_sar_same_orbit,
+    build_farm_analytics,
+    build_plot_compliance_dossier,
+    build_plot_temporal_analysis,
+    classify_land_use_trajectory,
+    compute_day_of_season_benchmark,
+    compute_farm_peer_benchmarks,
+    compute_index_spatial_distribution,
+    compute_trapezoidal_auc,
+    downsample_optical_timeline,
+    evaluate_multi_index_signals,
+    extract_plot_phenology,
+    filter_reliable_optical,
+    get_plot_season_analytics,
+    summarize_season_curve,
+)
 from geomonitoring.services.compliance import (
     build_compliance_overlaps_geojson,
     check_polygon_compliance,
@@ -73,6 +90,21 @@ from geomonitoring.services.satellite_sync import (
 
 __all__ = [
     "SatelliteSyncSummary",
+    "analyze_sar_same_orbit",
+    "build_farm_analytics",
+    "build_plot_compliance_dossier",
+    "build_plot_temporal_analysis",
+    "classify_land_use_trajectory",
+    "compute_day_of_season_benchmark",
+    "compute_farm_peer_benchmarks",
+    "compute_index_spatial_distribution",
+    "compute_trapezoidal_auc",
+    "downsample_optical_timeline",
+    "evaluate_multi_index_signals",
+    "extract_plot_phenology",
+    "filter_reliable_optical",
+    "get_plot_season_analytics",
+    "summarize_season_curve",
     "SeasonComparisonResult",
     "SeasonCurve",
     "SeasonRange",

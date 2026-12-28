@@ -23,6 +23,7 @@ agents/
 │   ├── contracts.py        # TradingContractToolkit (summary, list, get -> TradingContract + barter/services)
 │   ├── cprs.py             # CPRToolkit (summary, list, get -> CPR + registration/settlement links)
 │   ├── dashboard.py        # DashboardToolkit (summary -> dashboard.services)
+│   ├── geomonitoring.py    # GeomonitoringToolkit (summary, list_farms/plots, farm/temporal/season/compliance)
 │   └── producers.py        # ProducerToolkit (list, get -> participants + visible_participants_for_membership)
 ├── docs/
 │   └── toolkit.md          # Toolkit architecture, security guardrails & method return schemas
@@ -31,7 +32,13 @@ agents/
 │   └── base.py             # StrictToolInput, RunnableConfig extraction, safe errors
 ├── tests/
 │   ├── __init__.py
+│   ├── test_barter_order_toolkit.py
+│   ├── test_contract_toolkit.py
+│   ├── test_cpr_toolkit.py
+│   ├── test_dashboard_toolkit.py
+│   ├── test_geomonitoring_toolkit.py
 │   ├── test_initial_config.py
+│   ├── test_producer_toolkit.py
 │   └── test_tool_foundation.py
 ├── urls.py                 # Mounted at /agents/ (app_name="agents")
 └── views.py

@@ -733,3 +733,78 @@ Covers both Physical CPRs and Financial CPR-F guarantees, precomputing kg/60 kg 
 }
 ```
 > Caps: `orders` and `settlement_allocations` are capped at 20 rows each; `documents` is capped at 10 rows.
+
+---
+
+## 7. `GeomonitoringToolkit` (`agents.toolkits.geomonitoring`)
+
+Read-only progressive-disclosure toolkit backed by `geomonitoring.rules.access` (`visible_farms_for_user`, `visible_plots_for_user`) and pure agronomic/geospatial analytics in `geomonitoring.services.analytics` ("Compute in Python/PostGIS, Reason in LLM").
+
+- **Supported operations:** `summary()`, `list_farms(...)`, `list_plots(...)`, `get_farm_analysis(farm_id)`, `get_plot_temporal_analysis(plot_id, lookback_days=180)`, `compare_plot_seasons(plot_id, seasons_back=5)`, `get_plot_compliance(plot_id)`
+- **Unsupported operations (raise `AgentUnsupportedOperationError`):** `create()`, `update()`, `cancel()`
+- **Workspace & Isolation Rules:**
+  - Always scoped to `ctx.company` via `visible_farms_for_user` / `visible_plots_for_user` (never mixes legacy standalone `company=None` records into workspace context; enforces `ALL_UNITS`, `SELECTED_UNITS`, and `OWN_RECORDS` / `responsible_user`, updating seamlessly on `transfer_user_portfolio`).
+  - **Personal Workspace Masking (`ctx.is_personal_workspace`):** omits corporate-only fields (`unit_name`, `responsible_name`, `participant_id`, `participant_name`) cleanly.
+  - **Anti-Probing & Token Discipline:** zero GeoJSON polygons, zero raw 48-row optical/SAR dumps; out-of-scope `farm_id` / `plot_id` raises `AgentNotFoundError("Registro não encontrado ou indisponível.")`. Out-of-scope `farm_id` / `participant_id` filters in list methods return an empty paginated envelope.
+  - **Scientific Calibration:** uses classic `NBR = (B8 - B12) / (B8 + B12)` strictly for fire/disturbance/senescence shifts (never residue tonnage) and compares Sentinel-1 `dp_rvi`/`vh_db`/`vv_db` strictly within identical `(orbit_pass, relative_orbit_number)`.
+
+### `GeomonitoringToolkit.summary()`
+- **Return Schema:**
+```json
+{
+  "counts": {
+    "farms": "integer",
+    "plots": "integer",
+    "active_monitoring_plots": "integer",
+    "total_area_ha": "number",
+    "eudr_alert_plots": "integer",
+    "insights_ready_plots": "integer"
+  },
+  "latest_optical_date": "YYYY-MM-DD | null",
+  "compliance_breakdown": {
+    "clean|warning|blocked|unchecked": {"plot_count": "integer", "area_ha": "number"}
+  },
+  "coverage_stages": [
+    {"stage": "string", "label": "string", "plot_count": "integer", "area_ha": "number", "pct_of_total": "number"}
+  ],
+  "top_attention_items": [
+    {"plot_id": "integer", "plot_name": "string", "farm_id": "integer | null", "farm_name": "string", "area_ha": "number", "alert_level": "string", "reasons": ["string"]}
+  ]
+}
+```
+> Cap: `top_attention_items` capped at 8 rows.
+
+### `GeomonitoringToolkit.list_farms(...)`
+- **Arguments:** `participant_id: int | None = None`, `state_uf: str | None = None`, `search: str | None = None`, `limit: int | None = None` (clamped by `clamp_limit`).
+- **Return Schema:** `total_matching`, `returned`, `truncated`, `items[]` with `id`, `name`, `producer_name`, `car_code`, `car_status`, `municipality`, `state_uf`, `plot_count`, `total_area_ha`, `compliance_alerts` (`blocked_plots`, `warning_plots`, `eudr_alerts`), `agronomic_alerts` (`critical`, `warning`), plus corporate-only `unit_name`, `responsible_name`, `participant_id`, `participant_name` in Business mode.
+
+### `GeomonitoringToolkit.list_plots(...)`
+- **Arguments:** `farm_id`, `participant_id`, `compliance_status` (`clean|warning|blocked|unchecked`), `alert_level` (`none|info|warning|critical`), `coverage_stage` (`no_reading|bare_soil|emergence|vegetative|dense_canopy`), `eudr_only: bool = False`, `search`, `limit`.
+- **Return Schema:** `total_matching`, `returned`, `truncated`, `items[]` with `id`, `name`, `farm_id`, `farm_name`, `area_ha`, `is_monitoring_active`, `compliance_status`, `eudr_alert`, `coverage_stage`, `alert_level`, `latest_observed_at`, `latest_ndvi`, `latest_ndmi`, plus corporate-only farm fields in Business mode.
+
+### `GeomonitoringToolkit.get_farm_analysis(farm_id)`
+- **Return Schema:**
+```json
+{
+  "farm": {"id": "int", "name": "string", "producer_name": "string", "car_code": "string", "car_status": "string", "municipality": "string", "state_uf": "string", "plot_count": "int", "total_area_ha": "number", "...corporate fields in Business mode...": "..."},
+  "coverage_stages": [{"stage": "string", "label": "string", "plot_count": "int", "area_ha": "number", "pct_of_total": "number"}],
+  "compliance_area_ha": {"clean": "number", "warning": "number", "blocked": "number", "unchecked": "number", "eudr_alert_plots": "int"},
+  "land_use_area_weighted": {"year": "int | null", "soy_pct": "number | null", "other_crops_pct": "number | null", "pasture_pct": "number | null", "native_veg_pct": "number | null"},
+  "attention_queue": [{"plot_id": "int", "plot_name": "string", "area_ha": "number", "alert_level": "string", "reasons": ["string"]}],
+  "peer_benchmarks": [{"index": "ndvi|ndre|evi|ndmi|bsi", "peer_group_stage": "string", "peer_count": "int", "median": "number", "mad": "number", "low_outliers": [], "high_outliers": []}],
+  "ndvi_trend": [{"observed_at": "YYYY-MM-DD", "weighted_ndvi": "number", "plots_covered": "int", "area_covered_ha": "number"}]
+}
+```
+> Caps: `attention_queue` <= 10, `low_outliers`/`high_outliers` <= 5 each, `ndvi_trend` <= 8 anchor dates.
+
+### `GeomonitoringToolkit.get_plot_temporal_analysis(plot_id, lookback_days=180)`
+- **Arguments:** `plot_id: int` (> 0), `lookback_days: int = 180` (`14..730`).
+- **Return Schema:** `plot`, `data_quality` (`total_points`, `reliable_points`, `latest_reliable_date`, `optical_cloud_since`, `days_since_optical`, `is_cloud_blind`), `latest_snapshot` (6 index means rounded to 3 decimals), `spatial_skew` (`ndvi`, `ndmi`, `bsi` with `p10/p50/p90`, `spread`, `skew_direction`, `is_heterogeneous`), `cross_signals[]`, `phenology` (`sos_date`, `green_up_rate_per_week`, `pos_date`, `peak_ndvi/evi/ndre`, `eos_date`, `ndvi_auc`, `evi_auc`, `deltas`, `trajectory_label`), `sar_cloud_gap_signal` (single same-orbit `(orbit_pass, relative_orbit_number)` track), `timeline_anchors` (<= 10 downsampled reliable points).
+
+### `GeomonitoringToolkit.compare_plot_seasons(plot_id, seasons_back=5)`
+- **Arguments:** `plot_id: int` (> 0), `seasons_back: int = 5` (`1..MAX_SEASONS_BACK`, pure Postgres cache read).
+- **Return Schema:** `plot`, `seasons[]` (`season_label`, `start_date`, `end_date`, `usable_observations`, `peak_ndvi/evi/ndre` + dates, `mean_ndvi/ndre/ndmi`, `ndvi_auc`, `evi_auc`, `sos_date`, `eos_date`, `active_cycle_days`), `day_of_season_benchmark` (`current_season_label`, `current_date`, `day_of_season`, `window_tolerance_days`, `matched_historical_seasons`, `status_label` [`ahead|on_track|delayed|insufficient_history`], `indices` [`ndvi|evi|ndre|ndmi|bsi` current/hist_median/delta], `auc_ndvi` current/hist_median/delta).
+
+### `GeomonitoringToolkit.get_plot_compliance(plot_id)`
+- **Return Schema:** `plot`, `compliance` (`latest_status`, `latest_status_label`, `latest_checked_at`, `latest_origin`, `checked_area_ha`, `overlaps` [`ibama|prodes|indigenous|conservation|car` with `overlap_ha` & `overlap_pct`], `reasons[]`, `hits_total_count`, `hits[]` capped at 10 with zero GeoJSON, `status_history[]` collapsed transitions capped at 8), `land_use_eudr` (`trajectory_code`, `conversion_year`, `native_veg_pct_2020`, `post_2020_native_veg_loss_pct`, `eudr_conversion_alert`, `latest_year`, `years[]`).
+

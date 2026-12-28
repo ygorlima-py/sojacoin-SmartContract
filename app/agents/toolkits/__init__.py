@@ -5,6 +5,7 @@ from agents.toolkits.base import BaseDomainToolkit
 from agents.toolkits.contracts import TradingContractToolkit
 from agents.toolkits.cprs import CPRToolkit
 from agents.toolkits.dashboard import DashboardToolkit
+from agents.toolkits.geomonitoring import GeomonitoringToolkit
 from agents.toolkits.producers import ProducerToolkit
 
 __all__ = [
@@ -12,6 +13,7 @@ __all__ = [
     "BaseDomainToolkit",
     "CPRToolkit",
     "DashboardToolkit",
+    "GeomonitoringToolkit",
     "ProducerToolkit",
     "TradingContractToolkit",
 ]
