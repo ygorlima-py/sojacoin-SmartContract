@@ -1,0 +1,377 @@
+# Agents Toolkits Architecture & Method Schemas
+
+Reference documentation for domain toolkits inside `app/agents/toolkits/`. Toolkits hold all database queries, multi-tenant visibility filters, business calculations, and authorization checks, returning clean JSON-serializable `dict` payloads.
+
+---
+
+## 1. Base Contract (`BaseDomainToolkit`)
+
+Defined in `app/agents/toolkits/base.py` and backed by `ExecutionContext` (`app/agents/runtime/context.py`).
+
+### Execution Entry Gate
+Every toolkit instantiation validates `ExecutionContext` against PostgreSQL:
+1. Active user account and profile (`accounts.rules.account_access.is_active_account(user)`).
+2. Active `CompanyMembership` for `(user_id, company_id)`.
+3. Active `Company` (`Personal` or `Business` workspace).
+
+### Permissive Operation Hooks
+`BaseDomainToolkit` defines standardized optional methods without `@abstractmethod`, so subclasses implement only the operations that fit their domain. Calling an unimplemented method raises `AgentUnsupportedOperationError` (subclass of `NotImplementedError` and `AgentError`):
+- Read hooks: `list(**kwargs)`, `get(**kwargs)`, `summary(**kwargs)`
+- Write hooks: `create(**kwargs)`, `update(**kwargs)`, `cancel(**kwargs)`
+
+### Shared Security & Guardrail Helpers
+| Helper | Purpose |
+| :--- | :--- |
+| `scoped_queryset(qs, company_field="company_id", unit_field="unit_id", owner_field="responsible_user_id")` | Filters `qs` to `ctx.company_id`, then applies `visible_queryset_for_membership` (`ALL_UNITS`, `SELECTED_UNITS`, or `OWN_RECORDS` via `responsible_user_id`). |
+| `scoped_participants(qs=None)` | Filters `Participant` records via `visible_participants_for_membership` (M2M `units` for `SELECTED_UNITS`, `responsible_user_id` for `OWN_RECORDS`). |
+| `require_permission(flag_name)` | Checks `has_module_permission(ctx.membership, flag_name)` and raises `AgentPermissionError` on denial. |
+| `require_business_workspace()` | Rejects `Company.WorkspaceType.PERSONAL` workspaces with `AgentPermissionError`. |
+| `require_corporate_ownership_admin()` | Requires active `ADMINISTRATOR` in a `WorkspaceType.COMPANY` Business Account. |
+| `clamp_limit(limit=None)` | Uses `AGENTS_TOOL_DEFAULT_LIMIT` (`10`) when omitted and bounds integers to `[1, AGENTS_TOOL_MAX_LIMIT]` (`20`), rejecting booleans/non-integers. |
+| `not_found(message=None)` / `get_object_or_not_found(qs, **lookup)` | Raises neutral `AgentNotFoundError("Registro não encontrado ou indisponível.")` without confirming out-of-scope existence. |
+
+---
+
+## 2. `DashboardToolkit` (`app/agents/toolkits/dashboard.py`)
+
+**Implemented methods:** `summary`
+
+Reuses `dashboard.services.build_operational_summary(company, membership)` and strips HTML UI metadata (icons, URLs, quick links).
+
+### `DashboardToolkit.summary()`
+- **Parameters:** None.
+- **Authorization & Scoping:** All metrics respect `effective_visibility_scope` (`ALL_UNITS` / `SELECTED_UNITS` / `OWN_RECORDS`). Warehouse `receipts` data is populated only when `can_browse_receipts` or `is_company_administrator` is true; otherwise `"receipts": null`.
+- **Return Schema:**
+```json
+{
+  "workspace": {
+    "name": "string",
+    "workspace_type": "personal | company",
+    "visibility_scope": "all_units | selected_units | own_records",
+    "is_admin": "boolean"
+  },
+  "counts": {
+    "producers": "integer",
+    "active_orders": "integer",
+    "overdue_orders": "integer",
+    "open_cprs": "integer",
+    "overdue_cprs": "integer",
+    "active_contracts": "integer"
+  },
+  "alerts": [
+    {
+      "code": "overdue_orders | overdue_cprs | receipts_needs_review | receipts_pending",
+      "label": "string",
+      "count": "integer (> 0)",
+      "severity": "high | medium"
+    }
+  ],
+  "receipts": {
+    "confirmed": "integer",
+    "pending": "integer",
+    "needs_review": "integer",
+    "recent": [
+      {
+        "id": "integer",
+        "participant_name": "string",
+        "unit_name": "string",
+        "crop_year": "string",
+        "status": "string",
+        "status_label": "string",
+        "net_weight_kg": "integer | null",
+        "created_at": "YYYY-MM-DD"
+      }
+    ]
+  },
+  "capabilities": {
+    "can_browse_receipts": "boolean",
+    "can_receive_grains": "boolean",
+    "can_manage_team": "boolean"
+  }
+}
+```
+> Note: `"receipts"` is `null` when the member lacks unit/warehouse receipt access and is not an administrator.
+
+---
+
+## 3. `ProducerToolkit` (`app/agents/toolkits/producers.py`)
+
+**Implemented methods:** `list`, `get`
+
+### `ProducerToolkit.list(...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `search` | `str \| null` | `null` | Case-insensitive match against `name`, `trade_name`, `city`, `email`, and normalized CPF/CNPJ `document`. |
+  | `status` | `str` | `"active"` | Allowed: `"active"`, `"inactive"`, `"all"`. |
+  | `person_type` | `str \| null` | `null` | Allowed: `"PF"`, `"PJ"` (case-insensitive). |
+  | `state_uf` | `str \| null` | `null` | Valid Brazilian 2-letter UF (`Unit.BrazilianState`). |
+  | `unit_id` | `int \| null` | `null` | Positive integer. Under `SELECTED_UNITS`, passing an unassigned `unit_id` returns an empty result set to prevent M2M probing. |
+  | `limit` | `int \| null` | `null` | Clamped via `clamp_limit` (`1..20`, default `10`). |
+- **Ordering:** `("name", "pk")`.
+- **Return Schema:**
+```json
+{
+  "total_matching": "integer",
+  "returned": "integer",
+  "truncated": "boolean",
+  "items": [
+    {
+      "id": "integer",
+      "name": "string",
+      "trade_name": "string",
+      "person_type": "PF | PJ",
+      "person_type_label": "string",
+      "document": "string (formatted CPF/CNPJ or empty)",
+      "city": "string",
+      "state_uf": "string (2-letter UF or empty)",
+      "active": "boolean",
+      "unit_names": ["string (Business Account only; masked to assigned units under SELECTED_UNITS)"],
+      "responsible_name": "string (Business Account only)"
+    }
+  ]
+}
+```
+> Note: `"unit_names"` and `"responsible_name"` are omitted in Personal Accounts (`WorkspaceType.PERSONAL`).
+
+### `ProducerToolkit.get(participant_id=...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `participant_id` | `int` | required | Positive integer (`AgentValidationError` otherwise). Raises `AgentNotFoundError` if outside workspace/unit/owner scope. |
+- **Scoping:** `farms_summary` uses `geomonitoring.services.get_participant_farms_summary` (scoped by `visible_farms_for_user`, capped at 10 items) and `operations_summary` counts Barter records via `self.scoped_queryset(...)`.
+- **Return Schema:**
+```json
+{
+  "id": "integer",
+  "name": "string",
+  "trade_name": "string",
+  "person_type": "PF | PJ",
+  "person_type_label": "string",
+  "document": "string",
+  "city": "string",
+  "state_uf": "string",
+  "active": "boolean",
+  "unit_names": ["string (Business Account only)"],
+  "responsible_name": "string (Business Account only)",
+  "phone": "string",
+  "email": "string",
+  "postal_code": "string (formatted CEP or empty)",
+  "street_address": "string",
+  "address_number": "string",
+  "neighborhood": "string",
+  "notes": "string",
+  "has_wallet": "boolean",
+  "farms_summary": {
+    "count": "integer",
+    "total_area_ha": "number",
+    "truncated": "boolean",
+    "items": [
+      {
+        "id": "integer",
+        "name": "string",
+        "car_status": "string",
+        "car_status_label": "string",
+        "plot_count": "integer",
+        "area_ha": "number"
+      }
+    ]
+  },
+  "operations_summary": {
+    "active_orders": "integer",
+    "open_cprs": "integer",
+    "active_contracts": "integer"
+  }
+}
+```
+
+---
+
+## 4. `TradingContractToolkit` (`app/agents/toolkits/contracts.py`)
+
+**Implemented methods:** `summary`, `list`, `get`
+
+All volumes are converted from integer `kg` to 60 kg bags (`kg_to_bags`) and percentages (`pct`) on the server. Private storage file paths are never returned.
+
+### `TradingContractToolkit.summary(...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `crop_year` | `str \| null` | `null` | Case-insensitive exact crop year filter (e.g. `"2025/2026"`). |
+  | `status` | `str \| null` | `null` | Allowed `TradingContract.Status`: `"active"`, `"partial_delivery"`, `"delivered"`, `"settled"`, `"canceled"`. |
+- **Return Schema:**
+```json
+{
+  "filters": {
+    "crop_year": "string | null",
+    "status": "string | null"
+  },
+  "counts": {
+    "total": "integer",
+    "non_canceled": "integer",
+    "by_status": {
+      "active": "integer",
+      "partial_delivery": "integer",
+      "delivered": "integer",
+      "settled": "integer",
+      "canceled": "integer"
+    }
+  },
+  "volumes": {
+    "assigned_kg": "integer",
+    "assigned_bags": "number",
+    "delivered_physical_kg": "integer",
+    "delivered_physical_bags": "number",
+    "pending_physical_kg": "integer",
+    "pending_physical_bags": "number",
+    "settled_financial_kg": "integer",
+    "settled_financial_bags": "number",
+    "pending_financial_kg": "integer",
+    "pending_financial_bags": "number",
+    "physical_progress_pct": "integer (0..100)",
+    "financial_progress_pct": "integer (0..100)"
+  },
+  "financials": {
+    "assigned_fixed_brl": "number",
+    "assigned_fixed_usd": "number",
+    "settled_received_brl": "number"
+  },
+  "alerts": {
+    "formula_fixing_due_count": "integer",
+    "delivery_window_expired_count": "integer"
+  }
+}
+```
+> Note: `volumes`, `financials` (`assigned_fixed_*`), and `alerts` exclude `canceled` contracts. `settled_received_brl` sums all `TradingSettlement.net_received_brl` within the filtered contract queryset.
+
+### `TradingContractToolkit.list(...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `search` | `str \| null` | `null` | Matches `contract_number`, `trading_name`, `delivery_location`, `participant__name`, company legal/trade name, or normalized `trading_cnpj`. |
+  | `status` | `str \| null` | `null` | Allowed `TradingContract.Status`. |
+  | `crop_year` | `str \| null` | `null` | Case-insensitive crop year filter. |
+  | `contract_holder` | `str \| null` | `null` | Allowed: `"producer"`, `"revenda"`. |
+  | `participant_id` | `int \| null` | `null` | Positive integer. If not visible via `scoped_participants()`, returns an empty result set without probing. |
+  | `currency` | `str \| null` | `null` | Allowed: `"BRL"`, `"USD"` (case-insensitive). |
+  | `limit` | `int \| null` | `null` | Clamped via `clamp_limit` (`1..20`, default `10`). |
+- **Ordering:** `("-created_at", "-pk")`.
+- **Return Schema:**
+```json
+{
+  "total_matching": "integer",
+  "returned": "integer",
+  "truncated": "boolean",
+  "items": [
+    {
+      "id": "integer",
+      "contract_number": "string",
+      "crop_year": "string",
+      "trading_name": "string",
+      "delivery_location": "string",
+      "contract_holder": "producer | revenda",
+      "holder_display": "string",
+      "status": "string",
+      "status_label": "string",
+      "currency": "BRL | USD",
+      "pricing_type": "fixed | formula",
+      "price_per_bag": "number | null",
+      "fixing_deadline": "YYYY-MM-DD | null",
+      "delivery_start_date": "YYYY-MM-DD | null",
+      "delivery_end_date": "YYYY-MM-DD | null",
+      "assigned_bags": "number",
+      "delivered_physical_bags": "number",
+      "settled_financial_bags": "number",
+      "pending_physical_bags": "number",
+      "pending_financial_bags": "number",
+      "physical_pct": "integer (0..100)",
+      "financial_pct": "integer (0..100)",
+      "unit_name": "string (Business Account only)",
+      "responsible_name": "string (Business Account only)"
+    }
+  ]
+}
+```
+> Note: `"unit_name"` and `"responsible_name"` are omitted in Personal Accounts.
+
+### `TradingContractToolkit.get(contract_id=...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `contract_id` | `int` | required | Positive integer (`AgentValidationError` otherwise). Raises `AgentNotFoundError` if outside workspace/unit/owner scope. |
+- **Nested Isolation:** Even on shared `revenda` contracts, `allocations` only includes `BarterOrder` rows inside `self.scoped_queryset(...)`, `origin_farms_summary` only includes farms inside `visible_farms_for_user(...)`, and `recent_deliveries[].farm_name` is masked to `""` when the farm is outside the caller's scope.
+- **Return Schema:**
+```json
+{
+  "...all TradingContractToolkit.list item fields...": "...",
+  "trading_cnpj": "string",
+  "participant_id": "integer | null",
+  "total_contract_kg": "integer",
+  "total_contract_bags": "number",
+  "assigned_to_revenda_kg": "integer",
+  "delivered_physical_kg": "integer",
+  "settled_financial_kg": "integer",
+  "producer_surplus_kg": "integer",
+  "total_contract_value": "number | null",
+  "pricing_type_label": "string",
+  "freight_mode": "CIF | CIF_REV | FOB",
+  "freight_mode_label": "string",
+  "ptax_rule": "string",
+  "pricing_formula_template": "string",
+  "pricing_formula_notes": "string",
+  "assignment_type": "string",
+  "withholding_notes": "string",
+  "has_ccv_document": "boolean",
+  "has_assignment_document": "boolean",
+  "allocations": [
+    {
+      "allocation_id": "integer",
+      "barter_order_id": "integer",
+      "order_number": "string",
+      "producer_name": "string",
+      "allocated_kg": "integer",
+      "allocated_bags": "number"
+    }
+  ],
+  "recent_deliveries": [
+    {
+      "id": "integer",
+      "delivered_at": "YYYY-MM-DD",
+      "romaneio_number": "string",
+      "nfe_number": "string (populated only for revenda contracts)",
+      "net_weight_kg": "integer",
+      "net_bags": "number",
+      "farm_name": "string (empty if out of farm visibility scope)"
+    }
+  ],
+  "recent_settlements": [
+    {
+      "id": "integer",
+      "settled_at": "YYYY-MM-DD",
+      "settled_kg": "integer",
+      "settled_bags": "number",
+      "net_received_brl": "number",
+      "ptax_rate": "number | null (USD contracts only)"
+    }
+  ],
+  "origin_farms_summary": [
+    {
+      "farm_id": "integer",
+      "farm_name": "string",
+      "sources": ["string"],
+      "plots_count": "integer",
+      "total_area_ha": "number",
+      "worst_status": "clean | warning | blocked | null",
+      "worst_status_label": "string",
+      "has_public_overlap": "boolean",
+      "ibama_overlap_ha": "number",
+      "prodes_overlap_ha": "number",
+      "indigenous_overlap_ha": "number",
+      "conservation_overlap_ha": "number",
+      "eudr_alert_plots": "integer",
+      "car_codes": ["string"]
+    }
+  ]
+}
+```
+> Caps: `allocations` is capped at 20 rows, and `recent_deliveries`, `recent_settlements`, and `origin_farms_summary` are capped at 10 rows each (`car_codes` up to 5 per farm).

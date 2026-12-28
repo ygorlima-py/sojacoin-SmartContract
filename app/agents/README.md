@@ -19,8 +19,11 @@ agents/
 ├── toolkits/
 │   ├── __init__.py
 │   ├── base.py             # Permissive BaseDomainToolkit & security guardrails
+│   ├── contracts.py        # TradingContractToolkit (summary, list, get -> TradingContract + barter/services)
 │   ├── dashboard.py        # DashboardToolkit (summary -> dashboard.services)
 │   └── producers.py        # ProducerToolkit (list, get -> participants + visible_participants_for_membership)
+├── docs/
+│   └── toolkit.md          # Toolkit architecture, security guardrails & method return schemas
 ├── tools/
 │   ├── __init__.py
 │   └── base.py             # StrictToolInput, RunnableConfig extraction, safe errors
