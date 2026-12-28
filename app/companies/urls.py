@@ -63,6 +63,16 @@ urlpatterns = [
         name="member_unit_access",
     ),
     path(
+        "<int:company_id>/members/<int:membership_id>/deactivate/",
+        views.MemberDeactivateView.as_view(),
+        name="member_deactivate",
+    ),
+    path(
+        "<int:company_id>/members/<int:membership_id>/reactivate/",
+        views.MemberReactivateView.as_view(),
+        name="member_reactivate",
+    ),
+    path(
         "<int:company_id>/members/<int:membership_id>/",
         views.MemberDetailView.as_view(),
         name="member_detail",

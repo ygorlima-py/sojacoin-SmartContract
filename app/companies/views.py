@@ -69,7 +69,9 @@ from .navigation import (
     select_company_for_user,
 )
 from .services.access_history import (
+    deactivate_membership,
     grant_membership_role,
+    reactivate_membership,
     revoke_membership_role,
     set_unit_access,
     update_member_permissions,
@@ -321,7 +323,7 @@ class MemberListView(CompanyAccessMixin, ListView):
                     to_attr="active_unit_accesses",
                 ),
             )
-            .order_by("user__username")
+            .order_by("-active", "user__username")
         )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
@@ -716,12 +718,102 @@ class MemberDetailView(CompanyAccessMixin, DetailView):
                 self.company,
                 self.object.user_id,
             )
+            context["can_toggle_member_status"] = (
+                self.object.user_id != self.request.user.pk
+            )
         if can_edit_permissions:
             context["form"] = kwargs.get("form") or MemberPermissionsForm(
                 membership=self.object,
                 actor=self.request.user,
             )
         return context
+
+
+class _BaseMemberStatusView(CorporateAdministratorRequiredMixin, View):
+    """Shared POST handler to deactivate or reactivate a company membership."""
+
+    http_method_names = ["post"]
+    corporate_only_message = (
+        "A gestão de membros está disponível apenas para Contas Empresariais."
+    )
+
+    def _get_target_membership(self, membership_id: int) -> CompanyMembership:
+        return get_object_or_404(
+            CompanyMembership.objects.select_related("company", "user", "user__profile"),
+            pk=membership_id,
+            company=self.company,
+        )
+
+
+class MemberDeactivateView(_BaseMemberStatusView):
+    """Deactivate a member inside a Business Account without deleting audit or records."""
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        membership_id: int,
+    ) -> HttpResponse:
+        target = self._get_target_membership(membership_id)
+        try:
+            deactivate_membership(target, request.user)
+        except ValidationError as error:
+            messages.error(request, "; ".join(error.messages))
+        else:
+            portfolio_total = get_portfolio_summary_for_user(
+                self.company,
+                target.user_id,
+            )["total"]
+            if portfolio_total:
+                messages.success(
+                    request,
+                    _(
+                        "Membro @%(username)s desativado na empresa. "
+                        "Ele possui %(total)s registro(s) na carteira disponíveis para transferência."
+                    )
+                    % {"username": target.user.username, "total": portfolio_total},
+                    extra_tags="portfolio-transferred",
+                )
+            else:
+                messages.success(
+                    request,
+                    _("Membro @%(username)s desativado na empresa.")
+                    % {"username": target.user.username},
+                    extra_tags="portfolio-transferred",
+                )
+        return redirect(
+            "companies:member_detail",
+            company_id=self.company.pk,
+            membership_id=target.pk,
+        )
+
+
+class MemberReactivateView(_BaseMemberStatusView):
+    """Restore an inactive member's access inside a Business Account."""
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        membership_id: int,
+    ) -> HttpResponse:
+        target = self._get_target_membership(membership_id)
+        try:
+            reactivate_membership(target, request.user)
+        except ValidationError as error:
+            messages.error(request, "; ".join(error.messages))
+        else:
+            messages.success(
+                request,
+                _("Membro @%(username)s reativado na empresa.")
+                % {"username": target.user.username},
+                extra_tags="portfolio-transferred",
+            )
+        return redirect(
+            "companies:member_detail",
+            company_id=self.company.pk,
+            membership_id=target.pk,
+        )
 
 
 class PortfolioTransferView(CorporateAdministratorRequiredMixin, FormView):
@@ -1133,6 +1225,11 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
         previous = change.previous_value or {}
         current = change.new_value or {}
         action_label = self.ACTION_LABELS.get(change.action, change.get_action_display())
+        if (
+            change.action == AccessChange.Action.MEMBERSHIP_GRANTED
+            and previous.get("active") is False
+        ):
+            action_label = _("Membro reativado")
         details: list[dict[str, str]] = []
 
         if change.action == AccessChange.Action.UNIT_ACCESS_UPDATED:

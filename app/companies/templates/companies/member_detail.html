@@ -31,6 +31,24 @@
         </div>
     </div>
 
+    {% if not member.active and can_manage_team and not is_personal_workspace and portfolio_summary.total %}
+        <aside class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#E2E5DE] bg-white px-5 py-3.5">
+            <div class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-[#FAFBF9] text-[13px] text-[#1E6B3C]" aria-hidden="true">
+                    <i class="fa-solid fa-circle-info"></i>
+                </span>
+                <div class="text-[12px] text-[#465349]">
+                    <p class="font-semibold text-[#17211A]">{% translate "Este membro está inativo, mas possui registros sob sua responsabilidade." %}</p>
+                    <p class="mt-0.5">{% translate "Os clientes e operações permanecem na empresa. Você pode transferi-los para outro membro ativo." %}</p>
+                </div>
+            </div>
+            <a href="{% url 'companies:portfolio_transfer' company_id=company.pk %}?source={{ member.user_id }}" class="inline-flex min-h-[34px] shrink-0 items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[#175530]">
+                <i class="fa-solid fa-people-arrows text-[11px]" aria-hidden="true"></i>
+                <span>{% translate "Transferir carteira agora" %} ({{ portfolio_summary.total }})</span>
+            </a>
+        </aside>
+    {% endif %}
+
     {% if can_edit_permissions %}
         <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
             <header class="flex items-center gap-3 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
@@ -106,6 +124,44 @@
                         {% translate "liberado para uso dentro do seu alcance acima." %}
                     </p>
                 </div>
+            </div>
+        </section>
+    {% endif %}
+
+    {% if can_toggle_member_status %}
+        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+            <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
+                <div class="min-w-0 flex-1 space-y-1">
+                    {% if member.active %}
+                        <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Desativar acesso na empresa" %}</h2>
+                        <p class="text-[12px] leading-relaxed text-[#657268]">
+                            {% translate "O funcionário perde o acesso a esta empresa na hora, sem afetar a Conta Pessoal dele nem apagar históricos ou registros." %}
+                        </p>
+                    {% else %}
+                        <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Reativar acesso na empresa" %}</h2>
+                        <p class="text-[12px] leading-relaxed text-[#657268]">
+                            {% translate "Este membro está desativado no momento e não consegue acessar esta empresa. Reative quando precisar restaurar o acesso dele." %}
+                        </p>
+                    {% endif %}
+                </div>
+
+                {% if member.active %}
+                    <form method="post" action="{% url 'companies:member_deactivate' company_id=company.pk membership_id=member.pk %}" class="shrink-0">
+                        {% csrf_token %}
+                        <button type="submit" class="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[#E8C9C5] bg-white px-4 text-[12px] font-semibold text-[#9B2F26] transition hover:bg-[#FFF8F7]">
+                            <i class="fa-solid fa-user-slash text-[11px]" aria-hidden="true"></i>
+                            <span>{% translate "Desativar membro" %}</span>
+                        </button>
+                    </form>
+                {% else %}
+                    <form method="post" action="{% url 'companies:member_reactivate' company_id=company.pk membership_id=member.pk %}" class="shrink-0">
+                        {% csrf_token %}
+                        <button type="submit" class="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#175530]">
+                            <i class="fa-solid fa-user-check text-[11px]" aria-hidden="true"></i>
+                            <span>{% translate "Reativar membro" %}</span>
+                        </button>
+                    </form>
+                {% endif %}
             </div>
         </section>
     {% endif %}

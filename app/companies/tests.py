@@ -4941,6 +4941,124 @@ class PortfolioTransferAndAssignmentTests(TestCase):
             'name="responsible_user"',
         )
 
+    def test_member_deactivate_and_reactivate_preserves_personal_account_and_records(self) -> None:
+        from companies.services.access_history import deactivate_membership
+
+        # Personal Account user joins Business Account, registers data there, then gets deactivated
+        dual_membership = CompanyMembership.objects.create(
+            company=self.company,
+            user=self.personal_user,
+            visibility_scope=CompanyMembership.VisibilityScope.OWN_RECORDS,
+            can_manage_producers=True,
+        )
+        UnitAccess.objects.create(
+            membership=dual_membership,
+            unit=self.unit_sul,
+            can_view=True,
+        )
+        bundle = self._seed_bundle(owner=self.personal_user, tag="DEACT")
+
+        # Non-admin cannot deactivate/reactivate -> 403
+        deactivate_url = reverse(
+            "companies:member_deactivate",
+            kwargs={"company_id": self.company.pk, "membership_id": dual_membership.pk},
+        )
+        reactivate_url = reverse(
+            "companies:member_reactivate",
+            kwargs={"company_id": self.company.pk, "membership_id": dual_membership.pk},
+        )
+        self.client.force_login(self.member_a)
+        self.assertEqual(self.client.post(deactivate_url).status_code, 403)
+        self.assertEqual(self.client.post(reactivate_url).status_code, 403)
+
+        # Personal workspace blocks deactivate/reactivate URLs -> 403
+        personal_owner_membership = CompanyMembership.objects.get(
+            company=self.personal_company,
+            user=self.personal_user,
+        )
+        self.client.force_login(self.personal_user)
+        self.assertEqual(
+            self.client.post(
+                reverse(
+                    "companies:member_deactivate",
+                    kwargs={
+                        "company_id": self.personal_company.pk,
+                        "membership_id": personal_owner_membership.pk,
+                    },
+                )
+            ).status_code,
+            403,
+        )
+
+        # Business Admin deactivates dual_membership via member_detail button
+        self.client.force_login(self.admin_user)
+        detail_url = reverse(
+            "companies:member_detail",
+            kwargs={"company_id": self.company.pk, "membership_id": dual_membership.pk},
+        )
+        before_detail = self.client.get(detail_url)
+        self.assertContains(before_detail, "Desativar membro")
+
+        deact_resp = self.client.post(deactivate_url, follow=True)
+        self.assertRedirects(deact_resp, detail_url)
+        dual_membership.refresh_from_db()
+        self.assertFalse(dual_membership.active)
+        self.assertContains(deact_resp, "desativado na empresa")
+        self.assertContains(deact_resp, "Este membro está inativo, mas possui registros sob sua responsabilidade.")
+        self.assertContains(deact_resp, "Transferir carteira agora")
+        self.assertContains(deact_resp, "Reativar membro")
+
+        # Cannot self-deactivate admin
+        self.client.post(
+            reverse(
+                "companies:member_deactivate",
+                kwargs={"company_id": self.company.pk, "membership_id": self.admin_membership.pk},
+            )
+        )
+        self.admin_membership.refresh_from_db()
+        self.assertTrue(self.admin_membership.active)
+
+        # Cannot deactivate the last active admin even via another caller/service guard
+        with self.assertRaises(ValidationError):
+            deactivate_membership(self.admin_membership, self.admin_user)
+
+        # Deactivated user loses Business Account access immediately, while Personal Account stays active
+        self.client.force_login(self.personal_user)
+        self.assertEqual(
+            self.client.get(
+                reverse("dashboard:home", kwargs={"company_id": self.company.pk})
+            ).status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("dashboard:home", kwargs={"company_id": self.personal_company.pk})
+            ).status_code,
+            200,
+        )
+
+        # Company records stay inside the Business Account intact (not moved to Personal Account)
+        for key in ("participant", "farm", "order", "cpr", "contract", "receipt"):
+            obj = bundle[key]
+            obj.refresh_from_db()
+            if hasattr(obj, "company_id"):
+                self.assertEqual(obj.company_id, self.company.pk, key)
+
+        # Business Admin reactivates membership and history renders both events
+        self.client.force_login(self.admin_user)
+        react_resp = self.client.post(reactivate_url, follow=True)
+        self.assertRedirects(react_resp, detail_url)
+        dual_membership.refresh_from_db()
+        self.assertTrue(dual_membership.active)
+        self.assertContains(react_resp, "reativado na empresa")
+
+        history_resp = self.client.get(
+            reverse("companies:history", kwargs={"company_id": self.company.pk})
+        )
+        self.assertContains(history_resp, "Membro desativado")
+        self.assertContains(history_resp, "Membro reativado")
+
+
 
 
 

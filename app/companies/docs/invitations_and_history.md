@@ -32,6 +32,8 @@ Business Accounts onboard staff through tokenized invitations (`CompanyInvitatio
 
 `add_company_membership(company, user, actor)` validates an active `COMPANY` workspace, active target account, and uniqueness (`uniq_company_membership_user`), creating an active `CompanyMembership` and recording `AccessChange.Action.MEMBERSHIP_GRANTED`.
 
+Business Account Administrators can also deactivate (`deactivate_membership`, `MemberDeactivateView`) or reactivate (`reactivate_membership`, `MemberReactivateView`) individual members from `MemberDetailView` without deleting audit trails, Personal Accounts, or company records, while blocking self-deactivation and protecting the last active company administrator.
+
 ---
 
 ## 3. Immutable Access History (`AccessChange`, `services/access_history.py`, `admin.py`)

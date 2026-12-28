@@ -5,12 +5,15 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping
 from datetime import datetime
 from django.contrib.auth.models import AbstractBaseUser
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction as db_transaction
 from django.utils import timezone
 
+from accounts.rules.account_access import is_active_account
+
 from ..models import (
     AccessChange,
+    Company,
     CompanyMembership,
     MembershipRole,
     Unit,
@@ -55,25 +58,98 @@ def record_access_change(
     )
 
 
+def _require_corporate_membership_status_actor(
+    membership: CompanyMembership,
+    actor: AbstractBaseUser,
+) -> None:
+    """Validate active admin actor and Business Account before toggling membership."""
+
+    require_administrator_access(actor, membership.company_id)
+    if membership.company.workspace_type != Company.WorkspaceType.COMPANY:
+        raise PermissionDenied(
+            "A gestão de membros está disponível apenas para Contas Empresariais."
+        )
+
+
 def deactivate_membership(
     membership: CompanyMembership,
     actor: AbstractBaseUser,
 ) -> AccessChange:
-    """Deactivate a company membership and record who performed the change."""
+    """Deactivate a Business Account membership while preserving audit & portfolio data."""
 
-    if not membership.active:
-        raise ValidationError("The membership is already inactive.")
+    _require_corporate_membership_status_actor(membership, actor)
 
     with db_transaction.atomic():
+        locked = (
+            CompanyMembership.objects.select_for_update(of=("self",))
+            .select_related("company", "user")
+            .get(pk=membership.pk, company_id=membership.company_id)
+        )
+        if not locked.active:
+            raise ValidationError("Este membro já está desativado.")
+        if actor.pk == locked.user_id:
+            raise ValidationError("Você não pode desativar o seu próprio acesso na empresa.")
+
+        if has_administrator_role(locked):
+            other_admin_exists = (
+                MembershipRole.objects.filter(
+                    membership__company_id=locked.company_id,
+                    membership__active=True,
+                    role=MembershipRole.Role.ADMINISTRATOR,
+                    active=True,
+                )
+                .exclude(membership=locked)
+                .exists()
+            )
+            if not other_admin_exists:
+                raise ValidationError(
+                    "A empresa precisa manter pelo menos um administrador ativo."
+                )
+
+        locked.active = False
+        locked.save(update_fields=("active", "updated_at"))
         membership.active = False
-        membership.save(update_fields=("active", "updated_at"))
         return record_access_change(
-            company_id=membership.company_id,
-            membership=membership,
+            company_id=locked.company_id,
+            membership=locked,
             actor=actor,
             action=AccessChange.Action.MEMBERSHIP_REVOKED,
-            previous_value={"active": True},
-            new_value={"active": False},
+            previous_value={"active": True, "user_id": locked.user_id},
+            new_value={"active": False, "user_id": locked.user_id},
+        )
+
+
+def reactivate_membership(
+    membership: CompanyMembership,
+    actor: AbstractBaseUser,
+) -> AccessChange:
+    """Reactivate an inactive Business Account membership and record the audit entry."""
+
+    _require_corporate_membership_status_actor(membership, actor)
+
+    with db_transaction.atomic():
+        locked = (
+            CompanyMembership.objects.select_for_update(of=("self",))
+            .select_related("company", "user", "user__profile")
+            .get(pk=membership.pk, company_id=membership.company_id)
+        )
+        if locked.active:
+            raise ValidationError("Este membro já está ativo.")
+        if not is_active_account(locked.user):
+            raise ValidationError(
+                "A conta deste usuário está inativa na plataforma."
+            )
+
+        locked.active = True
+        locked.save(update_fields=("active", "updated_at"))
+        membership.active = True
+        return record_access_change(
+            company_id=locked.company_id,
+            membership=locked,
+            actor=actor,
+            action=AccessChange.Action.MEMBERSHIP_GRANTED,
+            previous_value={"active": False, "user_id": locked.user_id},
+            new_value={"active": True, "user_id": locked.user_id},
         )
 
 
