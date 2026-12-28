@@ -20,6 +20,7 @@ from utils.identifiers import (
     normalize_postal_code,
     normalize_wallet_address,
 )
+from utils.ownership import ResponsibleOwnershipMixin, sync_default_responsible_user
 
 
 class TimestampedModel(models.Model):
@@ -32,7 +33,7 @@ class TimestampedModel(models.Model):
         abstract = True
 
 
-class Participant(TimestampedModel):
+class Participant(ResponsibleOwnershipMixin, TimestampedModel):
     """A company participant (rural producer or legal entity)."""
 
     class PersonType(models.TextChoices):
@@ -131,11 +132,25 @@ class Participant(TimestampedModel):
         related_name="created_participants",
         verbose_name="Criado por",
     )
+    # Current portfolio owner for OWN_RECORDS visibility; defaults from created_by
+    # while leaving created_by immutable for historical audit.
+    responsible_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="responsible_participants",
+        verbose_name="Responsável",
+    )
 
     class Meta:
         ordering = ("name", "pk")
         verbose_name = "participante"
         verbose_name_plural = "participantes"
+        indexes = [
+            models.Index(
+                fields=("company", "responsible_user"),
+                name="participant_company_resp_idx",
+            ),
+        ]
         constraints = [
             models.UniqueConstraint(
                 fields=("company", "wallet_address_normalized"),
@@ -162,6 +177,7 @@ class Participant(TimestampedModel):
         return format_postal_code_display(self.postal_code)
 
     def _normalize_fields(self) -> None:
+        sync_default_responsible_user(self)
         self.name = (self.name or "").strip()
         self.trade_name = (self.trade_name or "").strip()
         self.document = normalize_cnpj(self.document) if (self.document or "").strip() else ""

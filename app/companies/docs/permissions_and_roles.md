@@ -23,11 +23,11 @@ Instead of rigid job titles, team permissions are structured around two explicit
 ### Axis 1 — Record Visibility (`CompanyMembership.visibility_scope`)
 - `ALL_UNITS` (`"all_units"` — *Tudo da empresa*): member sees all units and records inside the company. Active administrators always resolve to `ALL_UNITS` via `effective_visibility_scope(membership)`.
 - `SELECTED_UNITS` (`"selected_units"` — *Só das unidades marcadas*): member only sees records linked to units where they have an active `UnitAccess` row (`get_assigned_unit_ids(membership)`).
-- `OWN_RECORDS` (`"own_records"` — *Só o que ela mesma cadastrar*): member only sees records where `created_by_id == membership.user_id`.
+- `OWN_RECORDS` (`"own_records"` — *Só registros sob sua responsabilidade*): member only sees records where `responsible_user_id == membership.user_id`.
 
 Reusable queryset & object guards in `permissions.py`:
 - `get_accessible_units(membership, active_only=True, warehouses_only=False)`
-- `visible_queryset_for_membership(queryset, membership, unit_field="unit_id", creator_field="created_by_id")`
+- `visible_queryset_for_membership(queryset, membership, unit_field="unit_id", owner_field="responsible_user_id")`
 - `visible_participants_for_membership(membership, queryset=None)`
 - `can_membership_see_record(...)` and `can_membership_see_participant(...)`
 - `resolve_unit_for_membership(membership, submitted_unit)`: validates/auto-resolves the owning branch `Unit` on creation (supports `None` in unitless `OWN_RECORDS` / Personal Accounts).

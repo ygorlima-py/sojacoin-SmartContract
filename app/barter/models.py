@@ -24,6 +24,7 @@ from utils.identifiers import (
     is_valid_cpf_or_cnpj as _is_valid_cpf_or_cnpj,
     normalize_cnpj,
 )
+from utils.ownership import ResponsibleOwnershipMixin
 
 KG_PER_BAG = 60
 
@@ -69,7 +70,7 @@ class TimestampedModel(models.Model):
         abstract = True
 
 
-class BarterOrder(TimestampedModel):
+class BarterOrder(ResponsibleOwnershipMixin, TimestampedModel):
     """Commercial input package order locked in soybean bags between Revenda and Producer."""
 
     class DeliveryMode(models.TextChoices):
@@ -169,6 +170,14 @@ class BarterOrder(TimestampedModel):
         related_name="created_barter_orders",
         verbose_name=_("Criado por"),
     )
+    # Current portfolio owner for OWN_RECORDS visibility; defaults from created_by
+    # while leaving created_by immutable for audit.
+    responsible_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="responsible_barter_orders",
+        verbose_name=_("Responsável"),
+    )
 
     class Meta:
         ordering = ("-created_at", "-pk")
@@ -184,6 +193,7 @@ class BarterOrder(TimestampedModel):
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
             models.Index(fields=("company", "unit")),
+            models.Index(fields=("company", "responsible_user"), name="barter_order_resp_idx"),
         ]
 
     @property
@@ -462,7 +472,7 @@ class ThirdPartyCreditor(TimestampedModel):
         return f"{self.name} ({self.get_category_display()} · {self.formatted_document})"
 
 
-class CPR(TimestampedModel):
+class CPR(ResponsibleOwnershipMixin, TimestampedModel):
     """Physical or financial CPR guarantee backing one or more barter orders."""
 
     class Modality(models.TextChoices):
@@ -662,6 +672,14 @@ class CPR(TimestampedModel):
         related_name="created_cprs",
         verbose_name=_("Criado por"),
     )
+    # Current portfolio owner for OWN_RECORDS visibility; defaults from created_by
+    # while leaving created_by immutable for audit.
+    responsible_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="responsible_cprs",
+        verbose_name=_("Responsável"),
+    )
 
     class Meta:
         ordering = ("priority", "due_date", "pk")
@@ -677,6 +695,7 @@ class CPR(TimestampedModel):
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
             models.Index(fields=("company", "unit")),
+            models.Index(fields=("company", "responsible_user"), name="barter_cpr_resp_idx"),
         ]
 
     @property
@@ -1130,7 +1149,7 @@ class TradingWarehouse(TimestampedModel):
         return self.display_location
 
 
-class TradingContract(TimestampedModel):
+class TradingContract(ResponsibleOwnershipMixin, TimestampedModel):
     """Grain purchase/sale contract (CCV) at an external Trading (Producer-assigned or Revenda-owned)."""
 
     class ContractHolder(models.TextChoices):
@@ -1322,6 +1341,14 @@ class TradingContract(TimestampedModel):
         related_name="created_trading_contracts",
         verbose_name=_("Criado por"),
     )
+    # Current portfolio owner for OWN_RECORDS visibility; defaults from created_by
+    # while leaving created_by immutable for audit.
+    responsible_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="responsible_trading_contracts",
+        verbose_name=_("Responsável"),
+    )
 
     class Meta:
         ordering = ("-created_at", "-pk")
@@ -1337,6 +1364,7 @@ class TradingContract(TimestampedModel):
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
             models.Index(fields=("company", "unit")),
+            models.Index(fields=("company", "responsible_user"), name="barter_contract_resp_idx"),
         ]
 
     @property

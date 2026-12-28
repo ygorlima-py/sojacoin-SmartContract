@@ -143,7 +143,7 @@ def visible_queryset_for_membership(
     membership: CompanyMembership,
     *,
     unit_field: str = "unit_id",
-    creator_field: str = "created_by_id",
+    owner_field: str = "responsible_user_id",
 ) -> QuerySet:
     """Restrict a company-scoped queryset by ALL_UNITS / SELECTED_UNITS / OWN_RECORDS."""
 
@@ -156,7 +156,7 @@ def visible_queryset_for_membership(
             return queryset.none()
         return queryset.filter(**{f"{unit_field}__in": unit_ids})
     if scope == CompanyMembership.VisibilityScope.OWN_RECORDS:
-        return queryset.filter(**{creator_field: membership.user_id})
+        return queryset.filter(**{owner_field: membership.user_id})
     return queryset.none()
 
 
@@ -164,7 +164,7 @@ def visible_participants_for_membership(
     membership: CompanyMembership,
     queryset: QuerySet[Participant] | None = None,
 ) -> QuerySet[Participant]:
-    """Filter company participants by ALL_UNITS, linked Unit M2M, or creator ownership."""
+    """Filter company participants by ALL_UNITS, linked Unit M2M, or current owner."""
 
     from participants.models import Participant
 
@@ -182,7 +182,7 @@ def visible_participants_for_membership(
             return base_qs.none()
         return base_qs.filter(units__id__in=unit_ids).distinct()
     if scope == CompanyMembership.VisibilityScope.OWN_RECORDS:
-        return base_qs.filter(created_by_id=membership.user_id)
+        return base_qs.filter(responsible_user_id=membership.user_id)
     return base_qs.none()
 
 
@@ -191,7 +191,7 @@ def can_membership_see_record(
     record: Any,
     *,
     unit_attr: str = "unit_id",
-    creator_attr: str = "created_by_id",
+    owner_attr: str = "responsible_user_id",
 ) -> bool:
     """Check whether a single record belongs to the membership's visibility scope."""
 
@@ -204,7 +204,7 @@ def can_membership_see_record(
         unit_id = getattr(record, unit_attr, None)
         return unit_id is not None and unit_id in get_assigned_unit_ids(membership)
     if scope == CompanyMembership.VisibilityScope.OWN_RECORDS:
-        return getattr(record, creator_attr, None) == membership.user_id
+        return getattr(record, owner_attr, None) == membership.user_id
     return False
 
 
@@ -225,7 +225,7 @@ def can_membership_see_participant(
             return False
         return participant.units.filter(pk__in=unit_ids).exists()
     if scope == CompanyMembership.VisibilityScope.OWN_RECORDS:
-        return participant.created_by_id == membership.user_id
+        return participant.responsible_user_id == membership.user_id
     return False
 
 
@@ -276,7 +276,7 @@ def summarize_membership_permissions(membership: CompanyMembership) -> dict[str,
     elif scope == CompanyMembership.VisibilityScope.ALL_UNITS:
         scope_label = _("Tudo da empresa")
     elif scope == CompanyMembership.VisibilityScope.OWN_RECORDS:
-        scope_label = _("Só o que cadastrar")
+        scope_label = _("Sob sua responsabilidade")
     else:
         scope_label = _("Só das unidades marcadas")
 
@@ -317,7 +317,7 @@ def summarize_invitation_permissions(invitation: CompanyInvitation) -> dict[str,
     elif scope == CompanyMembership.VisibilityScope.ALL_UNITS:
         scope_label = _("Tudo da empresa")
     elif scope == CompanyMembership.VisibilityScope.OWN_RECORDS:
-        scope_label = _("Só o que cadastrar")
+        scope_label = _("Sob sua responsabilidade")
     else:
         scope_label = _("Só das unidades marcadas")
 

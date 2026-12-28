@@ -444,8 +444,8 @@ class _MemberPermissionFormMixin:
         ),
         (
             CompanyMembership.VisibilityScope.OWN_RECORDS,
-            _("Só o que ela mesma cadastrar"),
-            _("Vê apenas os clientes, fazendas, pedidos, contratos e CPRs que ela própria criou (não vê os dos colegas)."),
+            _("Só registros sob sua responsabilidade"),
+            _("Vê apenas os clientes, fazendas, pedidos, contratos e CPRs cadastrados por ela ou sob sua responsabilidade (não vê os dos colegas)."),
         ),
     )
 

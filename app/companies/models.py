@@ -220,7 +220,7 @@ class CompanyMembership(TimestampedModel):
 
         ALL_UNITS = "all_units", _("Tudo da empresa")
         SELECTED_UNITS = "selected_units", _("Só das unidades marcadas")
-        OWN_RECORDS = "own_records", _("Só o que ela mesma cadastrar")
+        OWN_RECORDS = "own_records", _("Só registros sob sua responsabilidade")
 
     # Company that owns this membership and all records accessed through it.
     company = models.ForeignKey(

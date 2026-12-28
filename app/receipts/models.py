@@ -33,6 +33,7 @@ from utils.identifiers import (
     normalize_bytes32_hash,
     normalize_wallet_address,
 )
+from utils.ownership import ResponsibleOwnershipMixin
 
 from .services.documents import (
     ZERO_BYTES32,
@@ -115,7 +116,7 @@ def receipt_document_upload_path(instance: ReceiptDocument, filename: str) -> st
     )
 
 
-class Receipt(TimestampedModel):
+class Receipt(ResponsibleOwnershipMixin, TimestampedModel):
     """A locally recorded soybean load awaiting the later blockchain workflow."""
 
     class Status(models.TextChoices):
@@ -170,6 +171,14 @@ class Receipt(TimestampedModel):
         related_name="created_receipts",
         verbose_name="Criado por",
     )
+    # Current portfolio owner for OWN_RECORDS visibility; defaults from created_by
+    # while leaving created_by immutable for audit.
+    responsible_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="responsible_receipts",
+        verbose_name="Responsável",
+    )
     objects = GuardedDeleteManager()
 
     class Meta:
@@ -182,6 +191,10 @@ class Receipt(TimestampedModel):
                 name="receipt_company_state_idx",
             ),
             models.Index(fields=("unit", "created_at"), name="receipt_unit_date_idx"),
+            models.Index(
+                fields=("company", "responsible_user"),
+                name="receipt_company_resp_idx",
+            ),
         ]
 
     def clean(self) -> None:

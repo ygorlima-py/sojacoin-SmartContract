@@ -313,5 +313,5 @@ def visible_plots_for_user(
         FieldPlot.objects.filter(farm_property__company=company),
         context.membership,
         unit_field="farm_property__unit_id",
-        creator_field="farm_property__created_by_id",
+        owner_field="farm_property__responsible_user_id",
     )

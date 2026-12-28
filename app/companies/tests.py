@@ -3823,4 +3823,441 @@ class BusinessWorkspaceUiAndIsolationTests(TestCase):
                     self.assertNotIn(forbidden, html)
 
 
+class OwnRecordsResponsibleOwnershipTests(TestCase):
+    """Verify responsible_user defaults, OWN_RECORDS filtering, and neutral labels."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.company = Company.objects.create(
+            legal_name="Revenda Carteira Agro Ltda",
+            trade_name="Revenda Carteira",
+            cnpj="11222333000181",
+        )
+        cls.unit_a = Unit.objects.create(
+            company=cls.company,
+            name="Filial Sul",
+            code="F-SUL",
+            cnpj="11222333000262",
+            municipality="Sorriso",
+            state="MT",
+            is_warehouse=True,
+        )
+        cls.admin_user = User.objects.create_user(
+            username="own_admin",
+            password="Str0ng-Test-Password!1",
+        )
+        cls.manager_user = User.objects.create_user(
+            username="own_branch_manager",
+            password="Str0ng-Test-Password!1",
+        )
+        cls.creator_user = User.objects.create_user(
+            username="own_creator",
+            password="Str0ng-Test-Password!1",
+        )
+        cls.owner_user = User.objects.create_user(
+            username="own_assignee",
+            password="Str0ng-Test-Password!1",
+        )
+
+        cls.admin_membership = CompanyMembership.objects.create(
+            company=cls.company,
+            user=cls.admin_user,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            can_manage_producers=True,
+            can_manage_orders=True,
+            can_manage_cprs=True,
+            can_manage_contracts=True,
+            can_receive_grains=True,
+        )
+        MembershipRole.objects.create(
+            membership=cls.admin_membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            granted_by=None,
+        )
+
+        cls.manager_membership = CompanyMembership.objects.create(
+            company=cls.company,
+            user=cls.manager_user,
+            visibility_scope=CompanyMembership.VisibilityScope.SELECTED_UNITS,
+            can_manage_producers=True,
+            can_manage_orders=True,
+            can_manage_cprs=True,
+            can_manage_contracts=True,
+            can_receive_grains=True,
+        )
+        UnitAccess.objects.create(
+            membership=cls.manager_membership,
+            unit=cls.unit_a,
+            can_view=True,
+            can_receive=True,
+        )
+
+        cls.creator_membership = CompanyMembership.objects.create(
+            company=cls.company,
+            user=cls.creator_user,
+            visibility_scope=CompanyMembership.VisibilityScope.OWN_RECORDS,
+            can_manage_producers=True,
+            can_manage_orders=True,
+            can_manage_cprs=True,
+            can_manage_contracts=True,
+            can_receive_grains=True,
+        )
+        UnitAccess.objects.create(
+            membership=cls.creator_membership,
+            unit=cls.unit_a,
+            can_view=True,
+            can_receive=True,
+        )
+
+        cls.owner_membership = CompanyMembership.objects.create(
+            company=cls.company,
+            user=cls.owner_user,
+            visibility_scope=CompanyMembership.VisibilityScope.OWN_RECORDS,
+            can_manage_producers=True,
+            can_manage_orders=True,
+            can_manage_cprs=True,
+            can_manage_contracts=True,
+            can_receive_grains=True,
+        )
+        UnitAccess.objects.create(
+            membership=cls.owner_membership,
+            unit=cls.unit_a,
+            can_view=True,
+            can_receive=True,
+        )
+
+    def _create_portfolio_bundle(
+        self,
+        *,
+        tag: str,
+        created_by,
+        responsible_user=None,
+    ) -> dict[str, object]:
+        from decimal import Decimal
+        from django.contrib.gis.geos import MultiPolygon, Polygon
+        from barter.models import (
+            BarterOrder,
+            CPR,
+            Currency,
+            TradingCompany,
+            TradingContract,
+            TradingWarehouse,
+        )
+        from geomonitoring.models import FarmProperty, FieldPlot
+        from participants.models import Participant
+        from receipts.models import Receipt
+
+        extra = {"responsible_user": responsible_user} if responsible_user is not None else {}
+        participant = Participant.objects.create(
+            company=self.company,
+            person_type=Participant.PersonType.INDIVIDUAL,
+            name=f"Produtor {tag}",
+            created_by=created_by,
+            **extra,
+        )
+        participant.units.add(self.unit_a)
+
+        farm = FarmProperty.objects.create(
+            company=self.company,
+            unit=self.unit_a,
+            participant=participant,
+            name=f"Fazenda {tag}",
+            created_by=created_by,
+            **extra,
+        )
+        poly = MultiPolygon(
+            Polygon(
+                (
+                    (-55.70, -12.55),
+                    (-55.69, -12.55),
+                    (-55.69, -12.54),
+                    (-55.70, -12.54),
+                    (-55.70, -12.55),
+                )
+            )
+        )
+        plot = FieldPlot.objects.create(
+            farm_property=farm,
+            name=f"Talhao {tag}",
+            geom=poly,
+            area_ha=Decimal("100.00"),
+            created_by=created_by,
+        )
+        order = BarterOrder.objects.create(
+            company=self.company,
+            unit=self.unit_a,
+            participant=participant,
+            farm_property=farm,
+            order_number=f"PED-{tag}",
+            crop_year="2026/2027",
+            package_value=Decimal("100000.00"),
+            locked_price_per_bag=Decimal("100.00"),
+            locked_kg=60_000,
+            due_date=timezone.localdate() + timedelta(days=30),
+            created_by=created_by,
+            **extra,
+        )
+        cpr = CPR.objects.create(
+            company=self.company,
+            unit=self.unit_a,
+            participant=participant,
+            cpr_number=f"CPR-{tag}",
+            commodity="Soja",
+            crop_year="2026/2027",
+            initial_kg=60_000,
+            currency=Currency.BRL,
+            issue_date=timezone.localdate(),
+            due_date=timezone.localdate() + timedelta(days=60),
+            created_by=created_by,
+            **extra,
+        )
+        trading = TradingCompany.objects.create(
+            company=self.company,
+            created_by=created_by,
+            name=f"Trading {tag}",
+            cnpj="11444777000242",
+        )
+        warehouse = TradingWarehouse.objects.create(
+            company=self.company,
+            created_by=created_by,
+            trading_company=trading,
+            name=f"Armazem {tag}",
+            city="Sorriso",
+            state="MT",
+            branch_cnpj="11444777000242",
+            state_registration="123456789",
+            address="BR-163",
+        )
+        contract = TradingContract.objects.create(
+            company=self.company,
+            unit=self.unit_a,
+            participant=participant,
+            trading_company=trading,
+            warehouse=warehouse,
+            trading_name=trading.name,
+            trading_cnpj=trading.cnpj,
+            contract_number=f"CCV-{tag}",
+            delivery_location=warehouse.display_location,
+            crop_year="2026/2027",
+            total_contract_kg=60_000,
+            assigned_to_revenda_kg=60_000,
+            freight_mode=TradingContract.FreightMode.CIF,
+            currency=Currency.BRL,
+            pricing_type=TradingContract.PricingType.FIXED,
+            price_per_bag=Decimal("125.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+            created_by=created_by,
+            **extra,
+        )
+        receipt = Receipt.objects.create(
+            company=self.company,
+            participant=participant,
+            unit=self.unit_a,
+            crop_year="2026/2027",
+            status=Receipt.Status.CONFIRMED,
+            created_by=created_by,
+            **extra,
+        )
+        return {
+            "participant": participant,
+            "farm": farm,
+            "plot": plot,
+            "order": order,
+            "cpr": cpr,
+            "contract": contract,
+            "receipt": receipt,
+        }
+
+    def test_records_default_responsible_user_from_created_by(self) -> None:
+        from barter.models import BarterOrder
+        from participants.models import Participant
+
+        # Unsaved clean/full_clean defaults responsible_user from created_by
+        unsaved_participant = Participant(
+            company=self.company,
+            name="Unsaved Produtor",
+            created_by=self.creator_user,
+        )
+        unsaved_participant.full_clean()
+        self.assertEqual(unsaved_participant.responsible_user, self.creator_user)
+
+        bundle = self._create_portfolio_bundle(tag="DEFAULT", created_by=self.creator_user)
+        for key in ("participant", "farm", "order", "cpr", "contract", "receipt"):
+            record = bundle[key]
+            self.assertEqual(record.created_by, self.creator_user, key)
+            self.assertEqual(record.responsible_user, self.creator_user, key)
+
+        # Unsaved BarterOrder validation also auto-populates responsible_user
+        unsaved_order = BarterOrder(
+            company=self.company,
+            unit=self.unit_a,
+            participant=bundle["participant"],
+            order_number="PED-UNSAVED",
+            crop_year="2026/2027",
+            package_value="1000.00",
+            locked_price_per_bag="100.00",
+            locked_kg=600,
+            due_date=timezone.localdate() + timedelta(days=10),
+            created_by=self.creator_user,
+        )
+        unsaved_order.full_clean()
+        self.assertEqual(unsaved_order.responsible_user, self.creator_user)
+
+    def test_own_records_follows_responsible_user_rather_than_created_by(self) -> None:
+        from barter.models import BarterOrder, CPR, TradingContract
+        from companies.rules.permissions import (
+            can_membership_see_participant,
+            can_membership_see_record,
+            visible_participants_for_membership,
+            visible_queryset_for_membership,
+        )
+        from dashboard.services import build_home_snapshot
+        from geomonitoring.models import FarmProperty
+        from geomonitoring.rules.access import visible_farms_for_user, visible_plots_for_user
+        from receipts.models import Receipt
+
+        bundle = self._create_portfolio_bundle(
+            tag="REASSIGNED",
+            created_by=self.creator_user,
+            responsible_user=self.owner_user,
+        )
+        participant = bundle["participant"]
+        farm = bundle["farm"]
+        plot = bundle["plot"]
+        order = bundle["order"]
+        cpr = bundle["cpr"]
+        contract = bundle["contract"]
+        receipt = bundle["receipt"]
+
+        # Original creator (OWN_RECORDS) cannot see records assigned to owner_user
+        self.assertFalse(can_membership_see_participant(self.creator_membership, participant))
+        self.assertFalse(visible_participants_for_membership(self.creator_membership).filter(pk=participant.pk).exists())
+        self.assertFalse(visible_farms_for_user(self.creator_user, company=self.company).filter(pk=farm.pk).exists())
+        self.assertFalse(visible_plots_for_user(self.creator_user, company=self.company).filter(pk=plot.pk).exists())
+
+        for model_cls, obj in (
+            (FarmProperty, farm),
+            (BarterOrder, order),
+            (CPR, cpr),
+            (TradingContract, contract),
+            (Receipt, receipt),
+        ):
+            self.assertFalse(can_membership_see_record(self.creator_membership, obj), model_cls.__name__)
+            self.assertFalse(
+                visible_queryset_for_membership(
+                    model_cls.objects.filter(company=self.company),
+                    self.creator_membership,
+                ).filter(pk=obj.pk).exists(),
+                model_cls.__name__,
+            )
+
+        creator_snapshot = build_home_snapshot(self.company, self.creator_membership)
+        self.assertEqual({m.label: m.value for m in creator_snapshot.metrics}["Pedidos em barter ativos"], 0)
+        self.assertEqual({m.label: m.value for m in creator_snapshot.metrics}["CPRs em aberto"], 0)
+        self.assertEqual({m.label: m.value for m in creator_snapshot.metrics}["Recebimentos confirmados"], 0)
+        self.assertEqual(len(creator_snapshot.recent_receipts), 0)
+
+        # Current responsible_user (OWN_RECORDS) sees every record + dashboard count
+        self.assertTrue(can_membership_see_participant(self.owner_membership, participant))
+        self.assertTrue(visible_participants_for_membership(self.owner_membership).filter(pk=participant.pk).exists())
+        self.assertTrue(visible_farms_for_user(self.owner_user, company=self.company).filter(pk=farm.pk).exists())
+        self.assertTrue(visible_plots_for_user(self.owner_user, company=self.company).filter(pk=plot.pk).exists())
+
+        for model_cls, obj in (
+            (FarmProperty, farm),
+            (BarterOrder, order),
+            (CPR, cpr),
+            (TradingContract, contract),
+            (Receipt, receipt),
+        ):
+            self.assertTrue(can_membership_see_record(self.owner_membership, obj), model_cls.__name__)
+            self.assertTrue(
+                visible_queryset_for_membership(
+                    model_cls.objects.filter(company=self.company),
+                    self.owner_membership,
+                ).filter(pk=obj.pk).exists(),
+                model_cls.__name__,
+            )
+
+        owner_snapshot = build_home_snapshot(self.company, self.owner_membership)
+        owner_metrics = {m.label: m.value for m in owner_snapshot.metrics}
+        self.assertEqual(owner_metrics["Pedidos em barter ativos"], 1)
+        self.assertEqual(owner_metrics["CPRs em aberto"], 1)
+        self.assertEqual(owner_metrics["Recebimentos confirmados"], 1)
+        self.assertEqual(len(owner_snapshot.recent_receipts), 1)
+
+        # Branch manager (SELECTED_UNITS) & Admin (ALL_UNITS) still see all unit records
+        for upper_membership in (self.manager_membership, self.admin_membership):
+            self.assertTrue(can_membership_see_participant(upper_membership, participant))
+            self.assertTrue(can_membership_see_record(upper_membership, order))
+            self.assertTrue(can_membership_see_record(upper_membership, cpr))
+            self.assertTrue(can_membership_see_record(upper_membership, contract))
+            self.assertTrue(can_membership_see_record(upper_membership, farm))
+            self.assertTrue(can_membership_see_record(upper_membership, receipt))
+
+        # HTTP views enforce the same responsible_user isolation
+        self.client.force_login(self.creator_user)
+        for list_url_name, label in (
+            ("participants:list", "Produtor REASSIGNED"),
+            ("geomonitoring:erp_dashboard", "Fazenda REASSIGNED"),
+            ("barter:orders_list", "PED-REASSIGNED"),
+            ("barter:cprs_list", "CPR-REASSIGNED"),
+            ("barter:contracts_list", "CCV-REASSIGNED"),
+            ("receipts:list", "Produtor REASSIGNED"),
+        ):
+            self.assertNotContains(
+                self.client.get(reverse(list_url_name, kwargs={"company_id": self.company.pk})),
+                label,
+            )
+
+        self.client.force_login(self.owner_user)
+        for list_url_name, label in (
+            ("participants:list", "Produtor REASSIGNED"),
+            ("geomonitoring:erp_dashboard", "Fazenda REASSIGNED"),
+            ("barter:orders_list", "PED-REASSIGNED"),
+            ("barter:cprs_list", "CPR-REASSIGNED"),
+            ("barter:contracts_list", "CCV-REASSIGNED"),
+            ("receipts:list", "Produtor REASSIGNED"),
+        ):
+            self.assertContains(
+                self.client.get(reverse(list_url_name, kwargs={"company_id": self.company.pk})),
+                label,
+            )
+
+    def test_offboarded_responsible_user_does_not_break_record_updates_or_neutral_labels(self) -> None:
+        from companies.rules.permissions import summarize_membership_permissions
+
+        bundle = self._create_portfolio_bundle(
+            tag="OFFBOARD",
+            created_by=self.admin_user,
+            responsible_user=self.owner_user,
+        )
+        # Deactivate responsible_user's membership to simulate offboarding before transfer
+        self.owner_membership.active = False
+        self.owner_membership.save(update_fields=["active", "updated_at"])
+
+        order = bundle["order"]
+        order.package_description = "Atualizado enquanto pendente de transferencia"
+        order.save()
+        order.refresh_from_db()
+        self.assertEqual(order.responsible_user, self.owner_user)
+        self.assertEqual(order.created_by, self.admin_user)
+
+        # Role-agnostic labels on OWN_RECORDS scope
+        self.assertEqual(
+            CompanyMembership.VisibilityScope.OWN_RECORDS.label,
+            "Só registros sob sua responsabilidade",
+        )
+        self.assertNotIn("consultor", CompanyMembership.VisibilityScope.OWN_RECORDS.label.lower())
+        summary = summarize_membership_permissions(self.creator_membership)
+        self.assertEqual(summary["scope_label"], "Sob sua responsabilidade")
+
+        self.client.force_login(self.admin_user)
+        invite_page = self.client.get(
+            reverse("companies:member_new", kwargs={"company_id": self.company.pk})
+        )
+        self.assertContains(invite_page, "Só registros sob sua responsabilidade")
+
+
+
 
