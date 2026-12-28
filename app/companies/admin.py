@@ -58,9 +58,23 @@ class CompanyUnitInline(admin.TabularInline):
 
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
-    list_display = ("legal_name", "trade_name", "cnpj", "active", "created_at")
-    list_filter = ("active",)
-    search_fields = ("legal_name", "trade_name", "cnpj")
+    list_display = (
+        "legal_name",
+        "trade_name",
+        "workspace_type",
+        "personal_owner",
+        "cnpj",
+        "active",
+        "created_at",
+    )
+    list_filter = ("active", "workspace_type")
+    search_fields = (
+        "legal_name",
+        "trade_name",
+        "cnpj",
+        "personal_owner__username",
+        "personal_owner__email",
+    )
     readonly_fields = ("created_at", "updated_at")
     inlines = (CompanyUnitInline,)
 

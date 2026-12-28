@@ -2872,3 +2872,192 @@ class UnifiedMemberPermissionsTests(TestCase):
         self.assertNotIn("auditor", MembershipRole.Role.values)
         self.assertNotIn("withdrawal_authorizer", MembershipRole.Role.values)
         self.assertNotIn("withdrawal_completer", MembershipRole.Role.values)
+
+
+class WorkspaceModelAndConstraintsTests(TestCase):
+    """Verify workspace_type schema, DB constraints, and founder role invariants."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.owner_a = User.objects.create_user(
+            username="personal-owner-a",
+            email="owner-a@example.com",
+            password="secure-password-123",
+        )
+        cls.owner_b = User.objects.create_user(
+            username="personal-owner-b",
+            email="owner-b@example.com",
+            password="secure-password-123",
+        )
+
+    def test_company_defaults_to_business_workspace_type(self) -> None:
+        company = Company(legal_name="Empresa Padrão Ltda", cnpj="11.222.333/0001-81")
+        company.full_clean()
+        company.save()
+
+        self.assertEqual(company.workspace_type, Company.WorkspaceType.COMPANY)
+        self.assertIsNone(company.personal_owner)
+        self.assertEqual(company.cnpj, "11222333000181")
+        self.assertEqual(str(company), "Empresa Padrão Ltda (11222333000181)")
+
+    def test_multiple_personal_workspaces_allow_null_cnpj_without_collision(self) -> None:
+        personal_a = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Conta Pessoal",
+        )
+        personal_a.full_clean()
+        personal_a.save()
+
+        personal_b = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_b,
+            legal_name="Conta Pessoal B",
+            cnpj="",
+        )
+        personal_b.full_clean()
+        personal_b.save()
+
+        self.assertIsNone(personal_a.cnpj)
+        self.assertIsNone(personal_b.cnpj)
+        self.assertEqual(str(personal_a), "Conta Pessoal")
+        self.assertEqual(str(personal_b), "Conta Pessoal B")
+
+    def test_personal_owner_one_to_one_prevents_second_personal_workspace(self) -> None:
+        Company.objects.create(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Conta Pessoal",
+        )
+        duplicate_personal = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Segunda Conta Pessoal",
+        )
+        with self.assertRaises(ValidationError):
+            duplicate_personal.full_clean()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            duplicate_personal.save()
+
+    def test_personal_workspace_rejects_cnpj_and_requires_personal_owner(self) -> None:
+        with_cnpj = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Conta Pessoal",
+            cnpj="11222333000181",
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            with_cnpj.full_clean()
+        self.assertIn("cnpj", ctx.exception.message_dict)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            with_cnpj.save()
+
+        missing_owner = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            legal_name="Conta Sem Dono",
+        )
+        with self.assertRaises(ValidationError) as ctx_owner:
+            missing_owner.full_clean()
+        self.assertIn("personal_owner", ctx_owner.exception.message_dict)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            missing_owner.save()
+
+    def test_business_workspace_enforces_valid_unique_cnpj_and_no_personal_owner(self) -> None:
+        Company.objects.create(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            legal_name="Empresa Matriz",
+            cnpj="11222333000181",
+        )
+
+        duplicate_cnpj = Company(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            legal_name="Empresa Duplicada",
+            cnpj="11222333000181",
+        )
+        with self.assertRaises(ValidationError):
+            duplicate_cnpj.full_clean()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            duplicate_cnpj.save()
+
+        missing_cnpj = Company(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            legal_name="Empresa Sem CNPJ",
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            missing_cnpj.full_clean()
+        self.assertIn("cnpj", ctx.exception.message_dict)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            missing_cnpj.save()
+
+        with_personal_owner = Company(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            personal_owner=self.owner_a,
+            legal_name="Empresa Com Dono Pessoal",
+            cnpj="11444777000161",
+        )
+        with self.assertRaises(ValidationError) as ctx_owner:
+            with_personal_owner.full_clean()
+        self.assertIn("personal_owner", ctx_owner.exception.message_dict)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            with_personal_owner.save()
+
+    def test_company_form_still_requires_valid_cnpj_even_though_model_is_nullable(self) -> None:
+        form = CompanyForm(
+            {
+                "legal_name": "Empresa Form Sem CNPJ",
+                "trade_name": "Sem CNPJ",
+                "cnpj": "",
+            }
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("cnpj", form.errors)
+
+    def test_founder_admin_role_allows_null_granted_by_while_non_admin_and_self_grant_reject(self) -> None:
+        personal = Company.objects.create(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Conta Pessoal",
+        )
+        membership = CompanyMembership.objects.create(
+            company=personal,
+            user=self.owner_a,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
+
+        # Founder / Personal bootstrap ADMINISTRATOR role allows granted_by=None
+        founder_role = MembershipRole.objects.create(
+            membership=membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            granted_by=None,
+        )
+        self.assertIsNone(founder_role.granted_by)
+
+        # Non-admin role cannot omit granted_by
+        with self.assertRaises(ValidationError) as ctx_non_admin:
+            MembershipRole(
+                membership=membership,
+                role=MembershipRole.Role.RECEIVING,
+                granted_by=None,
+            ).full_clean()
+        self.assertIn("granted_by", ctx_non_admin.exception.message_dict)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            MembershipRole.objects.bulk_create(
+                [
+                    MembershipRole(
+                        membership=membership,
+                        role=MembershipRole.Role.REGISTRATION,
+                        granted_by=None,
+                    )
+                ]
+            )
+
+        # Self-grant with explicit granted_by == membership.user remains blocked
+        with self.assertRaises(ValidationError) as ctx_self:
+            MembershipRole(
+                membership=membership,
+                role=MembershipRole.Role.RECEIVING,
+                granted_by=self.owner_a,
+            ).full_clean()
+        self.assertIn("granted_by", ctx_self.exception.message_dict)
+

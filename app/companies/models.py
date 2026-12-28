@@ -86,22 +86,47 @@ class ImmutableHistoryModel(TimestampedModel):
 
 
 class Company(TimestampedModel):
-    """A SaaS customer company, isolated from other companies.
+    """A SaaS customer workspace, isolated from other workspaces.
 
-    The CNPJ is stored in canonical form: 14 alphanumeric characters without
-    punctuation. Full validation runs through ``full_clean()``, which Django
-    forms and the Django Admin call before saving.
+    Workspaces exist as either a single-owner Personal Account (``PERSONAL``,
+    with ``cnpj=None``) or a multi-user Business Account (``COMPANY``, with a
+    canonical 14-character CNPJ). Full validation runs through ``full_clean()``,
+    which Django forms and the Django Admin call before saving.
     """
 
+    class WorkspaceType(models.TextChoices):
+        """Distinguishes individual self-service workspaces from corporate accounts."""
+
+        PERSONAL = "personal", _("Conta Pessoal")
+        COMPANY = "company", _("Conta Empresarial")
+
+    # Distinguishes single-owner personal accounts from corporate accounts.
+    workspace_type = models.CharField(
+        "Tipo de conta",
+        max_length=16,
+        choices=WorkspaceType.choices,
+        default=WorkspaceType.COMPANY,
+    )
+    # Guarantees at most one active Personal Account per user at DB level.
+    personal_owner = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="personal_workspace",
+        verbose_name="Titular da conta pessoal",
+    )
     # Registered legal name used in official and contractual records.
     legal_name = models.CharField("Razão social", max_length=200)
     # Optional public-facing name used in the SaaS interface.
     trade_name = models.CharField("Nome fantasia", max_length=200, blank=True)
-    # Unique business identifier. Input punctuation is removed before storage.
+    # Unique corporate identifier (normalized 14 chars). Always NULL for PERSONAL workspaces.
     cnpj = models.CharField(
         "CNPJ",
         max_length=18,
-        unique=True,
+        null=True,
+        blank=True,
+        default=None,
         help_text="Pode ser informado com ou sem pontuação; será armazenado normalizado.",
     )
     # Disabled companies keep their records but cannot operate in the SaaS.
@@ -111,10 +136,57 @@ class Company(TimestampedModel):
         ordering = ["legal_name"]
         verbose_name = "empresa"
         verbose_name_plural = "empresas"
+        constraints = [
+            # Conditional uniqueness lets multiple PERSONAL accounts keep cnpj=NULL
+            # while still enforcing global uniqueness across non-empty corporate CNPJs.
+            models.UniqueConstraint(
+                fields=("cnpj",),
+                condition=Q(cnpj__isnull=False) & ~Q(cnpj=""),
+                name="uniq_company_non_empty_cnpj",
+            ),
+            # Enforces the workspace identity invariant even on direct save()/bulk calls:
+            # PERSONAL owns personal_owner with cnpj=NULL; COMPANY owns non-empty cnpj without personal_owner.
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        workspace_type="personal",
+                        personal_owner__isnull=False,
+                        cnpj__isnull=True,
+                    )
+                    | (
+                        Q(
+                            workspace_type="company",
+                            personal_owner__isnull=True,
+                            cnpj__isnull=False,
+                        )
+                        & ~Q(cnpj="")
+                    )
+                ),
+                name="company_workspace_identity_valid",
+            ),
+        ]
 
     def clean(self) -> None:
-        """Normalize the CNPJ and validate its format and check digits."""
+        """Validate workspace identity rules and normalize corporate CNPJs."""
         super().clean()
+        if self.workspace_type == self.WorkspaceType.PERSONAL:
+            normalized = normalize_cnpj(self.cnpj or "")
+            # Reject arbitrary/fake strings passed to a Personal Account instead of silently dropping them.
+            if normalized:
+                raise ValidationError(
+                    {"cnpj": "Contas pessoais não devem possuir CNPJ."}
+                )
+            self.cnpj = None
+            if not self.personal_owner_id:
+                raise ValidationError(
+                    {"personal_owner": "Uma conta pessoal precisa de um usuário titular."}
+                )
+            return
+
+        if self.personal_owner_id is not None:
+            raise ValidationError(
+                {"personal_owner": "Contas empresariais não podem possuir titular de conta pessoal."}
+            )
         self.cnpj = normalize_cnpj(self.cnpj or "")
         if len(self.cnpj) != 14 or not is_valid_cnpj(self.cnpj):
             raise ValidationError({"cnpj": "Informe um CNPJ válido com 14 caracteres."})
@@ -125,11 +197,18 @@ class Company(TimestampedModel):
         Code that does not use a ModelForm or the Django Admin should call
         ``full_clean()`` before ``save()`` to run full validation.
         """
-        self.cnpj = normalize_cnpj(self.cnpj or "")
+        if self.workspace_type == self.WorkspaceType.PERSONAL:
+            if self.cnpj is not None:
+                normalized = normalize_cnpj(self.cnpj)
+                self.cnpj = normalized or None
+        else:
+            self.cnpj = normalize_cnpj(self.cnpj or "")
         return super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         name = self.trade_name or self.legal_name
+        if self.workspace_type == self.WorkspaceType.PERSONAL or not self.cnpj:
+            return name
         return f"{name} ({self.cnpj})"
 
 
@@ -227,11 +306,15 @@ class MembershipRole(TimestampedModel):
     active = models.BooleanField("Ativa", default=True)
     
     # User who granted or last re-granted this role.
+    # Nullable strictly for self-provisioned founder / Personal Account bootstrap;
+    # team-member role grants continue requiring an explicit actor (and non-self grantor).
     granted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="granted_membership_roles",
         verbose_name="Concedida por",
+        null=True,
+        blank=True,
     )
     
     # Time at which an inactive role was revoked; null while active.
@@ -247,11 +330,20 @@ class MembershipRole(TimestampedModel):
                 condition=Q(active=True),
                 name="uniq_active_membership_role",
             ),
+            # Only founder administrator bootstrap may omit granted_by.
+            models.CheckConstraint(
+                condition=Q(granted_by__isnull=False) | Q(role="administrator"),
+                name="membership_role_null_grantor_admin_only",
+            ),
         ]
 
     def clean(self) -> None:
-        """Keep the active flag and revocation timestamp consistent."""
+        """Keep the active flag, founder grantor invariant, and revocation timestamp consistent."""
         super().clean()
+        if self.granted_by_id is None and self.role != self.Role.ADMINISTRATOR:
+            raise ValidationError(
+                {"granted_by": "Somente o papel inicial de administrador pode ser criado sem concedente."}
+            )
         if self.membership_id and self.granted_by_id:
             if self.membership.user_id == self.granted_by_id:
                 raise ValidationError(

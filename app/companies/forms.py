@@ -64,12 +64,13 @@ class CompanyForm(forms.ModelForm):
 
         self.fields["legal_name"].widget.attrs["autocomplete"] = "organization"
         self.fields["trade_name"].widget.attrs["autocomplete"] = "organization"
+        self.fields["cnpj"].required = True
         self.fields["cnpj"].widget.attrs["inputmode"] = "numeric"
 
     def clean_cnpj(self) -> str:
         """Normalize, validate and make the CNPJ unique before saving."""
 
-        normalized = normalize_cnpj(self.cleaned_data.get("cnpj", ""))
+        normalized = normalize_cnpj(self.cleaned_data.get("cnpj") or "")
         if len(normalized) != 14 or not is_valid_cnpj(normalized):
             raise forms.ValidationError("Informe um CNPJ válido.")
 
@@ -85,7 +86,7 @@ class CompanyForm(forms.ModelForm):
         """Persist only the permitted company fields and preserve its status."""
 
         company = super().save(commit=False)
-        company.cnpj = normalize_cnpj(company.cnpj)
+        company.cnpj = normalize_cnpj(company.cnpj or "")
         company.full_clean()
         if commit:
             company.save()
