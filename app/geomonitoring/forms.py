@@ -11,6 +11,7 @@ from companies.rules.permissions import (
     get_accessible_units,
     visible_participants_for_membership,
 )
+from companies.services.ownership import configure_responsible_user_field
 from geomonitoring.models import FarmProperty
 from geomonitoring.rules import visible_farms_for_user
 from geomonitoring.types import FarmPropertyInput
@@ -110,12 +111,22 @@ class ErpFarmPropertyForm(forms.Form):
         *args: Any,
         company: Company,
         membership: CompanyMembership | None = None,
+        current_responsible_user_id: int | None = None,
         **kwargs: Any,
     ) -> None:
         """Scope participant and unit choices to `company` / `membership`."""
         super().__init__(*args, **kwargs)
         self.company = company
         self.membership = membership
+
+        configure_responsible_user_field(
+            self,
+            company=company,
+            membership=membership,
+            current_user_id=current_responsible_user_id,
+            actor_user_id=membership.user_id if membership is not None else None,
+            field_class=GEO_SELECT_CLASSES,
+        )
 
         if membership is not None:
             self.fields["participant"].queryset = visible_participants_for_membership(

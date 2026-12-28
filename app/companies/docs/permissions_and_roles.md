@@ -32,6 +32,11 @@ Reusable queryset & object guards in `permissions.py`:
 - `can_membership_see_record(...)` and `can_membership_see_participant(...)`
 - `resolve_unit_for_membership(membership, submitted_unit)`: validates/auto-resolves the owning branch `Unit` on creation (supports `None` in unitless `OWN_RECORDS` / Personal Accounts).
 
+### Portfolio Ownership & Transfers (`app/companies/services/ownership.py`)
+- `responsible_user` defaults from `created_by` at creation, keeping `created_by` immutable for audit and leaving `unit` unchanged during reassignments.
+- Only active `ADMINISTRATOR` members in `WorkspaceType.COMPANY` Business Accounts can assign `responsible_user` on creation/edit (`resolve_assigned_responsible_user`, `resolve_form_responsible_user`), cascade producer transfers (`transfer_participant_portfolio`), or execute full member-to-member portfolio transfers (`transfer_user_portfolio` via `PortfolioTransferView` at `/companies/<company_id>/members/transfer/`).
+- Non-administrators (including `SELECTED_UNITS` / `OWN_RECORDS` staff) and Personal Accounts (`WorkspaceType.PERSONAL`) never see ownership selectors or transfer actions and receive `403 PermissionDenied` on corporate transfer endpoints or tampered `responsible_user` POST payloads.
+
 ### Axis 2 — Operational Module Flags (`MODULE_PERMISSION_SPECS`)
 - `can_manage_producers` — *Cadastrar e editar produtores*
 - `can_manage_orders` — *Fazer pedidos*

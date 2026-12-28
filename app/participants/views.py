@@ -19,6 +19,7 @@ from companies.rules.permissions import (
     require_module_permission,
     visible_participants_for_membership,
 )
+from companies.services.ownership import resolve_form_responsible_user
 from geomonitoring.services import get_participant_farms_summary
 from utils.identifiers import normalize_cnpj
 
@@ -170,10 +171,17 @@ class ParticipantCreateView(CompanyAccessMixin, FormView):
         return context
 
     def form_valid(self, form: ParticipantForm) -> HttpResponse:
+        responsible_user = resolve_form_responsible_user(
+            company=self.company,
+            actor=self.request.user,
+            form=form,
+            raw_post_value=self.request.POST.get("responsible_user"),
+        )
         try:
             participant = create_participant(
                 user=self.request.user,
                 company_id=self.company.pk,
+                responsible_user=responsible_user,
                 **_service_kwargs_from_form(form),
             )
         except ValidationError as error:
@@ -263,12 +271,23 @@ class ParticipantUpdateView(CompanyAccessMixin, FormView):
 
     def form_valid(self, form: ParticipantForm) -> HttpResponse:
         participant_obj = self._get_participant()
+        responsible_user = resolve_form_responsible_user(
+            company=self.company,
+            actor=self.request.user,
+            form=form,
+            raw_post_value=self.request.POST.get("responsible_user"),
+            current_user=participant_obj.responsible_user,
+        )
         try:
             participant = update_participant(
                 user=self.request.user,
                 company_id=self.company.pk,
                 participant_id=participant_obj.pk,
                 active=bool(form.cleaned_data.get("active", True)),
+                responsible_user=responsible_user,
+                cascade_responsible_user=bool(
+                    form.cleaned_data.get("cascade_responsible_user", True)
+                ),
                 **_service_kwargs_from_form(form),
             )
         except ValidationError as error:
@@ -294,7 +313,7 @@ class ParticipantDetailView(CompanyAccessMixin, DetailView):
         return visible_participants_for_membership(
             self.membership,
             Participant.objects.filter(company=self.company).select_related(
-                "company", "created_by"
+                "company", "created_by", "responsible_user", "responsible_user__profile"
             ),
         )
 

@@ -25,6 +25,10 @@ from .rules.permissions import (
     has_module_permission,
     is_company_admin,
 )
+from .services.ownership import (
+    _user_display_label,
+    active_company_responsible_users_queryset,
+)
 from utils.identifiers import is_valid_cnpj, normalize_cnpj
 
 
@@ -842,3 +846,61 @@ class UnitAccessForm(forms.Form):
                 "can_complete_withdrawal",
             ):
                 self.initial[field_name] = getattr(access, field_name)
+
+
+class PortfolioTransferForm(forms.Form):
+    """Select source and active destination member for full company portfolio transfer."""
+
+    source_user = forms.ModelChoiceField(
+        queryset=User.objects.none(),
+        label=_("De (membro atual ou desligado)"),
+        widget=forms.Select(attrs={"class": COMPANY_INPUT_CLASSES}),
+    )
+    target_user = forms.ModelChoiceField(
+        queryset=User.objects.none(),
+        label=_("Para (novo responsável ativo)"),
+        widget=forms.Select(attrs={"class": COMPANY_INPUT_CLASSES}),
+    )
+
+    def __init__(self, *args: Any, company: Company, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.company = company
+        memberships = {
+            m.user_id: m
+            for m in CompanyMembership.objects.filter(company=company).select_related(
+                "user", "user__profile"
+            )
+        }
+        source_qs = (
+            User.objects.filter(company_memberships__company=company)
+            .distinct()
+            .select_related("profile")
+            .order_by("username", "pk")
+        )
+        target_qs = active_company_responsible_users_queryset(company)
+
+        self.fields["source_user"].queryset = source_qs
+        self.fields["target_user"].queryset = target_qs
+        self.fields["source_user"].empty_label = _("Selecione o membro de origem...")
+        self.fields["target_user"].empty_label = _("Selecione o novo responsável...")
+
+        def format_source(user_obj: Any) -> str:
+            membership = memberships.get(user_obj.pk)
+            label = _user_display_label(user_obj)
+            if membership is not None and not membership.active:
+                return f"{label} — {_('Inativo')}"
+            return label
+
+        self.fields["source_user"].label_from_instance = format_source
+        self.fields["target_user"].label_from_instance = _user_display_label
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean()
+        source = cleaned.get("source_user")
+        target = cleaned.get("target_user")
+        if source is not None and target is not None and source.pk == target.pk:
+            self.add_error(
+                "target_user",
+                _("Selecione um membro de destino diferente do membro de origem."),
+            )
+        return cleaned

@@ -45,6 +45,7 @@ Business Accounts onboard staff through tokenized invitations (`CompanyInvitatio
   - `UNIT_ACCESS_UPDATED`
   - `WALLET_PERMISSION_UPDATED`
   - `WORKSPACE_MIGRATED`
+  - `PORTFOLIO_TRANSFERRED`
 
 ### Django Admin Audit Hooks (`app/companies/admin.py`)
 - `CompanyMembershipAdmin`, `MembershipRoleAdmin`, and `UnitAccessAdmin` disable deletion (`has_delete_permission = False`), lock immutable target relations after creation, and append `AccessChange` rows inside `save_model()` whenever assisted edits occur in Admin.
@@ -52,4 +53,4 @@ Business Accounts onboard staff through tokenized invitations (`CompanyInvitatio
 
 ### Consulting History (`AccessHistoryListView`)
 - Served at `/companies/<company_id>/history/` under `CompanyAdministratorRequiredMixin`, paginated at 50 rows per page.
-- Translates stored `previous_value` and `new_value` JSON snapshots into plain Portuguese/localized labels (`Visibilidade`, module flags, `Concedida` / `Não concedida`, unit flags, workspace migration) without exposing raw JSON keys in templates.
+- Translates stored `previous_value` and `new_value` JSON snapshots into plain Portuguese/localized labels (`Visibilidade`, module flags, `Concedida` / `Não concedida`, unit flags, workspace migration, portfolio transfers) without exposing raw JSON keys in templates.

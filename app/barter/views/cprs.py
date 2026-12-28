@@ -47,6 +47,7 @@ from companies.rules.permissions import (
     visible_participants_for_membership,
     visible_queryset_for_membership,
 )
+from companies.services.ownership import resolve_form_responsible_user
 from participants.models import Participant
 
 
@@ -180,6 +181,12 @@ class CPRCreateView(_CPRFormMixin, CreateView):
     def form_valid(self, form: CPRForm) -> HttpResponse:
         form.instance.company = self.company
         form.instance.created_by = self.request.user
+        form.instance.responsible_user = resolve_form_responsible_user(
+            company=self.company,
+            actor=self.request.user,
+            form=form,
+            raw_post_value=self.request.POST.get("responsible_user"),
+        )
         response = super().form_valid(form)
         messages.success(self.request, _("CPR cadastrada com sucesso."))
         return response
@@ -225,6 +232,14 @@ class CPRUpdateView(_CPRFormMixin, UpdateView):
         return self.form_invalid(form)
 
     def form_valid(self, form: CPRForm) -> HttpResponse:
+        previous_owner = self.get_object().responsible_user
+        form.instance.responsible_user = resolve_form_responsible_user(
+            company=self.company,
+            actor=self.request.user,
+            form=form,
+            raw_post_value=self.request.POST.get("responsible_user"),
+            current_user=previous_owner,
+        )
         response = super().form_valid(form)
         messages.success(self.request, _("CPR atualizada com sucesso."))
         return response
@@ -251,6 +266,8 @@ class CPRDetailView(BarterPermissionMixin, DetailView):
                 "delivery_unit",
                 "delivery_warehouse__trading_company",
                 "created_by",
+                "responsible_user",
+                "responsible_user__profile",
             )
             .prefetch_related(
                 "orders",

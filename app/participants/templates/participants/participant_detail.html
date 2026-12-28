@@ -161,7 +161,12 @@
                 {% endif %}
 
                 <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E5DE] pt-3 text-[11px] text-[#5C685E]">
-                    <span>{% translate "Cadastrado por" %} <strong class="text-[#17211A]">{{ participant.created_by }}</strong></span>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span>{% translate "Cadastrado por" %} <strong class="text-[#17211A]">{{ participant.created_by }}</strong></span>
+                        {% if not is_personal_workspace %}
+                            <span>{% translate "Responsável:" %} <strong class="text-[#17211A]">{{ participant.responsible_user.profile.full_name|default:participant.responsible_user.username }}</strong></span>
+                        {% endif %}
+                    </div>
                     <span class="tabular-nums">{{ participant.created_at|date:"d/m/Y" }} · {% translate "Atualizado em" %} {{ participant.updated_at|date:"d/m/Y" }}</span>
                 </div>
             </section>

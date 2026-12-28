@@ -979,6 +979,8 @@ class AccessChange(ImmutableHistoryModel):
         WALLET_PERMISSION_UPDATED = "wallet_permission_updated", _("Wallet permission updated")
         # A Personal Account workspace was upgraded to a Business Account.
         WORKSPACE_MIGRATED = "workspace_migrated", _("Workspace migrated to business")
+        # Portfolio ownership (responsible_user) was reassigned inside a Business Account.
+        PORTFOLIO_TRANSFERRED = "portfolio_transferred", _("Portfolio transferred")
 
     # Company scope used to prevent cross-company audit records.
     company = models.ForeignKey(

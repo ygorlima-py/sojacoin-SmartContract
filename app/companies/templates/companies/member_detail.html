@@ -17,10 +17,18 @@
             <span>{% translate "Voltar para a equipe" %}</span>
         </a>
 
-        <span class="inline-flex items-center gap-2 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#465349]">
-            <span class="h-1.5 w-1.5 rounded-full {% if member.active %}bg-[#1E6B3C]{% else %}bg-[#9CA3AF]{% endif %}" aria-hidden="true"></span>
-            <span>{% if member.active %}{% translate "Vínculo ativo" %}{% else %}{% translate "Vínculo inativo" %}{% endif %}</span>
-        </span>
+        <div class="flex flex-wrap items-center gap-2">
+            {% if can_manage_team and not is_personal_workspace %}
+                <a href="{% url 'companies:portfolio_transfer' company_id=company.pk %}?source={{ member.user_id }}" class="inline-flex min-h-[34px] items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F8FAF8]">
+                    <i class="fa-solid fa-people-arrows text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                    <span>{% translate "Transferir carteira" %}{% if portfolio_summary.total %} ({{ portfolio_summary.total }}){% endif %}</span>
+                </a>
+            {% endif %}
+            <span class="inline-flex items-center gap-2 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#465349]">
+                <span class="h-1.5 w-1.5 rounded-full {% if member.active %}bg-[#1E6B3C]{% else %}bg-[#9CA3AF]{% endif %}" aria-hidden="true"></span>
+                <span>{% if member.active %}{% translate "Vínculo ativo" %}{% else %}{% translate "Vínculo inativo" %}{% endif %}</span>
+            </span>
+        </div>
     </div>
 
     {% if can_edit_permissions %}

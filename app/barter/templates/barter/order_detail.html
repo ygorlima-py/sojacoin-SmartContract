@@ -3,7 +3,12 @@
 {% block title %}Pedido {{ order.order_number }} — SojaCoin{% endblock %}
 {% block page_title %}Pedido {{ order.order_number }}{% endblock %}
 {% block page_subtitle %}
-    <p class="text-xs text-[#5C685E]">{{ order.participant.name }} · Safra {{ order.crop_year }} · {{ order.get_delivery_mode_display }}</p>
+    <p class="text-xs text-[#5C685E]">
+        {{ order.participant.name }} · Safra {{ order.crop_year }} · {{ order.get_delivery_mode_display }}
+        {% if not is_personal_workspace %}
+            · Cadastrado por {{ order.created_by }} · Responsável: <strong class="font-semibold text-[#17211A]">{{ order.responsible_user.profile.full_name|default:order.responsible_user.username }}</strong>
+        {% endif %}
+    </p>
 {% endblock %}
 
 {% block header_actions %}

@@ -14,10 +14,16 @@
                 {% translate "Migrar para Conta Empresarial" %}
             </a>
         {% elif can_manage_team %}
-            <a href="{% url 'companies:member_new' company_id=company.pk %}" class="inline-flex h-[32px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
-                <i class="fa-solid fa-user-plus text-[11px]" aria-hidden="true"></i>
-                {% translate "Convidar funcionário" %}
-            </a>
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{% url 'companies:portfolio_transfer' company_id=company.pk %}" class="inline-flex h-[32px] items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F8FAF8]">
+                    <i class="fa-solid fa-people-arrows text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                    {% translate "Transferir carteira" %}
+                </a>
+                <a href="{% url 'companies:member_new' company_id=company.pk %}" class="inline-flex h-[32px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
+                    <i class="fa-solid fa-user-plus text-[11px]" aria-hidden="true"></i>
+                    {% translate "Convidar funcionário" %}
+                </a>
+            </div>
         {% endif %}
     </div>
     <div class="divide-y divide-[#E2E5DE]">
@@ -25,7 +31,7 @@
             <a href="{% url 'companies:member_detail' company_id=company.pk membership_id=member.pk %}" class="flex items-center justify-between gap-4 px-4 py-3 transition hover:bg-[#F9FAF7]">
                 <span class="min-w-0">
                     <span class="block text-[13px] font-semibold text-[#17211A]">{{ member.user.profile.full_name|default:member.user.username }}</span>
-                    <span class="block text-[11px] text-[#5C685E]">{% translate "Usuário:" %} {{ member.user.username }}</span>
+                    <span class="block text-[11px] text-[#5C685E]">{% translate "Usuário:" %} {{ member.user.username }}{% if can_manage_team and not is_personal_workspace and member.portfolio_total %} · {{ member.portfolio_total }} {% translate "registros na carteira" %}{% endif %}</span>
                     <span class="block text-[11px] text-[#8A948B]">{% include "companies/_member_roles.html" %}</span>
                 </span>
                 <span class="shrink-0 text-[11px] font-semibold {% if member.active %}text-[#1E6B3C]{% else %}text-[#8A948B]{% endif %}">{% if member.active %}{% translate "Ativo" %}{% else %}{% translate "Inativo" %}{% endif %}</span>

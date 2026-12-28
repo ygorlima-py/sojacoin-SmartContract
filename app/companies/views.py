@@ -37,6 +37,7 @@ from .forms import (
     CompanyInvitationForm,
     MemberPermissionsForm,
     MembershipRoleForm,
+    PortfolioTransferForm,
     UnitAccessForm,
     UnitForm,
 )
@@ -74,6 +75,11 @@ from .services.access_history import (
     update_member_permissions,
 )
 from .services.invitations import create_and_send_company_invitation, resend_company_invitation
+from .services.ownership import (
+    get_portfolio_summary_for_company,
+    get_portfolio_summary_for_user,
+    transfer_user_portfolio,
+)
 from .services.invitation_acceptance import (
     accept_company_invitation,
     find_account_by_email,
@@ -322,9 +328,16 @@ class MemberListView(CompanyAccessMixin, ListView):
         """Expose the administrator-only add-member action state and plain summaries."""
 
         context = super().get_context_data(**kwargs)
-        context["can_manage_team"] = has_administrator_role(self.membership)
+        can_manage_team = has_administrator_role(self.membership)
+        context["can_manage_team"] = can_manage_team
+        portfolio_counts = (
+            get_portfolio_summary_for_company(self.company)
+            if can_manage_team
+            else {}
+        )
         for member in context["members"]:
             member.permission_summary = summarize_membership_permissions(member)
+            member.portfolio_total = portfolio_counts.get(member.user_id, {}).get("total", 0)
         return context
 
 
@@ -698,12 +711,86 @@ class MemberDetailView(CompanyAccessMixin, DetailView):
         context["can_manage_team"] = can_manage_team
         context["can_edit_permissions"] = can_edit_permissions
         context["permission_summary"] = summarize_membership_permissions(self.object)
+        if can_manage_team and self.company.workspace_type == Company.WorkspaceType.COMPANY:
+            context["portfolio_summary"] = get_portfolio_summary_for_user(
+                self.company,
+                self.object.user_id,
+            )
         if can_edit_permissions:
             context["form"] = kwargs.get("form") or MemberPermissionsForm(
                 membership=self.object,
                 actor=self.request.user,
             )
         return context
+
+
+class PortfolioTransferView(CorporateAdministratorRequiredMixin, FormView):
+    """Transfer all company-scoped portfolio records from one member to another."""
+
+    corporate_only_message = (
+        "A transferência de carteiras está disponível apenas para Contas Empresariais."
+    )
+    form_class = PortfolioTransferForm
+    template_name = "companies/portfolio_transfer.html"
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        kwargs = super().get_form_kwargs()
+        kwargs["company"] = self.company
+        if self.request.method == "GET":
+            raw_source = (self.request.GET.get("source") or "").strip()
+            if raw_source.isdigit():
+                kwargs.setdefault("initial", {})["source_user"] = int(raw_source)
+        return kwargs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        counts_by_user = get_portfolio_summary_for_company(self.company)
+        memberships = (
+            CompanyMembership.objects.filter(company=self.company)
+            .select_related("user", "user__profile")
+            .order_by("-active", "user__username")
+        )
+        member_rows = []
+        for membership in memberships:
+            stats = counts_by_user.get(
+                membership.user_id,
+                {
+                    "participants": 0,
+                    "farms": 0,
+                    "orders": 0,
+                    "cprs": 0,
+                    "contracts": 0,
+                    "receipts": 0,
+                    "total": 0,
+                },
+            )
+            member_rows.append(
+                {
+                    "membership": membership,
+                    "stats": stats,
+                }
+            )
+        context["member_portfolio_rows"] = member_rows
+        return context
+
+    def form_valid(self, form: PortfolioTransferForm) -> HttpResponse:
+        try:
+            result = transfer_user_portfolio(
+                company=self.company,
+                actor=self.request.user,
+                source_user=form.cleaned_data["source_user"],
+                target_user=form.cleaned_data["target_user"],
+            )
+        except ValidationError as error:
+            _attach_validation_errors(form, error)
+            return self.form_invalid(form)
+
+        messages.success(
+            self.request,
+            _("Carteira transferida com sucesso (%(total)s registro(s) atualizado(s)).")
+            % {"total": result["total"]},
+        )
+        return redirect("companies:member_list", company_id=self.company.pk)
 
 
 class MemberRoleCreateView(CompanyAdministratorRequiredMixin, FormView):
@@ -985,6 +1072,7 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
         AccessChange.Action.UNIT_ACCESS_UPDATED: _("Acesso à unidade alterado"),
         AccessChange.Action.WALLET_PERMISSION_UPDATED: _("Permissão de carteira alterada"),
         AccessChange.Action.WORKSPACE_MIGRATED: _("Migração para Conta Empresarial"),
+        AccessChange.Action.PORTFOLIO_TRANSFERRED: _("Carteira transferida"),
     }
     ROLE_LABELS = {
         MembershipRole.Role.ADMINISTRATOR: _("Administrator"),
@@ -1159,6 +1247,47 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
                         "label": _("CNPJ"),
                         "before": str(previous.get("cnpj") or "—"),
                         "after": str(current.get("cnpj") or "—"),
+                    },
+                )
+            )
+
+        elif change.action == AccessChange.Action.PORTFOLIO_TRANSFERRED:
+            scope = current.get("scope", previous.get("scope", "user_portfolio"))
+            scope_text = (
+                _("Produtor: %(name)s") % {"name": current.get("participant_name", "")}
+                if scope == "participant"
+                else _("Carteira completa do membro")
+            )
+            counts = current.get("counts") or {}
+            model_labels = (
+                ("participants", _("Produtores")),
+                ("farms", _("Fazendas")),
+                ("orders", _("Pedidos")),
+                ("cprs", _("CPRs")),
+                ("contracts", _("Contratos")),
+                ("receipts", _("Recebimentos")),
+            )
+            count_parts = [
+                f"{label}: {counts[key]}"
+                for key, label in model_labels
+                if counts.get(key)
+            ]
+            details.extend(
+                (
+                    {
+                        "label": _("Escopo"),
+                        "before": "",
+                        "after": str(scope_text),
+                    },
+                    {
+                        "label": _("Responsável"),
+                        "before": str(previous.get("from_user_label") or "—"),
+                        "after": str(current.get("to_user_label") or "—"),
+                    },
+                    {
+                        "label": _("Registros transferidos"),
+                        "before": "",
+                        "after": ", ".join(count_parts) or str(current.get("total", 0)),
                     },
                 )
             )
