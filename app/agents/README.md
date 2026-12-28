@@ -18,7 +18,8 @@ agents/
 │   └── context.py          # Fresh PostgreSQL ExecutionContext (three-gate validation)
 ├── toolkits/
 │   ├── __init__.py
-│   └── base.py             # Permissive BaseDomainToolkit & security guardrails
+│   ├── base.py             # Permissive BaseDomainToolkit & security guardrails
+│   └── dashboard.py        # DashboardToolkit (summary -> dashboard.services)
 ├── tools/
 │   ├── __init__.py
 │   └── base.py             # StrictToolInput, RunnableConfig extraction, safe errors

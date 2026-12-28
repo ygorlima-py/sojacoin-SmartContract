@@ -1,9 +1,6 @@
-"""Build a permission-scoped, read-only snapshot for the company home page."""
+"""Build permission-scoped, read-only operational summaries for a company workspace."""
 
 from __future__ import annotations
-
-from dataclasses import dataclass
-from typing import Literal
 
 from django.db.models import Count, Q, QuerySet
 from django.urls import reverse
@@ -18,55 +15,16 @@ from companies.rules.permissions import (
     visible_participants_for_membership,
     visible_queryset_for_membership,
 )
-from participants.models import Participant
 from receipts.models import Receipt
 
-
-Tone = Literal["neutral", "success", "warning", "danger"]
-
-
-@dataclass(frozen=True)
-class HomeMetric:
-    """A compact number and destination shown in the home summary."""
-
-    label: str
-    value: int
-    icon: str
-    url: str | None
-
-
-@dataclass(frozen=True)
-class HomeTask:
-    """A pending count, optionally linked to an authorized workflow page."""
-
-    label: str
-    count: int
-    icon: str
-    tone: Tone
-    url: str | None
-    help_text: str = ""
-
-
-@dataclass(frozen=True)
-class HomeQuickLink:
-    """A navigation link the current company member can open."""
-
-    label: str
-    icon: str
-    url: str
-
-
-@dataclass(frozen=True)
-class HomeSnapshot:
-    """All company-scoped values required by the home template."""
-
-    metrics: tuple[HomeMetric, ...]
-    tasks: tuple[HomeTask, ...]
-    recent_receipts: tuple[Receipt, ...]
-    quick_links: tuple[HomeQuickLink, ...]
-    can_browse_receipts: bool
-    can_receive: bool
-    can_manage_team: bool
+from .types import (
+    HomeMetric,
+    HomeQuickLink,
+    HomeSnapshot,
+    HomeTask,
+    OperationalSummary,
+    Tone,
+)
 
 
 def _company_url(route_name: str, company_id: int, query: str = "") -> str:
@@ -131,8 +89,8 @@ def _accessible_units(
 def _metric_cards(
     *,
     company: Company,
-    membership: CompanyMembership,
     barter_counts: dict[str, int],
+    producers_count: int,
     receipt_counts: dict[str, int],
     can_browse_receipts: bool,
 ) -> tuple[HomeMetric, ...]:
@@ -181,7 +139,7 @@ def _metric_cards(
                 ),
                 HomeMetric(
                     label=gettext("Participantes cadastrados"),
-                    value=visible_participants_for_membership(membership).count(),
+                    value=producers_count,
                     icon="fa-solid fa-users",
                     url=_company_url("participants:list", company_id),
                 ),
@@ -253,11 +211,11 @@ def _pending_tasks(
     return tuple(tasks)
 
 
-def build_home_snapshot(
+def build_operational_summary(
     company: Company,
     membership: CompanyMembership,
-) -> HomeSnapshot:
-    """Gather company-scoped Barter, registration, and receipt summary data."""
+) -> OperationalSummary:
+    """Aggregate permission-scoped Barter, producer, and receipt summary counts."""
 
     receiving_unit_ids = _accessible_units(company, membership)
     readable_unit_ids = receiving_unit_ids
@@ -315,6 +273,7 @@ def build_home_snapshot(
         "overdue_cprs": int(cpr_summary["overdue_cprs"] or 0),
         "active_contracts": active_contracts,
     }
+    producers_count = visible_participants_for_membership(membership).count()
 
     receipt_counts = {"confirmed": 0, "pending": 0, "needs_review": 0}
     recent_receipts: tuple[Receipt, ...] = ()
@@ -366,19 +325,43 @@ def build_home_snapshot(
                 )
             recent_receipts = tuple(recent_rows)
 
+    is_personal = company.workspace_type == Company.WorkspaceType.PERSONAL
+    return OperationalSummary(
+        barter_counts=barter_counts,
+        producers_count=producers_count,
+        receipt_counts=receipt_counts,
+        recent_receipts=recent_receipts,
+        can_browse_receipts=can_browse_receipts,
+        can_receive=can_receive,
+        is_company_administrator=is_company_administrator,
+        can_manage_team=(
+            company.active
+            and not is_personal
+            and MembershipRole.Role.ADMINISTRATOR in active_roles
+        ),
+    )
+
+
+def build_home_snapshot(
+    company: Company,
+    membership: CompanyMembership,
+) -> HomeSnapshot:
+    """Gather company-scoped Barter, registration, and receipt summary data."""
+
+    summary = build_operational_summary(company, membership)
     metrics = _metric_cards(
         company=company,
-        membership=membership,
-        barter_counts=barter_counts,
-        receipt_counts=receipt_counts,
-        can_browse_receipts=can_browse_receipts,
+        barter_counts=summary.barter_counts,
+        producers_count=summary.producers_count,
+        receipt_counts=summary.receipt_counts,
+        can_browse_receipts=summary.can_browse_receipts,
     )
     tasks = _pending_tasks(
         company=company,
-        barter_counts=barter_counts,
-        receipt_counts=receipt_counts,
-        can_browse_receipts=can_browse_receipts,
-        is_company_administrator=is_company_administrator,
+        barter_counts=summary.barter_counts,
+        receipt_counts=summary.receipt_counts,
+        can_browse_receipts=summary.can_browse_receipts,
+        is_company_administrator=summary.is_company_administrator,
     )
 
     quick_links = [
@@ -417,7 +400,7 @@ def build_home_snapshot(
                 url=_company_url("companies:unit_list", company.pk),
             )
         )
-    if can_receive:
+    if summary.can_receive:
         quick_links.insert(
             0,
             HomeQuickLink(
@@ -430,13 +413,9 @@ def build_home_snapshot(
     return HomeSnapshot(
         metrics=metrics,
         tasks=tasks,
-        recent_receipts=recent_receipts,
+        recent_receipts=summary.recent_receipts,
         quick_links=tuple(quick_links),
-        can_browse_receipts=can_browse_receipts,
-        can_receive=can_receive,
-        can_manage_team=(
-            company.active
-            and not is_personal
-            and MembershipRole.Role.ADMINISTRATOR in active_roles
-        ),
+        can_browse_receipts=summary.can_browse_receipts,
+        can_receive=summary.can_receive,
+        can_manage_team=summary.can_manage_team,
     )

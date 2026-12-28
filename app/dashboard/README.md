@@ -7,7 +7,7 @@ invitation acceptance. Access is always validated server-side via
 
 ## Workspace-aware summary (`build_home_snapshot`)
 
-`dashboard/services.py` builds operational metrics, pending tasks, recent
+`dashboard/services/` (`summary.py` and `types.py`) builds operational metrics, pending tasks, recent
 warehouse receipts (when the user has warehouse receiving permission), and
 quick navigation links strictly scoped to `self.company` and `self.membership`:
 
