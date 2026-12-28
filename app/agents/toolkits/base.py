@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime
 from typing import Any, NoReturn
 
 from django.db.models import QuerySet
@@ -171,3 +172,43 @@ class BaseDomainToolkit:
         if obj is None:
             self.not_found()
         return obj
+
+    @staticmethod
+    def user_display_name(user: Any) -> str:
+        """Return a readable user label without exposing internal credentials."""
+
+        if user is None:
+            return ""
+        profile = getattr(user, "profile", None)
+        full_name = (getattr(profile, "full_name", "") or "").strip() if profile else ""
+        if full_name:
+            return f"{full_name} (@{user.username})"
+        return f"@{user.username}"
+
+    @staticmethod
+    def iso_date(value: date | datetime | None) -> str | None:
+        """Format a date or datetime consistently as ISO ``YYYY-MM-DD``."""
+
+        if value is None:
+            return None
+        if isinstance(value, datetime):
+            return value.date().isoformat()
+        return value.isoformat()
+
+    @staticmethod
+    def validate_choice(
+        raw: str | None,
+        valid_values: frozenset[str],
+        error_message: str,
+        *,
+        uppercase: bool = False,
+    ) -> str | None:
+        """Normalize and validate an optional string choice filter."""
+
+        if raw is None or not str(raw).strip():
+            return None
+        cleaned = str(raw).strip()
+        cleaned = cleaned.upper() if uppercase else cleaned.lower()
+        if cleaned not in valid_values:
+            raise AgentValidationError(error_message)
+        return cleaned

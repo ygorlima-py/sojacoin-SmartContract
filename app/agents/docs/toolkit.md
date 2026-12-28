@@ -375,3 +375,183 @@ All volumes are converted from integer `kg` to 60 kg bags (`kg_to_bags`) and per
 }
 ```
 > Caps: `allocations` is capped at 20 rows, and `recent_deliveries`, `recent_settlements`, and `origin_farms_summary` are capped at 10 rows each (`car_codes` up to 5 per farm).
+
+---
+
+## 5. `BarterOrderToolkit` (`app/agents/toolkits/barter_orders.py`)
+
+**Implemented methods:** `summary`, `list`, `get`
+
+Supports both `external_trading` and `own_unit` barter workflows, precomputing kg/60 kg bag balances, physical/financial percentages, overdue status/days, and invoiced NF-e totals. Private file paths (`order_document`, invoice `document`) are never exposed.
+
+### `BarterOrderToolkit.summary(...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `crop_year` | `str \| null` | `null` | Case-insensitive crop year filter (e.g. `"2025/2026"`). |
+  | `status` | `str \| null` | `null` | Allowed `BarterOrder.Status`: `"draft"`, `"active"`, `"partial_delivery"`, `"settled"`, `"defaulted"`, `"canceled"`. |
+  | `delivery_mode` | `str \| null` | `null` | Allowed: `"own_unit"`, `"external_trading"`. |
+- **Return Schema:**
+```json
+{
+  "filters": {
+    "crop_year": "string | null",
+    "status": "string | null",
+    "delivery_mode": "string | null"
+  },
+  "counts": {
+    "total": "integer",
+    "non_canceled": "integer",
+    "by_status": {
+      "draft": "integer",
+      "active": "integer",
+      "partial_delivery": "integer",
+      "settled": "integer",
+      "defaulted": "integer",
+      "canceled": "integer"
+    }
+  },
+  "volumes": {
+    "locked_kg": "integer",
+    "locked_bags": "number",
+    "delivered_physical_kg": "integer",
+    "delivered_physical_bags": "number",
+    "pending_physical_kg": "integer",
+    "pending_physical_bags": "number",
+    "settled_financial_kg": "integer",
+    "settled_financial_bags": "number",
+    "pending_financial_kg": "integer",
+    "pending_financial_bags": "number",
+    "physical_progress_pct": "integer (0..100)",
+    "financial_progress_pct": "integer (0..100)"
+  },
+  "financials": {
+    "total_brl": "number",
+    "total_usd": "number",
+    "invoiced_brl": "number",
+    "invoiced_usd": "number"
+  },
+  "alerts": {
+    "defaulted_count": "integer",
+    "overdue_open_count": "integer"
+  }
+}
+```
+> Note: `volumes`, `financials`, and `overdue_open_count` exclude `canceled` orders.
+
+### `BarterOrderToolkit.list(...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `search` | `str \| null` | `null` | Matches `order_number`, `participant__name`, `crop_year`, or `package_description`. |
+  | `status` | `str \| null` | `null` | Allowed `BarterOrder.Status`. |
+  | `delivery_mode` | `str \| null` | `null` | Allowed: `"own_unit"`, `"external_trading"`. |
+  | `crop_year` | `str \| null` | `null` | Case-insensitive crop year filter. |
+  | `participant_id` | `int \| null` | `null` | Positive integer. If outside `scoped_participants()`, returns an empty result set without probing. |
+  | `currency` | `str \| null` | `null` | Allowed: `"BRL"`, `"USD"` (case-insensitive). |
+  | `overdue_only` | `bool` | `false` | When `true`, returns `defaulted` orders or active/partial orders past `due_date`. |
+  | `limit` | `int \| null` | `null` | Clamped via `clamp_limit` (`1..20`, default `10`). |
+- **Ordering:** `("-created_at", "-pk")`.
+- **Return Schema:**
+```json
+{
+  "total_matching": "integer",
+  "returned": "integer",
+  "truncated": "boolean",
+  "items": [
+    {
+      "id": "integer",
+      "order_number": "string",
+      "crop_year": "string",
+      "producer_name": "string",
+      "delivery_mode": "own_unit | external_trading",
+      "delivery_mode_label": "string",
+      "status": "string",
+      "status_label": "string",
+      "currency": "BRL | USD",
+      "package_value": "number",
+      "locked_price_per_bag": "number",
+      "due_date": "YYYY-MM-DD",
+      "is_overdue": "boolean",
+      "days_overdue": "integer",
+      "locked_kg": "integer",
+      "locked_bags": "number",
+      "delivered_physical_kg": "integer",
+      "delivered_physical_bags": "number",
+      "settled_financial_kg": "integer",
+      "settled_financial_bags": "number",
+      "pending_physical_bags": "number",
+      "pending_financial_bags": "number",
+      "physical_pct": "integer (0..100)",
+      "financial_pct": "integer (0..100)",
+      "invoiced_total": "number",
+      "unit_name": "string (Business Account only)",
+      "responsible_name": "string (Business Account only)"
+    }
+  ]
+}
+```
+> Note: `"unit_name"` and `"responsible_name"` are omitted in Personal Accounts.
+
+### `BarterOrderToolkit.get(order_id=...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `order_id` | `int` | required | Positive integer (`AgentValidationError` otherwise). Raises `AgentNotFoundError` if outside workspace/unit/owner scope. |
+- **Nested Isolation:** `farm_name` is masked to `""` when the linked farm is outside `visible_farms_for_user(...)`, and `trading_allocations`, `cprs`, and `own_unit_deliveries` include only linked entities inside the member's `scoped_queryset(...)`.
+- **Return Schema:**
+```json
+{
+  "...all BarterOrderToolkit.list item fields...": "...",
+  "participant_id": "integer",
+  "package_description": "string",
+  "farm_name": "string (empty if absent or out of farm visibility scope)",
+  "delivery_unit_name": "string",
+  "has_order_document": "boolean",
+  "trading_allocations": [
+    {
+      "allocation_id": "integer",
+      "contract_id": "integer",
+      "contract_number": "string",
+      "trading_name": "string",
+      "contract_status": "string",
+      "allocated_kg": "integer",
+      "allocated_bags": "number"
+    }
+  ],
+  "cprs": [
+    {
+      "id": "integer",
+      "cpr_number": "string",
+      "status": "string",
+      "status_label": "string",
+      "due_date": "YYYY-MM-DD",
+      "initial_bags": "number",
+      "outstanding_bags": "number"
+    }
+  ],
+  "invoices": [
+    {
+      "id": "integer",
+      "invoice_number": "string",
+      "issued_at": "YYYY-MM-DD",
+      "invoice_value": "number | null",
+      "notes": "string",
+      "has_document": "boolean"
+    }
+  ],
+  "own_unit_deliveries": [
+    {
+      "id": "integer",
+      "receipt_id": "integer",
+      "unit_name": "string",
+      "receipt_status": "string",
+      "allocated_kg": "integer",
+      "allocated_bags": "number",
+      "physical_applied": "boolean",
+      "financial_settled": "boolean"
+    }
+  ]
+}
+```
+> Caps: `trading_allocations` and `cprs` are capped at 20 rows each; `invoices` and `own_unit_deliveries` are capped at 10 rows each (`own_unit_deliveries` is `[]` for `external_trading` orders).
