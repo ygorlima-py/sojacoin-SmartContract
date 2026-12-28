@@ -12,8 +12,9 @@ SojaCoin is an agribusiness SaaS platform designed for agricultural dealers (*re
    - Self-service registration (`/accounts/signup/`) automatically provisions a **Personal Account** so independent users can manage producers, farms, plots, barter orders, CPRs, and trading contracts.
    - Users can create **Business Accounts** (`/companies/new/`) or migrate a Personal Account to a Business Account (`/companies/<company_id>/migrate/`) while keeping all existing records, unlocking branch/warehouse units and tokenized team invitations.
 2. **Role & Visibility Access Control (`companies`):**
-   - Two-axis team permissions controlling **record visibility** (all company records, assigned units only, or own records only) alongside granular **module permissions** (producers, barter orders, CPRs, trading contracts, and warehouse receiving).
-   - Immutable access history auditing membership, permission, unit, and workspace changes.
+   - Two-axis team permissions controlling **record visibility** (all company records, assigned units only, or records under the member's `responsible_user` responsibility) alongside granular **module permissions** (producers, barter orders, CPRs, trading contracts, and warehouse receiving).
+   - Business Account administrators can assign `responsible_user`, transfer a departing or reassigned member's portfolio atomically (preserving `created_by` audit trails and branch `unit`), and deactivate or reactivate memberships without affecting Personal Accounts.
+   - Immutable access history auditing membership, permission, unit, portfolio-transfer, and workspace changes.
 3. **Producer Registry (`participants`):**
    - Company-scoped rural producer and counterparty directory (`PF`/`PJ`, CPF/CNPJ normalization and validation, CEP address lookup, and branch/farm linking).
 4. **Geospatial & Satellite Monitoring (`geomonitoring`):**

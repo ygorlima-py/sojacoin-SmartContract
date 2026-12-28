@@ -19,7 +19,7 @@ Represents an input package agreement between the Revenda (`Company`) and a Prod
   - `order_number` (`CharField(max_length=64)`), `crop_year` (`CharField(max_length=32)`), `package_description` (`max_length=500`, optional), `order_document` (`FileField`, `max_length=300`, optional PDF/image).
   - `currency` (`BRL` | `USD`, default `BRL`), `package_value` (`DecimalField(14, 2)`), `locked_price_per_bag` (`DecimalField(12, 2)`), `locked_kg` (`PositiveBigIntegerField`).
   - `delivery_mode`, optional `delivery_unit` (`companies.Unit`), `due_date` (`DateField`).
-  - Progress counters: `delivered_physical_kg` (default `0`), `settled_financial_kg` (default `0`), `created_by`.
+  - Progress counters: `delivered_physical_kg` (default `0`), `settled_financial_kg` (default `0`), `created_by`, and transferable `responsible_user` (auto-defaulted from `created_by`).
 - **Computed Properties:**
   - `currency_symbol` (`US$` or `R$`), `locked_bags`, `delivered_physical_bags`, `settled_financial_bags`, `pending_physical_kg`, `pending_financial_kg`.
 - **Constraint & Indexes:**
@@ -40,7 +40,7 @@ Links a physical `receipts.Receipt` at the Revenda's own warehouse (`Unit`) to a
 Tracks physical CPR guarantees issued by a producer (`participant`) backing one or more `BarterOrder`s (`orders` `ManyToManyField`).
 
 - **Statuses (`CPR.Status`):** `open`, `partial`, `settled`, `overdue`, `canceled`.
-- **Key Fields:** `company`, `participant`, `orders`, `cpr_number` (unique per company via `uniq_cpr_number_per_company`), `crop_year`, optional `delivery_unit`, `initial_kg`, `settled_kg`, `due_date`, `priority` (lower number settles first; ordered `("priority", "due_date", "pk")`), `signed_document` (`FileField`, `max_length=300`), `document_hash`, and optional on-chain fields (`onchain_cpr_id`, `tx_hash`, `onchain_status`).
+- **Key Fields:** `company`, `participant`, `orders`, `cpr_number` (unique per company via `uniq_cpr_number_per_company`), `crop_year`, optional `delivery_unit`, `initial_kg`, `settled_kg`, `due_date`, `priority` (lower number settles first; ordered `("priority", "due_date", "pk")`), `signed_document` (`FileField`, `max_length=300`), `document_hash`, `created_by`, `responsible_user`, and optional on-chain fields (`onchain_cpr_id`, `tx_hash`, `onchain_status`).
 
 ---
 

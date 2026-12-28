@@ -12,8 +12,9 @@ O SojaCoin é uma plataforma SaaS para o agronegócio brasileiro voltada a reven
    - Cadastro self-service (`/accounts/signup/`) com criação automática de **Conta Pessoal** para operar produtores, fazendas, talhões, pedidos em barter, CPRs e contratos de forma individual.
    - Criação de **Contas Empresariais** (`/companies/new/`) e migração de Conta Pessoal para Empresarial (`/companies/<company_id>/migrate/`) mantendo os dados existentes e liberando unidades/armazéns e convites de equipe.
 2. **Controle de Acesso e Permissões (`companies`):**
-   - Permissões em dois eixos por colaborador: **alcance de visualização** (tudo da empresa, unidades selecionadas ou apenas registros próprios) e **permissões por módulo** (produtores, pedidos, CPRs, contratos e recebimento no armazém).
-   - Trilha de auditoria imutável registrando alterações de vínculo, permissões, acessos e migração de conta.
+   - Permissões em dois eixos por colaborador: **alcance de visualização** (tudo da empresa, unidades selecionadas ou apenas registros sob responsabilidade do usuário) e **permissões por módulo** (produtores, pedidos, CPRs, contratos e recebimento no armazém).
+   - Administradores de Contas Empresariais podem definir ou transferir carteiras completas de responsabilidade entre membros (mantendo histórico `created_by` e filial intactos) e desativar ou reativar vínculos na equipe sem afetar a Conta Pessoal do usuário.
+   - Trilha de auditoria imutável registrando alterações de vínculo, permissões, acessos, transferências de carteira e migração de conta.
 3. **Cadastro de Produtores (`participants`):**
    - Cadastro de produtores e contrapartes por empresa (PF/PJ, validação de CPF/CNPJ, busca de endereço por CEP e vínculo com filiais e propriedades).
 4. **Geomonitoramento e Satélite (`geomonitoring`):**

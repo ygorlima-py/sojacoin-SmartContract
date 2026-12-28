@@ -72,7 +72,7 @@ be installed for `makemessages` and `compilemessages`.
 - `accounts`: authentication, self-service signup (`/accounts/signup/`), user profile, and password workflows. See [`accounts/README.md`](accounts/README.md).
 - `barter`: barter orders, multi-NF-e invoices, CPR guarantees, Trading contracts, deliveries, settlements, and overdue Beat jobs. See [`barter/README.md`](barter/README.md).
 - `blockchain`: contract registry and transaction reconciliation metadata. See [`blockchain/README.md`](blockchain/README.md).
-- `companies`: Personal & Business workspaces, units/warehouses, invitations, 2-axis permissions, and immutable access history. See [`companies/docs/overview.md`](companies/docs/overview.md).
+- `companies`: Personal & Business workspaces, units/warehouses, invitations, 2-axis permissions, portfolio ownership & transfers, member activation controls, and immutable access history. See [`companies/docs/overview.md`](companies/docs/overview.md).
 - `dashboard`: workspace-scoped operational metrics and permission-filtered shortcuts. See [`dashboard/README.md`](dashboard/README.md).
 - `geomonitoring`: PostGIS farm/plot mapping, socioenvironmental compliance, Sentinel-2/SAR monitoring, MapBiomas/EUDR, and GEE vigor maps. See [`geomonitoring/README.md`](geomonitoring/README.md).
 - `integrations`: OpenRouter structured PDF OCR (`-Q ocr` Claim-Check pipeline) and Google Earth Engine satellite connectors.

@@ -25,7 +25,7 @@ The `companies` app is the multi-tenant backbone of the SojaCoin SaaS. Every ope
 | `UnitAccess` | Scopes which units a member can view or operate on (`can_view`, `can_receive`, `can_issue`, `can_audit`, withdrawal flags). |
 | `CompanyInvitation` | 7-day SHA-256-hashed email invite capturing initial scope, admin flag, module permissions, and unit grants. |
 | `CompanyInvitationRole` / `CompanyInvitationUnitAccess` | Snapshot of roles and unit grants attached to a pending `CompanyInvitation`. |
-| `AccessChange` | Append-only audit log (`ImmutableHistoryModel`) recording membership, role, unit-access, and workspace-migration events. |
+| `AccessChange` | Append-only audit log (`ImmutableHistoryModel`) recording membership, role, unit-access, portfolio-transfer, and workspace-migration events. |
 
 ---
 
@@ -52,8 +52,11 @@ All routes except `invitation_accept` require an authenticated active account; c
 | `/companies/<company_id>/migrate/` | `migrate_to_business` | `CompanyMigrateToBusinessView` | Active admin on `PERSONAL` workspace. |
 | `/companies/<company_id>/members/` | `member_list` | `MemberListView` | Active membership (admins see full team; members see own row). |
 | `/companies/<company_id>/members/new/` | `member_new` | `MemberCreateView` | `CorporateAdministratorRequiredMixin` (`403` on Personal Account). |
+| `/companies/<company_id>/members/transfer/` | `portfolio_transfer` | `PortfolioTransferView` | `CorporateAdministratorRequiredMixin` (full atomic portfolio transfer `De -> Para`). |
 | `/companies/<company_id>/invitations/<invitation_id>/resend/` | `invitation_resend` | `CompanyInvitationResendView` | `CorporateAdministratorRequiredMixin` (`POST`). |
-| `/companies/<company_id>/members/<membership_id>/` | `member_detail` | `MemberDetailView` | Active membership (admins view & edit 2-axis permissions; others view own). |
+| `/companies/<company_id>/members/<membership_id>/deactivate/` | `member_deactivate` | `MemberDeactivateView` | `CorporateAdministratorRequiredMixin` (`POST`, blocks self/last admin). |
+| `/companies/<company_id>/members/<membership_id>/reactivate/` | `member_reactivate` | `MemberReactivateView` | `CorporateAdministratorRequiredMixin` (`POST`). |
+| `/companies/<company_id>/members/<membership_id>/` | `member_detail` | `MemberDetailView` | Active membership (admins view & edit 2-axis permissions, deactivate/reactivate, and link to transfer; others view own). |
 | `/companies/<company_id>/members/<membership_id>/roles/new/` | `member_role_new` | `MemberRoleCreateView` | Active admin (legacy direct role grant endpoint). |
 | `/companies/<company_id>/members/<membership_id>/roles/<role_id>/revoke/` | `member_role_revoke` | `MemberRoleRevokeView` | Active admin (`POST`). |
 | `/companies/<company_id>/members/<membership_id>/units/<unit_id>/access/` | `member_unit_access` | `MemberUnitAccessUpdateView` | Active admin (per-unit flag editor). |
