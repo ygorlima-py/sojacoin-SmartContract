@@ -21,6 +21,7 @@ agents/
 │   ├── barter_orders.py    # BarterOrderToolkit (summary, list, get -> BarterOrder + invoices + links)
 │   ├── base.py             # Permissive BaseDomainToolkit & security guardrails
 │   ├── contracts.py        # TradingContractToolkit (summary, list, get -> TradingContract + barter/services)
+│   ├── cprs.py             # CPRToolkit (summary, list, get -> CPR + registration/settlement links)
 │   ├── dashboard.py        # DashboardToolkit (summary -> dashboard.services)
 │   └── producers.py        # ProducerToolkit (list, get -> participants + visible_participants_for_membership)
 ├── docs/

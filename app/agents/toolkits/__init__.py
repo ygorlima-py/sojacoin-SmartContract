@@ -3,12 +3,14 @@
 from agents.toolkits.barter_orders import BarterOrderToolkit
 from agents.toolkits.base import BaseDomainToolkit
 from agents.toolkits.contracts import TradingContractToolkit
+from agents.toolkits.cprs import CPRToolkit
 from agents.toolkits.dashboard import DashboardToolkit
 from agents.toolkits.producers import ProducerToolkit
 
 __all__ = [
     "BarterOrderToolkit",
     "BaseDomainToolkit",
+    "CPRToolkit",
     "DashboardToolkit",
     "ProducerToolkit",
     "TradingContractToolkit",

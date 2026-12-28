@@ -555,3 +555,181 @@ Supports both `external_trading` and `own_unit` barter workflows, precomputing k
 }
 ```
 > Caps: `trading_allocations` and `cprs` are capped at 20 rows each; `invoices` and `own_unit_deliveries` are capped at 10 rows each (`own_unit_deliveries` is `[]` for `external_trading` orders).
+
+---
+
+## 6. `CPRToolkit` (`app/agents/toolkits/cprs.py`)
+
+**Implemented methods:** `summary`, `list`, `get`
+
+Covers both Physical CPRs and Financial CPR-F guarantees, precomputing kg/60 kg bag balances, settlement progress (`settled_pct`), registration compliance alerts (`needs_registration_alert`), and overdue indicators. Private PDF paths (`signed_document`, `registration_certificate`, `CPRDocument.document`) are never returned.
+
+### `CPRToolkit.summary(...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `crop_year` | `str \| null` | `null` | Case-insensitive crop year filter (e.g. `"2025/2026"`). |
+  | `status` | `str \| null` | `null` | Allowed `CPR.Status`: `"open"`, `"partial"`, `"settled"`, `"overdue"`, `"canceled"`. |
+- **Return Schema:**
+```json
+{
+  "filters": {
+    "crop_year": "string | null",
+    "status": "string | null"
+  },
+  "counts": {
+    "total": "integer",
+    "non_canceled": "integer",
+    "by_status": {
+      "open": "integer",
+      "partial": "integer",
+      "settled": "integer",
+      "overdue": "integer",
+      "canceled": "integer"
+    },
+    "by_modality": {
+      "physical": "integer (excludes canceled)",
+      "financial": "integer (excludes canceled)"
+    }
+  },
+  "volumes": {
+    "initial_kg": "integer",
+    "initial_bags": "number",
+    "settled_kg": "integer",
+    "settled_bags": "number",
+    "outstanding_kg": "integer",
+    "outstanding_bags": "number",
+    "settled_pct": "integer (0..100)"
+  },
+  "financials": {
+    "reference_brl": "number",
+    "reference_usd": "number"
+  },
+  "alerts": {
+    "overdue_count": "integer",
+    "past_due_open_count": "integer (open/partial CPRs with due_date < today)",
+    "unregistered_count": "integer (non-canceled, non-settled needing signature/registration)",
+    "endorsed_count": "integer"
+  }
+}
+```
+> Note: `by_modality`, `volumes`, `financials`, and `alerts` exclude `canceled` CPRs.
+
+### `CPRToolkit.list(...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `search` | `str \| null` | `null` | Matches `cpr_number`, `participant__name`, `issuer_name`, `crop_year`, `registry_asset_code`, `registry_entity`, or original/endorsed creditor names. |
+  | `status` | `str \| null` | `null` | Allowed `CPR.Status`. |
+  | `modality` | `str \| null` | `null` | Allowed `CPR.Modality`: `"physical"`, `"financial"`. |
+  | `crop_year` | `str \| null` | `null` | Case-insensitive crop year filter. |
+  | `unregistered_only` | `bool` | `false` | When `true`, excludes `settled`/`canceled` and returns CPRs needing signature or registration (`needs_registration_alert`). |
+  | `participant_id` | `int \| null` | `null` | Positive integer. If outside `scoped_participants()`, returns an empty result set without probing. |
+  | `limit` | `int \| null` | `null` | Clamped via `clamp_limit` (`1..20`, default `10`). |
+- **Ordering:** `("priority", "due_date", "pk")`.
+- **Return Schema:**
+```json
+{
+  "total_matching": "integer",
+  "returned": "integer",
+  "truncated": "boolean",
+  "items": [
+    {
+      "id": "integer",
+      "cpr_number": "string",
+      "crop_year": "string",
+      "commodity": "string",
+      "producer_name": "string",
+      "issuer_name": "string",
+      "modality": "physical | financial",
+      "modality_label": "string",
+      "status": "string",
+      "status_label": "string",
+      "priority": "integer",
+      "issue_date": "YYYY-MM-DD | null",
+      "due_date": "YYYY-MM-DD",
+      "is_overdue": "boolean",
+      "days_overdue": "integer",
+      "registration_status": "awaiting_signature | signed | registered",
+      "registration_status_label": "string",
+      "registry_entity": "unregistered | B3 | CERC | CRDC",
+      "registry_entity_label": "string",
+      "registry_asset_code": "string",
+      "needs_registration_alert": "boolean",
+      "holder_status": "in_portfolio | endorsed",
+      "holder_status_label": "string",
+      "initial_kg": "integer",
+      "initial_bags": "number",
+      "settled_kg": "integer",
+      "settled_bags": "number",
+      "outstanding_kg": "integer",
+      "outstanding_bags": "number",
+      "settled_pct": "integer (0..100)",
+      "currency": "BRL | USD",
+      "reference_value": "number | null",
+      "unit_name": "string (Business Account only)",
+      "responsible_name": "string (Business Account only)"
+    }
+  ]
+}
+```
+> Note: `"unit_name"` and `"responsible_name"` are omitted in Personal Accounts.
+
+### `CPRToolkit.get(cpr_id=...)`
+- **Parameters:**
+  | Parameter | Type | Default | Validation / Behavior |
+  | :--- | :--- | :--- | :--- |
+  | `cpr_id` | `int` | required | Positive integer (`AgentValidationError` otherwise). Raises `AgentNotFoundError` if outside workspace/unit/owner scope. |
+- **Nested Isolation:** Linked `orders` only include `BarterOrder` rows inside `self.scoped_queryset(...)`. `settlement_allocations` keeps the CPR's settlement date/volume math while masking `contract_id`, `contract_number`, and `trading_name` if the source `TradingContract` is outside `self.scoped_queryset(...)`.
+- **Return Schema:**
+```json
+{
+  "...all CPRToolkit.list item fields...": "...",
+  "participant_id": "integer",
+  "issuer_document": "string (formatted CPF/CNPJ or empty)",
+  "original_creditor_type": "own_company | third_party",
+  "original_creditor_type_label": "string",
+  "original_creditor_name": "string",
+  "endorsed_to_name": "string",
+  "financial_index": "string",
+  "registered_at": "YYYY-MM-DD | null",
+  "delivery_unit_name": "string",
+  "delivery_warehouse_name": "string",
+  "delivery_location": "string",
+  "has_signed_document": "boolean",
+  "has_registration_certificate": "boolean",
+  "orders": [
+    {
+      "id": "integer",
+      "order_number": "string",
+      "crop_year": "string",
+      "status": "string",
+      "status_label": "string",
+      "locked_bags": "number",
+      "pending_financial_bags": "number"
+    }
+  ],
+  "settlement_allocations": [
+    {
+      "allocation_id": "integer",
+      "settled_at": "YYYY-MM-DD",
+      "settled_kg": "integer",
+      "settled_bags": "number",
+      "contract_id": "integer | null (null if contract outside scope)",
+      "contract_number": "string (empty if contract outside scope)",
+      "trading_name": "string (empty if contract outside scope)"
+    }
+  ],
+  "documents": [
+    {
+      "id": "integer",
+      "kind": "amendment | discharge_term | other",
+      "kind_label": "string",
+      "title": "string",
+      "created_at": "YYYY-MM-DD",
+      "has_document": "boolean"
+    }
+  ]
+}
+```
+> Caps: `orders` and `settlement_allocations` are capped at 20 rows each; `documents` is capped at 10 rows.
