@@ -31,6 +31,7 @@ from barter.models import (
     kg_to_bags,
 )
 from barter.services import (
+    build_origin_farms_summary,
     cancel_trading_contract,
     delete_trading_contract_allocation,
     get_trading_contract_cancel_block_reason,
@@ -52,12 +53,7 @@ from companies.rules.permissions import (
     visible_queryset_for_membership,
 )
 from companies.services.ownership import resolve_form_responsible_user
-from geomonitoring.models import (
-    ComplianceCheck,
-    FarmProperty,
-    FieldPlot,
-    PlotLandUseHistory,
-)
+from geomonitoring.models import FarmProperty
 from geomonitoring.rules import visible_farms_for_user
 from participants.models import Participant
 
@@ -86,202 +82,6 @@ def _render_contract_allocations_card(
             "alloc_feedback_kind": feedback_kind,
         },
     )
-
-
-def _build_origin_farms_summary(contract: TradingContract) -> list[dict[str, Any]]:
-    """Aggregate deduplicated origin farms, official CARs, plot compliance, and SICAR hits."""
-    farms_by_id: dict[int, dict[str, Any]] = {}
-
-    def _register(farm: FarmProperty | None, source_label: str) -> None:
-        if farm is None:
-            return
-        entry = farms_by_id.setdefault(
-            farm.pk,
-            {
-                "farm": farm,
-                "sources": [],
-                "plots_count": 0,
-                "total_area_ha": Decimal("0"),
-                "worst_status": "",
-                "worst_status_label": "Sem análise de talhão",
-                "last_checked_at": None,
-                "ibama_overlap_ha": Decimal("0"),
-                "prodes_overlap_ha": Decimal("0"),
-                "indigenous_overlap_ha": Decimal("0"),
-                "conservation_overlap_ha": Decimal("0"),
-                "has_eudr_history": False,
-                "eudr_alert_plots": 0,
-                "max_post_2020_loss_pct": None,
-                "car_hits": [],
-                "plots": [],
-            },
-        )
-        if source_label not in entry["sources"]:
-            entry["sources"].append(source_label)
-
-    for farm in contract.origin_farms.all():
-        _register(farm, "Contrato (CCV)")
-
-    for alloc in contract.allocations.all():
-        _register(
-            alloc.barter_order.farm_property,
-            f"Pedido {alloc.barter_order.order_number}",
-        )
-
-    for delivery in contract.deliveries.all():
-        ref_label = delivery.romaneio_number or delivery.delivered_at.strftime("%d/%m/%Y")
-        _register(delivery.farm_property, f"Entrega {ref_label}")
-
-    if not farms_by_id:
-        return []
-
-    farm_ids = list(farms_by_id.keys())
-    plots = list(
-        FieldPlot.objects.filter(farm_property_id__in=farm_ids)
-        .only("id", "farm_property_id", "name", "area_ha")
-        .order_by("name", "id")
-    )
-    plot_to_farm: dict[int, int] = {}
-    for plot in plots:
-        if plot.farm_property_id in farms_by_id:
-            entry = farms_by_id[plot.farm_property_id]
-            entry["plots_count"] += 1
-            if plot.area_ha:
-                entry["total_area_ha"] += plot.area_ha
-            plot_to_farm[plot.id] = plot.farm_property_id
-
-    latest_checks_by_plot: dict[int, ComplianceCheck] = {}
-    latest_land_use_by_plot: dict[int, PlotLandUseHistory] = {}
-    if plot_to_farm:
-        plot_ids = list(plot_to_farm.keys())
-        checks = (
-            ComplianceCheck.objects.filter(field_plot_id__in=plot_ids)
-            .order_by("field_plot_id", "-created_at", "-id")
-        )
-        for chk in checks:
-            if chk.field_plot_id and chk.field_plot_id not in latest_checks_by_plot:
-                latest_checks_by_plot[chk.field_plot_id] = chk
-
-        land_use_rows = (
-            PlotLandUseHistory.objects.filter(field_plot_id__in=plot_ids)
-            .only(
-                "field_plot_id",
-                "year",
-                "post_2020_native_veg_loss_pct",
-                "eudr_conversion_alert",
-                "created_at",
-            )
-            .order_by("field_plot_id", "-year", "-created_at")
-        )
-        for lu in land_use_rows:
-            if lu.field_plot_id not in latest_land_use_by_plot:
-                latest_land_use_by_plot[lu.field_plot_id] = lu
-
-    severity = {
-        ComplianceCheck.Status.CLEAN: 1,
-        ComplianceCheck.Status.WARNING: 2,
-        ComplianceCheck.Status.BLOCKED: 3,
-    }
-    status_labels = dict(ComplianceCheck.Status.choices)
-    car_hits_by_farm: dict[int, dict[str, Decimal]] = {fid: {} for fid in farm_ids}
-
-    for plot in plots:
-        fid = plot_to_farm.get(plot.id)
-        if fid is None:
-            continue
-        entry = farms_by_id[fid]
-        chk = latest_checks_by_plot.get(plot.id)
-        plot_car_map: dict[str, Decimal] = {}
-
-        if chk is not None:
-            cur = entry["worst_status"]
-            if severity.get(chk.status, 0) > severity.get(cur, 0):
-                entry["worst_status"] = chk.status
-                entry["worst_status_label"] = status_labels.get(chk.status, chk.status)
-            if entry["last_checked_at"] is None or chk.created_at > entry["last_checked_at"]:
-                entry["last_checked_at"] = chk.created_at
-
-            ibama_ha = chk.ibama_overlap_ha or Decimal("0")
-            prodes_ha = chk.prodes_overlap_ha or Decimal("0")
-            indigenous_ha = chk.indigenous_overlap_ha or Decimal("0")
-            conservation_ha = chk.conservation_overlap_ha or Decimal("0")
-
-            entry["ibama_overlap_ha"] += ibama_ha
-            entry["prodes_overlap_ha"] += prodes_ha
-            entry["indigenous_overlap_ha"] += indigenous_ha
-            entry["conservation_overlap_ha"] += conservation_ha
-
-            hits = (chk.details_json or {}).get("hits") or []
-            for hit in hits:
-                if hit.get("layer") != "car":
-                    continue
-                ext_id = str(hit.get("external_id") or "").strip()
-                if not ext_id:
-                    continue
-                try:
-                    ha = Decimal(str(hit.get("overlap_ha") or "0"))
-                except Exception:
-                    ha = Decimal("0")
-                car_hits_by_farm[fid][ext_id] = car_hits_by_farm[fid].get(ext_id, Decimal("0")) + ha
-                plot_car_map[ext_id] = plot_car_map.get(ext_id, Decimal("0")) + ha
-
-            plot_status = chk.status
-            plot_status_label = status_labels.get(chk.status, chk.status)
-            checked_at = chk.created_at
-
-        else:
-            ibama_ha = Decimal("0")
-            prodes_ha = Decimal("0")
-            indigenous_ha = Decimal("0")
-            conservation_ha = Decimal("0")
-            plot_status = ""
-            plot_status_label = "Sem análise"
-            checked_at = None
-
-        lu = latest_land_use_by_plot.get(plot.id)
-        plot_eudr_alert = bool(lu.eudr_conversion_alert) if lu is not None else False
-        plot_post_2020_loss_pct = (
-            lu.post_2020_native_veg_loss_pct if lu is not None else None
-        )
-        if lu is not None:
-            entry["has_eudr_history"] = True
-        if plot_eudr_alert:
-            entry["eudr_alert_plots"] += 1
-            if plot_post_2020_loss_pct is not None and (
-                entry["max_post_2020_loss_pct"] is None
-                or plot_post_2020_loss_pct > entry["max_post_2020_loss_pct"]
-            ):
-                entry["max_post_2020_loss_pct"] = plot_post_2020_loss_pct
-
-        entry["plots"].append(
-            {
-                "plot": plot,
-                "status": plot_status,
-                "status_label": plot_status_label,
-                "checked_at": checked_at,
-                "ibama_overlap_ha": ibama_ha,
-                "prodes_overlap_ha": prodes_ha,
-                "indigenous_overlap_ha": indigenous_ha,
-                "conservation_overlap_ha": conservation_ha,
-                "eudr_alert": plot_eudr_alert,
-                "post_2020_loss_pct": plot_post_2020_loss_pct,
-                "has_public_overlap": (
-                    ibama_ha > 0 or prodes_ha > 0 or indigenous_ha > 0 or conservation_ha > 0
-                ),
-                "car_hits": [
-                    {"car_code": code, "overlap_ha": ha}
-                    for code, ha in sorted(plot_car_map.items(), key=lambda pair: pair[1], reverse=True)
-                ],
-            }
-        )
-
-    for fid, car_map in car_hits_by_farm.items():
-        farms_by_id[fid]["car_hits"] = [
-            {"car_code": code, "overlap_ha": ha}
-            for code, ha in sorted(car_map.items(), key=lambda item: item[1], reverse=True)
-        ]
-
-    return list(farms_by_id.values())
 
 
 class TradingContractListView(BarterPermissionMixin, ListView):
@@ -747,7 +547,7 @@ class TradingContractDetailView(BarterPermissionMixin, DetailView):
             {
                 "can_manage_contracts": can_manage_contracts,
                 "currency_mismatch_orders": currency_mismatch_orders,
-                "origin_farms_summary": _build_origin_farms_summary(contract),
+                "origin_farms_summary": build_origin_farms_summary(contract),
                 "alloc_producers": ctx["alloc_form"].order_producers,
                 "alloc_order_caps": ctx["alloc_form"].order_available_caps,
                 "settlements_total_kg": settlements_total_kg,

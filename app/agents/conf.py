@@ -1,0 +1,72 @@
+"""Typed runtime configuration accessors for ``app/agents/``.
+
+All defaults match the Django settings defined in ``config.settings`` so tests
+and agent runtime components read from a single validated source of truth.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from django.conf import settings
+
+
+@dataclass(frozen=True, slots=True)
+class AgentRuntimeConfig:
+    """Resolved runtime settings controlling LLM, queue, limits, and compaction."""
+
+    api_key: str
+    chat_model: str
+    celery_queue: str
+    max_steps: int
+    tool_default_limit: int
+    tool_max_limit: int
+    summary_trigger_tokens: int
+    summary_target_tokens: int
+    stream_maxlen: int
+    stream_ttl_seconds: int
+
+    @property
+    def is_llm_configured(self) -> bool:
+        """Return True when the LLM API key and chat model are both set."""
+
+        return bool(self.api_key and self.chat_model)
+
+
+def get_agent_runtime_config() -> AgentRuntimeConfig:
+    """Build an :class:`AgentRuntimeConfig` from active Django settings.
+
+    Reads values dynamically on each call so ``@override_settings`` in tests
+    takes effect immediately without module reload quirks.
+    """
+
+    tool_max_limit = max(1, int(getattr(settings, "AGENTS_TOOL_MAX_LIMIT", 20)))
+    tool_default_limit = max(
+        1,
+        min(
+            int(getattr(settings, "AGENTS_TOOL_DEFAULT_LIMIT", 10)),
+            tool_max_limit,
+        ),
+    )
+    summary_target_tokens = max(
+        1, int(getattr(settings, "AGENTS_SUMMARY_TARGET_TOKENS", 25000))
+    )
+    summary_trigger_tokens = max(
+        summary_target_tokens + 1,
+        int(getattr(settings, "AGENTS_SUMMARY_TRIGGER_TOKENS", 300000)),
+    )
+
+    return AgentRuntimeConfig(
+        api_key=str(getattr(settings, "OPENROUTER_API_KEY", "")).strip(),
+        chat_model=str(getattr(settings, "OPENROUTER_CHAT_MODEL", "")).strip(),
+        celery_queue=str(getattr(settings, "AGENTS_CELERY_QUEUE", "ai")).strip() or "ai",
+        max_steps=max(1, int(getattr(settings, "AGENTS_MAX_STEPS", 12))),
+        tool_default_limit=tool_default_limit,
+        tool_max_limit=tool_max_limit,
+        summary_trigger_tokens=summary_trigger_tokens,
+        summary_target_tokens=summary_target_tokens,
+        stream_maxlen=max(1, int(getattr(settings, "AGENTS_STREAM_MAXLEN", 1000))),
+        stream_ttl_seconds=max(
+            60, int(getattr(settings, "AGENTS_STREAM_TTL_SECONDS", 1800))
+        ),
+    )

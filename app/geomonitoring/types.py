@@ -756,6 +756,297 @@ class PlotInsightValues:
 
 
 # ---------------------------------------------------------------------------
+# Pure agronomic & temporal analytics contracts (service -> view / agent)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class IndexSpatialDistribution:
+    """Spatial spread and p10/p50/p90 skewness for one optical index."""
+
+    index: str
+    mean: Decimal | None
+    std_dev: Decimal | None
+    p10: Decimal | None
+    p50: Decimal | None
+    p90: Decimal | None
+    spread: Decimal | None
+    upper_tail: Decimal | None
+    lower_tail: Decimal | None
+    skew_direction: str
+    is_heterogeneous: bool
+
+
+@dataclass(frozen=True, slots=True)
+class MultiIndexCrossSignal:
+    """Agronomic cross-index interpretation grounded in persisted Sentinel-2 indices."""
+
+    code: str
+    severity: Literal["info", "warning", "critical"]
+    label: str
+    evidence: str
+
+
+@dataclass(frozen=True, slots=True)
+class PlotPhenologyMetrics:
+    """Phenological milestones, cumulative AUC, cloud gaps, and deltas for a plot."""
+
+    total_points: int
+    reliable_points: int
+    latest_reliable_date: date | None
+    optical_cloud_since: date | None
+    days_since_optical: int | None
+    is_cloud_blind: bool
+    sos_date: date | None
+    green_up_rate_per_week: Decimal | None
+    pos_date: date | None
+    peak_ndvi: Decimal | None
+    peak_evi: Decimal | None
+    peak_ndre: Decimal | None
+    eos_date: date | None
+    ndvi_auc: Decimal | None
+    evi_auc: Decimal | None
+    ndvi_delta_14d: Decimal | None
+    ndvi_delta_30d: Decimal | None
+    ndvi_delta_60d: Decimal | None
+    ndre_delta_14d: Decimal | None
+    evi_delta_14d: Decimal | None
+    ndmi_delta_14d: Decimal | None
+    bsi_delta_14d: Decimal | None
+    nbr_delta_14d: Decimal | None
+    trajectory_label: str
+
+
+@dataclass(frozen=True, slots=True)
+class SarCloudGapSignal:
+    """Same-orbit Sentinel-1 SAR summary used especially during optical cloud gaps."""
+
+    orbit_pass: str | None
+    relative_orbit_number: int | None
+    observations_in_track: int
+    baseline_observed_at: date | None
+    latest_observed_at: date | None
+    days_since_sar: int | None
+    latest_dp_rvi: Decimal | None
+    latest_vh_db: Decimal | None
+    latest_vv_db: Decimal | None
+    latest_vh_vv_diff_db: Decimal | None
+    dp_rvi_delta: Decimal | None
+    vh_db_delta: Decimal | None
+    recent_dp_rvi_delta: Decimal | None
+    recent_vh_db_delta: Decimal | None
+    signal_code: str
+    note: str
+
+
+@dataclass(frozen=True, slots=True)
+class OpticalTimelineAnchor:
+    """One downsampled reliable optical composite anchor for compact context."""
+
+    observed_at: date
+    valid_pixel_pct: Decimal | None
+    ndvi: Decimal | None
+    ndre: Decimal | None
+    evi: Decimal | None
+    ndmi: Decimal | None
+    bsi: Decimal | None
+    nbr: Decimal | None
+
+
+@dataclass(frozen=True, slots=True)
+class PlotTemporalAnalysis:
+    """Integrated optical, spatial skew, phenology, cross-signal, and SAR digest."""
+
+    plot_id: int
+    coverage_stage: str
+    coverage_stage_label: str
+    latest_reliable_date: date | None
+    latest_snapshot: dict[str, Decimal | None]
+    spatial_skew: tuple[IndexSpatialDistribution, ...]
+    cross_signals: tuple[MultiIndexCrossSignal, ...]
+    phenology: PlotPhenologyMetrics
+    sar_signal: SarCloudGapSignal
+    timeline_anchors: tuple[OpticalTimelineAnchor, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SeasonIndexSummary:
+    """Per-season multi-index summary computed from cached `season_history` rows."""
+
+    season_label: str
+    start_date: date
+    end_date: date
+    total_observations: int
+    usable_observations: int
+    peak_ndvi: Decimal | None
+    peak_ndvi_date: date | None
+    peak_evi: Decimal | None
+    peak_evi_date: date | None
+    peak_ndre: Decimal | None
+    peak_ndre_date: date | None
+    mean_ndvi: Decimal | None
+    mean_ndre: Decimal | None
+    mean_ndmi: Decimal | None
+    ndvi_auc: Decimal | None
+    evi_auc: Decimal | None
+    sos_date: date | None
+    eos_date: date | None
+    active_cycle_days: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class DayOfSeasonBenchmark:
+    """Current season compared at matching `day_of_season` (±tolerance) vs history."""
+
+    current_season_label: str | None
+    current_date: date | None
+    day_of_season: int | None
+    window_tolerance_days: int
+    matched_historical_seasons: int
+    ndvi_current: Decimal | None
+    ndvi_hist_median: Decimal | None
+    ndvi_delta: Decimal | None
+    evi_current: Decimal | None
+    evi_hist_median: Decimal | None
+    evi_delta: Decimal | None
+    ndre_current: Decimal | None
+    ndre_hist_median: Decimal | None
+    ndre_delta: Decimal | None
+    ndmi_current: Decimal | None
+    ndmi_hist_median: Decimal | None
+    ndmi_delta: Decimal | None
+    bsi_current: Decimal | None
+    bsi_hist_median: Decimal | None
+    bsi_delta: Decimal | None
+    auc_ndvi_current: Decimal | None
+    auc_ndvi_hist_median: Decimal | None
+    auc_ndvi_delta: Decimal | None
+    status_label: str
+
+
+@dataclass(frozen=True, slots=True)
+class PlotSeasonAnalytics:
+    """Multi-season summaries plus `day_of_season` anomaly alignment."""
+
+    plot_id: int
+    season_summaries: tuple[SeasonIndexSummary, ...]
+    day_of_season_benchmark: DayOfSeasonBenchmark
+
+
+@dataclass(frozen=True, slots=True)
+class LandUseYearPoint:
+    """Annual MapBiomas land-use summary point."""
+
+    year: int
+    soy_pct: Decimal
+    other_crops_pct: Decimal
+    pasture_pct: Decimal
+    native_veg_pct: Decimal
+    other_pct: Decimal
+    eudr_conversion_alert: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LandUseTrajectory:
+    """Multi-year MapBiomas trajectory classification and EUDR baseline audit."""
+
+    trajectory_code: str
+    conversion_year: int | None
+    native_veg_pct_2020: Decimal | None
+    post_2020_native_veg_loss_pct: Decimal | None
+    eudr_conversion_alert: bool
+    latest_year: int | None
+    years: tuple[LandUseYearPoint, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ComplianceHitSummary:
+    """Compact overlapping reference polygon metadata (zero GeoJSON)."""
+
+    layer: str
+    external_id: str
+    name: str
+    state_uf: str
+    reference_date: str | None
+    overlap_ha: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class ComplianceStatusTransition:
+    """Collapsed chronological status transition entry across compliance checks."""
+
+    checked_at: date
+    status: str
+    status_label: str
+    origin: str
+
+
+@dataclass(frozen=True, slots=True)
+class PlotComplianceDossier:
+    """Summarized socio-environmental compliance + MapBiomas trajectory dossier."""
+
+    plot_id: int
+    plot_area_ha: Decimal
+    latest_status: str | None
+    latest_status_label: str | None
+    latest_checked_at: date | None
+    latest_origin: str | None
+    checked_area_ha: Decimal | None
+    overlaps_ha: dict[str, Decimal]
+    overlaps_pct: dict[str, Decimal]
+    reasons: tuple[str, ...]
+    hits: tuple[ComplianceHitSummary, ...]
+    hits_total_count: int
+    status_history: tuple[ComplianceStatusTransition, ...]
+    land_use_trajectory: LandUseTrajectory
+
+
+@dataclass(frozen=True, slots=True)
+class FarmPeerOutlier:
+    """One plot deviating strongly from its intra-farm peer median."""
+
+    plot_id: int
+    plot_name: str
+    area_ha: Decimal
+    value: Decimal
+    delta_from_median: Decimal
+    direction: Literal["low", "high"]
+
+
+@dataclass(frozen=True, slots=True)
+class FarmIndexPeerBenchmark:
+    """Intra-farm median/MAD distribution and flagged outlier plots for one index."""
+
+    index: str
+    peer_group_stage: str
+    peer_count: int
+    median: Decimal
+    mad: Decimal
+    low_outliers: tuple[FarmPeerOutlier, ...]
+    high_outliers: tuple[FarmPeerOutlier, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class FarmNdviTrendPoint:
+    """Area-weighted farm-level NDVI anchor at one observation week."""
+
+    observed_at: date
+    weighted_ndvi: Decimal
+    plots_covered: int
+    area_covered_ha: Decimal
+
+
+@dataclass(frozen=True, slots=True)
+class FarmAnalyticsSummary:
+    """Area-weighted multi-plot farm intelligence & intra-farm peer benchmarks."""
+
+    insight_summary: FarmInsightSummary
+    total_area_ha: Decimal
+    peer_benchmarks: tuple[FarmIndexPeerBenchmark, ...]
+    ndvi_trend: tuple[FarmNdviTrendPoint, ...]
+
+
+# ---------------------------------------------------------------------------
 # Re-exported earth-observation provider contracts (decoupled from ORM)
 # ---------------------------------------------------------------------------
 

@@ -24,6 +24,7 @@ from .invoices import (
     start_barter_order_invoice_extraction,
 )
 from .operations import (
+    build_origin_farms_summary,
     cancel_barter_order,
     cancel_trading_contract,
     delete_trading_contract_allocation,
@@ -49,6 +50,7 @@ from .own_unit import (
 __all__ = [
     "add_cpr_document",
     "build_cpr_order_metadata_map",
+    "build_origin_farms_summary",
     "cancel_barter_order",
     "cancel_cpr",
     "cancel_trading_contract",
