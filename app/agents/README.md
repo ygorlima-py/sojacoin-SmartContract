@@ -8,12 +8,25 @@ Conversational AI agent application for the SojaCoin multi-tenant ERP.
 agents/
 ├── __init__.py
 ├── admin.py
-├── apps.py          # AgentsConfig ("Agentes")
-├── conf.py          # AgentRuntimeConfig & get_agent_runtime_config()
+├── apps.py                 # AgentsConfig ("Agentes")
+├── conf.py                 # AgentRuntimeConfig & get_agent_runtime_config()
+├── exceptions.py           # Safe domain/IDOR/permission/unsupported-op errors
 ├── migrations/
 ├── models.py
-├── tests.py
-├── urls.py          # Mounted at /agents/ (app_name="agents")
+├── runtime/
+│   ├── __init__.py
+│   └── context.py          # Fresh PostgreSQL ExecutionContext (three-gate validation)
+├── toolkits/
+│   ├── __init__.py
+│   └── base.py             # Permissive BaseDomainToolkit & security guardrails
+├── tools/
+│   ├── __init__.py
+│   └── base.py             # StrictToolInput, RunnableConfig extraction, safe errors
+├── tests/
+│   ├── __init__.py
+│   ├── test_initial_config.py
+│   └── test_tool_foundation.py
+├── urls.py                 # Mounted at /agents/ (app_name="agents")
 └── views.py
 ```
 
@@ -23,8 +36,8 @@ All settings are read via `agents.conf.get_agent_runtime_config()`:
 
 | Setting / Env Var | Default | Purpose |
 | :--- | :--- | :--- |
-| `OPENROUTER_API_KEY` | `""` | OpenRouter API key shared with LLM clients |
-| `OPENROUTER_CHAT_MODEL` | `""` | Default OpenRouter model identifier for agent chat |
+| `OPENROUTER_API_KEY` | `""` | API key read into `AgentRuntimeConfig.api_key` |
+| `OPENROUTER_CHAT_MODEL` | `""` | Default model identifier read into `AgentRuntimeConfig.chat_model` |
 | `AGENTS_CELERY_QUEUE` | `"ai"` | Dedicated Celery queue for AI agent execution |
 | `AGENTS_MAX_STEPS` | `12` | Recursion/step cap per agent run |
 | `AGENTS_TOOL_DEFAULT_LIMIT` | `10` | Default list-tool page size |
