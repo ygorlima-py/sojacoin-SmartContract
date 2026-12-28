@@ -10,13 +10,6 @@ from django.urls import reverse
 from django.utils.translation import gettext
 
 from barter.models import CPR, BarterOrder, TradingContract
-from blockchain.models import (
-    BlockchainTransaction,
-    ContractInstance,
-    Network,
-    UnitRegistrationAttempt,
-    UNIT_REGISTRATION_OPERATION_TYPE,
-)
 from companies.models import Company, CompanyMembership, MembershipRole, Unit, UnitAccess
 from companies.rules.permissions import (
     effective_visibility_scope,
@@ -30,46 +23,6 @@ from receipts.models import Receipt
 
 
 Tone = Literal["neutral", "success", "warning", "danger"]
-WalletNetworkState = Literal["ready", "missing", "ambiguous"]
-
-
-def resolve_wallet_onboarding_network(
-    membership: CompanyMembership,
-) -> tuple[Network | None, WalletNetworkState]:
-    """Find the one active network used by units assigned to this member.
-
-    Only confirmed unit registrations count. A missing or mixed network is
-    returned as an explicit state so the browser never guesses which chain to
-    ask the employee to sign on.
-    """
-
-    assigned_unit_ids = UnitAccess.objects.filter(
-        membership=membership,
-        active=True,
-        unit__active=True,
-    ).values_list("unit_id", flat=True)
-    network_ids = (
-        UnitRegistrationAttempt.objects.filter(
-            unit_id__in=assigned_unit_ids,
-            unit__company_id=membership.company_id,
-            unit__chain_unit_id__isnull=False,
-            transaction__company_id=membership.company_id,
-            transaction__operation_type=UNIT_REGISTRATION_OPERATION_TYPE,
-            transaction__status=BlockchainTransaction.Status.CONFIRMED,
-            transaction__network__active=True,
-            transaction__contract__active=True,
-            transaction__contract__kind=ContractInstance.Kind.UNIT_REGISTRY,
-        )
-        .values_list("transaction__network_id", flat=True)
-        .distinct()
-    )
-    networks = list(Network.objects.filter(pk__in=network_ids, active=True))
-
-    if len(networks) == 1:
-        return networks[0], "ready"
-    if not networks:
-        return None, "missing"
-    return None, "ambiguous"
 
 
 @dataclass(frozen=True)
@@ -104,29 +57,15 @@ class HomeQuickLink:
 
 
 @dataclass(frozen=True)
-class HomeIssuance:
-    """A confirmed batch row with its exact, display-ready SJC amount."""
-
-    chain_batch_id: int | None
-    participant_name: str
-    unit_name: str
-    net_weight_kg: int
-    issued_amount_sjc: str | None
-
-
-@dataclass(frozen=True)
 class HomeSnapshot:
     """All company-scoped values required by the home template."""
 
     metrics: tuple[HomeMetric, ...]
     tasks: tuple[HomeTask, ...]
     recent_receipts: tuple[Receipt, ...]
-    recent_issuances: tuple[HomeIssuance, ...]
     quick_links: tuple[HomeQuickLink, ...]
     can_browse_receipts: bool
-    can_view_issuance_summary: bool
     can_receive: bool
-    can_issue: bool
     can_manage_team: bool
 
 
@@ -154,11 +93,11 @@ def _receipt_status_presentation(receipt: Receipt) -> tuple[str, Tone]:
 def _accessible_units(
     company: Company,
     membership: CompanyMembership,
-) -> tuple[set[int], set[int]]:
-    """Return unit IDs the member may browse through receiving or issuance."""
+) -> set[int]:
+    """Return unit IDs the member may browse for grain receiving."""
 
     if not company.active:
-        return set(), set()
+        return set()
 
     if (
         is_company_admin(membership)
@@ -167,18 +106,14 @@ def _accessible_units(
             and effective_visibility_scope(membership) == CompanyMembership.VisibilityScope.ALL_UNITS
         )
     ):
-        all_unit_ids = set(
+        return set(
             Unit.objects.filter(
                 company_id=company.pk,
                 active=True,
                 is_warehouse=True,
             ).values_list("pk", flat=True)
         )
-        return all_unit_ids, set()
 
-    active_roles = set(
-        membership.roles.filter(active=True).values_list("role", flat=True)
-    )
     grants = UnitAccess.objects.filter(
         membership=membership,
         active=True,
@@ -186,17 +121,11 @@ def _accessible_units(
         unit__active=True,
     )
 
-    receiving_unit_ids: set[int] = set()
-    issuance_unit_ids: set[int] = set()
     if has_module_permission(membership, "can_receive_grains"):
-        receiving_unit_ids = set(
+        return set(
             grants.filter(can_receive=True).values_list("unit_id", flat=True)
         )
-    if MembershipRole.Role.ISSUANCE in active_roles:
-        issuance_unit_ids = set(
-            grants.filter(can_issue=True).values_list("unit_id", flat=True)
-        )
-    return receiving_unit_ids, issuance_unit_ids
+    return set()
 
 
 def _metric_cards(
@@ -330,8 +259,8 @@ def build_home_snapshot(
 ) -> HomeSnapshot:
     """Gather company-scoped Barter, registration, and receipt summary data."""
 
-    receiving_unit_ids, issuance_unit_ids = _accessible_units(company, membership)
-    readable_unit_ids = receiving_unit_ids | issuance_unit_ids
+    receiving_unit_ids = _accessible_units(company, membership)
+    readable_unit_ids = receiving_unit_ids
     can_browse_receipts = bool(readable_unit_ids)
     can_receive = bool(receiving_unit_ids)
     active_roles = set(
@@ -498,12 +427,9 @@ def build_home_snapshot(
         metrics=metrics,
         tasks=tasks,
         recent_receipts=recent_receipts,
-        recent_issuances=(),
         quick_links=tuple(quick_links),
         can_browse_receipts=can_browse_receipts,
-        can_view_issuance_summary=False,
         can_receive=can_receive,
-        can_issue=False,
         can_manage_team=(
             company.active
             and MembershipRole.Role.ADMINISTRATOR in active_roles

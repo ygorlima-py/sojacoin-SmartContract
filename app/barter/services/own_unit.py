@@ -1,4 +1,4 @@
-"""Integration services linking own-warehouse receipts and issuance batches to BarterOrders."""
+"""Integration services linking own-warehouse receipts to BarterOrders."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ from django.utils.translation import gettext_lazy as _
 
 from barter.models import CPR, BarterOrder, OwnUnitOrderDelivery
 from barter.services.operations import _sync_cpr_status, _sync_order_status
-from issuance_batches.models import IssuanceBatch, IssuanceBatchReceipt
 from receipts.models import Receipt
 
 
@@ -28,8 +27,6 @@ def _apply_physical_delivery_to_order(delivery: OwnUnitOrderDelivery) -> None:
 
 def _apply_financial_settlement_to_order_and_cprs(
     delivery: OwnUnitOrderDelivery,
-    *,
-    batch: IssuanceBatch | None = None,
 ) -> None:
     """Increment settled_financial_kg on BarterOrder and abate linked CPRs by priority."""
 
@@ -74,11 +71,7 @@ def _apply_financial_settlement_to_order_and_cprs(
             remaining_cpr_kg -= cpr_delta
 
     delivery.financial_settled = True
-    if batch is not None:
-        delivery.issuance_batch = batch
-        delivery.save(update_fields=("financial_settled", "issuance_batch", "updated_at"))
-    else:
-        delivery.save(update_fields=("financial_settled", "updated_at"))
+    delivery.save(update_fields=("financial_settled", "updated_at"))
 
 
 @transaction.atomic
@@ -101,31 +94,6 @@ def sync_confirmed_receipt_to_barter(receipt: Receipt) -> int:
             _apply_financial_settlement_to_order_and_cprs(delivery)
         applied += 1
     return applied
-
-
-@transaction.atomic
-def sync_completed_batch_to_barter(batch: IssuanceBatch) -> int:
-    """Settle linked OwnUnitOrderDelivery records when an IssuanceBatch completes."""
-
-    if batch.status != IssuanceBatch.Status.COMPLETED:
-        return 0
-    receipt_ids = list(
-        IssuanceBatchReceipt.objects.filter(batch_id=batch.pk).values_list(
-            "receipt_id", flat=True
-        )
-    )
-    if not receipt_ids:
-        return 0
-    deliveries = (
-        OwnUnitOrderDelivery.objects.select_for_update()
-        .filter(receipt_id__in=receipt_ids, financial_settled=False)
-        .order_by("pk")
-    )
-    settled = 0
-    for delivery in deliveries:
-        _apply_financial_settlement_to_order_and_cprs(delivery, batch=batch)
-        settled += 1
-    return settled
 
 
 @transaction.atomic
@@ -173,14 +141,5 @@ def link_receipt_to_barter_order(
     if receipt.is_confirmed:
         _apply_physical_delivery_to_order(delivery)
         _apply_financial_settlement_to_order_and_cprs(delivery)
-        return delivery
-
-    completed_link = (
-        IssuanceBatchReceipt.objects.select_related("batch")
-        .filter(receipt_id=receipt.pk, batch__status=IssuanceBatch.Status.COMPLETED)
-        .first()
-    )
-    if completed_link is not None:
-        _apply_financial_settlement_to_order_and_cprs(delivery, batch=completed_link.batch)
 
     return delivery

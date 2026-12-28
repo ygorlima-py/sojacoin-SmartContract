@@ -58,7 +58,7 @@ class ComplianceServiceTests(TestCase):
         )
         MembershipRole.objects.create(
             membership=m_aud,
-            role=MembershipRole.Role.AUDITOR,
+            role=MembershipRole.Role.RECEIVING,
             granted_by=cls.granter,
         )
 

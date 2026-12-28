@@ -44,10 +44,6 @@ _PERMISSION_LABELS = {
 }
 _PERMISSION_ROLES = {
     "can_receive": MembershipRole.Role.RECEIVING,
-    "can_issue": MembershipRole.Role.ISSUANCE,
-    "can_audit": MembershipRole.Role.AUDITOR,
-    "can_authorize_withdrawal": MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
-    "can_complete_withdrawal": MembershipRole.Role.WITHDRAWAL_COMPLETER,
 }
 _COMPANY_WIDE_ROLES = {
     MembershipRole.Role.ADMINISTRATOR,

@@ -43,7 +43,6 @@ from .operations import (
 )
 from .own_unit import (
     link_receipt_to_barter_order,
-    sync_completed_batch_to_barter,
     sync_confirmed_receipt_to_barter,
 )
 
@@ -81,7 +80,6 @@ __all__ = [
     "record_trading_settlement",
     "resolve_order_cpr_defaults",
     "start_barter_order_invoice_extraction",
-    "sync_completed_batch_to_barter",
     "sync_confirmed_receipt_to_barter",
     "sync_trading_contract_status",
     "update_trading_delivery",

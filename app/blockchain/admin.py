@@ -28,7 +28,6 @@ from .models import (
     Network,
     ProcessedEvent,
     UnitRegistrationAttempt,
-    UnitWalletPermissionAttempt,
 )
 from .services.deployment import (
     DEPLOYMENT_KIND_LABELS,
@@ -320,107 +319,6 @@ class UnitRegistrationAttemptAdmin(admin.ModelAdmin):
         obj: UnitRegistrationAttempt | None = None,
     ) -> bool:
         """Keep transaction and unit-attempt history available for audit."""
-
-        return False
-
-
-@admin.register(UnitWalletPermissionAttempt)
-class UnitWalletPermissionAttemptAdmin(admin.ModelAdmin):
-    """Expose every permission request as an immutable transaction record."""
-
-    list_display = (
-        "unit",
-        "membership",
-        "permission_kind",
-        "action",
-        "transaction_status",
-        "transaction_hash",
-        "wallet_address",
-        "is_open",
-        "created_at",
-    )
-    list_filter = (
-        "permission_kind",
-        "action",
-        "transaction__status",
-        "is_open",
-        "transaction__network",
-        "unit__company",
-    )
-    search_fields = (
-        "unit__name",
-        "unit__code",
-        "membership__user__username",
-        "membership__user__email",
-        "wallet_address",
-        "transaction__transaction_hash",
-    )
-    fields = (
-        "unit",
-        "membership",
-        "user_wallet",
-        "requested_by",
-        "transaction",
-        "transaction_status",
-        "transaction_hash",
-        "wallet_address",
-        "permission_kind",
-        "action",
-        "permission_bit",
-        "previous_permission_mask",
-        "permission_mask",
-        "prepared_data",
-        "submission_started_at",
-        "is_open",
-        "created_at",
-        "updated_at",
-    )
-    readonly_fields = fields
-
-    def get_queryset(self, request: HttpRequest) -> QuerySet[UnitWalletPermissionAttempt]:
-        """Load transaction and target relations for the audit list and detail."""
-
-        return super().get_queryset(request).select_related(
-            "unit__company",
-            "membership__user",
-            "user_wallet__wallet",
-            "requested_by",
-            "transaction__network",
-            "transaction__contract",
-        )
-
-    @admin.display(description=gettext_lazy("Situação da transação"))
-    def transaction_status(self, attempt: UnitWalletPermissionAttempt) -> str:
-        """Read lifecycle status from the linked blockchain transaction."""
-
-        return attempt.transaction.get_status_display()
-
-    @admin.display(description=gettext_lazy("Hash da transação"))
-    def transaction_hash(self, attempt: UnitWalletPermissionAttempt) -> str:
-        """Display the submitted hash when the wallet has returned one."""
-
-        return attempt.transaction.transaction_hash or "—"
-
-    def has_add_permission(self, request: HttpRequest) -> bool:
-        """Require the permission service to create a prepared attempt."""
-
-        return False
-
-    def has_change_permission(
-        self,
-        request: HttpRequest,
-        obj: UnitWalletPermissionAttempt | None = None,
-    ) -> bool:
-        """Keep the prepared payload and transaction state read-only in Admin."""
-
-        return False
-
-    def has_delete_permission(
-        self,
-        request: HttpRequest,
-        obj: UnitWalletPermissionAttempt | None = None,
-    ) -> bool:
-        """Preserve the attempt even after rejection, failure or revocation."""
 
         return False
 

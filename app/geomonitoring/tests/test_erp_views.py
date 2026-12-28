@@ -72,7 +72,7 @@ class ErpGeomonitoringViewsTests(TestCase):
         )
         MembershipRole.objects.create(
             membership=m_aud,
-            role=MembershipRole.Role.AUDITOR,
+            role=MembershipRole.Role.RECEIVING,
             granted_by=cls.granter,
         )
         m_out = CompanyMembership.objects.create(company=cls.company_b, user=cls.outsider_user)

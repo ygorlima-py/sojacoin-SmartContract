@@ -82,7 +82,7 @@ class GeomonitoringRulesTests(TestCase):
         )
         MembershipRole.objects.create(
             membership=cls.auditor_membership,
-            role=MembershipRole.Role.AUDITOR,
+            role=MembershipRole.Role.RECEIVING,
             granted_by=cls.company_admin,
         )
 

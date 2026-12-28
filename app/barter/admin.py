@@ -135,7 +135,6 @@ class OwnUnitOrderDeliveryAdmin(admin.ModelAdmin):
     list_display = (
         "barter_order",
         "receipt",
-        "issuance_batch",
         "allocated_kg",
         "physical_applied",
         "financial_settled",

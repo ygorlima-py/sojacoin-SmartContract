@@ -209,18 +209,9 @@ class MembershipRole(TimestampedModel):
     class Role(models.TextChoices):
         # Company-level administrator who manages staff and configuration.
         ADMINISTRATOR = "administrator", _("Administrator")
-        # User who prepares participant and CPR records.
+        # Legacy operational roles retained for backwards migration compatibility.
         REGISTRATION = "registration", _("Registration operator")
-        # User who receives and confirms physical loads.
         RECEIVING = "receiving", _("Receiving operator")
-        # User who creates issuance batches and sends issuance operations.
-        ISSUANCE = "issuance", _("Issuance operator")
-        # User who records stock audits and cannot operate inventory flows.
-        AUDITOR = "auditor", _("Auditor")
-        # User who authorizes SJC withdrawal requests for a unit.
-        WITHDRAWAL_AUTHORIZER = "withdrawal_authorizer", _("Withdrawal authorizer")
-        # User who completes withdrawals and burns SJC for a unit.
-        WITHDRAWAL_COMPLETER = "withdrawal_completer", _("Withdrawal completer")
 
     # Membership to which this role belongs.
     membership = models.ForeignKey(
@@ -843,113 +834,6 @@ class CompanyInvitationRole(TimestampedModel):
 
     def __str__(self) -> str:
         return f"{self.invitation.email} — {self.get_role_display()}"
-
-
-class UnitWalletPermission(TimestampedModel):
-    """Track the latest unit permission mask synchronized with the blockchain."""
-
-    class SyncStatus(models.TextChoices):
-        # Permission change is prepared locally and has not been confirmed.
-        PENDING = "pending", _("Pending")
-        # Permission transaction was confirmed on the configured network.
-        CONFIRMED = "confirmed", _("Confirmed")
-        # Permission transaction was rejected or reverted.
-        FAILED = "failed", _("Failed")
-        # Permission was revoked while retaining the previous audit record.
-        REVOKED = "revoked", _("Revoked")
-
-    # Unit whose on-chain permission mask is being tracked.
-    unit = models.ForeignKey(
-        Unit,
-        on_delete=models.PROTECT,
-        related_name="wallet_permissions",
-        verbose_name="Unidade",
-    )
-    
-    # The company member associated with this wallet; older rows may not have one.
-    membership = models.ForeignKey(
-        CompanyMembership,
-        on_delete=models.PROTECT,
-        related_name="unit_wallet_permissions",
-        verbose_name="Pessoa autorizada",
-        null=True,
-        blank=True,
-    )
-    
-    # Public EVM address; private keys are never stored in this model.
-    wallet = models.CharField("Carteira", max_length=42)
-    
-    # Complete uint256 mask sent to the contract, stored as an exact decimal value.
-    permission_mask = models.DecimalField(
-        "Máscara de permissão",
-        max_digits=78,
-        decimal_places=0,
-        default=0,
-    )
-    
-    # Latest configuration transaction hash, when a transaction exists.
-    transaction = models.CharField("Transação", max_length=66, blank=True)
-    
-    # Local synchronization state; pending values are not treated as effective.
-    sync_status = models.CharField(
-        "Status da sincronização",
-        max_length=16,
-        choices=SyncStatus.choices,
-        default=SyncStatus.PENDING,
-    )
-
-    class Meta:
-        ordering = ["unit", "wallet"]
-        verbose_name = "permissão de carteira na unidade"
-        verbose_name_plural = "permissões de carteiras nas unidades"
-        constraints = [
-            models.UniqueConstraint(
-                fields=("unit", "wallet"),
-                name="uniq_unit_wallet_permission",
-            ),
-        ]
-
-    @property
-    def is_effective(self) -> bool:
-        """Return whether the permission is confirmed on the blockchain."""
-
-        return self.sync_status == self.SyncStatus.CONFIRMED and bool(self.transaction)
-
-    def clean(self) -> None:
-        """Normalize and validate public blockchain references."""
-        super().clean()
-        self.wallet = normalize_wallet_address(self.wallet)
-        self.transaction = normalize_transaction_hash(self.transaction)
-        if not is_valid_wallet_address(self.wallet):
-            raise ValidationError({"wallet": "Informe um endereço EVM válido."})
-        if self.transaction and not is_valid_transaction_hash(self.transaction):
-            raise ValidationError({"transaction": "Informe um hash de transação válido."})
-        if self.permission_mask < 0:
-            raise ValidationError({"permission_mask": "A máscara não pode ser negativa."})
-        if self.permission_mask >= 2**256:
-            raise ValidationError({"permission_mask": "A máscara deve caber em uint256."})
-        if self.membership_id and self.unit_id:
-            if self.membership.company_id != self.unit.company_id:
-                raise ValidationError(
-                    {"membership": "A pessoa e a unidade devem pertencer à mesma empresa."}
-                )
-        if self.sync_status in {
-            self.SyncStatus.CONFIRMED,
-            self.SyncStatus.REVOKED,
-        } and not self.transaction:
-            raise ValidationError(
-                {"transaction": "A permissão só pode ser efetiva após uma transação."}
-            )
-
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        """Keep public blockchain references normalized for direct saves."""
-        self.wallet = normalize_wallet_address(self.wallet)
-        self.transaction = normalize_transaction_hash(self.transaction)
-        self.full_clean()
-        return super().save(*args, **kwargs)
-
-    def __str__(self) -> str:
-        return f"{self.unit} — {self.wallet}"
 
 
 class AccessChange(ImmutableHistoryModel):

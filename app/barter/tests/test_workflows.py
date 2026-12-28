@@ -389,7 +389,6 @@ class BarterWorkflowTests(BarterWorkflowTestCase):
         cpr.refresh_from_db()
         self.assertTrue(delivery.physical_applied)
         self.assertTrue(delivery.financial_settled)
-        self.assertIsNone(delivery.issuance_batch_id)
         self.assertEqual(order.delivered_physical_kg, 30_000)
         self.assertEqual(order.settled_financial_kg, 30_000)
         self.assertEqual(order.status, BarterOrder.Status.SETTLED)

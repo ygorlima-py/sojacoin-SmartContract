@@ -38,13 +38,10 @@ from .models import (
     MembershipRole,
     Unit,
     UnitAccess,
-    UnitWalletPermission,
 )
 from .rules.company_access import get_membership_for_user, require_active_company
 from .rules.role_access import (
     require_administrator_access,
-    require_auditor_access,
-    require_issuance_access,
     require_receiving_access,
     require_registration_access,
     require_role_grant_access,
@@ -1087,11 +1084,6 @@ class UnitViewTests(TestCase):
             role=MembershipRole.Role.RECEIVING,
             granted_by=self.admin_user,
         )
-        MembershipRole.objects.create(
-            membership=member_membership,
-            role=MembershipRole.Role.ISSUANCE,
-            granted_by=self.admin_user,
-        )
         self.client.force_login(self.member_user)
         url = reverse("companies:member_list", kwargs={"company_id": self.company.pk})
 
@@ -1156,46 +1148,6 @@ class UnitViewTests(TestCase):
         response = self.client.get(self.detail_url(self.other_unit.pk))
 
         self.assertEqual(response.status_code, 404)
-
-    def test_wallet_permission_panel_has_an_htmx_only_response(self) -> None:
-        """Refresh the wallet panel independently while preserving the full page route."""
-
-        self.client.force_login(self.admin_user)
-        detail_url = self.detail_url(self.unit.pk)
-
-        panel_response = self.client.get(
-            detail_url,
-            {"fragment": "wallet-permissions"},
-            HTTP_HX_REQUEST="true",
-            HTTP_HX_TARGET="unit-wallet-permissions",
-        )
-
-        self.assertEqual(panel_response.status_code, 200)
-        self.assertTemplateUsed(
-            panel_response,
-            "companies/_unit_wallet_permissions.html",
-        )
-        self.assertContains(panel_response, 'id="unit-wallet-permissions"')
-        self.assertNotContains(panel_response, "Dados da unidade")
-
-        full_page_response = self.client.get(
-            detail_url,
-            {"fragment": "wallet-permissions"},
-        )
-        mismatched_target_response = self.client.get(
-            detail_url,
-            {"fragment": "wallet-permissions"},
-            HTTP_HX_REQUEST="true",
-            HTTP_HX_TARGET="main-content",
-        )
-
-        self.assertEqual(full_page_response.status_code, 200)
-        self.assertTemplateUsed(full_page_response, "companies/unit_detail.html")
-        self.assertContains(full_page_response, "Dados da unidade")
-        self.assertTemplateUsed(
-            mismatched_target_response,
-            "companies/unit_detail.html",
-        )
 
     def test_user_without_company_membership_cannot_access_units(self) -> None:
         self.client.force_login(self.grantor)
@@ -1698,7 +1650,7 @@ class MemberRoleViewTests(TestCase):
 
         role = MembershipRole.objects.create(
             membership=self.target_membership,
-            role=MembershipRole.Role.AUDITOR,
+            role=MembershipRole.Role.RECEIVING,
             granted_by=self.grantor,
         )
         revoke_response = self.client.post(self.revoke_url(role.pk))
@@ -1722,7 +1674,7 @@ class MemberRoleViewTests(TestCase):
     def test_administrator_can_revoke_role_without_deleting_it(self) -> None:
         role = MembershipRole.objects.create(
             membership=self.target_membership,
-            role=MembershipRole.Role.AUDITOR,
+            role=MembershipRole.Role.RECEIVING,
             granted_by=self.grantor,
         )
         self.client.force_login(self.admin_user)
@@ -1738,7 +1690,7 @@ class MemberRoleViewTests(TestCase):
             action=AccessChange.Action.ROLE_REVOKED,
         )
         self.assertEqual(history.actor, self.admin_user)
-        self.assertEqual(history.previous_value["role"], MembershipRole.Role.AUDITOR)
+        self.assertEqual(history.previous_value["role"], MembershipRole.Role.RECEIVING)
         self.assertTrue(MembershipRole.objects.filter(pk=role.pk).exists())
 
     def test_revoked_role_can_be_granted_again_as_a_new_active_record(self) -> None:
@@ -1766,12 +1718,12 @@ class MemberRoleViewTests(TestCase):
             1,
         )
 
-        # Tokenization roles are excluded from the UI form
+        # Removed tokenization roles are rejected by MembershipRoleForm
         for legacy_role in (
-            MembershipRole.Role.ISSUANCE,
-            MembershipRole.Role.AUDITOR,
-            MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
-            MembershipRole.Role.WITHDRAWAL_COMPLETER,
+            "issuance",
+            "auditor",
+            "withdrawal_authorizer",
+            "withdrawal_completer",
         ):
             form = MembershipRoleForm(
                 data={"role": legacy_role},
@@ -1967,26 +1919,6 @@ class MemberUnitAccessViewTests(TestCase):
 
         self.assertRedirects(response, self.detail_url())
 
-    def test_onchain_unit_skips_wallet_onboarding_modal_when_already_confirmed(self) -> None:
-        self.unit.chain_unit_id = 1
-        self.unit.save(update_fields=["chain_unit_id"])
-        UnitWalletPermission.objects.create(
-            unit=self.unit,
-            membership=self.target_membership,
-            wallet="0x1111111111111111111111111111111111111111",
-            permission_mask=4,
-            transaction="0x" + "ab" * 32,
-            sync_status=UnitWalletPermission.SyncStatus.CONFIRMED,
-        )
-        self.client.force_login(self.admin_user)
-
-        response = self.client.post(
-            self.access_url(),
-            {"can_view": "on", "can_authorize_withdrawal": "on"},
-        )
-
-        self.assertRedirects(response, self.detail_url())
-
     def test_detail_shows_units_and_configuration_link_to_administrator(self) -> None:
         self.client.force_login(self.admin_user)
 
@@ -2039,8 +1971,8 @@ class MemberUnitAccessViewTests(TestCase):
         self.assertFalse(access.can_view)
         self.assertTrue(access.can_issue)
 
-    def test_saas_access_changes_do_not_create_blockchain_permissions_or_transactions(self) -> None:
-        """Changing SaaS access flags must not silently change wallet permissions."""
+    def test_saas_access_changes_do_not_create_blockchain_transactions(self) -> None:
+        """Changing SaaS access flags must not create blockchain transactions."""
 
         self.client.force_login(self.admin_user)
         transaction_count = BlockchainTransaction.objects.count()
@@ -2056,7 +1988,6 @@ class MemberUnitAccessViewTests(TestCase):
         self.assertRedirects(revoke_response, self.detail_url())
 
         self.assertEqual(BlockchainTransaction.objects.count(), transaction_count)
-        self.assertFalse(UnitWalletPermission.objects.filter(unit=self.unit).exists())
         access.refresh_from_db()
         self.assertFalse(access.active)
 
@@ -2429,12 +2360,6 @@ class RoleAccessTests(TestCase):
         cls.receiving_membership = CompanyMembership.objects.create(
             company=cls.company, user=cls.receiving_user
         )
-        cls.issuance_membership = CompanyMembership.objects.create(
-            company=cls.company, user=cls.issuance_user
-        )
-        cls.auditor_membership = CompanyMembership.objects.create(
-            company=cls.company, user=cls.auditor_user
-        )
         cls.target_membership = CompanyMembership.objects.create(
             company=cls.company, user=cls.target_user
         )
@@ -2443,8 +2368,6 @@ class RoleAccessTests(TestCase):
             (cls.admin_membership, MembershipRole.Role.ADMINISTRATOR),
             (cls.registration_membership, MembershipRole.Role.REGISTRATION),
             (cls.receiving_membership, MembershipRole.Role.RECEIVING),
-            (cls.issuance_membership, MembershipRole.Role.ISSUANCE),
-            (cls.auditor_membership, MembershipRole.Role.AUDITOR),
         )
         for membership, role in role_values:
             MembershipRole.objects.create(
@@ -2477,18 +2400,6 @@ class RoleAccessTests(TestCase):
             can_view=True,
             can_receive=True,
         )
-        UnitAccess.objects.create(
-            membership=cls.issuance_membership,
-            unit=cls.unit,
-            can_view=True,
-            can_issue=True,
-        )
-        UnitAccess.objects.create(
-            membership=cls.auditor_membership,
-            unit=cls.unit,
-            can_view=True,
-            can_audit=True,
-        )
 
     def test_each_staff_function_allows_only_its_operation(self):
         self.assertEqual(
@@ -2503,16 +2414,6 @@ class RoleAccessTests(TestCase):
             require_receiving_access(
                 self.receiving_user, self.company.pk, self.unit.pk
             )[1],
-            self.unit,
-        )
-        self.assertEqual(
-            require_issuance_access(
-                self.issuance_user, self.company.pk, self.unit.pk
-            )[1],
-            self.unit,
-        )
-        self.assertEqual(
-            require_auditor_access(self.auditor_user, self.company.pk, self.unit.pk)[1],
             self.unit,
         )
 
@@ -2574,8 +2475,8 @@ class RoleAccessTests(TestCase):
         self.company.save()
 
         with self.assertRaises(PermissionDenied):
-            require_issuance_access(
-                self.issuance_user, self.company.pk, self.unit.pk
+            require_receiving_access(
+                self.receiving_user, self.company.pk, self.unit.pk
             )
 
     def test_inactive_unit_blocks_new_operations(self):
@@ -2616,48 +2517,6 @@ class RoleAccessTests(TestCase):
         )
         with self.assertRaises(PermissionDenied):
             require_role_grant_access(self.registration_user, self.target_membership)
-
-    def test_withdrawal_roles_and_unit_access_authorize_only_assigned_unit(self):
-        from companies.rules.role_access import (
-            require_withdrawal_authorization_access,
-            require_withdrawal_completion_access,
-        )
-
-        MembershipRole.objects.create(
-            membership=self.receiving_membership,
-            role=MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
-            granted_by=self.admin_user,
-        )
-        self.receiving_access.can_authorize_withdrawal = True
-        self.receiving_access.save(update_fields=("can_authorize_withdrawal", "updated_at"))
-
-        MembershipRole.objects.create(
-            membership=self.issuance_membership,
-            role=MembershipRole.Role.WITHDRAWAL_COMPLETER,
-            granted_by=self.admin_user,
-        )
-        issuance_access = UnitAccess.objects.get(
-            membership=self.issuance_membership,
-            unit=self.unit,
-        )
-        issuance_access.can_complete_withdrawal = True
-        issuance_access.save(update_fields=("can_complete_withdrawal", "updated_at"))
-
-        require_withdrawal_authorization_access(
-            self.receiving_user, self.company.pk, self.unit.pk
-        )
-        require_withdrawal_completion_access(
-            self.issuance_user, self.company.pk, self.unit.pk
-        )
-
-        with self.assertRaises(PermissionDenied):
-            require_withdrawal_completion_access(
-                self.receiving_user, self.company.pk, self.unit.pk
-            )
-        with self.assertRaises(PermissionDenied):
-            require_withdrawal_authorization_access(
-                self.issuance_user, self.company.pk, self.unit.pk
-            )
 
 
 class UnifiedMemberPermissionsTests(TestCase):
@@ -3005,7 +2864,11 @@ class UnifiedMemberPermissionsTests(TestCase):
         role_choices = [
             choice[0] for choice in resp_role.context["form"].fields["role"].choices
         ]
-        self.assertNotIn(MembershipRole.Role.ISSUANCE, role_choices)
-        self.assertNotIn(MembershipRole.Role.AUDITOR, role_choices)
-        self.assertNotIn(MembershipRole.Role.WITHDRAWAL_AUTHORIZER, role_choices)
-        self.assertNotIn(MembershipRole.Role.WITHDRAWAL_COMPLETER, role_choices)
+        self.assertNotIn("issuance", role_choices)
+        self.assertNotIn("auditor", role_choices)
+        self.assertNotIn("withdrawal_authorizer", role_choices)
+        self.assertNotIn("withdrawal_completer", role_choices)
+        self.assertNotIn("issuance", MembershipRole.Role.values)
+        self.assertNotIn("auditor", MembershipRole.Role.values)
+        self.assertNotIn("withdrawal_authorizer", MembershipRole.Role.values)
+        self.assertNotIn("withdrawal_completer", MembershipRole.Role.values)

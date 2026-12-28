@@ -16,7 +16,6 @@ from companies.models import Company, Unit
 from geomonitoring.models import FarmProperty
 from participants.models import Participant
 from receipts.models import Receipt
-from issuance_batches.models import IssuanceBatch
 from utils.identifiers import (
     format_cnpj_display,
     format_tax_document_display,
@@ -1861,7 +1860,7 @@ class SettlementCPRAllocation(TimestampedModel):
 
 
 class OwnUnitOrderDelivery(TimestampedModel):
-    """Links a physical Receipt (and optional IssuanceBatch) at an own Unit to a BarterOrder."""
+    """Links a physical Receipt at an own Unit to a BarterOrder."""
 
     barter_order = models.ForeignKey(
         BarterOrder,
@@ -1874,14 +1873,6 @@ class OwnUnitOrderDelivery(TimestampedModel):
         on_delete=models.PROTECT,
         related_name="barter_deliveries",
         verbose_name=_("Recebimento"),
-    )
-    issuance_batch = models.ForeignKey(
-        IssuanceBatch,
-        on_delete=models.PROTECT,
-        related_name="barter_deliveries",
-        null=True,
-        blank=True,
-        verbose_name=_("Lote de emissão"),
     )
     allocated_kg = models.PositiveBigIntegerField(_("Volume alocado (kg)"))
     physical_applied = models.BooleanField(
