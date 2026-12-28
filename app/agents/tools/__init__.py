@@ -1,4 +1,4 @@
-"""Thin LangGraph ``@tool`` adapter helpers for ``app/agents/``."""
+"""Thin LangGraph ``@tool`` adapter helpers and schemas for ``app/agents/``."""
 
 from agents.tools.base import (
     COMPANY_ID_CONFIG_KEY,
@@ -9,12 +9,52 @@ from agents.tools.base import (
     format_tool_error,
     get_execution_context_from_config,
 )
+from agents.tools.types import (
+    BarterOrderDetailInput,
+    BarterOrderListInput,
+    BarterOrderSummaryInput,
+    ContractDetailInput,
+    ContractListInput,
+    ContractSummaryInput,
+    CPRDetailInput,
+    CPRListInput,
+    CPRSummaryInput,
+    DashboardSummaryInput,
+    GeomonitoringFarmAnalysisInput,
+    GeomonitoringFarmListInput,
+    GeomonitoringPlotComplianceInput,
+    GeomonitoringPlotListInput,
+    GeomonitoringPlotSeasonsInput,
+    GeomonitoringPlotTemporalInput,
+    GeomonitoringSummaryInput,
+    ProducerDetailInput,
+    ProducerListInput,
+)
 
 __all__ = [
     "COMPANY_ID_CONFIG_KEY",
     "EXECUTION_CONTEXT_CONFIG_KEY",
     "StrictToolInput",
     "USER_ID_CONFIG_KEY",
+    "BarterOrderDetailInput",
+    "BarterOrderListInput",
+    "BarterOrderSummaryInput",
+    "CPRDetailInput",
+    "CPRListInput",
+    "CPRSummaryInput",
+    "ContractDetailInput",
+    "ContractListInput",
+    "ContractSummaryInput",
+    "DashboardSummaryInput",
+    "GeomonitoringFarmAnalysisInput",
+    "GeomonitoringFarmListInput",
+    "GeomonitoringPlotComplianceInput",
+    "GeomonitoringPlotListInput",
+    "GeomonitoringPlotSeasonsInput",
+    "GeomonitoringPlotTemporalInput",
+    "GeomonitoringSummaryInput",
+    "ProducerDetailInput",
+    "ProducerListInput",
     "execute_toolkit_action",
     "format_tool_error",
     "get_execution_context_from_config",
