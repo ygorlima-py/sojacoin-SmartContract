@@ -7,10 +7,14 @@ from typing import Any
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from companies.models import CompanyMembership, Unit
+from companies.models import Company, CompanyMembership, Unit
 from companies.rules.permissions import (
     effective_visibility_scope,
     get_accessible_units,
+)
+from companies.services.ownership import (
+    configure_responsible_user_field,
+    can_manage_company_ownership,
 )
 from utils.identifiers import (
     format_postal_code_display,
@@ -151,6 +155,31 @@ class ParticipantForm(forms.ModelForm):
                 company_id=company_id, active=True
             ).order_by("name", "pk")
         self.fields["units"].queryset = accessible_units
+
+        company = (
+            membership.company
+            if membership is not None
+            else Company.objects.get(pk=company_id)
+        )
+        can_assign_owner = configure_responsible_user_field(
+            self,
+            company=company,
+            membership=membership,
+            current_user_id=self.instance.responsible_user_id if self.instance.pk else None,
+            actor_user_id=membership.user_id if membership is not None else None,
+            field_class=INPUT_CLASSES,
+        )
+        if can_assign_owner and self.instance.pk:
+            self.fields["cascade_responsible_user"] = forms.BooleanField(
+                label=_("Transferir também fazendas, pedidos, CPRs, contratos e recebimentos vinculados"),
+                required=False,
+                initial=True,
+                widget=forms.CheckboxInput(
+                    attrs={
+                        "class": "h-4 w-4 rounded border-[#D7DDD4] text-[#1E6B3C] focus:ring-[#1E6B3C]"
+                    }
+                ),
+            )
 
         if not self.is_bound and self.instance.pk:
             if self.instance.document:

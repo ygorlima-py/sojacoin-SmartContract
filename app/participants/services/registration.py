@@ -16,6 +16,10 @@ from companies.rules.permissions import (
     get_assigned_unit_ids,
     require_module_permission,
 )
+from companies.services.ownership import (
+    resolve_assigned_responsible_user,
+    transfer_participant_portfolio,
+)
 from utils.identifiers import (
     is_valid_cnpj,
     is_valid_cpf,
@@ -206,6 +210,7 @@ def create_participant(
     notes: str = "",
     active: bool = True,
     unit_ids: Collection[int] | None = None,
+    responsible_user: AbstractBaseUser | None = None,
 ) -> Participant:
     """Create a participant registered directly by an authorized company member."""
 
@@ -216,6 +221,11 @@ def create_participant(
         company = Company.objects.select_for_update().get(
             pk=membership.company_id,
             active=True,
+        )
+        resolved_responsible = resolve_assigned_responsible_user(
+            company=company,
+            actor=user,
+            submitted_user=responsible_user,
         )
         cleaned = _validate_participant_payload(
             company_id=company.pk,
@@ -239,6 +249,7 @@ def create_participant(
             participant = Participant.objects.create(
                 company=company,
                 created_by=user,
+                responsible_user=resolved_responsible,
                 **cleaned,
             )
             if resolved_units:
@@ -271,19 +282,28 @@ def update_participant(
     notes: str = "",
     active: bool = True,
     unit_ids: Collection[int] | None = None,
+    responsible_user: AbstractBaseUser | None = None,
+    cascade_responsible_user: bool = True,
 ) -> Participant:
     """Update an existing company-scoped participant record."""
 
     membership = require_module_permission(user, company_id, "can_manage_producers")
 
     with db_transaction.atomic():
-        Company.objects.get(pk=membership.company_id, active=True)
+        company = Company.objects.get(pk=membership.company_id, active=True)
         participant = Participant.objects.select_for_update().get(
             pk=participant_id,
             company_id=membership.company_id,
         )
         if not can_membership_see_participant(membership, participant):
             raise PermissionDenied("Você não tem acesso para alterar este produtor.")
+
+        resolved_responsible = resolve_assigned_responsible_user(
+            company=company,
+            actor=user,
+            submitted_user=responsible_user,
+            current_user=participant.responsible_user,
+        )
 
         resolved_units = (
             _resolve_participant_units(membership, unit_ids, is_create=False)
@@ -327,6 +347,15 @@ def update_participant(
                     participant.units.exclude(pk__in=assigned_ids).values_list("pk", flat=True)
                 )
                 participant.units.set([*preserved_outside, *(u.pk for u in resolved_units)])
+
+        if resolved_responsible.pk != participant.responsible_user_id:
+            transfer_participant_portfolio(
+                participant=participant,
+                actor=user,
+                target_user=resolved_responsible,
+                cascade_related=cascade_responsible_user,
+            )
+            participant.refresh_from_db()
         return participant
 
 

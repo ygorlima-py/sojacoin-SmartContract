@@ -19,6 +19,7 @@ from companies.rules.permissions import (
     can_membership_see_participant,
     resolve_unit_for_membership,
 )
+from companies.services.ownership import resolve_assigned_responsible_user
 from geomonitoring.exceptions import FarmPropertyError
 from geomonitoring.models import FarmProperty
 from geomonitoring.rules import require_farm_access, resolve_monitoring_context
@@ -36,6 +37,7 @@ def create_farm_property(
     company_id: int | None = None,
     participant: Participant | None = None,
     unit: Unit | None = None,
+    responsible_user: AbstractBaseUser | None = None,
 ) -> FarmProperty:
     """Create a validated `FarmProperty` in either standalone or ERP mode."""
     context = resolve_monitoring_context(
@@ -45,7 +47,13 @@ def create_farm_property(
         manage=True,
     )
     resolved_unit: Unit | None = None
+    resolved_responsible = context.user
     if context.is_erp_mode and context.membership is not None:
+        resolved_responsible = resolve_assigned_responsible_user(
+            company=context.company,
+            actor=context.user,
+            submitted_user=responsible_user,
+        )
         try:
             resolved_unit = resolve_unit_for_membership(context.membership, unit)
         except ValidationError as exc:
@@ -63,6 +71,7 @@ def create_farm_property(
 
     farm = FarmProperty(
         created_by=context.user,
+        responsible_user=resolved_responsible,
         company=context.company,
         unit=resolved_unit,
         participant=context.participant,
@@ -86,11 +95,24 @@ def update_farm_property(
     *,
     participant: Participant | None = _UNSET,
     unit: Unit | None = _UNSET,
+    responsible_user: AbstractBaseUser | None = _UNSET,
 ) -> FarmProperty:
     """Update an existing `FarmProperty` after verifying management authorization."""
     context = require_farm_access(actor, farm_property, manage=True)
     farm_name = _validate_farm_name(payload.name)
     location = _build_farm_location(payload.latitude, payload.longitude)
+
+    if (
+        responsible_user is not _UNSET
+        and context.is_erp_mode
+        and context.company is not None
+    ):
+        farm_property.responsible_user = resolve_assigned_responsible_user(
+            company=context.company,
+            actor=context.user,
+            submitted_user=responsible_user,
+            current_user=farm_property.responsible_user,
+        )
 
     if participant is not _UNSET:
         _validate_participant_for_farm(farm_property, participant)

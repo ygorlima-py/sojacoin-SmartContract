@@ -38,12 +38,12 @@
         </div>
         {% for error in form.visibility_scope.errors %}<p class="text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
 
-        {# Seletor de unidades quando "Só das unidades marcadas" ou "Só o que ela mesma cadastrar" #}
+        {# Seletor de unidades quando "Só das unidades marcadas" ou "Só registros sob sua responsabilidade" #}
         <div data-units-picker class="rounded-[10px] border border-[#E2E5DE] bg-[#FAFBF9] p-4">
             <div class="mb-2.5">
                 <p class="text-[12.5px] font-semibold text-[#17211A]">{% translate "Em quais unidades?" %}</p>
                 <p class="mt-0.5 text-[11px] text-[#657268]">
-                    {% translate "Se marcou 'Só o que ela mesma cadastrar', escolha em qual unidade ela trabalha para os lançamentos entrarem na filial certa." %}
+                    {% translate "Se marcou 'Só registros sob sua responsabilidade', escolha em qual unidade essa pessoa trabalha para os lançamentos entrarem na filial certa." %}
                 </p>
             </div>
 

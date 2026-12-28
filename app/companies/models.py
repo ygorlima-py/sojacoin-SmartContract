@@ -220,7 +220,7 @@ class CompanyMembership(TimestampedModel):
 
         ALL_UNITS = "all_units", _("Tudo da empresa")
         SELECTED_UNITS = "selected_units", _("Só das unidades marcadas")
-        OWN_RECORDS = "own_records", _("Só o que ela mesma cadastrar")
+        OWN_RECORDS = "own_records", _("Só registros sob sua responsabilidade")
 
     # Company that owns this membership and all records accessed through it.
     company = models.ForeignKey(
@@ -979,6 +979,8 @@ class AccessChange(ImmutableHistoryModel):
         WALLET_PERMISSION_UPDATED = "wallet_permission_updated", _("Wallet permission updated")
         # A Personal Account workspace was upgraded to a Business Account.
         WORKSPACE_MIGRATED = "workspace_migrated", _("Workspace migrated to business")
+        # Portfolio ownership (responsible_user) was reassigned inside a Business Account.
+        PORTFOLIO_TRANSFERRED = "portfolio_transferred", _("Portfolio transferred")
 
     # Company scope used to prevent cross-company audit records.
     company = models.ForeignKey(

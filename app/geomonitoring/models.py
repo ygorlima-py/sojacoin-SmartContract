@@ -8,9 +8,10 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from geomonitoring.utils.geometry import calculate_area_ha, normalize_to_multipolygon
+from utils.ownership import ResponsibleOwnershipMixin, sync_default_responsible_user
 
 
-class FarmProperty(models.Model):
+class FarmProperty(ResponsibleOwnershipMixin, models.Model):
     """Rural farm/property registry used to group FieldPlots without requiring a farm polygon.
 
     Serves as the optional link between geospatial monitoring and the ERP/blockchain
@@ -34,6 +35,14 @@ class FarmProperty(models.Model):
             "Usuário autenticado que cadastrou a fazenda na plataforma "
             "(produtor avulso, consultor ou operador do armazém)."
         ),
+    )
+    # Current portfolio owner for OWN_RECORDS visibility; defaults from created_by
+    # while leaving created_by immutable for audit.
+    responsible_user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="responsible_farm_properties",
+        verbose_name=_("Responsável"),
     )
     company = models.ForeignKey(
         "companies.Company",
@@ -149,6 +158,7 @@ class FarmProperty(models.Model):
             models.Index(fields=["created_by", "name"], name="geo_farm_creator_name_idx"),
             models.Index(fields=["company", "name"], name="geo_farm_company_name_idx"),
             models.Index(fields=["company", "unit"], name="geo_farm_company_unit_idx"),
+            models.Index(fields=["company", "responsible_user"], name="geo_farm_company_resp_idx"),
         ]
 
     def __str__(self) -> str:
@@ -157,6 +167,7 @@ class FarmProperty(models.Model):
         return self.name
 
     def _normalize_fields(self) -> None:
+        sync_default_responsible_user(self)
         if self.producer_name:
             self.producer_name = self.producer_name.strip()
         if self.state_uf:

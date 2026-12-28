@@ -38,6 +38,11 @@ urlpatterns = [
         name="member_new",
     ),
     path(
+        "<int:company_id>/members/transfer/",
+        views.PortfolioTransferView.as_view(),
+        name="portfolio_transfer",
+    ),
+    path(
         "<int:company_id>/invitations/<int:invitation_id>/resend/",
         views.CompanyInvitationResendView.as_view(),
         name="invitation_resend",
@@ -56,6 +61,16 @@ urlpatterns = [
         "<int:company_id>/members/<int:membership_id>/units/<int:unit_id>/access/",
         views.MemberUnitAccessUpdateView.as_view(),
         name="member_unit_access",
+    ),
+    path(
+        "<int:company_id>/members/<int:membership_id>/deactivate/",
+        views.MemberDeactivateView.as_view(),
+        name="member_deactivate",
+    ),
+    path(
+        "<int:company_id>/members/<int:membership_id>/reactivate/",
+        views.MemberReactivateView.as_view(),
+        name="member_reactivate",
     ),
     path(
         "<int:company_id>/members/<int:membership_id>/",

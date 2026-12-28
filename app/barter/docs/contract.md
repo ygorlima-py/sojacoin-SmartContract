@@ -20,7 +20,7 @@ Configured via `TradingContract.ContractHolder` (`app/barter/models.py`):
 ## 2. Data Model (`app/barter/models.py`)
 
 ### 2.1 `TradingContract`
-- **Company & Counterparty links:** `company` (`PROTECT`), optional `trading_company` (`TradingCompany`, `PROTECT`), optional `warehouse` (`TradingWarehouse`, `PROTECT`), denormalized `trading_name`, `trading_cnpj`, `delivery_location`, `contract_number`, `crop_year`.
+- **Company & Counterparty links:** `company` (`PROTECT`), `unit` (`PROTECT`, nullable), `created_by`, transferable `responsible_user`, optional `trading_company` (`TradingCompany`, `PROTECT`), optional `warehouse` (`TradingWarehouse`, `PROTECT`), denormalized `trading_name`, `trading_cnpj`, `delivery_location`, `contract_number`, `crop_year`.
   - When `trading_company` is selected, `clean()` automatically synchronizes `trading_name` and `trading_cnpj`.
   - When `warehouse` is selected, `clean()` verifies `warehouse.trading_company == trading_company` and populates `delivery_location = warehouse.display_location`.
 - **Holder & Origin:** `contract_holder` (`producer` | `revenda`), `participant` (`Participant`, `PROTECT`, nullable), `origin_farms` (`M2M` to `geomonitoring.FarmProperty`).

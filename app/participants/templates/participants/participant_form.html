@@ -229,6 +229,22 @@
                                 {% if form.units.errors %}<p class="mt-1 text-xs text-red-600">{{ form.units.errors|join:", " }}</p>{% endif %}
                             </div>
                         {% endif %}
+                        {% if form.responsible_user %}
+                            <div>
+                                <label for="{{ form.responsible_user.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
+                                    {{ form.responsible_user.label }}
+                                </label>
+                                {{ form.responsible_user }}
+                                {% if form.responsible_user.help_text %}<p class="mt-1 text-[11px] text-[#8A948B]">{{ form.responsible_user.help_text }}</p>{% endif %}
+                                {% if form.responsible_user.errors %}<p class="mt-1 text-xs text-red-600">{{ form.responsible_user.errors|join:", " }}</p>{% endif %}
+                            </div>
+                        {% endif %}
+                        {% if form.cascade_responsible_user %}
+                            <label for="{{ form.cascade_responsible_user.id_for_label }}" class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#E2E5DE] bg-[#FAFBF9] px-3.5 py-2.5 text-xs text-[#17211A]">
+                                {{ form.cascade_responsible_user }}
+                                <span>{{ form.cascade_responsible_user.label }}</span>
+                            </label>
+                        {% endif %}
                         {% if form.active %}
                             <label for="{{ form.active.id_for_label }}" class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-3 transition hover:bg-[#F9FAF7]">
                                 {{ form.active }}

@@ -37,6 +37,9 @@
                 {% include "geomonitoring/partials/_form_field.html" with field=form.name %}
                 {% include "geomonitoring/partials/_form_field.html" with field=form.participant is_select=True %}
                 {% include "geomonitoring/partials/_form_field.html" with field=form.unit is_select=True %}
+                {% if form.responsible_user %}
+                    {% include "geomonitoring/partials/_form_field.html" with field=form.responsible_user is_select=True %}
+                {% endif %}
                 {% include "geomonitoring/partials/_form_field.html" with field=form.producer_name %}
                 {% include "geomonitoring/partials/_form_field.html" with field=form.state_registration %}
                 {% include "geomonitoring/partials/_form_field.html" with field=form.car_code %}

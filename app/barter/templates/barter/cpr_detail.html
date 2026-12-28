@@ -7,6 +7,9 @@
         {{ cpr.issuer_name|default:cpr.participant.name }}
         {% if cpr.formatted_issuer_document %} · <span class="font-mono">{{ cpr.formatted_issuer_document }}</span>{% endif %}
         · {{ cpr.commodity }} · Safra {{ cpr.crop_year }} · Prioridade #{{ cpr.priority }}
+        {% if not is_personal_workspace %}
+            · Cadastrado por {{ cpr.created_by }} · Responsável: <strong class="font-medium text-[#344238]">{{ cpr.responsible_user.profile.full_name|default:cpr.responsible_user.username }}</strong>
+        {% endif %}
     </p>
 {% endblock %}
 

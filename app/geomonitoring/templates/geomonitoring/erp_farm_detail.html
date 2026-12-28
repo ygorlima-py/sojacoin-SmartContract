@@ -3,7 +3,14 @@
 
 {% block title %}{{ farm.name }} | SojaCoin{% endblock %}
 {% block page_title %}{{ farm.name }}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#78837A]">{% translate "Propriedade cadastrada em" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+{% block page_subtitle %}
+    <p class="text-[11.5px] text-[#78837A]">
+        {% translate "Propriedade cadastrada em" %} {{ company.trade_name|default:company.legal_name }}
+        {% if not is_personal_workspace %}
+            · {% translate "Cadastrado por" %} {{ farm.created_by }} · {% translate "Responsável:" %} <strong class="font-medium text-[#344238]">{{ farm.responsible_user.profile.full_name|default:farm.responsible_user.username }}</strong>
+        {% endif %}
+    </p>
+{% endblock %}
 
 {% block header_actions %}
     <div class="flex flex-wrap items-center gap-2">

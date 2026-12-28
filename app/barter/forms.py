@@ -34,6 +34,7 @@ from companies.rules.permissions import (
     visible_participants_for_membership,
     visible_queryset_for_membership,
 )
+from companies.services.ownership import configure_responsible_user_field
 from geomonitoring.models import FarmProperty
 from geomonitoring.rules import visible_farms_for_user
 from participants.models import Participant
@@ -173,6 +174,25 @@ def _configure_branch_unit_field(
         form.initial.setdefault("unit", unit_list[0].pk)
 
 
+def _configure_ownership_fields(
+    form: forms.ModelForm,
+    *,
+    company: Company,
+    membership: CompanyMembership | None,
+) -> None:
+    """Configure branch `unit` and admin-only `responsible_user` fields together."""
+
+    _configure_branch_unit_field(form, company=company, membership=membership)
+    configure_responsible_user_field(
+        form,
+        company=company,
+        membership=membership,
+        current_user_id=form.instance.responsible_user_id if form.instance.pk else None,
+        actor_user_id=membership.user_id if membership is not None else None,
+        field_class=INPUT_CLASS,
+    )
+
+
 def _resolve_branch_unit_in_clean(form: forms.ModelForm, cleaned_data: dict) -> None:
     """Validate and auto-resolve the owning branch `unit` in form clean."""
 
@@ -206,6 +226,7 @@ class BarterOrderForm(forms.ModelForm):
         fields = (
             "order_number",
             "unit",
+            "responsible_user",
             "participant",
             "farm_property",
             "crop_year",
@@ -245,7 +266,7 @@ class BarterOrderForm(forms.ModelForm):
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
-        _configure_branch_unit_field(self, company=company, membership=membership)
+        _configure_ownership_fields(self, company=company, membership=membership)
         if self.instance.pk and self.instance.locked_kg:
             self.initial.setdefault(
                 "locked_bags",
@@ -592,6 +613,7 @@ class TradingContractForm(forms.ModelForm):
         model = TradingContract
         fields = (
             "unit",
+            "responsible_user",
             "contract_holder",
             "participant",
             "origin_farms",
@@ -642,7 +664,7 @@ class TradingContractForm(forms.ModelForm):
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
-        _configure_branch_unit_field(self, company=company, membership=membership)
+        _configure_ownership_fields(self, company=company, membership=membership)
         current_year = timezone.localdate().year
         self.fields["formula_cbot_year"].choices = [("", "Ano...")] + [
             (str(y), str(y)) for y in range(current_year, current_year + 5)
@@ -1324,6 +1346,7 @@ class CPRForm(forms.ModelForm):
         fields = (
             "cpr_number",
             "unit",
+            "responsible_user",
             "modality",
             "participant",
             "issuer_name",
@@ -1410,7 +1433,7 @@ class CPRForm(forms.ModelForm):
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
-        _configure_branch_unit_field(self, company=company, membership=membership)
+        _configure_ownership_fields(self, company=company, membership=membership)
 
         for optional_defaulted in (
             "modality",

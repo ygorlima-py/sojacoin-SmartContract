@@ -10,6 +10,7 @@ from django.utils.translation import gettext as _
 from django.views import View
 
 from companies.rules.permissions import visible_participants_for_membership
+from companies.services.ownership import resolve_form_responsible_user
 from geomonitoring.exceptions import FarmPropertyError, GeomonitoringError
 from geomonitoring.forms import ErpFarmPropertyForm
 from geomonitoring.services import (
@@ -88,6 +89,12 @@ class ErpFarmCreateView(ErpGeomonitoringContextMixin, View):
         if form.is_valid():
             participant = form.cleaned_data.get("participant")
             unit = form.cleaned_data.get("unit")
+            responsible_user = resolve_form_responsible_user(
+                company=self.company,
+                actor=request.user,
+                form=form,
+                raw_post_value=request.POST.get("responsible_user"),
+            )
             try:
                 farm = create_farm_property(
                     request.user,
@@ -95,6 +102,7 @@ class ErpFarmCreateView(ErpGeomonitoringContextMixin, View):
                     company_id=self.company.pk,
                     participant=participant,
                     unit=unit,
+                    responsible_user=responsible_user,
                 )
             except GeomonitoringError as exc:
                 form.add_error(None, exc.message)
@@ -142,6 +150,7 @@ class ErpFarmUpdateView(ErpGeomonitoringContextMixin, View):
             "name": farm.name,
             "participant": farm.participant_id,
             "unit": farm.unit_id,
+            "responsible_user": farm.responsible_user_id,
             "producer_name": farm.producer_name,
             "state_registration": farm.state_registration,
             "car_code": farm.car_code,
@@ -154,6 +163,7 @@ class ErpFarmUpdateView(ErpGeomonitoringContextMixin, View):
         form = ErpFarmPropertyForm(
             company=self.company,
             membership=self.monitoring_context.membership,
+            current_responsible_user_id=farm.responsible_user_id,
             initial=initial,
         )
         context = self.get_context_data(form=form, farm=farm, is_edit=True)
@@ -166,11 +176,19 @@ class ErpFarmUpdateView(ErpGeomonitoringContextMixin, View):
             request.POST,
             company=self.company,
             membership=self.monitoring_context.membership,
+            current_responsible_user_id=farm.responsible_user_id,
         )
 
         if form.is_valid():
             participant = form.cleaned_data.get("participant")
             unit = form.cleaned_data.get("unit")
+            responsible_user = resolve_form_responsible_user(
+                company=self.company,
+                actor=request.user,
+                form=form,
+                raw_post_value=request.POST.get("responsible_user"),
+                current_user=farm.responsible_user,
+            )
             try:
                 updated = update_farm_property(
                     request.user,
@@ -178,6 +196,7 @@ class ErpFarmUpdateView(ErpGeomonitoringContextMixin, View):
                     form.to_service_input(),
                     participant=participant,
                     unit=unit,
+                    responsible_user=responsible_user,
                 )
             except GeomonitoringError as exc:
                 form.add_error(None, exc.message)

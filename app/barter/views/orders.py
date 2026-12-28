@@ -43,6 +43,7 @@ from companies.rules.permissions import (
     require_module_permission,
     visible_queryset_for_membership,
 )
+from companies.services.ownership import resolve_form_responsible_user
 from geomonitoring.models import FarmProperty
 from geomonitoring.rules import visible_farms_for_user
 from receipts.models import Receipt
@@ -208,6 +209,12 @@ class BarterOrderCreateView(_BarterOrderFormMixin, CreateView):
     def form_valid(self, form: BarterOrderForm) -> HttpResponse:
         form.instance.company = self.company
         form.instance.created_by = self.request.user
+        form.instance.responsible_user = resolve_form_responsible_user(
+            company=self.company,
+            actor=self.request.user,
+            form=form,
+            raw_post_value=self.request.POST.get("responsible_user"),
+        )
         response = super().form_valid(form)
         messages.success(self.request, _("Pedido em barter cadastrado com sucesso."))
         return response
@@ -255,6 +262,14 @@ class BarterOrderUpdateView(_BarterOrderFormMixin, UpdateView):
         return self.form_invalid(form)
 
     def form_valid(self, form: BarterOrderForm) -> HttpResponse:
+        previous_owner = self.get_object().responsible_user
+        form.instance.responsible_user = resolve_form_responsible_user(
+            company=self.company,
+            actor=self.request.user,
+            form=form,
+            raw_post_value=self.request.POST.get("responsible_user"),
+            current_user=previous_owner,
+        )
         response = super().form_valid(form)
         messages.success(self.request, _("Pedido em barter atualizado com sucesso."))
         return response
@@ -275,7 +290,15 @@ class BarterOrderDetailView(BarterPermissionMixin, DetailView):
                 BarterOrder.objects.filter(company=self.company),
                 self.membership,
             )
-            .select_related("participant", "unit", "farm_property", "delivery_unit", "created_by")
+            .select_related(
+                "participant",
+                "unit",
+                "farm_property",
+                "delivery_unit",
+                "created_by",
+                "responsible_user",
+                "responsible_user__profile",
+            )
             .prefetch_related(
                 "cprs",
                 "invoices__created_by",

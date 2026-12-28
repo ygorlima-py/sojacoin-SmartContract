@@ -37,21 +37,22 @@ documents are separate from these static files.
 
 Optional settings read from `app/.env` during local development:
 
-- `OPENROUTER_API_KEY` and `OPENROUTER_OCR_MODEL`: enable structured PDF OCR extraction for weighing tickets and NF-e files via `integrations.ocr`.
-- `PARTICIPANT_PUBLIC_BASE_URL`: base public URL used when generating participant acceptance, approval, and redemption links for external devices.
+- `OPENROUTER_API_KEY` and `OPENROUTER_OCR_MODEL`: enable structured PDF OCR extraction for NF-e invoices and weighing tickets via `integrations.ocr`.
+- `GEE_SERVICE_ACCOUNT_EMAIL` and `GEE_PRIVATE_KEY_PATH`: enable Google Earth Engine satellite ingestion and vigor tile maps via `integrations.satellite`.
+- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`: enable PostGIS persistence (`geomonitoring` spatial layers); when `POSTGRES_HOST` is unset, Django falls back to local `db.sqlite3`.
+- `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `REDIS_CACHE_URL`: configure Redis for Celery workers, OCR Claim-Check tracking, and Beat schedules.
 
 ## Interface languages
 
 The interface supports Brazilian Portuguese (`pt-br`, the default) and English
 (`en`). Use the language selector in the page header; the choice is stored in a
-browser cookie and does not change URLs or account data. Public participant
-pages use the same selector. Uploaded PDFs and blockchain values remain in the
-form and language in which they were created.
+browser cookie and does not change URLs or account data. Uploaded PDFs remain in
+the form and language in which they were created.
 
 When adding user-facing text, mark Django templates with `{% translate %}` and
 Python strings with `gettext` or `gettext_lazy`. Mark browser messages with
 `gettext()` from Django's JavaScript catalog. Keep model values, permissions,
-transaction arguments, hashes, and stored documents unchanged.
+and stored documents unchanged.
 
 From this directory, refresh the catalogs with Django's GNU gettext commands:
 
@@ -68,18 +69,12 @@ be installed for `makemessages` and `compilemessages`.
 
 ## Django apps
 
-- `accounts`: authentication, profiles and wallet verification. See [`accounts/README.md`](accounts/README.md).
-- `audits`: unit auditor assignment and inventory audit report registration. See [`audits/README.md`](audits/README.md).
-- `blockchain`: networks, contract instances, transaction lifecycle and
-  idempotent processed-event markers. See [`blockchain/README.md`](blockchain/README.md).
-- `companies`: companies, units, invitations, staff access, unit wallet permissions and immutable access history. See [`companies/README.md`](companies/README.md).
-- `dashboard`: company-scoped operational metrics and navigation overview. See [`dashboard/README.md`](dashboard/README.md).
-- `integrations`: OpenRouter structured PDF OCR extraction for receipts and return NF-e documents.
-- `issuance_batches`: receipt-backed batch creation, atomic participant approval
-  and token issuance, transaction recovery and cancellation. See
-  [`issuance_batches/README.md`](issuance_batches/README.md).
-- `participants`: company-scoped participant records, exact terms, public acceptance links
-  and blockchain registration. See [`participants/README.md`](participants/README.md).
-- `receipts`: company-scoped local load records, weighing data, NF-e details, private PDFs and atomic registration.
-  See [`receipts/README.md`](receipts/README.md).
-- `redemptions`: SJC redemption requests, email/link delivery, warehouse authorization, physical settlement/burn with unique return NF-e and OCR, request/authorized cancellations, and post-deadline arbitration backend.
+- `accounts`: authentication, self-service signup (`/accounts/signup/`), user profile, and password workflows. See [`accounts/README.md`](accounts/README.md).
+- `barter`: barter orders, multi-NF-e invoices, CPR guarantees, Trading contracts, deliveries, settlements, and overdue Beat jobs. See [`barter/README.md`](barter/README.md).
+- `blockchain`: contract registry and transaction reconciliation metadata. See [`blockchain/README.md`](blockchain/README.md).
+- `companies`: Personal & Business workspaces, units/warehouses, invitations, 2-axis permissions, portfolio ownership & transfers, member activation controls, and immutable access history. See [`companies/docs/overview.md`](companies/docs/overview.md).
+- `dashboard`: workspace-scoped operational metrics and permission-filtered shortcuts. See [`dashboard/README.md`](dashboard/README.md).
+- `geomonitoring`: PostGIS farm/plot mapping, socioenvironmental compliance, Sentinel-2/SAR monitoring, MapBiomas/EUDR, and GEE vigor maps. See [`geomonitoring/README.md`](geomonitoring/README.md).
+- `integrations`: OpenRouter structured PDF OCR (`-Q ocr` Claim-Check pipeline) and Google Earth Engine satellite connectors.
+- `participants`: company-scoped producer and counterparty registry. See [`participants/README.md`](participants/README.md).
+- `receipts`: warehouse soybean load receiving, weighing tickets, private PDFs, and Barter settlement. See [`receipts/README.md`](receipts/README.md).
