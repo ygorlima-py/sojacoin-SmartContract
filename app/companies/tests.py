@@ -23,6 +23,7 @@ from .admin import (
 )
 from .forms import (
     CompanyForm,
+    CompanyInvitationForm,
     CompanyMembershipForm,
     MembershipRoleForm,
     UnitAccessForm,
@@ -38,21 +39,25 @@ from .models import (
     MembershipRole,
     Unit,
     UnitAccess,
-    UnitWalletPermission,
 )
 from .rules.company_access import get_membership_for_user, require_active_company
 from .rules.role_access import (
     require_administrator_access,
-    require_auditor_access,
-    require_issuance_access,
     require_receiving_access,
     require_registration_access,
     require_role_grant_access,
 )
 from .rules.unit_access import get_unit_for_membership
+from .services.invitations import create_and_send_company_invitation
+from .services.membership import add_company_membership
 from .services.unit_registration import (
     calculate_unit_registration_hash,
     save_unit_registration,
+)
+from .services.workspaces import (
+    create_business_workspace,
+    create_personal_workspace,
+    migrate_to_business_workspace,
 )
 
 
@@ -258,16 +263,22 @@ class InvitationAcceptanceTests(TestCase):
                 self.assertFalse(User.objects.filter(username="newmember").exists())
 
     def test_administrator_can_send_invitation_with_unit_permissions(self) -> None:
-        """The sending form exposes selected unit flags to the email service."""
+        """The sending form exposes selected unit scope and actions to the email service."""
 
         self.client.force_login(self.admin)
         response = self.client.post(
             reverse("companies:member_new", kwargs={"company_id": self.company.pk}),
-            {"email": "second@example.com", f"unit_{self.unit.pk}_receive": "on"},
+            {
+                "email": "second@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.SELECTED_UNITS,
+                "units": [self.unit.pk],
+                "can_receive_grains": "on",
+            },
         )
         self.assertEqual(response.status_code, 302)
         invitation = CompanyInvitation.objects.get(email="second@example.com")
-        self.assertTrue(invitation.unit_accesses.get(unit=self.unit).can_receive)
+        self.assertTrue(invitation.can_receive_grains)
+        self.assertTrue(invitation.unit_accesses.filter(unit=self.unit).exists())
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn("/companies/invitations/", mail.outbox[0].body)
         self.assertNotIn(invitation.token_digest, mail.outbox[0].body)
@@ -458,21 +469,23 @@ class UnitFormTests(TestCase):
         self.assertEqual(
             set(form.fields),
             {
-                "name", "code", "cnpj", "state_registration", "postal_code", "state",
-                "municipality", "neighborhood", "street_address", "address_number",
-                "latitude", "longitude", "contact_email", "contact_phone",
+                "name", "cnpj", "state_registration", "is_warehouse",
+                "postal_code", "state", "municipality", "neighborhood",
+                "street_address", "address_number", "latitude", "longitude",
+                "contact_email", "contact_phone",
             },
         )
+        self.assertNotIn("code", form.fields)
         self.assertNotIn("company", form.fields)
         self.assertNotIn("registration_hash", form.fields)
         self.assertNotIn("chain_unit_id", form.fields)
         self.assertNotIn("active", form.fields)
 
-    def test_form_normalizes_code_and_cnpj(self) -> None:
+    def test_form_normalizes_cnpj_and_auto_fills_internal_code(self) -> None:
         form = UnitForm(
             {
                 "name": "Armazém Primavera",
-                "code": " prim ",
+                "is_warehouse": True,
                 "postal_code": "76801-000",
                 "state": "RO",
                 "municipality": "Porto Velho",
@@ -487,8 +500,9 @@ class UnitFormTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         unit = form.save()
 
-        self.assertEqual(unit.code, "PRIM")
         self.assertEqual(unit.cnpj, "11222333000181")
+        self.assertEqual(unit.code, "U-11222333000181")
+        self.assertTrue(unit.is_warehouse)
 
     def test_form_rejects_invalid_cnpj(self) -> None:
         form = UnitForm(
@@ -611,12 +625,12 @@ class UnitRegistrationPersistenceTests(TestCase):
         saved.refresh_from_db()
 
         self.assertEqual(saved.name, "Armazém Primavera")
-        self.assertEqual(saved.code, "PRIM")
+        self.assertEqual(saved.code, "U-11222333000181")
         self.assertEqual(saved.street_address, "Rua das Flores")
         self.assertEqual(saved.address_number, "10")
         self.assertEqual(saved.postal_code, "76801000")
         self.assertEqual(saved.state_registration, "SP-123")
-        self.assertEqual(saved.registration_hash, calculate_unit_registration_hash(data))
+        self.assertEqual(saved.registration_hash, calculate_unit_registration_hash(form.cleaned_data))
         self.assertIsNone(saved.chain_unit_id)
 
     def test_edit_preserves_chain_id_and_recalculates_hash(self) -> None:
@@ -1037,7 +1051,6 @@ class UnitViewTests(TestCase):
 
         data = {
             "name": "New Unit",
-            "code": "NEW",
             "state": "RO",
             "municipality": "Ariquemes",
             "street_address": "New Street",
@@ -1077,11 +1090,6 @@ class UnitViewTests(TestCase):
         MembershipRole.objects.create(
             membership=member_membership,
             role=MembershipRole.Role.RECEIVING,
-            granted_by=self.admin_user,
-        )
-        MembershipRole.objects.create(
-            membership=member_membership,
-            role=MembershipRole.Role.ISSUANCE,
             granted_by=self.admin_user,
         )
         self.client.force_login(self.member_user)
@@ -1129,7 +1137,7 @@ class UnitViewTests(TestCase):
 
         self.assertEqual(own_response.status_code, 200)
         self.assertContains(own_response, self.member_user.username)
-        self.assertContains(own_response, "Permissões na plataforma")
+        self.assertContains(own_response, "Seus acessos nesta empresa")
         self.assertNotContains(own_response, self.admin_user.username)
         self.assertEqual(self.client.get(other_url).status_code, 404)
 
@@ -1149,46 +1157,6 @@ class UnitViewTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    def test_wallet_permission_panel_has_an_htmx_only_response(self) -> None:
-        """Refresh the wallet panel independently while preserving the full page route."""
-
-        self.client.force_login(self.admin_user)
-        detail_url = self.detail_url(self.unit.pk)
-
-        panel_response = self.client.get(
-            detail_url,
-            {"fragment": "wallet-permissions"},
-            HTTP_HX_REQUEST="true",
-            HTTP_HX_TARGET="unit-wallet-permissions",
-        )
-
-        self.assertEqual(panel_response.status_code, 200)
-        self.assertTemplateUsed(
-            panel_response,
-            "companies/_unit_wallet_permissions.html",
-        )
-        self.assertContains(panel_response, 'id="unit-wallet-permissions"')
-        self.assertNotContains(panel_response, "Dados da unidade")
-
-        full_page_response = self.client.get(
-            detail_url,
-            {"fragment": "wallet-permissions"},
-        )
-        mismatched_target_response = self.client.get(
-            detail_url,
-            {"fragment": "wallet-permissions"},
-            HTTP_HX_REQUEST="true",
-            HTTP_HX_TARGET="main-content",
-        )
-
-        self.assertEqual(full_page_response.status_code, 200)
-        self.assertTemplateUsed(full_page_response, "companies/unit_detail.html")
-        self.assertContains(full_page_response, "Dados da unidade")
-        self.assertTemplateUsed(
-            mismatched_target_response,
-            "companies/unit_detail.html",
-        )
-
     def test_user_without_company_membership_cannot_access_units(self) -> None:
         self.client.force_login(self.grantor)
 
@@ -1196,8 +1164,8 @@ class UnitViewTests(TestCase):
 
         self.assertEqual(response.status_code, 404)
 
-    def test_unit_detail_shows_local_hash_and_pending_chain_state(self) -> None:
-        """Show the local hash and pending state without inventing a transaction."""
+    def test_unit_detail_shows_local_hash_and_hides_legacy_blockchain_ui(self) -> None:
+        """Keep the local hash visible while hiding legacy blockchain/audit UI panels."""
 
         self.unit.registration_hash = "0x" + ("a" * 64)
         self.unit.save()
@@ -1207,24 +1175,30 @@ class UnitViewTests(TestCase):
 
         self.assertContains(response, "Hash de identificação da unidade")
         self.assertContains(response, self.unit.registration_hash)
-        self.assertContains(response, "Aguardando registro na blockchain")
-        self.assertContains(response, "chain_unit_id")
-        self.assertNotContains(response, "Transação associada")
+        self.assertNotContains(response, "Registro blockchain")
+        self.assertNotContains(response, "Aguardando registro na blockchain")
+        self.assertNotContains(response, "Auditoria")
+        self.assertNotContains(response, "unit-blockchain-onboarding-slot")
+        self.assertNotContains(response, "unit-wallet-permissions")
 
-    def test_unit_detail_shows_confirmed_chain_id(self) -> None:
-        """Show confirmation only when the unit has an on-chain identifier."""
+    def test_unit_detail_and_list_hide_chain_badges_even_when_chain_id_set(self) -> None:
+        """Legacy chain badges remain hidden on unit list and detail templates."""
 
         self.unit.registration_hash = "0x" + ("b" * 64)
         self.unit.chain_unit_id = 17
+        self.unit.is_warehouse = True
         self.unit.save()
         self.client.force_login(self.admin_user)
 
-        response = self.client.get(self.detail_url(self.unit.pk))
+        detail_response = self.client.get(self.detail_url(self.unit.pk))
+        list_response = self.client.get(self.list_url())
 
-        self.assertContains(response, "Registro confirmado na blockchain")
-        self.assertContains(response, "ID da unidade na rede")
-        self.assertContains(response, "17")
-        self.assertNotContains(response, "Aguardando registro na blockchain")
+        self.assertNotContains(detail_response, "Registro confirmado na blockchain")
+        self.assertNotContains(detail_response, "On-chain")
+        self.assertContains(detail_response, "Armazém próprio")
+        self.assertContains(list_response, "Armazém próprio")
+        self.assertNotContains(list_response, "Registrada")
+        self.assertNotContains(list_response, "Não registrada")
 
     def test_administrator_can_create_unit_locally(self) -> None:
         self.client.force_login(self.admin_user)
@@ -1232,8 +1206,9 @@ class UnitViewTests(TestCase):
 
         response = self.client.post(self.new_url(), self.valid_unit_data())
 
-        created = Unit.objects.get(company=self.company, code="NEW")
+        created = Unit.objects.get(company=self.company, cnpj="11222333000181")
         self.assertRedirects(response, self.detail_url(created.pk))
+        self.assertEqual(created.code, "U-11222333000181")
         self.assertEqual(created.registration_hash[:2], "0x")
         self.assertEqual(len(created.registration_hash), 66)
         self.assertIsNone(created.chain_unit_id)
@@ -1249,7 +1224,6 @@ class UnitViewTests(TestCase):
             self.edit_url(self.unit.pk),
             self.valid_unit_data(
                 name="Updated Unit",
-                code="UPDATED",
                 cnpj="11.222.333/0001-81",
             ),
         )
@@ -1257,7 +1231,7 @@ class UnitViewTests(TestCase):
         self.assertRedirects(response, self.detail_url(self.unit.pk))
         self.unit.refresh_from_db()
         self.assertEqual(self.unit.name, "Updated Unit")
-        self.assertEqual(self.unit.code, "UPDATED")
+        self.assertEqual(self.unit.code, "MAIN")
         self.assertEqual(self.unit.chain_unit_id, 17)
         self.assertEqual(BlockchainTransaction.objects.count(), transaction_count)
 
@@ -1384,7 +1358,11 @@ class MemberCreateViewTests(TestCase):
 
         response = self.client.post(
             self.new_url(),
-            {"email": self.target_user.email, "can_register_participants": "on"},
+            {
+                "email": self.target_user.email,
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_manage_producers": "on",
+            },
             follow=True,
         )
 
@@ -1397,7 +1375,8 @@ class MemberCreateViewTests(TestCase):
         )
         self.assertEqual(invitation.invited_by, self.admin_user)
         self.assertFalse(CompanyMembership.objects.filter(company=self.company, user=self.target_user).exists())
-        self.assertTrue(invitation.roles.filter(role=MembershipRole.Role.REGISTRATION).exists())
+        self.assertEqual(invitation.visibility_scope, CompanyMembership.VisibilityScope.ALL_UNITS)
+        self.assertTrue(invitation.can_manage_producers)
 
     def test_duplicate_membership_is_rejected(self) -> None:
         CompanyMembership.objects.create(
@@ -1408,7 +1387,11 @@ class MemberCreateViewTests(TestCase):
 
         response = self.client.post(
             self.new_url(),
-            {"email": self.target_user.email, "can_register_participants": "on"},
+            {
+                "email": self.target_user.email,
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_manage_producers": "on",
+            },
         )
 
         self.assertEqual(response.status_code, 200)
@@ -1429,7 +1412,8 @@ class MemberCreateViewTests(TestCase):
             self.new_url(),
             {
                 "email": self.target_user.email,
-                "can_register_participants": "on",
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_manage_producers": "on",
                 "company": self.other_company.pk,
             },
         )
@@ -1624,7 +1608,7 @@ class MemberRoleViewTests(TestCase):
         )
         self.assertEqual(history.actor, self.admin_user)
         self.assertEqual(history.new_value["role"], MembershipRole.Role.RECEIVING)
-        self.assertContains(self.client.get(self.detail_url()), "Recebimento")
+        self.assertContains(self.client.get(self.detail_url()), "Receber grãos")
 
     def test_duplicate_active_role_is_rejected(self) -> None:
         MembershipRole.objects.create(
@@ -1674,7 +1658,7 @@ class MemberRoleViewTests(TestCase):
 
         role = MembershipRole.objects.create(
             membership=self.target_membership,
-            role=MembershipRole.Role.AUDITOR,
+            role=MembershipRole.Role.RECEIVING,
             granted_by=self.grantor,
         )
         revoke_response = self.client.post(self.revoke_url(role.pk))
@@ -1698,7 +1682,7 @@ class MemberRoleViewTests(TestCase):
     def test_administrator_can_revoke_role_without_deleting_it(self) -> None:
         role = MembershipRole.objects.create(
             membership=self.target_membership,
-            role=MembershipRole.Role.AUDITOR,
+            role=MembershipRole.Role.RECEIVING,
             granted_by=self.grantor,
         )
         self.client.force_login(self.admin_user)
@@ -1714,13 +1698,13 @@ class MemberRoleViewTests(TestCase):
             action=AccessChange.Action.ROLE_REVOKED,
         )
         self.assertEqual(history.actor, self.admin_user)
-        self.assertEqual(history.previous_value["role"], MembershipRole.Role.AUDITOR)
+        self.assertEqual(history.previous_value["role"], MembershipRole.Role.RECEIVING)
         self.assertTrue(MembershipRole.objects.filter(pk=role.pk).exists())
 
     def test_revoked_role_can_be_granted_again_as_a_new_active_record(self) -> None:
         role = MembershipRole.objects.create(
             membership=self.target_membership,
-            role=MembershipRole.Role.ISSUANCE,
+            role=MembershipRole.Role.REGISTRATION,
             granted_by=self.grantor,
         )
         role.active = False
@@ -1729,18 +1713,32 @@ class MemberRoleViewTests(TestCase):
 
         response = self.client.post(
             self.role_new_url(),
-            {"role": MembershipRole.Role.ISSUANCE},
+            {"role": MembershipRole.Role.REGISTRATION},
         )
 
         self.assertRedirects(response, self.detail_url())
         self.assertEqual(
             MembershipRole.objects.filter(
                 membership=self.target_membership,
-                role=MembershipRole.Role.ISSUANCE,
+                role=MembershipRole.Role.REGISTRATION,
                 active=True,
             ).count(),
             1,
         )
+
+        # Removed tokenization roles are rejected by MembershipRoleForm
+        for legacy_role in (
+            "issuance",
+            "auditor",
+            "withdrawal_authorizer",
+            "withdrawal_completer",
+        ):
+            form = MembershipRoleForm(
+                data={"role": legacy_role},
+                membership=self.target_membership,
+            )
+            self.assertFalse(form.is_valid())
+            self.assertIn("role", form.errors)
 
 
 class MemberUnitAccessViewTests(TestCase):
@@ -1902,7 +1900,7 @@ class MemberUnitAccessViewTests(TestCase):
         self.assertTrue(form_page.context["form"].initial["can_authorize_withdrawal"])
         self.assertTrue(form_page.context["form"].initial["can_complete_withdrawal"])
 
-    def test_onchain_unit_redirects_to_wallet_onboarding_modal_when_signature_missing(self) -> None:
+    def test_onchain_unit_redirects_directly_without_wallet_onboarding_modal(self) -> None:
         self.unit.chain_unit_id = 1
         self.unit.save(update_fields=["chain_unit_id"])
         self.client.force_login(self.admin_user)
@@ -1910,18 +1908,12 @@ class MemberUnitAccessViewTests(TestCase):
         response = self.client.post(
             self.access_url(),
             {"can_view": "on", "can_authorize_withdrawal": "on"},
-            follow=True,
         )
 
-        self.assertRedirects(response, f"{self.access_url()}?wallet_onboarding=1")
-        self.assertTrue(response.context["show_wallet_onboarding_modal"])
-        self.assertContains(response, "Assine a permissão na unidade")
-        self.assertContains(response, "Autorizar retirada")
-        unit_wallet_url = reverse(
-            "companies:unit_detail",
-            kwargs={"company_id": self.company.pk, "unit_id": self.unit.pk},
-        )
-        self.assertContains(response, f"{unit_wallet_url}#unit-wallet-permissions")
+        self.assertRedirects(response, self.detail_url())
+        form_page = self.client.get(self.access_url())
+        self.assertFalse(form_page.context["show_wallet_onboarding_modal"])
+        self.assertNotContains(form_page, "Ir para permissões de carteira da unidade")
 
     def test_onchain_unit_skips_wallet_onboarding_modal_for_saas_only_flags(self) -> None:
         self.unit.chain_unit_id = 1
@@ -1935,34 +1927,15 @@ class MemberUnitAccessViewTests(TestCase):
 
         self.assertRedirects(response, self.detail_url())
 
-    def test_onchain_unit_skips_wallet_onboarding_modal_when_already_confirmed(self) -> None:
-        self.unit.chain_unit_id = 1
-        self.unit.save(update_fields=["chain_unit_id"])
-        UnitWalletPermission.objects.create(
-            unit=self.unit,
-            membership=self.target_membership,
-            wallet="0x1111111111111111111111111111111111111111",
-            permission_mask=4,
-            transaction="0x" + "ab" * 32,
-            sync_status=UnitWalletPermission.SyncStatus.CONFIRMED,
-        )
-        self.client.force_login(self.admin_user)
-
-        response = self.client.post(
-            self.access_url(),
-            {"can_view": "on", "can_authorize_withdrawal": "on"},
-        )
-
-        self.assertRedirects(response, self.detail_url())
-
     def test_detail_shows_units_and_configuration_link_to_administrator(self) -> None:
         self.client.force_login(self.admin_user)
 
         response = self.client.get(self.detail_url())
 
         self.assertContains(response, self.unit.name)
-        self.assertContains(response, "Configurar")
-        self.assertContains(response, self.access_url())
+        self.assertContains(response, "1. O que essa pessoa pode VER?")
+        self.assertContains(response, "2. O que essa pessoa pode FAZER?")
+        self.assertContains(response, "Salvar permissões")
 
     def test_all_flags_false_deactivates_access_without_deleting_record(self) -> None:
         access = UnitAccess.objects.create(
@@ -2006,8 +1979,8 @@ class MemberUnitAccessViewTests(TestCase):
         self.assertFalse(access.can_view)
         self.assertTrue(access.can_issue)
 
-    def test_saas_access_changes_do_not_create_blockchain_permissions_or_transactions(self) -> None:
-        """Changing SaaS access flags must not silently change wallet permissions."""
+    def test_saas_access_changes_do_not_create_blockchain_transactions(self) -> None:
+        """Changing SaaS access flags must not create blockchain transactions."""
 
         self.client.force_login(self.admin_user)
         transaction_count = BlockchainTransaction.objects.count()
@@ -2023,7 +1996,6 @@ class MemberUnitAccessViewTests(TestCase):
         self.assertRedirects(revoke_response, self.detail_url())
 
         self.assertEqual(BlockchainTransaction.objects.count(), transaction_count)
-        self.assertFalse(UnitWalletPermission.objects.filter(unit=self.unit).exists())
         access.refresh_from_db()
         self.assertFalse(access.active)
 
@@ -2396,12 +2368,6 @@ class RoleAccessTests(TestCase):
         cls.receiving_membership = CompanyMembership.objects.create(
             company=cls.company, user=cls.receiving_user
         )
-        cls.issuance_membership = CompanyMembership.objects.create(
-            company=cls.company, user=cls.issuance_user
-        )
-        cls.auditor_membership = CompanyMembership.objects.create(
-            company=cls.company, user=cls.auditor_user
-        )
         cls.target_membership = CompanyMembership.objects.create(
             company=cls.company, user=cls.target_user
         )
@@ -2410,8 +2376,6 @@ class RoleAccessTests(TestCase):
             (cls.admin_membership, MembershipRole.Role.ADMINISTRATOR),
             (cls.registration_membership, MembershipRole.Role.REGISTRATION),
             (cls.receiving_membership, MembershipRole.Role.RECEIVING),
-            (cls.issuance_membership, MembershipRole.Role.ISSUANCE),
-            (cls.auditor_membership, MembershipRole.Role.AUDITOR),
         )
         for membership, role in role_values:
             MembershipRole.objects.create(
@@ -2444,18 +2408,6 @@ class RoleAccessTests(TestCase):
             can_view=True,
             can_receive=True,
         )
-        UnitAccess.objects.create(
-            membership=cls.issuance_membership,
-            unit=cls.unit,
-            can_view=True,
-            can_issue=True,
-        )
-        UnitAccess.objects.create(
-            membership=cls.auditor_membership,
-            unit=cls.unit,
-            can_view=True,
-            can_audit=True,
-        )
 
     def test_each_staff_function_allows_only_its_operation(self):
         self.assertEqual(
@@ -2470,16 +2422,6 @@ class RoleAccessTests(TestCase):
             require_receiving_access(
                 self.receiving_user, self.company.pk, self.unit.pk
             )[1],
-            self.unit,
-        )
-        self.assertEqual(
-            require_issuance_access(
-                self.issuance_user, self.company.pk, self.unit.pk
-            )[1],
-            self.unit,
-        )
-        self.assertEqual(
-            require_auditor_access(self.auditor_user, self.company.pk, self.unit.pk)[1],
             self.unit,
         )
 
@@ -2541,8 +2483,8 @@ class RoleAccessTests(TestCase):
         self.company.save()
 
         with self.assertRaises(PermissionDenied):
-            require_issuance_access(
-                self.issuance_user, self.company.pk, self.unit.pk
+            require_receiving_access(
+                self.receiving_user, self.company.pk, self.unit.pk
             )
 
     def test_inactive_unit_blocks_new_operations(self):
@@ -2584,44 +2526,1301 @@ class RoleAccessTests(TestCase):
         with self.assertRaises(PermissionDenied):
             require_role_grant_access(self.registration_user, self.target_membership)
 
-    def test_withdrawal_roles_and_unit_access_authorize_only_assigned_unit(self):
-        from companies.rules.role_access import (
-            require_withdrawal_authorization_access,
-            require_withdrawal_completion_access,
+
+class UnifiedMemberPermissionsTests(TestCase):
+    def setUp(self):
+        self.admin_user = User.objects.create_user(
+            username="unified_admin",
+            email="unified_admin@example.com",
+            password="pass",
+        )
+        self.member_user = User.objects.create_user(
+            username="unified_member",
+            email="unified_member@example.com",
+            password="pass",
+        )
+        self.second_admin_user = User.objects.create_user(
+            username="unified_admin2",
+            email="unified_admin2@example.com",
+            password="pass",
+        )
+        self.company = Company.objects.create(
+            legal_name="Empresa Unificada LTDA",
+            trade_name="Empresa Unificada",
+            cnpj="12345678000195",
+        )
+        self.other_company = Company.objects.create(
+            legal_name="Empresa Externa LTDA",
+            trade_name="Empresa Externa",
+            cnpj="98765432000198",
+        )
+        self.unit_a = Unit.objects.create(
+            company=self.company,
+            name="Filial Sul",
+            cnpj="12345678000276",
+            is_warehouse=True,
+        )
+        self.unit_b = Unit.objects.create(
+            company=self.company,
+            name="Filial Norte",
+            cnpj="12345678000357",
+            is_warehouse=False,
+        )
+        self.outside_unit = Unit.objects.create(
+            company=self.other_company,
+            name="Filial Externa",
+            cnpj="98765432000279",
+            is_warehouse=True,
+        )
+        self.admin_membership = CompanyMembership.objects.create(
+            company=self.company,
+            user=self.admin_user,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            can_manage_producers=True,
+            can_manage_orders=True,
+            can_manage_cprs=True,
+            can_manage_contracts=True,
+            can_receive_grains=True,
+        )
+        MembershipRole.objects.create(
+            membership=self.admin_membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            granted_by=self.second_admin_user,
+        )
+        self.member_membership = CompanyMembership.objects.create(
+            company=self.company,
+            user=self.member_user,
+            visibility_scope=CompanyMembership.VisibilityScope.SELECTED_UNITS,
+        )
+        UnitAccess.objects.create(
+            membership=self.member_membership,
+            unit=self.unit_a,
+            can_view=True,
         )
 
-        MembershipRole.objects.create(
-            membership=self.receiving_membership,
-            role=MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
+    def test_invite_selected_units_and_own_records_validation_and_acceptance(self):
+        self.client.force_login(self.admin_user)
+        invite_url = reverse("companies:member_new", kwargs={"company_id": self.company.pk})
+
+        # selected_units without any unit selected must fail form validation
+        bad_resp = self.client.post(
+            invite_url,
+            {
+                "email": "novomembro@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.SELECTED_UNITS,
+                "can_manage_orders": "on",
+            },
+        )
+        self.assertEqual(bad_resp.status_code, 200)
+        self.assertFormError(
+            bad_resp.context["form"],
+            "units",
+            "Selecione ao menos uma unidade para o membro visualizar.",
+        )
+
+        # own_records with cross-company unit ID must be rejected
+        cross_resp = self.client.post(
+            invite_url,
+            {
+                "email": "externo@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.OWN_RECORDS,
+                "units": [self.outside_unit.pk],
+                "can_manage_producers": "on",
+            },
+        )
+        self.assertEqual(cross_resp.status_code, 200)
+        self.assertTrue(cross_resp.context["form"].errors.get("units"))
+
+        # Valid OWN_RECORDS invitation with Filial Norte + producers & cprs
+        ok_resp = self.client.post(
+            invite_url,
+            {
+                "email": "consultor.norte@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.OWN_RECORDS,
+                "units": [self.unit_b.pk],
+                "can_manage_producers": "on",
+                "can_manage_cprs": "on",
+            },
+        )
+        self.assertRedirects(ok_resp, invite_url)
+
+        invitation = CompanyInvitation.objects.get(email="consultor.norte@example.com")
+        self.assertEqual(
+            invitation.visibility_scope,
+            CompanyMembership.VisibilityScope.OWN_RECORDS,
+        )
+        self.assertFalse(invitation.is_admin)
+        self.assertTrue(invitation.can_manage_producers)
+        self.assertFalse(invitation.can_manage_orders)
+        self.assertTrue(invitation.can_manage_cprs)
+        self.assertFalse(invitation.can_manage_contracts)
+        self.assertFalse(invitation.can_receive_grains)
+
+        # Generate a fresh deterministic raw token via service for end-to-end acceptance
+        from companies.services.invitations import create_and_send_company_invitation
+
+        create_and_send_company_invitation(
+            company=self.company,
+            email="consultor2@example.com",
+            actor=self.admin_user,
+            site_base_url="http://testserver",
+            visibility_scope=CompanyMembership.VisibilityScope.OWN_RECORDS,
+            is_admin=False,
+            unit_ids=[self.unit_b.pk],
+            module_permissions={
+                "can_manage_producers": True,
+                "can_manage_cprs": True,
+            },
+        )
+        token = mail.outbox[-1].body.split("/companies/invitations/")[1].split("/")[0]
+        invited_user_2 = User.objects.create_user(
+            username="consultor2",
+            email="consultor2@example.com",
+            password="pass",
+        )
+        self.client.force_login(invited_user_2)
+        resp_accept = self.client.post(
+            reverse("companies:invitation_accept", kwargs={"token": token}),
+        )
+        self.assertEqual(resp_accept.status_code, 302)
+
+        accepted_membership = CompanyMembership.objects.get(
+            company=self.company,
+            user=invited_user_2,
+        )
+        self.assertEqual(
+            accepted_membership.visibility_scope,
+            CompanyMembership.VisibilityScope.OWN_RECORDS,
+        )
+        self.assertTrue(accepted_membership.can_manage_producers)
+        self.assertTrue(accepted_membership.can_manage_cprs)
+        self.assertFalse(accepted_membership.can_manage_orders)
+        self.assertFalse(
+            accepted_membership.roles.filter(
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+            ).exists()
+        )
+        self.assertEqual(
+            list(
+                UnitAccess.objects.filter(
+                    membership=accepted_membership, active=True
+                ).values_list("unit_id", flat=True)
+            ),
+            [self.unit_b.pk],
+        )
+
+    def test_admin_can_receive_grains_without_explicit_unit_access(self):
+        # Administrators are no longer blocked from receiving grain loads
+        membership, unit, _access = require_receiving_access(
+            self.admin_user,
+            self.company.pk,
+            self.unit_a.pk,
+        )
+        self.assertEqual(membership, self.admin_membership)
+        self.assertEqual(unit, self.unit_a)
+
+        # Inactive unit still blocks receiving even for admin
+        self.unit_b.active = False
+        self.unit_b.save(update_fields=("active", "updated_at"))
+        with self.assertRaises(PermissionDenied):
+            require_receiving_access(
+                self.admin_user,
+                self.company.pk,
+                self.unit_b.pk,
+            )
+
+    def test_member_detail_edit_guards_self_demotion_last_admin_and_non_admin_post(self):
+        # Create legacy registration role on member to verify cleanup on unified edit
+        legacy_role = MembershipRole.objects.create(
+            membership=self.member_membership,
+            role=MembershipRole.Role.REGISTRATION,
             granted_by=self.admin_user,
         )
-        self.receiving_access.can_authorize_withdrawal = True
-        self.receiving_access.save(update_fields=("can_authorize_withdrawal", "updated_at"))
 
+        # Non-admin user cannot POST permission edits
+        self.client.force_login(self.member_user)
+        member_url = reverse(
+            "companies:member_detail",
+            kwargs={
+                "company_id": self.company.pk,
+                "membership_id": self.member_membership.pk,
+            },
+        )
+        resp_forbidden = self.client.post(
+            member_url,
+            {
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "is_admin": "on",
+            },
+        )
+        self.assertEqual(resp_forbidden.status_code, 403)
+
+        # Admin edits member to ALL_UNITS + can_receive_grains (not admin)
+        self.client.force_login(self.admin_user)
+        resp_update = self.client.post(
+            member_url,
+            {
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_receive_grains": "on",
+                "can_manage_contracts": "on",
+            },
+        )
+        self.assertRedirects(ok_url := resp_update, member_url)
+        self.member_membership.refresh_from_db()
+        legacy_role.refresh_from_db()
+        self.assertFalse(legacy_role.active)
+        self.assertEqual(
+            self.member_membership.visibility_scope,
+            CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
+        self.assertTrue(self.member_membership.can_receive_grains)
+        self.assertTrue(self.member_membership.can_manage_contracts)
+        self.assertFalse(self.member_membership.can_manage_orders)
+        self.assertTrue(
+            AccessChange.objects.filter(
+                company=self.company,
+                membership=self.member_membership,
+            ).exists()
+        )
+
+        # Self-demotion guard on admin_membership: disabled form keeps admin active
+        admin_url = reverse(
+            "companies:member_detail",
+            kwargs={
+                "company_id": self.company.pk,
+                "membership_id": self.admin_membership.pk,
+            },
+        )
+        self_demote_resp = self.client.post(
+            admin_url,
+            {
+                "visibility_scope": CompanyMembership.VisibilityScope.SELECTED_UNITS,
+                "units": [self.unit_a.pk],
+                # is_admin omitted
+            },
+        )
+        self.assertRedirects(self_demote_resp, admin_url)
+        self.admin_membership.refresh_from_db()
+        self.assertEqual(
+            self.admin_membership.visibility_scope,
+            CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
+        self.assertTrue(
+            self.admin_membership.roles.filter(
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+            ).exists()
+        )
+
+        # Direct service call blocks removing the sole admin (self-demotion / last admin)
+        from companies.services.access_history import update_member_permissions
+
+        with self.assertRaises(ValidationError):
+            update_member_permissions(
+                membership=self.admin_membership,
+                actor=self.admin_user,
+                visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+                is_admin=False,
+            )
+
+        # Granting a second admin allows demoting the second admin, while leaving the last admin intact
+        second_admin_membership = CompanyMembership.objects.create(
+            company=self.company,
+            user=self.second_admin_user,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
         MembershipRole.objects.create(
-            membership=self.issuance_membership,
-            role=MembershipRole.Role.WITHDRAWAL_COMPLETER,
+            membership=second_admin_membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
             granted_by=self.admin_user,
         )
-        issuance_access = UnitAccess.objects.get(
-            membership=self.issuance_membership,
-            unit=self.unit,
+        update_member_permissions(
+            membership=second_admin_membership,
+            actor=self.admin_user,
+            visibility_scope=CompanyMembership.VisibilityScope.SELECTED_UNITS,
+            unit_ids=[self.unit_a.pk],
+            is_admin=False,
         )
-        issuance_access.can_complete_withdrawal = True
-        issuance_access.save(update_fields=("can_complete_withdrawal", "updated_at"))
+        self.assertFalse(
+            second_admin_membership.roles.filter(
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+            ).exists()
+        )
 
-        require_withdrawal_authorization_access(
-            self.receiving_user, self.company.pk, self.unit.pk
+    def test_tokenization_roles_are_hidden_from_ui_forms(self):
+        self.client.force_login(self.admin_user)
+        resp_invite = self.client.get(
+            reverse("companies:member_new", kwargs={"company_id": self.company.pk})
         )
-        require_withdrawal_completion_access(
-            self.issuance_user, self.company.pk, self.unit.pk
+        self.assertEqual(resp_invite.status_code, 200)
+        html_invite = resp_invite.content.decode()
+        for legacy_label in ("Auditor", "Emissao", "Retirada"):
+            self.assertNotIn(legacy_label, html_invite)
+
+        resp_role = self.client.get(
+            reverse(
+                "companies:member_role_new",
+                kwargs={
+                    "company_id": self.company.pk,
+                    "membership_id": self.member_membership.pk,
+                },
+            )
         )
+        self.assertEqual(resp_role.status_code, 200)
+        role_choices = [
+            choice[0] for choice in resp_role.context["form"].fields["role"].choices
+        ]
+        self.assertNotIn("issuance", role_choices)
+        self.assertNotIn("auditor", role_choices)
+        self.assertNotIn("withdrawal_authorizer", role_choices)
+        self.assertNotIn("withdrawal_completer", role_choices)
+        self.assertNotIn("issuance", MembershipRole.Role.values)
+        self.assertNotIn("auditor", MembershipRole.Role.values)
+        self.assertNotIn("withdrawal_authorizer", MembershipRole.Role.values)
+        self.assertNotIn("withdrawal_completer", MembershipRole.Role.values)
+
+
+class WorkspaceModelAndConstraintsTests(TestCase):
+    """Verify workspace_type schema, DB constraints, and founder role invariants."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.owner_a = User.objects.create_user(
+            username="personal-owner-a",
+            email="owner-a@example.com",
+            password="secure-password-123",
+        )
+        cls.owner_b = User.objects.create_user(
+            username="personal-owner-b",
+            email="owner-b@example.com",
+            password="secure-password-123",
+        )
+
+    def test_company_defaults_to_business_workspace_type(self) -> None:
+        company = Company(legal_name="Empresa Padrão Ltda", cnpj="11.222.333/0001-81")
+        company.full_clean()
+        company.save()
+
+        self.assertEqual(company.workspace_type, Company.WorkspaceType.COMPANY)
+        self.assertIsNone(company.personal_owner)
+        self.assertEqual(company.cnpj, "11222333000181")
+        self.assertEqual(str(company), "Empresa Padrão Ltda (11222333000181)")
+
+    def test_multiple_personal_workspaces_allow_null_cnpj_without_collision(self) -> None:
+        personal_a = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Conta Pessoal",
+        )
+        personal_a.full_clean()
+        personal_a.save()
+
+        personal_b = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_b,
+            legal_name="Conta Pessoal B",
+            cnpj="",
+        )
+        personal_b.full_clean()
+        personal_b.save()
+
+        self.assertIsNone(personal_a.cnpj)
+        self.assertIsNone(personal_b.cnpj)
+        self.assertEqual(str(personal_a), "Conta Pessoal")
+        self.assertEqual(str(personal_b), "Conta Pessoal B")
+
+    def test_personal_owner_one_to_one_prevents_second_personal_workspace(self) -> None:
+        Company.objects.create(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Conta Pessoal",
+        )
+        duplicate_personal = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Segunda Conta Pessoal",
+        )
+        with self.assertRaises(ValidationError):
+            duplicate_personal.full_clean()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            duplicate_personal.save()
+
+    def test_personal_workspace_rejects_cnpj_and_requires_personal_owner(self) -> None:
+        with_cnpj = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Conta Pessoal",
+            cnpj="11222333000181",
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            with_cnpj.full_clean()
+        self.assertIn("cnpj", ctx.exception.message_dict)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            with_cnpj.save()
+
+        missing_owner = Company(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            legal_name="Conta Sem Dono",
+        )
+        with self.assertRaises(ValidationError) as ctx_owner:
+            missing_owner.full_clean()
+        self.assertIn("personal_owner", ctx_owner.exception.message_dict)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            missing_owner.save()
+
+    def test_business_workspace_enforces_valid_unique_cnpj_and_no_personal_owner(self) -> None:
+        Company.objects.create(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            legal_name="Empresa Matriz",
+            cnpj="11222333000181",
+        )
+
+        duplicate_cnpj = Company(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            legal_name="Empresa Duplicada",
+            cnpj="11222333000181",
+        )
+        with self.assertRaises(ValidationError):
+            duplicate_cnpj.full_clean()
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            duplicate_cnpj.save()
+
+        missing_cnpj = Company(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            legal_name="Empresa Sem CNPJ",
+        )
+        with self.assertRaises(ValidationError) as ctx:
+            missing_cnpj.full_clean()
+        self.assertIn("cnpj", ctx.exception.message_dict)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            missing_cnpj.save()
+
+        with_personal_owner = Company(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            personal_owner=self.owner_a,
+            legal_name="Empresa Com Dono Pessoal",
+            cnpj="11444777000161",
+        )
+        with self.assertRaises(ValidationError) as ctx_owner:
+            with_personal_owner.full_clean()
+        self.assertIn("personal_owner", ctx_owner.exception.message_dict)
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            with_personal_owner.save()
+
+    def test_company_form_still_requires_valid_cnpj_even_though_model_is_nullable(self) -> None:
+        form = CompanyForm(
+            {
+                "legal_name": "Empresa Form Sem CNPJ",
+                "trade_name": "Sem CNPJ",
+                "cnpj": "",
+            }
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("cnpj", form.errors)
+
+    def test_founder_admin_role_allows_null_granted_by_while_non_admin_and_self_grant_reject(self) -> None:
+        personal = Company.objects.create(
+            workspace_type=Company.WorkspaceType.PERSONAL,
+            personal_owner=self.owner_a,
+            legal_name="Conta Pessoal",
+        )
+        membership = CompanyMembership.objects.create(
+            company=personal,
+            user=self.owner_a,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
+
+        # Founder / Personal bootstrap ADMINISTRATOR role allows granted_by=None
+        founder_role = MembershipRole.objects.create(
+            membership=membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            granted_by=None,
+        )
+        self.assertIsNone(founder_role.granted_by)
+
+        # Non-admin role cannot omit granted_by
+        with self.assertRaises(ValidationError) as ctx_non_admin:
+            MembershipRole(
+                membership=membership,
+                role=MembershipRole.Role.RECEIVING,
+                granted_by=None,
+            ).full_clean()
+        self.assertIn("granted_by", ctx_non_admin.exception.message_dict)
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            MembershipRole.objects.bulk_create(
+                [
+                    MembershipRole(
+                        membership=membership,
+                        role=MembershipRole.Role.REGISTRATION,
+                        granted_by=None,
+                    )
+                ]
+            )
+
+        # Self-grant with explicit granted_by == membership.user remains blocked
+        with self.assertRaises(ValidationError) as ctx_self:
+            MembershipRole(
+                membership=membership,
+                role=MembershipRole.Role.RECEIVING,
+                granted_by=self.owner_a,
+            ).full_clean()
+        self.assertIn("granted_by", ctx_self.exception.message_dict)
+
+
+class WorkspaceServiceAndGuardrailsTests(TestCase):
+    """Verify workspace creation/upgrade services and Personal Account guardrails."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.founder = User.objects.create_user(
+            username="workspace-founder",
+            email="founder@example.com",
+            password="secure-password-123",
+        )
+        cls.second_user = User.objects.create_user(
+            username="workspace-second",
+            email="second@example.com",
+            password="secure-password-123",
+        )
+        cls.inactive_user = User.objects.create_user(
+            username="workspace-inactive",
+            email="inactive@example.com",
+            password="secure-password-123",
+            is_active=False,
+        )
+
+    def test_create_personal_workspace_provisions_founder_and_is_idempotent(self) -> None:
+        company, membership = create_personal_workspace(user=self.founder)
+
+        self.assertEqual(company.workspace_type, Company.WorkspaceType.PERSONAL)
+        self.assertEqual(company.personal_owner, self.founder)
+        self.assertIsNone(company.cnpj)
+        self.assertEqual(company.legal_name, "Conta Pessoal")
+        self.assertTrue(company.active)
+
+        self.assertEqual(
+            membership.visibility_scope,
+            CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
+        self.assertTrue(membership.can_manage_producers)
+        self.assertTrue(membership.can_manage_orders)
+        self.assertTrue(membership.can_manage_cprs)
+        self.assertTrue(membership.can_manage_contracts)
+        self.assertTrue(membership.can_receive_grains)
+
+        admin_role = MembershipRole.objects.get(
+            membership=membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            active=True,
+        )
+        self.assertIsNone(admin_role.granted_by)
+        self.assertTrue(
+            AccessChange.objects.filter(
+                company=company,
+                membership=membership,
+                action=AccessChange.Action.MEMBERSHIP_GRANTED,
+            ).exists()
+        )
+        self.assertTrue(
+            AccessChange.objects.filter(
+                company=company,
+                membership=membership,
+                action=AccessChange.Action.ROLE_GRANTED,
+            ).exists()
+        )
+
+        # Idempotent guard: never creates a second Personal Account for the same user
+        company_again, membership_again = create_personal_workspace(user=self.founder)
+        self.assertEqual(company_again.pk, company.pk)
+        self.assertEqual(membership_again.pk, membership.pk)
+        self.assertEqual(Company.objects.filter(personal_owner=self.founder).count(), 1)
+
+        with self.assertRaises(ValidationError):
+            create_personal_workspace(user=self.inactive_user)
+
+    def test_create_business_workspace_validates_cnpj_and_provisions_founder(self) -> None:
+        business, membership = create_business_workspace(
+            user=self.founder,
+            legal_name="  Agro Horizonte Ltda  ",
+            trade_name=" Agro Horizonte ",
+            cnpj="11.222.333/0001-81",
+        )
+
+        self.assertEqual(business.workspace_type, Company.WorkspaceType.COMPANY)
+        self.assertIsNone(business.personal_owner)
+        self.assertEqual(business.legal_name, "Agro Horizonte Ltda")
+        self.assertEqual(business.trade_name, "Agro Horizonte")
+        self.assertEqual(business.cnpj, "11222333000181")
+        self.assertEqual(membership.user, self.founder)
+        self.assertTrue(
+            MembershipRole.objects.filter(
+                membership=membership,
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+                granted_by=None,
+            ).exists()
+        )
+
+        # Duplicate CNPJ rejected cleanly
+        with self.assertRaises(ValidationError) as ctx_dup:
+            create_business_workspace(
+                user=self.second_user,
+                legal_name="Duplicada Ltda",
+                cnpj="11.222.333/0001-81",
+            )
+        self.assertIn("cnpj", ctx_dup.exception.message_dict)
+
+        # Invalid CNPJ rejected cleanly
+        with self.assertRaises(ValidationError) as ctx_invalid:
+            create_business_workspace(
+                user=self.second_user,
+                legal_name="Invalida Ltda",
+                cnpj="11.222.333/0001-80",
+            )
+        self.assertIn("cnpj", ctx_invalid.exception.message_dict)
+
+    def test_personal_workspace_guardrails_block_invites_memberships_and_units(self) -> None:
+        personal, membership = create_personal_workspace(user=self.founder)
+
+        # Secondary / foreign memberships rejected at model Clean and service layers
+        with self.assertRaises(ValidationError) as ctx_model:
+            CompanyMembership(
+                company=personal,
+                user=self.second_user,
+            ).full_clean()
+        self.assertIn("user", ctx_model.exception.message_dict)
+
+        with self.assertRaises(ValidationError):
+            add_company_membership(
+                company=personal,
+                user=self.second_user,
+                actor=self.founder,
+            )
+
+        # Invitation service, model, form, and views reject Personal Accounts
+        with self.assertRaises(ValidationError):
+            create_and_send_company_invitation(
+                company=personal,
+                email="convidado@example.com",
+                actor=self.founder,
+                site_base_url="https://example.com/",
+                visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+                module_permissions={"can_manage_producers": True},
+            )
+
+        with self.assertRaises(ValidationError):
+            CompanyInvitation(
+                company=personal,
+                email="convidado@example.com",
+                invited_by=self.founder,
+                token_digest="a" * 64,
+                expires_at=timezone.now() + timedelta(days=7),
+            ).full_clean()
+
+        invite_form = CompanyInvitationForm(
+            {
+                "email": "convidado@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_manage_producers": True,
+            },
+            company=personal,
+            actor=self.founder,
+        )
+        self.assertFalse(invite_form.is_valid())
+        self.assertEqual(CompanyInvitation.objects.filter(company=personal).count(), 0)
+
+        # Unit model, registration service, and views reject Personal Accounts
+        with self.assertRaises(ValidationError):
+            Unit(
+                company=personal,
+                name="Filial Pessoal",
+                cnpj="11222333000181",
+            ).full_clean()
+
+        with self.assertRaises(ValidationError):
+            save_unit_registration(
+                Unit(company=personal),
+                {
+                    "name": "Filial Pessoal",
+                    "cnpj": "11.222.333/0001-81",
+                    "state_registration": "123456",
+                    "postal_code": "76801-000",
+                    "state": "RO",
+                    "municipality": "Porto Velho",
+                    "street_address": "Rua das Flores",
+                    "address_number": "10",
+                },
+            )
+
+        self.client.force_login(self.founder)
+        member_new_url = reverse(
+            "companies:member_new", kwargs={"company_id": personal.pk}
+        )
+        self.assertEqual(self.client.get(member_new_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                member_new_url,
+                {
+                    "email": "convidado@example.com",
+                    "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                },
+            ).status_code,
+            403,
+        )
+
+        unit_new_url = reverse(
+            "companies:unit_new", kwargs={"company_id": personal.pk}
+        )
+        self.assertEqual(self.client.get(unit_new_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                unit_new_url,
+                {"name": "Filial Bloqueada", "cnpj": "11.222.333/0001-81"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(Unit.objects.filter(company=personal).count(), 0)
+
+    def test_migrate_to_business_workspace_promotes_atomically_and_unlocks_features(self) -> None:
+        create_business_workspace(
+            user=self.second_user,
+            legal_name="Empresa Existente Ltda",
+            cnpj="11.444.777/0001-61",
+        )
+        personal, membership = create_personal_workspace(user=self.founder)
+        original_company_id = personal.pk
+
+        # Invalid or conflicting CNPJ fails and leaves Personal Account intact
+        with self.assertRaises(ValidationError) as ctx_dup:
+            migrate_to_business_workspace(
+                membership=membership,
+                legal_name="Conflitante Ltda",
+                cnpj="11.444.777/0001-61",
+            )
+        self.assertIn("cnpj", ctx_dup.exception.message_dict)
+        personal.refresh_from_db()
+        self.assertEqual(personal.workspace_type, Company.WorkspaceType.PERSONAL)
+        self.assertEqual(personal.personal_owner, self.founder)
+        self.assertIsNone(personal.cnpj)
+
+        # Successful atomic upgrade preserves PK and membership, clears personal_owner, unlocks invites & units
+        upgraded = migrate_to_business_workspace(
+            membership=membership,
+            legal_name="Soja Independência Agro Ltda",
+            trade_name="Soja Independência",
+            cnpj="11.222.333/0001-81",
+        )
+
+        self.assertEqual(upgraded.pk, original_company_id)
+        self.assertEqual(upgraded.workspace_type, Company.WorkspaceType.COMPANY)
+        self.assertIsNone(upgraded.personal_owner)
+        self.assertEqual(upgraded.legal_name, "Soja Independência Agro Ltda")
+        self.assertEqual(upgraded.trade_name, "Soja Independência")
+        self.assertEqual(upgraded.cnpj, "11222333000181")
+
+        migration_log = AccessChange.objects.get(
+            company=upgraded,
+            action=AccessChange.Action.WORKSPACE_MIGRATED,
+        )
+        self.assertEqual(migration_log.actor, self.founder)
+        self.assertEqual(migration_log.previous_value["workspace_type"], Company.WorkspaceType.PERSONAL)
+        self.assertEqual(migration_log.new_value["workspace_type"], Company.WorkspaceType.COMPANY)
+
+        # Now invites and unit creation succeed on the same Company ID
+        invitation = create_and_send_company_invitation(
+            company=upgraded,
+            email="equipe@example.com",
+            actor=self.founder,
+            site_base_url="https://example.com/",
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            module_permissions={"can_manage_producers": True},
+        )
+        self.assertEqual(invitation.company_id, original_company_id)
+
+        self.client.force_login(self.founder)
+        self.assertEqual(
+            self.client.get(
+                reverse("companies:member_new", kwargs={"company_id": upgraded.pk})
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("companies:unit_new", kwargs={"company_id": upgraded.pk})
+            ).status_code,
+            200,
+        )
+        unit = save_unit_registration(
+            Unit(company=upgraded),
+            {
+                "name": "Matriz",
+                "cnpj": "11.222.333/0001-81",
+                "state_registration": "123456789",
+                "postal_code": "76801-000",
+                "state": "RO",
+                "municipality": "Porto Velho",
+                "street_address": "Rua das Flores",
+                "address_number": "10",
+            },
+        )
+        self.assertEqual(unit.company_id, original_company_id)
+
+        # Second migration attempt fails cleanly
+        with self.assertRaises(ValidationError):
+            migrate_to_business_workspace(
+                membership=membership,
+                legal_name="Outra Ltda",
+                cnpj="22.333.444/0001-12",
+            )
+
+        # Corporate non-founder self-grant guard remains enforced after upgrade
+        membership.refresh_from_db()
+        with self.assertRaises(PermissionDenied):
+            require_role_grant_access(self.founder, membership)
+
+    def test_migrate_to_business_workspace_requires_active_admin_and_owner_actor(self) -> None:
+        personal, membership = create_personal_workspace(user=self.founder)
+
+        # Mismatched actor gets PermissionDenied (403)
+        with self.assertRaises(PermissionDenied):
+            migrate_to_business_workspace(
+                membership=membership,
+                legal_name="Invasor Ltda",
+                cnpj="11.222.333/0001-81",
+                actor=self.second_user,
+            )
+
+        # Revoking admin role makes upgrade raise PermissionDenied (403)
+        admin_role = MembershipRole.objects.get(
+            membership=membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            active=True,
+        )
+        admin_role.active = False
+        admin_role.save()
 
         with self.assertRaises(PermissionDenied):
-            require_withdrawal_completion_access(
-                self.receiving_user, self.company.pk, self.unit.pk
+            migrate_to_business_workspace(
+                membership=membership,
+                legal_name="Sem Admin Ltda",
+                cnpj="11.222.333/0001-81",
             )
-        with self.assertRaises(PermissionDenied):
-            require_withdrawal_authorization_access(
-                self.issuance_user, self.company.pk, self.unit.pk
-            )
+
+        personal.refresh_from_db()
+        self.assertEqual(personal.workspace_type, Company.WorkspaceType.PERSONAL)
+
+
+class BusinessWorkspaceUiAndIsolationTests(TestCase):
+    """Verify UI create/upgrade flows, switcher badges, nav visibility, and 3-workspace isolation."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.external_admin = User.objects.create_user(
+            username="external-admin",
+            email="ext-admin@example.com",
+            password="Str0ng-External-Pass!1",
+        )
+        cls.external_company, _ = create_business_workspace(
+            user=cls.external_admin,
+            legal_name="Cooperativa Externa S.A.",
+            trade_name="Cooperativa Externa",
+            cnpj="27.865.757/0001-02",
+        )
+
+    def _create_workspace_records(self, *, company: Company, actor: User, tag: str) -> dict[str, object]:
+        from decimal import Decimal
+        from django.contrib.gis.geos import MultiPolygon, Polygon
+
+        from barter.models import (
+            BarterOrder,
+            CPR,
+            Currency,
+            TradingCompany,
+            TradingContract,
+            TradingWarehouse,
+        )
+        from geomonitoring.models import FarmProperty, FieldPlot
+        from participants.models import Participant
+
+        producer = Participant.objects.create(
+            company=company,
+            created_by=actor,
+            name=f"Produtor {tag}",
+            document="52998224725",
+            person_type=Participant.PersonType.INDIVIDUAL,
+        )
+        farm = FarmProperty.objects.create(
+            company=company,
+            participant=producer,
+            created_by=actor,
+            name=f"Fazenda {tag}",
+            municipality="Sorriso",
+            state_uf="MT",
+        )
+        plot = FieldPlot.objects.create(
+            farm_property=farm,
+            created_by=actor,
+            name=f"Talhao {tag}",
+            geom=MultiPolygon(
+                Polygon(
+                    (
+                        (-55.50, -11.80),
+                        (-55.49, -11.80),
+                        (-55.49, -11.81),
+                        (-55.50, -11.81),
+                        (-55.50, -11.80),
+                    )
+                )
+            ),
+        )
+        order = BarterOrder.objects.create(
+            company=company,
+            created_by=actor,
+            participant=producer,
+            order_number=f"PED-{tag}",
+            crop_year="2026/2027",
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            currency=Currency.BRL,
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=6000,
+            package_value=Decimal("12000.00"),
+            due_date=timezone.localdate() + timedelta(days=90),
+        )
+        cpr = CPR.objects.create(
+            company=company,
+            created_by=actor,
+            participant=producer,
+            issuer_name=producer.name,
+            issuer_document="52998224725",
+            cpr_number=f"CPR-{tag}",
+            modality=CPR.Modality.PHYSICAL,
+            commodity="Soja",
+            crop_year="2026/2027",
+            initial_kg=6000,
+            currency=Currency.BRL,
+            issue_date=timezone.localdate(),
+            due_date=timezone.localdate() + timedelta(days=90),
+        )
+        trading = TradingCompany.objects.create(
+            company=company,
+            created_by=actor,
+            name=f"Trading {tag}",
+            cnpj="11222333000181",
+        )
+        warehouse = TradingWarehouse.objects.create(
+            company=company,
+            created_by=actor,
+            trading_company=trading,
+            name=f"Armazem {tag}",
+            city="Sorriso",
+            state="MT",
+            branch_cnpj="11222333000181",
+            state_registration="123456789",
+            address="BR-163",
+        )
+        contract = TradingContract.objects.create(
+            company=company,
+            created_by=actor,
+            participant=producer,
+            trading_company=trading,
+            warehouse=warehouse,
+            trading_name=trading.name,
+            trading_cnpj=trading.cnpj,
+            contract_number=f"CTR-{tag}",
+            delivery_location=warehouse.display_location,
+            crop_year="2026/2027",
+            total_contract_kg=6000,
+            assigned_to_revenda_kg=6000,
+            freight_mode=TradingContract.FreightMode.CIF,
+            currency=Currency.BRL,
+            pricing_type=TradingContract.PricingType.FIXED,
+            price_per_bag=Decimal("130.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+        )
+        return {
+            "producer": producer,
+            "farm": farm,
+            "plot": plot,
+            "order": order,
+            "cpr": cpr,
+            "contract": contract,
+        }
+
+    def test_create_business_account_from_ui_preserves_personal_account_and_badges(self) -> None:
+        from accounts.services.signup import register_independent_account
+
+        user, personal_company, _ = register_independent_account(
+            full_name="Marina Consultora",
+            email="marina@example.com",
+            username="marina_agro",
+            password="Str0ng-Marina-Pass!9",
+        )
+        self.client.force_login(user)
+
+        dash_personal = self.client.get(
+            reverse("dashboard:home", kwargs={"company_id": personal_company.pk})
+        )
+        self.assertEqual(dash_personal.status_code, 200)
+        self.assertContains(dash_personal, "CONTA PESSOAL")
+        self.assertContains(dash_personal, "Marina Consultora")
+        self.assertContains(dash_personal, "Pessoal")
+        self.assertContains(dash_personal, "Criar conta empresarial")
+        self.assertNotContains(dash_personal, "Conta Pessoal")
+        self.assertNotContains(dash_personal, reverse("companies:unit_list", kwargs={"company_id": personal_company.pk}))
+        self.assertNotContains(dash_personal, reverse("companies:member_list", kwargs={"company_id": personal_company.pk}))
+
+        # Create a separate Business Account via UI (+ Criar conta empresarial)
+        create_url = reverse("companies:create")
+        self.assertEqual(self.client.get(create_url).status_code, 200)
+
+        post_resp = self.client.post(
+            create_url,
+            {
+                "legal_name": "Marina Consultoria Agro Ltda",
+                "trade_name": "Marina Agro",
+                "cnpj": "11.222.333/0001-81",
+            },
+        )
+        business_company = Company.objects.get(cnpj="11222333000181")
+        self.assertRedirects(
+            post_resp,
+            reverse("dashboard:home", kwargs={"company_id": business_company.pk}),
+        )
+
+        # Personal Account stays intact alongside the Business Account
+        personal_company.refresh_from_db()
+        self.assertEqual(personal_company.workspace_type, Company.WorkspaceType.PERSONAL)
+        self.assertEqual(personal_company.personal_owner, user)
+        self.assertIsNone(personal_company.cnpj)
+
+        # Business dashboard shows Empresarial badge and team/unit navigation
+        dash_business = self.client.get(
+            reverse("dashboard:home", kwargs={"company_id": business_company.pk})
+        )
+        self.assertContains(dash_business, "CONTA EMPRESARIAL")
+        self.assertContains(dash_business, "Empresarial")
+        self.assertContains(dash_business, reverse("companies:unit_list", kwargs={"company_id": business_company.pk}))
+        self.assertContains(dash_business, reverse("companies:member_list", kwargs={"company_id": business_company.pk}))
+
+        # Switching context updates session cleanly, and company chooser shows badges without 'CNPJ None'
+        self.client.get(reverse("companies:select", kwargs={"company_id": personal_company.pk}))
+        self.assertEqual(self.client.session["active_company_id"], personal_company.pk)
+
+        session = self.client.session
+        session.pop("active_company_id", None)
+        session.save()
+        chooser_resp = self.client.get(reverse("companies:list"))
+        self.assertEqual(chooser_resp.status_code, 200)
+        self.assertContains(chooser_resp, "Marina Consultora")
+        self.assertContains(chooser_resp, "Pessoal")
+        self.assertContains(chooser_resp, "Empresarial")
+        self.assertNotContains(chooser_resp, "CNPJ None")
+        self.assertContains(chooser_resp, "Criar conta empresarial")
+
+    def test_migrate_personal_to_business_ui_preserves_records_and_blocks_non_admin(self) -> None:
+        from accounts.services.signup import register_independent_account
+
+        user, personal_company, membership = register_independent_account(
+            full_name="Lucas Produtor",
+            email="lucas@example.com",
+            username="lucas_prod",
+            password="Str0ng-Lucas-Pass!9",
+        )
+        records = self._create_workspace_records(
+            company=personal_company,
+            actor=user,
+            tag="MIG-01",
+        )
+        self.client.force_login(user)
+
+        detail_url = reverse("companies:detail", kwargs={"company_id": personal_company.pk})
+        edit_url = reverse("companies:edit", kwargs={"company_id": personal_company.pk})
+        migrate_url = reverse(
+            "companies:migrate_to_business",
+            kwargs={"company_id": personal_company.pk},
+        )
+        detail_resp = self.client.get(detail_url)
+        self.assertContains(detail_resp, "Lucas Produtor")
+        self.assertContains(detail_resp, "lucas@example.com")
+        self.assertContains(detail_resp, "lucas_prod")
+        self.assertContains(detail_resp, reverse("accounts:profile"))
+        self.assertContains(detail_resp, "Editar perfil")
+        self.assertContains(detail_resp, "Migrar para Conta Empresarial")
+        self.assertNotContains(detail_resp, "Nome da conta")
+        self.assertNotContains(detail_resp, "Nome de exibição")
+        self.assertRedirects(self.client.get(edit_url), reverse("accounts:profile"))
+        self.assertRedirects(self.client.post(edit_url, {"legal_name": "X"}), reverse("accounts:profile"))
+        self.assertContains(
+            self.client.get(reverse("companies:unit_list", kwargs={"company_id": personal_company.pk})),
+            "Migrar para Conta Empresarial",
+        )
+        self.assertContains(
+            self.client.get(reverse("companies:member_list", kwargs={"company_id": personal_company.pk})),
+            "Migrar para Conta Empresarial",
+        )
+
+        # Reject conflicting corporate CNPJ cleanly without partial upgrade
+        conflict_resp = self.client.post(
+            migrate_url,
+            {
+                "legal_name": "Conflito Ltda",
+                "trade_name": "Conflito",
+                "cnpj": "27.865.757/0001-02",
+            },
+        )
+        self.assertEqual(conflict_resp.status_code, 200)
+        self.assertIn("cnpj", conflict_resp.context["form"].errors)
+        personal_company.refresh_from_db()
+        self.assertEqual(personal_company.workspace_type, Company.WorkspaceType.PERSONAL)
+
+        # Valid upgrade promotes workspace, preserves all records, and unlocks invites/units
+        ok_resp = self.client.post(
+            migrate_url,
+            {
+                "legal_name": "Fazendas Lucas S.A.",
+                "trade_name": "Fazendas Lucas",
+                "cnpj": "11.444.777/0001-61",
+            },
+        )
+        self.assertRedirects(ok_resp, detail_url)
+
+        personal_company.refresh_from_db()
+        self.assertEqual(personal_company.workspace_type, Company.WorkspaceType.COMPANY)
+        self.assertIsNone(personal_company.personal_owner)
+        self.assertEqual(personal_company.cnpj, "11444777000161")
+
+        # All previously created records remain linked to the promoted workspace
+        for obj in records.values():
+            obj.refresh_from_db()
+        self.assertEqual(records["producer"].company_id, personal_company.pk)
+        self.assertEqual(records["farm"].company_id, personal_company.pk)
+        self.assertEqual(records["order"].company_id, personal_company.pk)
+        self.assertEqual(records["cpr"].company_id, personal_company.pk)
+        self.assertEqual(records["contract"].company_id, personal_company.pk)
+
+        # Team invites & units are now unlocked
+        self.assertEqual(
+            self.client.get(reverse("companies:member_new", kwargs={"company_id": personal_company.pk})).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse("companies:unit_new", kwargs={"company_id": personal_company.pk})).status_code,
+            200,
+        )
+
+        # Non-admin user gets 403 on migrate endpoint
+        other_user, other_personal, other_membership = register_independent_account(
+            full_name="Outro Usuario",
+            email="outro@example.com",
+            username="outro_user",
+            password="Str0ng-Outro-Pass!9",
+        )
+        MembershipRole.objects.filter(
+            membership=other_membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            active=True,
+        ).update(active=False)
+        self.client.force_login(other_user)
+        other_migrate_url = reverse(
+            "companies:migrate_to_business",
+            kwargs={"company_id": other_personal.pk},
+        )
+        self.assertEqual(self.client.get(other_migrate_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                other_migrate_url,
+                {"legal_name": "Sem Admin", "cnpj": "11.222.333/0001-81"},
+            ).status_code,
+            403,
+        )
+
+    def test_three_workspace_isolation_personal_owned_business_and_invited_external(self) -> None:
+        from accounts.services.signup import register_independent_account
+
+        # 1) User registers independently -> receives Personal Account
+        user, personal_company, _ = register_independent_account(
+            full_name="Helena Trader",
+            email="helena@example.com",
+            username="helena_trader",
+            password="Str0ng-Helena-Pass!9",
+        )
+
+        # 2) External admin invites Helena to external_company and she accepts via invitation flow
+        mail.outbox.clear()
+        create_and_send_company_invitation(
+            company=self.external_company,
+            email="helena@example.com",
+            actor=self.external_admin,
+            site_base_url="https://example.com/",
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            module_permissions={
+                "can_manage_producers": True,
+                "can_manage_orders": True,
+                "can_manage_cprs": True,
+                "can_manage_contracts": True,
+            },
+        )
+        invite_link = next(
+            line.split(": ", 1)[1]
+            for line in mail.outbox[0].body.splitlines()
+            if "/companies/invitations/" in line
+        )
+        invite_token = invite_link.rstrip("/").rsplit("/", 1)[-1]
+
+        self.client.force_login(user)
+        accept_resp = self.client.post(
+            reverse("companies:invitation_accept", kwargs={"token": invite_token})
+        )
+        self.assertRedirects(
+            accept_resp,
+            reverse("dashboard:home", kwargs={"company_id": self.external_company.pk}),
+        )
+
+        # 3) Helena also creates her own Business Account via UI
+        self.client.post(
+            reverse("companies:create"),
+            {
+                "legal_name": "Helena Mesa Agro Ltda",
+                "trade_name": "Helena Agro",
+                "cnpj": "11.222.333/0001-81",
+            },
+        )
+        owned_business = Company.objects.get(cnpj="11222333000181")
+
+        # Seed distinct records inside each of the 3 workspaces
+        self._create_workspace_records(company=personal_company, actor=user, tag="PERS")
+        self._create_workspace_records(company=owned_business, actor=user, tag="OWN")
+        self._create_workspace_records(
+            company=self.external_company,
+            actor=self.external_admin,
+            tag="EXT",
+        )
+
+        workspaces = (
+            (personal_company, "PERS", ("OWN", "EXT")),
+            (owned_business, "OWN", ("PERS", "EXT")),
+            (self.external_company, "EXT", ("PERS", "OWN")),
+        )
+        for company, own_tag, forbidden_tags in workspaces:
+            self.client.get(reverse("companies:select", kwargs={"company_id": company.pk}))
+            for url_name in (
+                "participants:list",
+                "geomonitoring:erp_dashboard",
+                "barter:orders_list",
+                "barter:cprs_list",
+                "barter:contracts_list",
+            ):
+                resp = self.client.get(
+                    reverse(url_name, kwargs={"company_id": company.pk})
+                )
+                self.assertEqual(resp.status_code, 200)
+                html = resp.content.decode()
+                self.assertIn(own_tag, html)
+                for forbidden in forbidden_tags:
+                    self.assertNotIn(forbidden, html)
+
+
+

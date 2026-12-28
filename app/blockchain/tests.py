@@ -20,7 +20,6 @@ from companies.models import (
     CompanyMembership,
     Unit,
     UnitAccess,
-    UnitWalletPermission,
 )
 from companies.services.access_history import (
     deactivate_membership,
@@ -219,24 +218,6 @@ class BlockchainHistoryTests(TestCase):
         self.assertFalse(record.is_confirmed)
         with self.assertRaises(ValidationError):
             confirm_transaction(record, 11, "0x" + "c" * 64)
-
-    def test_pending_unit_permission_is_not_effective(self) -> None:
-        """A wallet permission becomes effective only with a confirmed hash."""
-
-        permission = UnitWalletPermission.objects.create(
-            unit=self.unit,
-            wallet="0x3333333333333333333333333333333333333333",
-            permission_mask=1,
-        )
-        self.assertFalse(permission.is_effective)
-
-        permission.sync_status = UnitWalletPermission.SyncStatus.CONFIRMED
-        with self.assertRaises(ValidationError):
-            permission.save()
-
-        permission.transaction = "0x" + "f" * 64
-        permission.save()
-        self.assertTrue(permission.is_effective)
 
     def test_reorged_confirmation_is_not_complete(self) -> None:
         """A later reorganization removes the completed status from the UI."""

@@ -1,4 +1,5 @@
 from typing import Any, NoReturn
+from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -85,22 +86,47 @@ class ImmutableHistoryModel(TimestampedModel):
 
 
 class Company(TimestampedModel):
-    """A SaaS customer company, isolated from other companies.
+    """A SaaS customer workspace, isolated from other workspaces.
 
-    The CNPJ is stored in canonical form: 14 alphanumeric characters without
-    punctuation. Full validation runs through ``full_clean()``, which Django
-    forms and the Django Admin call before saving.
+    Workspaces exist as either a single-owner Personal Account (``PERSONAL``,
+    with ``cnpj=None``) or a multi-user Business Account (``COMPANY``, with a
+    canonical 14-character CNPJ). Full validation runs through ``full_clean()``,
+    which Django forms and the Django Admin call before saving.
     """
 
+    class WorkspaceType(models.TextChoices):
+        """Distinguishes individual self-service workspaces from corporate accounts."""
+
+        PERSONAL = "personal", _("Conta Pessoal")
+        COMPANY = "company", _("Conta Empresarial")
+
+    # Distinguishes single-owner personal accounts from corporate accounts.
+    workspace_type = models.CharField(
+        "Tipo de conta",
+        max_length=16,
+        choices=WorkspaceType.choices,
+        default=WorkspaceType.COMPANY,
+    )
+    # Guarantees at most one active Personal Account per user at DB level.
+    personal_owner = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="personal_workspace",
+        verbose_name="Titular da conta pessoal",
+    )
     # Registered legal name used in official and contractual records.
     legal_name = models.CharField("Razão social", max_length=200)
     # Optional public-facing name used in the SaaS interface.
     trade_name = models.CharField("Nome fantasia", max_length=200, blank=True)
-    # Unique business identifier. Input punctuation is removed before storage.
+    # Unique corporate identifier (normalized 14 chars). Always NULL for PERSONAL workspaces.
     cnpj = models.CharField(
         "CNPJ",
         max_length=18,
-        unique=True,
+        null=True,
+        blank=True,
+        default=None,
         help_text="Pode ser informado com ou sem pontuação; será armazenado normalizado.",
     )
     # Disabled companies keep their records but cannot operate in the SaaS.
@@ -110,10 +136,57 @@ class Company(TimestampedModel):
         ordering = ["legal_name"]
         verbose_name = "empresa"
         verbose_name_plural = "empresas"
+        constraints = [
+            # Conditional uniqueness lets multiple PERSONAL accounts keep cnpj=NULL
+            # while still enforcing global uniqueness across non-empty corporate CNPJs.
+            models.UniqueConstraint(
+                fields=("cnpj",),
+                condition=Q(cnpj__isnull=False) & ~Q(cnpj=""),
+                name="uniq_company_non_empty_cnpj",
+            ),
+            # Enforces the workspace identity invariant even on direct save()/bulk calls:
+            # PERSONAL owns personal_owner with cnpj=NULL; COMPANY owns non-empty cnpj without personal_owner.
+            models.CheckConstraint(
+                condition=(
+                    Q(
+                        workspace_type="personal",
+                        personal_owner__isnull=False,
+                        cnpj__isnull=True,
+                    )
+                    | (
+                        Q(
+                            workspace_type="company",
+                            personal_owner__isnull=True,
+                            cnpj__isnull=False,
+                        )
+                        & ~Q(cnpj="")
+                    )
+                ),
+                name="company_workspace_identity_valid",
+            ),
+        ]
 
     def clean(self) -> None:
-        """Normalize the CNPJ and validate its format and check digits."""
+        """Validate workspace identity rules and normalize corporate CNPJs."""
         super().clean()
+        if self.workspace_type == self.WorkspaceType.PERSONAL:
+            normalized = normalize_cnpj(self.cnpj or "")
+            # Reject arbitrary/fake strings passed to a Personal Account instead of silently dropping them.
+            if normalized:
+                raise ValidationError(
+                    {"cnpj": "Contas pessoais não devem possuir CNPJ."}
+                )
+            self.cnpj = None
+            if not self.personal_owner_id:
+                raise ValidationError(
+                    {"personal_owner": "Uma conta pessoal precisa de um usuário titular."}
+                )
+            return
+
+        if self.personal_owner_id is not None:
+            raise ValidationError(
+                {"personal_owner": "Contas empresariais não podem possuir titular de conta pessoal."}
+            )
         self.cnpj = normalize_cnpj(self.cnpj or "")
         if len(self.cnpj) != 14 or not is_valid_cnpj(self.cnpj):
             raise ValidationError({"cnpj": "Informe um CNPJ válido com 14 caracteres."})
@@ -124,16 +197,30 @@ class Company(TimestampedModel):
         Code that does not use a ModelForm or the Django Admin should call
         ``full_clean()`` before ``save()`` to run full validation.
         """
-        self.cnpj = normalize_cnpj(self.cnpj or "")
+        if self.workspace_type == self.WorkspaceType.PERSONAL:
+            if self.cnpj is not None:
+                normalized = normalize_cnpj(self.cnpj)
+                self.cnpj = normalized or None
+        else:
+            self.cnpj = normalize_cnpj(self.cnpj or "")
         return super().save(*args, **kwargs)
 
     def __str__(self) -> str:
         name = self.trade_name or self.legal_name
+        if self.workspace_type == self.WorkspaceType.PERSONAL or not self.cnpj:
+            return name
         return f"{name} ({self.cnpj})"
 
 
 class CompanyMembership(TimestampedModel):
     """Connect a Django user to one company without sharing company scope."""
+
+    class VisibilityScope(models.TextChoices):
+        """Controls which records inside the company a member can view."""
+
+        ALL_UNITS = "all_units", _("Tudo da empresa")
+        SELECTED_UNITS = "selected_units", _("Só das unidades marcadas")
+        OWN_RECORDS = "own_records", _("Só o que ela mesma cadastrar")
 
     # Company that owns this membership and all records accessed through it.
     company = models.ForeignKey(
@@ -149,6 +236,34 @@ class CompanyMembership(TimestampedModel):
         related_name="company_memberships",
         verbose_name="Usuário",
     )
+    # Visibility scope inside the company (all units, assigned units, or own records).
+    visibility_scope = models.CharField(
+        "Visibilidade na empresa",
+        max_length=24,
+        choices=VisibilityScope.choices,
+        default=VisibilityScope.SELECTED_UNITS,
+    )
+    # Simplified module permissions configured directly per member.
+    can_manage_producers = models.BooleanField(
+        "Cadastrar e editar produtores",
+        default=False,
+    )
+    can_manage_orders = models.BooleanField(
+        "Fazer pedidos",
+        default=False,
+    )
+    can_manage_cprs = models.BooleanField(
+        "Fazer CPR",
+        default=False,
+    )
+    can_manage_contracts = models.BooleanField(
+        "Fazer contratos com trading",
+        default=False,
+    )
+    can_receive_grains = models.BooleanField(
+        "Receber grãos no armazém (NF-e e romaneio)",
+        default=False,
+    )
     # Deactivation removes application access without deleting the audit trail.
     active = models.BooleanField("Ativo", default=True)
 
@@ -163,6 +278,23 @@ class CompanyMembership(TimestampedModel):
             ),
         ]
 
+    def clean(self) -> None:
+        """Prevent secondary or non-owner memberships inside Personal Accounts."""
+        super().clean()
+        if (
+            self.company_id
+            and self.company.workspace_type == Company.WorkspaceType.PERSONAL
+            and self.user_id != self.company.personal_owner_id
+        ):
+            raise ValidationError(
+                {
+                    "user": (
+                        "Contas pessoais permitem apenas o usuário titular. "
+                        "Migre para Conta Empresarial para adicionar membros."
+                    )
+                }
+            )
+
     def __str__(self):
         return f"{self.user} — {self.company}"
 
@@ -173,18 +305,9 @@ class MembershipRole(TimestampedModel):
     class Role(models.TextChoices):
         # Company-level administrator who manages staff and configuration.
         ADMINISTRATOR = "administrator", _("Administrator")
-        # User who prepares participant and CPR records.
+        # Legacy operational roles retained for backwards migration compatibility.
         REGISTRATION = "registration", _("Registration operator")
-        # User who receives and confirms physical loads.
         RECEIVING = "receiving", _("Receiving operator")
-        # User who creates issuance batches and sends issuance operations.
-        ISSUANCE = "issuance", _("Issuance operator")
-        # User who records stock audits and cannot operate inventory flows.
-        AUDITOR = "auditor", _("Auditor")
-        # User who authorizes SJC withdrawal requests for a unit.
-        WITHDRAWAL_AUTHORIZER = "withdrawal_authorizer", _("Withdrawal authorizer")
-        # User who completes withdrawals and burns SJC for a unit.
-        WITHDRAWAL_COMPLETER = "withdrawal_completer", _("Withdrawal completer")
 
     # Membership to which this role belongs.
     membership = models.ForeignKey(
@@ -200,11 +323,15 @@ class MembershipRole(TimestampedModel):
     active = models.BooleanField("Ativa", default=True)
     
     # User who granted or last re-granted this role.
+    # Nullable strictly for self-provisioned founder / Personal Account bootstrap;
+    # team-member role grants continue requiring an explicit actor (and non-self grantor).
     granted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
         related_name="granted_membership_roles",
         verbose_name="Concedida por",
+        null=True,
+        blank=True,
     )
     
     # Time at which an inactive role was revoked; null while active.
@@ -220,11 +347,20 @@ class MembershipRole(TimestampedModel):
                 condition=Q(active=True),
                 name="uniq_active_membership_role",
             ),
+            # Only founder administrator bootstrap may omit granted_by.
+            models.CheckConstraint(
+                condition=Q(granted_by__isnull=False) | Q(role="administrator"),
+                name="membership_role_null_grantor_admin_only",
+            ),
         ]
 
     def clean(self) -> None:
-        """Keep the active flag and revocation timestamp consistent."""
+        """Keep the active flag, founder grantor invariant, and revocation timestamp consistent."""
         super().clean()
+        if self.granted_by_id is None and self.role != self.Role.ADMINISTRATOR:
+            raise ValidationError(
+                {"granted_by": "Somente o papel inicial de administrador pode ser criado sem concedente."}
+            )
         if self.membership_id and self.granted_by_id:
             if self.membership.user_id == self.granted_by_id:
                 raise ValidationError(
@@ -293,8 +429,8 @@ class Unit(TimestampedModel):
     # Human-readable name shown in the SaaS.
     name = models.CharField("Nome", max_length=200)
 
-    # Company-scoped code used by operators and integrations.
-    code = models.CharField("Código", max_length=64)
+    # Legacy internal identifier; auto-generated from CNPJ when omitted by the form.
+    code = models.CharField("Código", max_length=64, blank=True)
 
     # Structured location fields support both urban addresses and rural references.
     postal_code = models.CharField("CEP", max_length=8, blank=True)
@@ -349,6 +485,9 @@ class Unit(TimestampedModel):
     # Inactive units remain queryable but cannot receive new operations.
     active = models.BooleanField("Ativa", default=True)
 
+    # Distinguishes commercial branch offices from units with own grain storage.
+    is_warehouse = models.BooleanField("Possui armazém próprio", default=False)
+
     # Unit ID returned by the on-chain unit registry after confirmation.
     chain_unit_id = models.PositiveBigIntegerField(
         "ID da unidade na rede",
@@ -393,11 +532,28 @@ class Unit(TimestampedModel):
             ),
         ]
 
+    def _resolved_internal_code(self) -> str:
+        """Preserve an explicit code or derive an internal unique value from CNPJ."""
+        explicit = (self.code or "").strip().upper()
+        if explicit:
+            return explicit
+        if self.cnpj:
+            return f"U-{self.cnpj}"
+        return f"U-{uuid4().hex[:12].upper()}"
+
     def clean(self) -> None:
-        """Normalize unit identifiers and validate the address coordinates."""
+        """Normalize unit identifiers, enforce corporate workspace, and validate coordinates."""
         super().clean()
-        self.code = (self.code or "").strip().upper()
+        if (
+            self.company_id
+            and self.company.workspace_type == Company.WorkspaceType.PERSONAL
+        ):
+            raise ValidationError(
+                "Contas pessoais não permitem cadastrar unidades ou armazéns. "
+                "Migre para Conta Empresarial para continuar."
+            )
         self.cnpj = normalize_cnpj(self.cnpj or "")
+        self.code = self._resolved_internal_code()
         self.postal_code = "".join(
             character
             for character in (self.postal_code or "")
@@ -422,9 +578,6 @@ class Unit(TimestampedModel):
                 }
             )
 
-        if not self.code:
-            raise ValidationError({"code": "Informe o código da unidade."})
-
         if not is_valid_cnpj(self.cnpj):
             raise ValidationError({"cnpj": "Informe um CNPJ válido."})
 
@@ -436,8 +589,8 @@ class Unit(TimestampedModel):
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         """Keep identifiers normalized for direct saves as well."""
-        self.code = (self.code or "").strip().upper()
         self.cnpj = normalize_cnpj(self.cnpj or "")
+        self.code = self._resolved_internal_code()
         self.postal_code = "".join(
             character
             for character in (self.postal_code or "")
@@ -465,8 +618,17 @@ class Unit(TimestampedModel):
             return self.postal_code
         return f"{self.postal_code[:5]}-{self.postal_code[5:]}"
 
+    @property
+    def formatted_address(self) -> str:
+        """Return a readable unit address without repeating the unit name."""
+        street_part = ", ".join(p for p in (self.street_address, self.address_number) if p)
+        place_part = " — ".join(p for p in (street_part, self.neighborhood) if p)
+        city_uf = "/".join(p for p in (self.municipality, self.state) if p)
+        cep_part = f"CEP {self.formatted_postal_code}" if self.postal_code else ""
+        return " · ".join(p for p in (place_part, city_uf, cep_part) if p)
+
     def __str__(self) -> str:
-        return f"{self.name} ({self.code})"
+        return self.name
 
 
 class UnitAccess(TimestampedModel):
@@ -585,6 +747,36 @@ class CompanyInvitation(TimestampedModel):
     )
     revoked_at = models.DateTimeField("Revogado em", null=True, blank=True)
     expired_at = models.DateTimeField("Expirado em", null=True, blank=True)
+    visibility_scope = models.CharField(
+        "Visibilidade na empresa",
+        max_length=24,
+        choices=CompanyMembership.VisibilityScope.choices,
+        default=CompanyMembership.VisibilityScope.SELECTED_UNITS,
+    )
+    is_admin = models.BooleanField(
+        "Também administra a empresa, unidades e equipe",
+        default=False,
+    )
+    can_manage_producers = models.BooleanField(
+        "Cadastrar e editar produtores",
+        default=False,
+    )
+    can_manage_orders = models.BooleanField(
+        "Fazer pedidos",
+        default=False,
+    )
+    can_manage_cprs = models.BooleanField(
+        "Fazer CPR",
+        default=False,
+    )
+    can_manage_contracts = models.BooleanField(
+        "Fazer contratos com trading",
+        default=False,
+    )
+    can_receive_grains = models.BooleanField(
+        "Receber grãos no armazém (NF-e e romaneio)",
+        default=False,
+    )
 
     class Meta:
         ordering = ["-created_at"]
@@ -608,6 +800,14 @@ class CompanyInvitation(TimestampedModel):
         """Normalize the recipient and keep lifecycle timestamps consistent."""
 
         super().clean()
+        if (
+            self.company_id
+            and self.company.workspace_type == Company.WorkspaceType.PERSONAL
+        ):
+            raise ValidationError(
+                "Contas pessoais não permitem convites de equipe. "
+                "Migre para Conta Empresarial para adicionar membros."
+            )
         self.email = (self.email or "").strip().casefold()
         self.token_digest = (self.token_digest or "").strip().lower()
         if len(self.token_digest) != 64 or any(
@@ -665,6 +865,7 @@ class CompanyInvitationUnitAccess(TimestampedModel):
         related_name="invitation_accesses",
         verbose_name="Unidade",
     )
+    can_view = models.BooleanField("Pode visualizar", default=True)
     can_receive = models.BooleanField("Pode registrar recebimentos", default=False)
     can_issue = models.BooleanField("Pode criar emissões", default=False)
     can_audit = models.BooleanField("Pode registrar auditorias", default=False)
@@ -682,7 +883,8 @@ class CompanyInvitationUnitAccess(TimestampedModel):
             ),
             models.CheckConstraint(
                 condition=(
-                    Q(can_receive=True)
+                    Q(can_view=True)
+                    | Q(can_receive=True)
                     | Q(can_issue=True)
                     | Q(can_audit=True)
                     | Q(can_authorize_withdrawal=True)
@@ -704,6 +906,7 @@ class CompanyInvitationUnitAccess(TimestampedModel):
             if self._state.adding and not self.unit.active:
                 raise ValidationError({"unit": "Não é possível convidar acesso a uma unidade inativa."})
         if not any((
+            self.can_view,
             self.can_receive,
             self.can_issue,
             self.can_audit,
@@ -758,113 +961,6 @@ class CompanyInvitationRole(TimestampedModel):
         return f"{self.invitation.email} — {self.get_role_display()}"
 
 
-class UnitWalletPermission(TimestampedModel):
-    """Track the latest unit permission mask synchronized with the blockchain."""
-
-    class SyncStatus(models.TextChoices):
-        # Permission change is prepared locally and has not been confirmed.
-        PENDING = "pending", _("Pending")
-        # Permission transaction was confirmed on the configured network.
-        CONFIRMED = "confirmed", _("Confirmed")
-        # Permission transaction was rejected or reverted.
-        FAILED = "failed", _("Failed")
-        # Permission was revoked while retaining the previous audit record.
-        REVOKED = "revoked", _("Revoked")
-
-    # Unit whose on-chain permission mask is being tracked.
-    unit = models.ForeignKey(
-        Unit,
-        on_delete=models.PROTECT,
-        related_name="wallet_permissions",
-        verbose_name="Unidade",
-    )
-    
-    # The company member associated with this wallet; older rows may not have one.
-    membership = models.ForeignKey(
-        CompanyMembership,
-        on_delete=models.PROTECT,
-        related_name="unit_wallet_permissions",
-        verbose_name="Pessoa autorizada",
-        null=True,
-        blank=True,
-    )
-    
-    # Public EVM address; private keys are never stored in this model.
-    wallet = models.CharField("Carteira", max_length=42)
-    
-    # Complete uint256 mask sent to the contract, stored as an exact decimal value.
-    permission_mask = models.DecimalField(
-        "Máscara de permissão",
-        max_digits=78,
-        decimal_places=0,
-        default=0,
-    )
-    
-    # Latest configuration transaction hash, when a transaction exists.
-    transaction = models.CharField("Transação", max_length=66, blank=True)
-    
-    # Local synchronization state; pending values are not treated as effective.
-    sync_status = models.CharField(
-        "Status da sincronização",
-        max_length=16,
-        choices=SyncStatus.choices,
-        default=SyncStatus.PENDING,
-    )
-
-    class Meta:
-        ordering = ["unit", "wallet"]
-        verbose_name = "permissão de carteira na unidade"
-        verbose_name_plural = "permissões de carteiras nas unidades"
-        constraints = [
-            models.UniqueConstraint(
-                fields=("unit", "wallet"),
-                name="uniq_unit_wallet_permission",
-            ),
-        ]
-
-    @property
-    def is_effective(self) -> bool:
-        """Return whether the permission is confirmed on the blockchain."""
-
-        return self.sync_status == self.SyncStatus.CONFIRMED and bool(self.transaction)
-
-    def clean(self) -> None:
-        """Normalize and validate public blockchain references."""
-        super().clean()
-        self.wallet = normalize_wallet_address(self.wallet)
-        self.transaction = normalize_transaction_hash(self.transaction)
-        if not is_valid_wallet_address(self.wallet):
-            raise ValidationError({"wallet": "Informe um endereço EVM válido."})
-        if self.transaction and not is_valid_transaction_hash(self.transaction):
-            raise ValidationError({"transaction": "Informe um hash de transação válido."})
-        if self.permission_mask < 0:
-            raise ValidationError({"permission_mask": "A máscara não pode ser negativa."})
-        if self.permission_mask >= 2**256:
-            raise ValidationError({"permission_mask": "A máscara deve caber em uint256."})
-        if self.membership_id and self.unit_id:
-            if self.membership.company_id != self.unit.company_id:
-                raise ValidationError(
-                    {"membership": "A pessoa e a unidade devem pertencer à mesma empresa."}
-                )
-        if self.sync_status in {
-            self.SyncStatus.CONFIRMED,
-            self.SyncStatus.REVOKED,
-        } and not self.transaction:
-            raise ValidationError(
-                {"transaction": "A permissão só pode ser efetiva após uma transação."}
-            )
-
-    def save(self, *args: Any, **kwargs: Any) -> None:
-        """Keep public blockchain references normalized for direct saves."""
-        self.wallet = normalize_wallet_address(self.wallet)
-        self.transaction = normalize_transaction_hash(self.transaction)
-        self.full_clean()
-        return super().save(*args, **kwargs)
-
-    def __str__(self) -> str:
-        return f"{self.unit} — {self.wallet}"
-
-
 class AccessChange(ImmutableHistoryModel):
     """Immutable-style audit record for SaaS and wallet access changes."""
 
@@ -881,6 +977,8 @@ class AccessChange(ImmutableHistoryModel):
         UNIT_ACCESS_UPDATED = "unit_access_updated", _("Unit access updated")
         # An on-chain wallet permission mask changed or was synchronized.
         WALLET_PERMISSION_UPDATED = "wallet_permission_updated", _("Wallet permission updated")
+        # A Personal Account workspace was upgraded to a Business Account.
+        WORKSPACE_MIGRATED = "workspace_migrated", _("Workspace migrated to business")
 
     # Company scope used to prevent cross-company audit records.
     company = models.ForeignKey(

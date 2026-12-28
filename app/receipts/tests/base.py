@@ -20,7 +20,7 @@ from companies.models import (
     Unit,
     UnitAccess,
 )
-from participants.models import Participant, ParticipantTerms
+from participants.models import Participant
 from receipts.models import Receipt
 from receipts.services.receipt_creation import save_complete_receipt
 
@@ -81,6 +81,7 @@ class ReceiptServiceTestCase(TestCase):
             name="Test receiving unit",
             code="TEST-UNIT",
             cnpj="11444777000404",
+            is_warehouse=True,
             chain_unit_id=1,
             registration_hash="0x" + "44" * 32,
         )
@@ -109,7 +110,7 @@ class ReceiptServiceTestCase(TestCase):
         wallet_address: str,
         company: Company | None = None,
     ) -> Participant:
-        """Create a participant with one locally confirmed terms version."""
+        """Create a participant belonging to the active or given company."""
 
         owner = company or self.company
         participant = Participant.objects.create(
@@ -118,14 +119,8 @@ class ReceiptServiceTestCase(TestCase):
             wallet_address=wallet_address,
             created_by=self.operator,
         )
-        terms_content = f"Confirmed terms for {name}."
-        ParticipantTerms.objects.create(
-            participant=participant,
-            version=1,
-            content=terms_content,
-            terms_hash=Web3.to_hex(Web3.keccak(text=terms_content)).lower(),
-            status=ParticipantTerms.Status.CONFIRMED,
-        )
+        if owner == self.company:
+            participant.units.add(self.unit)
         return participant
 
     def complete_receipt_kwargs(self, **overrides: object) -> dict[str, object]:

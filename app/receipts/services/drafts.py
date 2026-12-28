@@ -8,15 +8,19 @@ from datetime import datetime
 from decimal import Decimal
 
 from django.contrib.auth.models import AbstractBaseUser
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import UploadedFile
 from django.db import transaction
 from django.utils import timezone
 from django.utils.translation import gettext as _
 from web3 import Web3
 
+from companies.rules.permissions import (
+    can_membership_see_participant,
+    can_membership_see_record,
+)
 from companies.rules.role_access import require_receiving_access
-from participants.models import Participant, ParticipantTerms
+from participants.models import Participant
 
 from .document_storage import (
     ReceiptDocumentPayload,
@@ -229,24 +233,24 @@ def save_receipt_draft(
                 company_id,
                 data.unit_id,
             )
-            if not unit.chain_unit_id:
+            if not unit.is_warehouse:
                 raise ValidationError(
-                    {"unit": "Registre a unidade na blockchain antes de criar recebimentos."}
+                    {"unit": "Selecione uma unidade configurada como armazém próprio."}
                 )
 
             participant = (
                 Participant.objects.filter(
                     pk=data.participant_id,
                     company_id=company_id,
-                    terms_versions__status=ParticipantTerms.Status.CONFIRMED,
                 )
-                .distinct()
                 .first()
             )
             if participant is None:
                 raise ValidationError(
-                    {"participant": "Selecione um participante da empresa com cadastro confirmado."}
+                    {"participant": "Selecione um participante pertencente a esta empresa."}
                 )
+            if not can_membership_see_participant(_membership, participant):
+                raise PermissionDenied("Você não tem acesso ao participante informado.")
 
             if receipt_id is None:
                 receipt = Receipt(
@@ -266,6 +270,8 @@ def save_receipt_draft(
                 if receipt is None or receipt.status != Receipt.Status.DRAFT:
                     raise ValidationError("O rascunho não existe ou já saiu dessa etapa.")
                 require_receiving_access(user, company_id, receipt.unit_id)
+                if not can_membership_see_record(_membership, receipt):
+                    raise PermissionDenied("Você não tem permissão para alterar este rascunho.")
                 if ReceiptBlockchainOperation.objects.filter(receipt=receipt).exists():
                     raise ValidationError("Um recebimento com operação blockchain não pode ser alterado.")
                 receipt.participant = participant

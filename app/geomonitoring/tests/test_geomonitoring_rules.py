@@ -67,6 +67,7 @@ class GeomonitoringRulesTests(TestCase):
         cls.reg_membership = CompanyMembership.objects.create(
             company=cls.company_a,
             user=cls.company_registration,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
         )
         MembershipRole.objects.create(
             membership=cls.reg_membership,
@@ -77,10 +78,11 @@ class GeomonitoringRulesTests(TestCase):
         cls.auditor_membership = CompanyMembership.objects.create(
             company=cls.company_a,
             user=cls.company_auditor,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
         )
         MembershipRole.objects.create(
             membership=cls.auditor_membership,
-            role=MembershipRole.Role.AUDITOR,
+            role=MembershipRole.Role.RECEIVING,
             granted_by=cls.company_admin,
         )
 
@@ -216,13 +218,19 @@ class GeomonitoringRulesTests(TestCase):
         reg_ctx = require_farm_access(self.company_registration, self.erp_farm_a, manage=True)
         self.assertTrue(reg_ctx.can_manage)
 
-        # Auditor can inspect company farms/plots, but cannot manage/mutate them
-        auditor_read_ctx = require_farm_access(self.company_auditor, self.erp_farm_a, manage=False)
-        self.assertFalse(auditor_read_ctx.can_manage)
-        self.assertTrue(can_access_plot(self.company_auditor, self.erp_plot_a, manage=False))
-        self.assertFalse(can_access_plot(self.company_auditor, self.erp_plot_a, manage=True))
+        # Geomonitoring is free for all active company members within their visibility scope
+        member_ctx = require_farm_access(self.company_auditor, self.erp_farm_a, manage=True)
+        self.assertTrue(member_ctx.can_manage)
+        self.assertTrue(can_access_plot(self.company_auditor, self.erp_plot_a, manage=True))
+
+        # Creator-only member cannot view or manage another user's farm/plot
+        self.auditor_membership.visibility_scope = CompanyMembership.VisibilityScope.OWN_RECORDS
+        self.auditor_membership.save(update_fields=["visibility_scope"])
+        self.assertFalse(can_access_plot(self.company_auditor, self.erp_plot_a, manage=False))
         with self.assertRaises(PermissionDenied):
             require_plot_access(self.company_auditor, self.erp_plot_a, manage=True)
+        self.auditor_membership.visibility_scope = CompanyMembership.VisibilityScope.ALL_UNITS
+        self.auditor_membership.save(update_fields=["visibility_scope"])
 
     def test_revoked_role_inactive_membership_and_non_member_isolation(self) -> None:
         # Non-member receives 404 to hide tenant existence
@@ -230,12 +238,11 @@ class GeomonitoringRulesTests(TestCase):
             require_company_monitoring_access(self.company_b_admin, self.company_a.pk)
         self.assertFalse(can_access_farm(self.company_b_admin, self.erp_farm_a))
 
-        # Revoked registration role loses manage permission immediately
+        # Even without legacy roles, an active company member keeps geomonitoring access
         role = self.reg_membership.roles.get(role=MembershipRole.Role.REGISTRATION)
         role.active = False
         role.save(update_fields=["active"])
-        with self.assertRaises(PermissionDenied):
-            require_farm_access(self.company_registration, self.erp_farm_a, manage=True)
+        self.assertTrue(can_access_farm(self.company_registration, self.erp_farm_a, manage=True))
 
         # Deactivated membership loses even read access (404)
         self.auditor_membership.active = False

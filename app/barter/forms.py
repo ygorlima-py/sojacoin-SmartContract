@@ -14,7 +14,10 @@ from barter.models import (
     KG_PER_BAG,
     CPR,
     BarterOrder,
+    BarterOrderInvoice,
+    CPRDocument,
     Currency,
+    ThirdPartyCreditor,
     TradingCompany,
     TradingContract,
     TradingContractAllocation,
@@ -22,10 +25,19 @@ from barter.models import (
     TradingSettlement,
     TradingWarehouse,
 )
-from companies.models import Company, Unit
-from utils.identifiers import is_valid_cnpj, normalize_cnpj
+from barter.services.cpr import resolve_order_cpr_defaults
+from companies.models import Company, CompanyMembership, Unit
+from companies.rules.permissions import (
+    effective_visibility_scope,
+    get_accessible_units,
+    resolve_unit_for_membership,
+    visible_participants_for_membership,
+    visible_queryset_for_membership,
+)
 from geomonitoring.models import FarmProperty
+from geomonitoring.rules import visible_farms_for_user
 from participants.models import Participant
+from utils.identifiers import is_valid_cnpj, is_valid_cpf_or_cnpj, normalize_cnpj
 
 INPUT_CLASS = (
     "w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm "
@@ -65,6 +77,7 @@ def _apply_tailwind_widgets(form: forms.BaseForm) -> None:
 ALLOWED_ORDER_DOC_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
 ALLOWED_DELIVERY_DOC_EXTS = ALLOWED_ORDER_DOC_EXTS | {".xlsx", ".xls", ".csv"}
 ALLOWED_NFE_DOC_EXTS = {".pdf", ".xml"}
+ALLOWED_CPR_DOC_EXTS = {".pdf"}
 
 
 def _validate_upload_extension(doc, allowed_exts: set[str], error_message: str):
@@ -118,6 +131,63 @@ def get_crop_year_choices(current_value: str = "") -> list[tuple[str, str]]:
     return choices
 
 
+def _configure_branch_unit_field(
+    form: forms.ModelForm,
+    *,
+    company: Company,
+    membership: CompanyMembership | None,
+) -> None:
+    """Scope the owning branch `unit` field according to the member's visibility."""
+
+    form.membership = membership
+    unit_field = form.fields["unit"]
+    if membership is None:
+        unit_qs = Unit.objects.filter(company=company, active=True).order_by("name", "pk")
+        if form.instance.pk and form.instance.unit_id:
+            unit_qs = Unit.objects.filter(
+                Q(company=company, active=True) | Q(pk=form.instance.unit_id)
+            ).order_by("name", "pk")
+        unit_field.queryset = unit_qs
+        unit_field.required = False
+        unit_field.empty_label = _("Matriz / Geral (todas as filiais)")
+        return
+
+    scope = effective_visibility_scope(membership)
+    if scope == CompanyMembership.VisibilityScope.ALL_UNITS:
+        unit_qs = Unit.objects.filter(company=company, active=True).order_by("name", "pk")
+        if form.instance.pk and form.instance.unit_id:
+            unit_qs = Unit.objects.filter(
+                Q(company=company, active=True) | Q(pk=form.instance.unit_id)
+            ).order_by("name", "pk")
+        unit_field.queryset = unit_qs
+        unit_field.required = False
+        unit_field.empty_label = _("Matriz / Geral (todas as filiais)")
+        return
+
+    accessible_units = get_accessible_units(membership, active_only=True)
+    unit_list = list(accessible_units)
+    unit_field.queryset = accessible_units
+    unit_field.required = bool(unit_list)
+    unit_field.empty_label = _("Selecione a filial")
+    if not form.is_bound and not form.instance.pk and len(unit_list) == 1:
+        form.initial.setdefault("unit", unit_list[0].pk)
+
+
+def _resolve_branch_unit_in_clean(form: forms.ModelForm, cleaned_data: dict) -> None:
+    """Validate and auto-resolve the owning branch `unit` in form clean."""
+
+    membership = getattr(form, "membership", None)
+    if membership is None:
+        return
+    try:
+        resolved = resolve_unit_for_membership(membership, cleaned_data.get("unit"))
+    except ValidationError as exc:
+        form.add_error("unit", exc.messages[0])
+        return
+    cleaned_data["unit"] = resolved
+    form.instance.unit = resolved
+
+
 class BarterOrderForm(forms.ModelForm):
     """Create a company-scoped BarterOrder with bag-based auto-calculation."""
 
@@ -135,6 +205,7 @@ class BarterOrderForm(forms.ModelForm):
         model = BarterOrder
         fields = (
             "order_number",
+            "unit",
             "participant",
             "farm_property",
             "crop_year",
@@ -164,10 +235,17 @@ class BarterOrderForm(forms.ModelForm):
             ),
         }
 
-    def __init__(self, *args, company: Company, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        company: Company,
+        membership: CompanyMembership | None = None,
+        **kwargs,
+    ) -> None:
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
+        _configure_branch_unit_field(self, company=company, membership=membership)
         if self.instance.pk and self.instance.locked_kg:
             self.initial.setdefault(
                 "locked_bags",
@@ -175,18 +253,32 @@ class BarterOrderForm(forms.ModelForm):
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 ),
             )
-        self.fields["participant"].queryset = Participant.objects.filter(
-            company=company
-        ).order_by("name")
+
+        if membership is not None:
+            self.fields["participant"].queryset = visible_participants_for_membership(
+                membership
+            ).order_by("name")
+            self.fields["farm_property"].queryset = visible_farms_for_user(
+                membership.user, company=company
+            ).order_by("name")
+        else:
+            self.fields["participant"].queryset = Participant.objects.filter(
+                company=company
+            ).order_by("name")
+            self.fields["farm_property"].queryset = FarmProperty.objects.filter(
+                company=company
+            ).order_by("name")
         self.fields["participant"].label_from_instance = lambda obj: obj.name
-        self.fields["farm_property"].queryset = FarmProperty.objects.filter(
-            company=company
-        ).order_by("name")
         self.fields["farm_property"].required = False
         self.fields["farm_property"].label_from_instance = lambda farm: farm.name
-        self.fields["delivery_unit"].queryset = Unit.objects.filter(
-            company=company
-        ).order_by("name")
+        order_unit_filter = Q(active=True, is_warehouse=True)
+        if self.instance.pk and self.instance.delivery_unit_id:
+            order_unit_filter |= Q(pk=self.instance.delivery_unit_id)
+        self.fields["delivery_unit"].queryset = (
+            Unit.objects.filter(company=company)
+            .filter(order_unit_filter)
+            .order_by("name")
+        )
         self.fields["delivery_unit"].required = False
         self.fields["crop_year"] = forms.ChoiceField(
             label=_("Safra"),
@@ -223,6 +315,7 @@ class BarterOrderForm(forms.ModelForm):
 
     def clean(self) -> dict:
         cleaned_data = super().clean()
+        _resolve_branch_unit_in_clean(self, cleaned_data)
         bags = cleaned_data.get("locked_bags")
         price = cleaned_data.get("locked_price_per_bag")
         if bags and price:
@@ -239,6 +332,82 @@ class BarterOrderForm(forms.ModelForm):
                     Decimal("0.01"), rounding=ROUND_HALF_UP
                 )
         return cleaned_data
+
+
+class BarterOrderInvoiceForm(forms.ModelForm):
+    """Attach an input NF-e invoice (metadata + optional PDF, image, or XML) to a BarterOrder."""
+
+    class Meta:
+        model = BarterOrderInvoice
+        fields = (
+            "invoice_number",
+            "issued_at",
+            "access_key",
+            "invoice_value",
+            "document",
+            "notes",
+        )
+        widgets = {
+            "invoice_number": forms.TextInput(attrs={"placeholder": "Ex.: 12345"}),
+            "issued_at": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "access_key": forms.TextInput(
+                attrs={
+                    "placeholder": "44 dígitos numéricos (opcional)",
+                    "inputmode": "numeric",
+                    "maxlength": "44",
+                }
+            ),
+            "invoice_value": forms.NumberInput(
+                attrs={"step": "0.01", "min": "0.01", "placeholder": "Opcional · Ex.: 120000.00"}
+            ),
+            "document": forms.FileInput(
+                attrs={"accept": ".pdf,.jpg,.jpeg,.png,.webp,.xml,application/pdf,image/*,text/xml,application/xml"}
+            ),
+            "notes": forms.TextInput(
+                attrs={
+                    "placeholder": "Ex.: Sementes / Defensivos / Fertilizantes (opcional)",
+                    "maxlength": "300",
+                }
+            ),
+        }
+
+    def __init__(
+        self, *args, barter_order: BarterOrder, created_by: Any = None, **kwargs
+    ) -> None:
+        self.barter_order = barter_order
+        super().__init__(*args, **kwargs)
+        self.instance.barter_order = barter_order
+        if created_by is not None:
+            self.instance.created_by = created_by
+        if not self.instance.pk and not self.is_bound:
+            self.initial.setdefault("issued_at", timezone.localdate())
+        _apply_tailwind_widgets(self)
+
+    def clean_access_key(self) -> str:
+        digits = "".join(ch for ch in (self.cleaned_data.get("access_key") or "") if ch.isdigit())
+        if not digits:
+            return ""
+        if len(digits) != 44:
+            raise ValidationError(
+                _("A chave de acesso da NF-e deve ter exatamente 44 dígitos.")
+            )
+        qs = BarterOrderInvoice.objects.filter(
+            barter_order=self.barter_order, access_key=digits
+        )
+        if self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError(
+                _("Esta chave de acesso NF-e já foi cadastrada neste pedido.")
+            )
+        return digits
+
+    def clean_document(self):
+        return _validate_upload_extension(
+            self.cleaned_data.get("document"),
+            ALLOWED_ORDER_DOC_EXTS | {".xml"},
+            _("Envie a nota fiscal em PDF, imagem (JPG, PNG, WEBP) ou XML."),
+        )
 
 
 class TradingContractForm(forms.ModelForm):
@@ -422,6 +591,7 @@ class TradingContractForm(forms.ModelForm):
     class Meta:
         model = TradingContract
         fields = (
+            "unit",
             "contract_holder",
             "participant",
             "origin_farms",
@@ -450,9 +620,9 @@ class TradingContractForm(forms.ModelForm):
             "assignment_document",
         )
         widgets = {
-            "delivery_start_date": forms.DateInput(attrs={"type": "date"}),
-            "delivery_end_date": forms.DateInput(attrs={"type": "date"}),
-            "fixing_deadline": forms.DateInput(attrs={"type": "date"}),
+            "delivery_start_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "delivery_end_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "fixing_deadline": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
             "pricing_formula_notes": forms.Textarea(
                 attrs={
                     "rows": 2,
@@ -462,10 +632,17 @@ class TradingContractForm(forms.ModelForm):
             "withholding_notes": forms.Textarea(attrs={"rows": 2}),
         }
 
-    def __init__(self, *args, company: Company, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        company: Company,
+        membership: CompanyMembership | None = None,
+        **kwargs,
+    ) -> None:
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
+        _configure_branch_unit_field(self, company=company, membership=membership)
         current_year = timezone.localdate().year
         self.fields["formula_cbot_year"].choices = [("", "Ano...")] + [
             (str(y), str(y)) for y in range(current_year, current_year + 5)
@@ -499,15 +676,29 @@ class TradingContractForm(forms.ModelForm):
             label=_("Safra"),
             choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
         )
-        self.fields["participant"].queryset = Participant.objects.filter(
-            company=company
-        ).order_by("name")
+
+        if membership is not None:
+            self.fields["participant"].queryset = visible_participants_for_membership(
+                membership
+            ).order_by("name")
+            self.fields["origin_farms"].queryset = (
+                visible_farms_for_user(membership.user, company=company)
+                .select_related("participant")
+                .order_by("name")
+            )
+        else:
+            self.fields["participant"].queryset = Participant.objects.filter(
+                company=company
+            ).order_by("name")
+            self.fields["origin_farms"].queryset = (
+                FarmProperty.objects.filter(company=company)
+                .select_related("participant")
+                .order_by("name")
+            )
         self.fields["participant"].label_from_instance = lambda obj: obj.name
-        self.fields["origin_farms"].queryset = (
-            FarmProperty.objects.filter(company=company)
-            .select_related("participant")
-            .order_by("name")
-        )
+        if self.instance.pk and not self.is_bound:
+            self.initial["total_contract_kg"] = self.instance.total_contract_bags
+            self.initial["assigned_to_revenda_kg"] = self.instance.assigned_to_revenda_bags
         if self.instance.pk and self.instance.ptax_rule:
             preset_ptax_values = {val for val, _ in self.PTAX_RULE_CHOICES if val != "other"}
             if self.instance.ptax_rule in preset_ptax_values:
@@ -535,6 +726,7 @@ class TradingContractForm(forms.ModelForm):
 
     def clean(self) -> dict:
         cleaned_data = super().clean()
+        _resolve_branch_unit_in_clean(self, cleaned_data)
         trading_company = cleaned_data.get("trading_company")
         warehouse = cleaned_data.get("warehouse")
         if trading_company is not None:
@@ -587,6 +779,28 @@ class TradingContractForm(forms.ModelForm):
             if not cleaned_data.get("assignment_type"):
                 cleaned_data["assignment_type"] = (
                     TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER
+                )
+
+        if self.instance.pk:
+            assigned_kg = cleaned_data.get("assigned_to_revenda_kg")
+            allocated_total = (
+                self.instance.allocations.aggregate(total=Sum("allocated_kg"))[
+                    "total"
+                ]
+                or 0
+            )
+            min_allowed_kg = max(
+                allocated_total,
+                self.instance.delivered_physical_kg,
+                self.instance.settled_financial_kg,
+            )
+            if assigned_kg is not None and assigned_kg < min_allowed_kg:
+                self.add_error(
+                    "assigned_to_revenda_kg",
+                    _(
+                        "O volume cedido à revenda não pode ser menor que o volume já alocado, entregue ou liquidado (%(min_kg)s kg)."
+                    )
+                    % {"min_kg": min_allowed_kg},
                 )
         pricing_type = cleaned_data.get("pricing_type")
         currency = cleaned_data.get("currency")
@@ -731,7 +945,13 @@ class TradingContractAllocationForm(forms.ModelForm):
         model = TradingContractAllocation
         fields = ("barter_order", "allocated_kg")
 
-    def __init__(self, *args, trading_contract: TradingContract, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        trading_contract: TradingContract,
+        membership: CompanyMembership | None = None,
+        **kwargs,
+    ) -> None:
         self.trading_contract = trading_contract
         super().__init__(*args, **kwargs)
         self.instance.trading_contract = trading_contract
@@ -740,22 +960,62 @@ class TradingContractAllocationForm(forms.ModelForm):
             BarterOrder.objects.filter(
                 company_id=trading_contract.company_id,
                 delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+                delivered_physical_kg=0,
+                settled_financial_kg=0,
             )
+            .exclude(
+                status__in=(
+                    BarterOrder.Status.CANCELED,
+                    BarterOrder.Status.PARTIAL_DELIVERY,
+                    BarterOrder.Status.SETTLED,
+                )
+            )
+            .exclude(trading_allocations__trading_contract=trading_contract)
             .select_related("participant", "farm_property")
-            .exclude(status=BarterOrder.Status.CANCELED)
             .order_by("due_date", "order_number")
         )
+        if membership is not None:
+            orders_qs = visible_queryset_for_membership(orders_qs, membership)
         if trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER:
             orders_qs = orders_qs.filter(participant_id=trading_contract.participant_id)
+
+        orders_list = list(orders_qs)
+        allocated_by_order = dict(
+            TradingContractAllocation.objects.filter(barter_order__in=orders_list)
+            .exclude(trading_contract__status=TradingContract.Status.CANCELED)
+            .values_list("barter_order_id")
+            .annotate(total=Sum("allocated_kg"))
+        )
+        eligible_ids = [
+            o.pk
+            for o in orders_list
+            if (o.locked_kg - (allocated_by_order.get(o.pk, 0) or 0)) > 0
+        ]
+        orders_qs = orders_qs.filter(pk__in=eligible_ids)
+        eligible_orders = [o for o in orders_list if o.pk in eligible_ids]
+
         self.fields["barter_order"].queryset = orders_qs
         self.fields["barter_order"].label_from_instance = (
             lambda obj: f"{obj.order_number} — {obj.participant.name}"
             + (f" ({obj.farm_property.name})" if obj.farm_property_id else "")
         )
-        self.order_available_caps = self._build_order_available_caps(orders_qs)
+        self.order_producers = [
+            {"id": pid, "name": name}
+            for pid, name in sorted(
+                {o.participant_id: o.participant.name for o in eligible_orders}.items(),
+                key=lambda item: item[1].casefold(),
+            )
+        ]
+        self.order_available_caps = self._build_order_available_caps(
+            eligible_orders, allocated_by_order
+        )
         _apply_tailwind_widgets(self)
 
-    def _build_order_available_caps(self, orders_qs) -> dict[str, dict[str, Any]]:
+    def _build_order_available_caps(
+        self,
+        orders: list[BarterOrder],
+        allocated_by_order: dict[int, int],
+    ) -> dict[str, dict[str, Any]]:
         contract_allocated_kg = (
             self.trading_contract.allocations.aggregate(total=Sum("allocated_kg"))["total"]
             or 0
@@ -763,13 +1023,8 @@ class TradingContractAllocationForm(forms.ModelForm):
         contract_remaining_kg = max(
             0, self.trading_contract.assigned_to_revenda_kg - contract_allocated_kg
         )
-        allocated_by_order = dict(
-            TradingContractAllocation.objects.filter(barter_order__in=orders_qs)
-            .values_list("barter_order_id")
-            .annotate(total=Sum("allocated_kg"))
-        )
         caps: dict[str, dict[str, Any]] = {}
-        for order in orders_qs:
+        for order in orders:
             already_allocated = allocated_by_order.get(order.pk, 0) or 0
             order_unallocated_kg = max(0, order.locked_kg - already_allocated)
             available_kg = min(
@@ -779,6 +1034,7 @@ class TradingContractAllocationForm(forms.ModelForm):
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
             caps[str(order.pk)] = {
+                "participant_id": str(order.participant_id),
                 "available_kg": available_kg,
                 "available_bags": str(available_bags) if available_kg > 0 else "",
             }
@@ -878,6 +1134,7 @@ class TradingDeliveryForm(forms.ModelForm):
         self,
         *args,
         trading_contract: TradingContract,
+        membership: CompanyMembership | None = None,
         read_only: bool = False,
         **kwargs,
     ) -> None:
@@ -887,10 +1144,13 @@ class TradingDeliveryForm(forms.ModelForm):
         self.instance.trading_contract = trading_contract
 
         farms_qs = (
-            FarmProperty.objects.filter(company_id=trading_contract.company_id)
-            .select_related("participant")
-            .order_by("name")
+            visible_farms_for_user(
+                membership.user, company=trading_contract.company
+            )
+            if membership is not None
+            else FarmProperty.objects.filter(company_id=trading_contract.company_id)
         )
+        farms_qs = farms_qs.select_related("participant").order_by("name")
         if (
             trading_contract.contract_holder == TradingContract.ContractHolder.PRODUCER
             and trading_contract.participant_id
@@ -1046,47 +1306,533 @@ class TradingSettlementForm(forms.ModelForm):
 
 
 class CPRForm(forms.ModelForm):
-    """Create a company-scoped physical CPR guarantee."""
+    """Create or update a company-scoped CPR guarantee (physical or financial CPR-F)."""
+
+    initial_bags = forms.DecimalField(
+        label=_("Volume comprometido (sacas)"),
+        min_value=Decimal("0.01"),
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        widget=forms.NumberInput(
+            attrs={"step": "0.01", "min": "0.01", "placeholder": "Ex.: 1000"}
+        ),
+    )
 
     class Meta:
         model = CPR
         fields = (
             "cpr_number",
+            "unit",
+            "modality",
             "participant",
+            "issuer_name",
+            "issuer_document",
+            "original_creditor_type",
+            "original_creditor",
+            "holder_status",
+            "endorsed_to_creditor",
+            "commodity",
             "crop_year",
-            "delivery_unit",
             "initial_kg",
+            "currency",
+            "reference_value",
+            "financial_index",
+            "issue_date",
             "due_date",
+            "delivery_unit",
+            "delivery_warehouse",
+            "delivery_location",
             "priority",
             "orders",
+            "registration_status",
+            "registry_entity",
+            "registry_asset_code",
+            "registered_at",
             "signed_document",
+            "registration_certificate",
         )
         widgets = {
-            "due_date": forms.DateInput(attrs={"type": "date"}),
+            "cpr_number": forms.TextInput(attrs={"placeholder": "Ex.: CPR-2026-0194"}),
+            "issuer_name": forms.TextInput(
+                attrs={
+                    "placeholder": "Preenchido pelo produtor selecionado",
+                    "readonly": "readonly",
+                    "tabindex": "-1",
+                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-[#F9FAF7] text-[#5C685E]",
+                }
+            ),
+            "issuer_document": forms.TextInput(
+                attrs={
+                    "placeholder": "Preenchido pelo produtor selecionado",
+                    "readonly": "readonly",
+                    "tabindex": "-1",
+                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-[#F9FAF7] text-[#5C685E]",
+                }
+            ),
+            "initial_kg": forms.HiddenInput(),
+            "reference_value": forms.NumberInput(
+                attrs={"step": "0.01", "min": "0.01", "placeholder": "Ex.: 120000.00"}
+            ),
+            "financial_index": forms.TextInput(
+                attrs={"placeholder": "Ex.: CEPEA Paranaguá ou CDI + 2% a.a."}
+            ),
+            "delivery_location": forms.TextInput(
+                attrs={
+                    "placeholder": "Selecione um armazém ou unidade acima para exibir o endereço",
+                    "readonly": "readonly",
+                    "tabindex": "-1",
+                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-[#F9FAF7] text-[#5C685E]",
+                }
+            ),
+            "issue_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "due_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "registered_at": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
+            "registry_asset_code": forms.TextInput(
+                attrs={"placeholder": "Ex.: B3-CPR-000123 / Protocolo"}
+            ),
             "orders": forms.CheckboxSelectMultiple,
+            "signed_document": forms.FileInput(attrs={"accept": ".pdf,application/pdf"}),
+            "registration_certificate": forms.FileInput(
+                attrs={"accept": ".pdf,application/pdf"}
+            ),
         }
 
-    def __init__(self, *args, company: Company, **kwargs) -> None:
+    def __init__(
+        self,
+        *args,
+        company: Company,
+        membership: CompanyMembership | None = None,
+        initial_order: BarterOrder | None = None,
+        initial_contract: TradingContract | None = None,
+        **kwargs,
+    ) -> None:
         self.company = company
         super().__init__(*args, **kwargs)
         self.instance.company = company
-        self.fields["participant"].queryset = Participant.objects.filter(
-            company=company
-        ).order_by("name")
+        _configure_branch_unit_field(self, company=company, membership=membership)
+
+        for optional_defaulted in (
+            "modality",
+            "original_creditor_type",
+            "holder_status",
+            "commodity",
+            "currency",
+            "registration_status",
+            "registry_entity",
+            "initial_kg",
+            "issue_date",
+            "delivery_location",
+        ):
+            self.fields[optional_defaulted].required = False
+
+        company_name = company.trade_name or company.legal_name
+        self.fields["original_creditor_type"] = forms.ChoiceField(
+            label=_("Credor original"),
+            choices=[
+                (CPR.CreditorType.OWN_COMPANY, company_name),
+                (CPR.CreditorType.THIRD_PARTY, _("Outros")),
+            ],
+            required=False,
+        )
+        creditor_filter = Q(is_active=True)
+        if self.instance.pk and self.instance.original_creditor_id:
+            creditor_filter |= Q(pk=self.instance.original_creditor_id)
+        if self.instance.pk and self.instance.endorsed_to_creditor_id:
+            creditor_filter |= Q(pk=self.instance.endorsed_to_creditor_id)
+        creditor_qs = (
+            ThirdPartyCreditor.objects.filter(company=company)
+            .filter(creditor_filter)
+            .select_related("trading_company")
+            .order_by("name", "pk")
+        )
+        format_creditor_label = (
+            lambda obj: f"{obj.name} — {obj.formatted_document} ({obj.get_category_display()})"
+        )
+        for creditor_field_name, empty_label in (
+            ("original_creditor", _("Selecione o credor...")),
+            ("endorsed_to_creditor", _("Selecione para quem endossar...")),
+        ):
+            self.fields[creditor_field_name].queryset = creditor_qs
+            self.fields[creditor_field_name].required = False
+            self.fields[creditor_field_name].empty_label = empty_label
+            self.fields[creditor_field_name].label_from_instance = format_creditor_label
+
+        if membership is not None:
+            self.fields["participant"].queryset = visible_participants_for_membership(
+                membership
+            ).order_by("name")
+        else:
+            self.fields["participant"].queryset = Participant.objects.filter(
+                company=company
+            ).order_by("name")
         self.fields["participant"].label_from_instance = lambda obj: obj.name
-        self.fields["delivery_unit"].queryset = Unit.objects.filter(
-            company=company
-        ).order_by("name")
+        cpr_unit_filter = Q(active=True, is_warehouse=True)
+        if self.instance.pk and self.instance.delivery_unit_id:
+            cpr_unit_filter |= Q(pk=self.instance.delivery_unit_id)
+        self.fields["delivery_unit"].queryset = (
+            Unit.objects.filter(company=company)
+            .filter(cpr_unit_filter)
+            .order_by("name")
+        )
         self.fields["delivery_unit"].required = False
-        self.fields["orders"].queryset = BarterOrder.objects.filter(
-            company=company
-        ).exclude(status=BarterOrder.Status.CANCELED).order_by("-created_at")
+
+        warehouse_filter = Q(is_active=True)
+        if self.instance.pk and self.instance.delivery_warehouse_id:
+            warehouse_filter |= Q(pk=self.instance.delivery_warehouse_id)
+        self.fields["delivery_warehouse"].queryset = (
+            TradingWarehouse.objects.filter(company=company)
+            .filter(warehouse_filter)
+            .select_related("trading_company")
+            .order_by("name", "city")
+        )
+        self.fields["delivery_warehouse"].required = False
+        self.fields["delivery_warehouse"].label_from_instance = (
+            lambda wh: f"{wh.trading_company.name} — {wh.display_location}"
+        )
+
+        orders_qs = (
+            BarterOrder.objects.filter(company=company)
+            .exclude(status=BarterOrder.Status.CANCELED)
+            .select_related("participant")
+            .order_by("-created_at", "-pk")
+        )
+        if membership is not None:
+            orders_qs = visible_queryset_for_membership(orders_qs, membership)
+        self.fields["orders"].queryset = orders_qs
         self.fields["orders"].required = False
+        self.fields["orders"].label_from_instance = (
+            lambda obj: f"{obj.order_number} — {obj.participant.name} ({obj.locked_bags} sc)"
+        )
+        commodity_choices = [("Soja em grão", _("Soja em grão"))]
+        current_commodity = (self.instance.commodity or "").strip() if self.instance.pk else ""
+        if current_commodity and current_commodity != "Soja em grão":
+            commodity_choices.insert(0, (current_commodity, current_commodity))
+        self.fields["commodity"] = forms.ChoiceField(
+            label=_("Cultura"),
+            choices=commodity_choices,
+            required=False,
+        )
         self.fields["crop_year"] = forms.ChoiceField(
             label=_("Safra"),
-            choices=get_crop_year_choices(self.instance.crop_year if self.instance.pk else ""),
+            choices=get_crop_year_choices(
+                self.instance.crop_year if self.instance.pk else ""
+            ),
         )
+
+        if self.instance.pk and not self.is_bound:
+            if self.instance.initial_kg:
+                self.initial.setdefault("initial_bags", self.instance.initial_bags)
+            if self.instance.issuer_document:
+                self.initial["issuer_document"] = self.instance.formatted_issuer_document
+            if self.instance.delivery_warehouse_id:
+                self.initial["delivery_location"] = (
+                    self.instance.delivery_warehouse.formatted_address
+                )
+            elif self.instance.delivery_unit_id:
+                self.initial["delivery_location"] = (
+                    self.instance.delivery_unit.formatted_address
+                )
+        elif not self.instance.pk and not self.is_bound:
+            self.initial.setdefault(
+                "original_creditor_type", CPR.CreditorType.OWN_COMPANY
+            )
+            self.initial.setdefault("holder_status", CPR.HolderStatus.IN_PORTFOLIO)
+            self.initial.setdefault("commodity", "Soja em grão")
+            self.initial.setdefault("currency", Currency.BRL)
+            self.initial.setdefault("issue_date", timezone.localdate())
+            self._apply_inheritance_initials(
+                initial_order=initial_order,
+                initial_contract=initial_contract,
+            )
+
         _apply_tailwind_widgets(self)
+        self.fields["orders"].widget.attrs.update(
+            {"class": "h-4 w-4 shrink-0 rounded border-[#D4DDD6] accent-[#1E6B3C]"}
+        )
+
+    def _apply_inheritance_initials(
+        self,
+        *,
+        initial_order: BarterOrder | None,
+        initial_contract: TradingContract | None,
+    ) -> None:
+        if initial_order is not None:
+            defaults = resolve_order_cpr_defaults(
+                initial_order, initial_contract=initial_contract
+            )
+            self.initial.setdefault("participant", initial_order.participant_id)
+            self.initial.setdefault("issuer_name", defaults["participant_name"])
+            if defaults.get("participant_document"):
+                self.initial.setdefault(
+                    "issuer_document", defaults["participant_document"]
+                )
+            self.initial.setdefault("crop_year", defaults["crop_year"])
+            self.initial.setdefault("currency", defaults["currency"])
+            self.initial.setdefault("orders", [initial_order.pk])
+            if defaults["suggested_bags"]:
+                self.initial.setdefault(
+                    "initial_bags", Decimal(defaults["suggested_bags"])
+                )
+            if defaults["delivery_unit_id"]:
+                self.initial.setdefault(
+                    "delivery_unit", int(defaults["delivery_unit_id"])
+                )
+            if defaults["delivery_warehouse_id"]:
+                self.initial.setdefault(
+                    "delivery_warehouse", int(defaults["delivery_warehouse_id"])
+                )
+            if defaults["delivery_location"]:
+                self.initial.setdefault(
+                    "delivery_location", defaults["delivery_location"]
+                )
+            return
+
+        if initial_contract is not None:
+            if initial_contract.participant_id:
+                self.initial.setdefault("participant", initial_contract.participant_id)
+                self.initial.setdefault(
+                    "issuer_name", initial_contract.participant.name
+                )
+                if initial_contract.participant.formatted_document:
+                    self.initial.setdefault(
+                        "issuer_document",
+                        initial_contract.participant.formatted_document,
+                    )
+            self.initial.setdefault("crop_year", initial_contract.crop_year)
+            self.initial.setdefault("currency", initial_contract.currency)
+            if initial_contract.warehouse_id:
+                self.initial.setdefault(
+                    "delivery_warehouse", initial_contract.warehouse_id
+                )
+                self.initial.setdefault(
+                    "delivery_location", initial_contract.warehouse.formatted_address
+                )
+            elif initial_contract.delivery_location:
+                self.initial.setdefault(
+                    "delivery_location", initial_contract.delivery_location
+                )
+
+    def clean_signed_document(self):
+        return _validate_upload_extension(
+            self.cleaned_data.get("signed_document"),
+            ALLOWED_CPR_DOC_EXTS,
+            _("Envie a CPR assinada em formato PDF."),
+        )
+
+    def clean_registration_certificate(self):
+        return _validate_upload_extension(
+            self.cleaned_data.get("registration_certificate"),
+            ALLOWED_CPR_DOC_EXTS,
+            _("Envie o Certificado de Registro em formato PDF."),
+        )
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        _resolve_branch_unit_in_clean(self, cleaned_data)
+        defaults = {
+            "modality": CPR.Modality.PHYSICAL,
+            "original_creditor_type": CPR.CreditorType.OWN_COMPANY,
+            "holder_status": CPR.HolderStatus.IN_PORTFOLIO,
+            "commodity": "Soja em grão",
+            "currency": Currency.BRL,
+            "registration_status": CPR.RegistrationStatus.AWAITING_SIGNATURE,
+            "registry_entity": CPR.RegistryEntity.UNREGISTERED,
+        }
+        for field_name, default_val in defaults.items():
+            val = cleaned_data.get(field_name)
+            if not val:
+                cleaned_data[field_name] = default_val
+                setattr(self.instance, field_name, default_val)
+
+        if "issue_date" in self.data and not cleaned_data.get("issue_date"):
+            self.add_error("issue_date", _("Informe a data de emissão da CPR."))
+
+        modality = cleaned_data["modality"]
+        if modality == CPR.Modality.PHYSICAL:
+            _resolve_bags_or_kg(
+                self,
+                cleaned_data,
+                bags_field="initial_bags",
+                kg_field="initial_kg",
+                empty_error=_("Informe o volume comprometido em sacas."),
+            )
+        else:
+            bags = cleaned_data.get("initial_bags")
+            kg = cleaned_data.get("initial_kg")
+            if bags is not None:
+                computed_kg = int(
+                    (bags * Decimal(KG_PER_BAG)).to_integral_value(
+                        rounding=ROUND_HALF_UP
+                    )
+                )
+                cleaned_data["initial_kg"] = computed_kg
+                self.instance.initial_kg = computed_kg
+            elif kg:
+                cleaned_data["initial_kg"] = kg
+                self.instance.initial_kg = kg
+            else:
+                cleaned_data["initial_kg"] = 0
+                self.instance.initial_kg = 0
+
+        participant = cleaned_data.get("participant")
+        orders = cleaned_data.get("orders") or []
+        if participant is not None:
+            cleaned_data["issuer_name"] = participant.name
+            self.instance.issuer_name = participant.name
+            cleaned_data["issuer_document"] = participant.document or ""
+            self.instance.issuer_document = participant.document or ""
+        if participant and orders:
+            if any(order.participant_id != participant.pk for order in orders):
+                self.add_error(
+                    "orders",
+                    _("Todos os pedidos vinculados devem pertencer ao produtor selecionado."),
+                )
+
+        creditor_type = cleaned_data.get("original_creditor_type")
+        selected_creditor = cleaned_data.get("original_creditor")
+        if creditor_type == CPR.CreditorType.OWN_COMPANY:
+            cleaned_data["original_creditor"] = None
+            self.instance.original_creditor = None
+            self.instance.original_creditor_name = (
+                self.company.trade_name or self.company.legal_name
+            )
+        elif selected_creditor is not None:
+            self.instance.original_creditor_name = selected_creditor.name
+        elif not (self.instance.pk and self.instance.original_creditor_name):
+            self.add_error("original_creditor", _("Selecione o credor terceiro."))
+
+        holder_status = cleaned_data.get("holder_status")
+        endorsed_creditor = cleaned_data.get("endorsed_to_creditor")
+        if holder_status == CPR.HolderStatus.ENDORSED:
+            if endorsed_creditor is not None:
+                self.instance.endorsed_to_name = endorsed_creditor.name
+            elif not (self.instance.pk and self.instance.endorsed_to_name):
+                self.add_error(
+                    "endorsed_to_creditor",
+                    _("Selecione para quem a CPR foi endossada."),
+                )
+        else:
+            cleaned_data["endorsed_to_creditor"] = None
+            self.instance.endorsed_to_creditor = None
+            self.instance.endorsed_to_name = ""
+
+        delivery_warehouse = cleaned_data.get("delivery_warehouse")
+        delivery_unit = cleaned_data.get("delivery_unit")
+        if delivery_warehouse and delivery_unit:
+            self.add_error(
+                "delivery_unit",
+                _("Escolha apenas um armazém da trading ou uma unidade própria."),
+            )
+        elif delivery_warehouse:
+            cleaned_data["delivery_location"] = delivery_warehouse.formatted_address
+            self.instance.delivery_location = delivery_warehouse.formatted_address
+        elif delivery_unit:
+            cleaned_data["delivery_location"] = delivery_unit.formatted_address
+            self.instance.delivery_location = delivery_unit.formatted_address
+        else:
+            cleaned_data["delivery_location"] = ""
+            self.instance.delivery_location = ""
+
+        return cleaned_data
+
+
+class ThirdPartyCreditorForm(forms.ModelForm):
+    """Create a company-scoped external creditor (Trading, Cooperative, Bank, FII/FIDC, Other)."""
+
+    class Meta:
+        model = ThirdPartyCreditor
+        fields = (
+            "category",
+            "trading_company",
+            "name",
+            "document",
+            "phone",
+            "email",
+            "notes",
+        )
+
+    def __init__(self, *args, company: Company, created_by=None, **kwargs) -> None:
+        self.company = company
+        super().__init__(*args, **kwargs)
+        self.instance.company = company
+        if created_by is not None:
+            self.instance.created_by = created_by
+        self.fields["trading_company"].queryset = TradingCompany.objects.filter(
+            company=company,
+            is_active=True,
+        ).order_by("name", "pk")
+        for opt_field in ("trading_company", "name", "document", "phone", "email", "notes"):
+            self.fields[opt_field].required = False
+
+    def clean(self) -> dict[str, Any]:
+        cleaned_data = super().clean()
+        category = cleaned_data.get("category") or ThirdPartyCreditor.Category.OTHER
+        if category == ThirdPartyCreditor.Category.TRADING:
+            trading = cleaned_data.get("trading_company")
+            if trading is None:
+                self.add_error(
+                    "trading_company",
+                    _("Selecione uma trading cadastrada."),
+                )
+                return cleaned_data
+            cleaned_data["name"] = trading.name
+            cleaned_data["document"] = trading.cnpj
+            self.instance.name = trading.name
+            self.instance.document = trading.cnpj
+            return cleaned_data
+
+        cleaned_data["trading_company"] = None
+        self.instance.trading_company = None
+        name = (cleaned_data.get("name") or "").strip()
+        document = normalize_cnpj(cleaned_data.get("document") or "")
+        if not name:
+            self.add_error("name", _("Informe o nome ou razão social do credor."))
+        if not document or not is_valid_cpf_or_cnpj(document):
+            self.add_error(
+                "document",
+                _("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido."),
+            )
+        elif (
+            ThirdPartyCreditor.objects.filter(
+                company=self.company,
+                document=document,
+            )
+            .exclude(pk=self.instance.pk)
+            .exists()
+        ):
+            self.add_error(
+                "document",
+                _("Já existe um credor cadastrado com este CPF/CNPJ."),
+            )
+        cleaned_data["name"] = name
+        cleaned_data["document"] = document
+        return cleaned_data
+
+
+class CPRDocumentForm(forms.ModelForm):
+    """Upload amendments, discharge terms, or supporting PDFs onto an existing CPR."""
+
+    class Meta:
+        model = CPRDocument
+        fields = ("kind", "title", "document")
+        widgets = {
+            "title": forms.TextInput(
+                attrs={"placeholder": "Opcional: ex. Aditivo nº 01 / Prorrogação"}
+            ),
+            "document": forms.FileInput(attrs={"accept": ".pdf,application/pdf"}),
+        }
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        _apply_tailwind_widgets(self)
+
+    def clean_document(self):
+        return _validate_upload_extension(
+            self.cleaned_data.get("document"),
+            ALLOWED_CPR_DOC_EXTS,
+            _("Envie o anexo da CPR em formato PDF."),
+        )
 
 
 

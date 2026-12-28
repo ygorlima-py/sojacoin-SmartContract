@@ -11,6 +11,7 @@ urlpatterns = [
         name="invitation_accept",
     ),
     path("", views.CompanyListView.as_view(), name="list"),
+    path("new/", views.CompanyCreateView.as_view(), name="create"),
     path(
         "<int:company_id>/select/",
         views.CompanySelectView.as_view(),
@@ -20,6 +21,11 @@ urlpatterns = [
         "<int:company_id>/edit/",
         views.CompanyUpdateView.as_view(),
         name="edit",
+    ),
+    path(
+        "<int:company_id>/migrate/",
+        views.CompanyMigrateToBusinessView.as_view(),
+        name="migrate_to_business",
     ),
     path(
         "<int:company_id>/members/",
@@ -75,65 +81,6 @@ urlpatterns = [
         "<int:company_id>/units/<int:unit_id>/edit/",
         views.UnitUpdateView.as_view(),
         name="unit_edit",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/audits/",
-        include(("audits.urls", "audits"), namespace="audits"),
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/onboarding/blockchain/",
-        views.UnitBlockchainOnboardingView.as_view(),
-        name="unit_blockchain_onboarding",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/blockchain/prepare/",
-        views.UnitRegistrationPrepareView.as_view(),
-        name="unit_registration_prepare",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/blockchain/<int:attempt_id>/started/",
-        views.UnitRegistrationStartedView.as_view(),
-        name="unit_registration_started",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/blockchain/<int:attempt_id>/rejected/",
-        views.UnitRegistrationRejectedView.as_view(),
-        name="unit_registration_rejected",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/blockchain/<int:attempt_id>/hash/",
-        views.UnitRegistrationHashView.as_view(),
-        name="unit_registration_hash",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/blockchain/<int:attempt_id>/confirm/",
-        views.UnitRegistrationConfirmView.as_view(),
-        name="unit_registration_confirm",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/wallet-permissions/<str:permission_kind>/<str:action>/prepare/",
-        views.UnitWalletPermissionPrepareView.as_view(),
-        name="unit_wallet_permission_prepare",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/wallet-permissions/<int:attempt_id>/started/",
-        views.UnitWalletPermissionStartedView.as_view(),
-        name="unit_wallet_permission_started",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/wallet-permissions/<int:attempt_id>/rejected/",
-        views.UnitWalletPermissionRejectedView.as_view(),
-        name="unit_wallet_permission_rejected",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/wallet-permissions/<int:attempt_id>/hash/",
-        views.UnitWalletPermissionHashView.as_view(),
-        name="unit_wallet_permission_hash",
-    ),
-    path(
-        "<int:company_id>/units/<int:unit_id>/wallet-permissions/<int:attempt_id>/confirm/",
-        views.UnitWalletPermissionConfirmView.as_view(),
-        name="unit_wallet_permission_confirm",
     ),
     path(
         "<int:company_id>/units/<int:unit_id>/",

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load i18n %}
+{% load i18n static %}
 
 {% block title %}{% translate "Membro da equipe | SojaCoin" %}{% endblock %}
 {% block page_title %}{{ member.user.profile.full_name|default:member.user.username }}{% endblock %}
@@ -10,192 +10,102 @@
 {% endblock %}
 
 {% block content %}
-<div class="mx-auto w-full max-w-[1120px] space-y-5">
+<div class="mx-auto w-full max-w-4xl space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition duration-200 hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
             <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
             <span>{% translate "Voltar para a equipe" %}</span>
         </a>
 
-        <div class="flex flex-wrap items-center gap-2.5">
-            <span class="inline-flex items-center gap-2 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#465349]">
-                <span class="h-1.5 w-1.5 rounded-full {% if member.active %}bg-[#1E6B3C]{% else %}bg-[#9CA3AF]{% endif %}" aria-hidden="true"></span>
-                <span>{% if member.active %}{% translate "Vínculo ativo" %}{% else %}{% translate "Vínculo inativo" %}{% endif %}</span>
-            </span>
-        </div>
+        <span class="inline-flex items-center gap-2 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#465349]">
+            <span class="h-1.5 w-1.5 rounded-full {% if member.active %}bg-[#1E6B3C]{% else %}bg-[#9CA3AF]{% endif %}" aria-hidden="true"></span>
+            <span>{% if member.active %}{% translate "Vínculo ativo" %}{% else %}{% translate "Vínculo inativo" %}{% endif %}</span>
+        </span>
     </div>
 
-    {# Calm 3-layer permission flow bar #}
-    <section class="rounded-[12px] border border-[#E2E5DE] bg-white px-5 py-4">
-        <ol class="grid gap-3 text-[12px] sm:grid-cols-3 sm:gap-5">
-            <li class="flex items-start gap-2.5">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#CBD6CC] bg-[#F7FAF7] text-[11px] font-bold text-[#1E6B3C]">1</span>
-                <div>
-                    <div class="font-semibold text-[#17211A]">{% translate "Função na empresa" %}</div>
-                    <p class="mt-0.5 text-[11.5px] text-[#657268]">{% translate "Define o papel geral do membro na organização." %}</p>
-                </div>
-            </li>
-            <li class="flex items-start gap-2.5">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#CBD6CC] bg-[#F7FAF7] text-[11px] font-bold text-[#1E6B3C]">2</span>
-                <div>
-                    <div class="font-semibold text-[#17211A]">{% translate "Acesso na unidade" %}</div>
-                    <p class="mt-0.5 text-[11.5px] text-[#657268]">{% translate "Libera as telas operacionais de cada filial no sistema." %}</p>
-                </div>
-            </li>
-            <li class="flex items-start gap-2.5">
-                <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#CBD6CC] bg-[#F7FAF7] text-[11px] font-bold text-[#1E6B3C]">3</span>
-                <div>
-                    <div class="font-semibold text-[#17211A]">{% translate "Permissão na carteira" %}</div>
-                    <p class="mt-0.5 text-[11.5px] text-[#657268]">{% translate "Autoriza a carteira MetaMask do membro na página da unidade." %}</p>
-                </div>
-            </li>
-        </ol>
-    </section>
-
-    <div class="grid gap-5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:items-start">
-        {# Left column: Identity & Company Roles (single unified card, zero duplication) #}
+    {% if can_edit_permissions %}
         <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-4">
-                <div class="flex items-center gap-2.5">
-                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[13px] text-[#1E6B3C]" aria-hidden="true">
-                        <i class="fa-solid fa-user-shield"></i>
-                    </span>
-                    <div>
-                        <h2 class="text-[14.5px] font-semibold text-[#17211A]">{% translate "Funções na empresa" %}</h2>
-                        <p class="text-[11px] text-[#657268]">{% translate "Etapa 1 — papéis atribuídos ao membro" %}</p>
-                    </div>
+            <header class="flex items-center gap-3 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                    <i class="fa-solid fa-user-shield"></i>
+                </span>
+                <div>
+                    <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Permissões do membro" %}</h2>
+                    <p class="text-[11.5px] text-[#657268]">{% translate "Defina o que essa pessoa pode ver e fazer na empresa." %}</p>
                 </div>
-                {% if can_grant_roles %}
-                    <a href="{% url 'companies:member_role_new' company_id=company.pk membership_id=member.pk %}" class="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-[8px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white transition duration-200 hover:bg-[#175530]">
-                        <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
-                        <span>{% translate "Conceder função" %}</span>
-                    </a>
+            </header>
+
+            <form method="post" class="space-y-6 p-5 sm:p-6" data-member-permissions-form novalidate>
+                {% csrf_token %}
+
+                {% if form.non_field_errors %}
+                    <div role="alert" class="rounded-[8px] border border-[#E8C9C5] bg-[#FFF8F7] px-4 py-3 text-[12px] text-[#9B2F26]">
+                        {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+                    </div>
                 {% endif %}
-            </div>
 
-            <div class="divide-y divide-[#ECEFEA] px-5">
-                {% for role in member.active_roles %}
-                    <div class="flex items-center justify-between gap-3 py-3.5">
-                        <div class="min-w-0">
-                            <p class="text-[13px] font-semibold text-[#17211A]">
-                                {% if role.role == 'administrator' %}{% translate "Administrador" %}
-                                {% elif role.role == 'registration' %}{% translate "Cadastro" %}
-                                {% elif role.role == 'receiving' %}{% translate "Recebimento" %}
-                                {% elif role.role == 'issuance' %}{% translate "Emissão" %}
-                                {% elif role.role == 'auditor' %}{% translate "Auditoria" %}
-                                {% else %}{{ role.get_role_display }}{% endif %}
-                            </p>
-                            <p class="mt-0.5 text-[11.5px] text-[#657268]">
-                                {% if role.role == 'administrator' %}{% translate "Gerencia equipe, unidades e configurações." %}
-                                {% elif role.role == 'registration' %}{% translate "Cadastra e mantém participantes." %}
-                                {% elif role.role == 'receiving' %}{% translate "Registra entrada física de grãos." %}
-                                {% elif role.role == 'issuance' %}{% translate "Emite tokens SJC para depósitos." %}
-                                {% elif role.role == 'auditor' %}{% translate "Registra auditorias periódicas das unidades." %}
-                                {% elif role.role == 'withdrawal_authorizer' %}{% translate "Autoriza pedidos de resgate e reserva lastro." %}
-                                {% elif role.role == 'withdrawal_completer' %}{% translate "Registra entrega física, NF-e e queima de SJC." %}
-                                {% endif %}
-                            </p>
-                        </div>
-                        {% if can_manage_roles %}
-                            <form method="post" action="{% url 'companies:member_role_revoke' company_id=company.pk membership_id=member.pk role_id=role.pk %}">
-                                {% csrf_token %}
-                                <button type="submit" class="inline-flex min-h-[30px] shrink-0 cursor-pointer items-center rounded-[6px] border border-[#EED2CE] bg-white px-2.5 text-[11px] font-semibold text-[#A33C2E] transition duration-200 hover:bg-[#FFF5F4]">
-                                    {% translate "Revogar" %}
-                                </button>
-                            </form>
-                        {% endif %}
-                    </div>
-                {% empty %}
-                    <div class="py-6 text-center">
-                        <p class="text-[12.5px] text-[#657268]">{% translate "Nenhuma função concedida até o momento." %}</p>
-                        {% if can_grant_roles %}
-                            <a href="{% url 'companies:member_role_new' company_id=company.pk membership_id=member.pk %}" class="mt-2 inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#1E6B3C] hover:underline">
-                                <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
-                                <span>{% translate "Conceder primeira função" %}</span>
-                            </a>
-                        {% endif %}
-                    </div>
-                {% endfor %}
-            </div>
+                {% include "companies/includes/_member_permissions_fields.html" %}
+
+                <div class="flex items-center justify-end gap-2.5 border-t border-[#ECEFEA] pt-4">
+                    <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] border border-[#CBD6CC] bg-white px-4 text-[12.5px] font-semibold text-[#465349] transition hover:bg-[#F8FAF8]">
+                        {% translate "Voltar" %}
+                    </a>
+                    <button type="submit" class="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#175530]">
+                        <i class="fa-solid fa-check text-[11px]" aria-hidden="true"></i>
+                        <span>{% translate "Salvar permissões" %}</span>
+                    </button>
+                </div>
+            </form>
         </section>
-
-        {# Right column: Per-unit SaaS access & on-chain wallet readiness #}
+    {% else %}
         <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-            <div class="flex items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-4">
-                <div class="flex items-center gap-2.5">
-                    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[13px] text-[#1E6B3C]" aria-hidden="true">
-                        <i class="fa-solid fa-warehouse"></i>
-                    </span>
-                    <div>
-                        <h2 class="text-[14.5px] font-semibold text-[#17211A]">{% translate "Acesso por unidade" %}</h2>
-                        <p class="text-[11px] text-[#657268]">{% translate "Permissões na plataforma e carteira na unidade" %}</p>
-                    </div>
+            <header class="flex items-center gap-3 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                    <i class="fa-solid fa-user-shield"></i>
+                </span>
+                <div>
+                    <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Seus acessos nesta empresa" %}</h2>
+                    <p class="text-[11.5px] text-[#657268]">{% translate "Resumo do que você pode ver e fazer." %}</p>
+                </div>
+            </header>
+
+            <div class="space-y-5 p-5 sm:p-6">
+                <div>
+                    <p class="text-[12px] font-semibold text-[#536057]">{% translate "1. O que você pode ver" %}</p>
+                    <p class="mt-1 text-[13.5px] font-semibold text-[#17211A]">{{ permission_summary.scope_label }}</p>
+                    {% if permission_summary.unit_names %}
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            {% for unit_name in permission_summary.unit_names %}
+                                <span class="rounded-[6px] border border-[#E2E5DE] bg-[#F8FAF8] px-2.5 py-1 text-[11.5px] font-medium text-[#17211A]">{{ unit_name }}</span>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="border-t border-[#ECEFEA] pt-4">
+                    <p class="text-[12px] font-semibold text-[#536057]">{% translate "2. O que você pode fazer" %}</p>
+                    {% if permission_summary.actions %}
+                        <div class="mt-2 flex flex-wrap gap-1.5">
+                            {% for label in permission_summary.actions %}
+                                <span class="rounded-[6px] border border-[#CBD6CC] bg-[#F5F9F5] px-2.5 py-1 text-[11.5px] font-medium text-[#1E6B3C]">{{ label }}</span>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="mt-1 text-[12.5px] text-[#657268]">{% translate "Somente visualização nos módulos de negócios." %}</p>
+                    {% endif %}
+                    <p class="mt-3 text-[12px] text-[#657268]">
+                        <span class="font-semibold text-[#17211A]">{% translate "Fazendas e talhões:" %}</span>
+                        {% translate "liberado para uso dentro do seu alcance acima." %}
+                    </p>
                 </div>
             </div>
-
-            <div class="divide-y divide-[#ECEFEA] px-5">
-                {% for row in unit_access_rows %}
-                    <div class="space-y-3 py-4">
-                        <div class="flex flex-wrap items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <div class="flex flex-wrap items-center gap-2">
-                                    <p class="truncate text-[13.5px] font-semibold text-[#17211A]">{{ row.unit.name }}</p>
-                                    <span class="rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[10.5px] font-medium text-[#465349]">
-                                        {% if row.access and row.access.active %}{% translate "Acesso ativo" %}{% else %}{% translate "Sem acesso" %}{% endif %}
-                                    </span>
-                                </div>
-                                <p class="mt-0.5 text-[11.5px] text-[#657268]">{% translate "Código" %} {{ row.unit.code }}</p>
-                            </div>
-
-                            {% if can_manage_unit_access %}
-                                <a href="{% url 'companies:member_unit_access' company_id=company.pk membership_id=member.pk unit_id=row.unit.pk %}" class="inline-flex min-h-[34px] shrink-0 items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#1E6B3C] transition duration-200 hover:bg-[#F5F9F5]">
-                                    <i class="fa-solid fa-sliders text-[11px]" aria-hidden="true"></i>
-                                    <span>{% translate "Configurar acessos" %}</span>
-                                </a>
-                            {% endif %}
-                        </div>
-
-                        {% if row.access and row.access.active %}
-                            <div class="flex flex-wrap gap-1.5">
-                                {% if row.access.can_view %}<span class="rounded-[6px] border border-[#E2E5DE] bg-[#F8FAF8] px-2.5 py-1 text-[11px] font-medium text-[#17211A]">{% translate "Visualização" %}</span>{% endif %}
-                                {% if row.access.can_receive %}<span class="rounded-[6px] border border-[#CBD6CC] bg-[#F5F9F5] px-2.5 py-1 text-[11px] font-medium text-[#1E6B3C]">{% translate "Recebimento" %}</span>{% endif %}
-                                {% if row.access.can_issue %}<span class="rounded-[6px] border border-[#CBD6CC] bg-[#F5F9F5] px-2.5 py-1 text-[11px] font-medium text-[#1E6B3C]">{% translate "Emissão" %}</span>{% endif %}
-                                {% if row.access.can_audit %}<span class="rounded-[6px] border border-[#CBD6CC] bg-[#F5F9F5] px-2.5 py-1 text-[11px] font-medium text-[#1E6B3C]">{% translate "Auditoria" %}</span>{% endif %}
-                                {% if row.access.can_authorize_withdrawal %}<span class="rounded-[6px] border border-[#CBD6CC] bg-[#F5F9F5] px-2.5 py-1 text-[11px] font-medium text-[#1E6B3C]">{% translate "Autorizar retiradas" %}</span>{% endif %}
-                                {% if row.access.can_complete_withdrawal %}<span class="rounded-[6px] border border-[#CBD6CC] bg-[#F5F9F5] px-2.5 py-1 text-[11px] font-medium text-[#1E6B3C]">{% translate "Concluir retiradas" %}</span>{% endif %}
-                            </div>
-                        {% endif %}
-
-                        {% if row.missing_unit_flags %}
-                            <div class="rounded-[8px] border border-[#F3DFC1] bg-[#FFFDF8] px-3 py-2 text-[11.5px] text-[#8A5311]">
-                                <span class="font-semibold">{% translate "Pendente nesta unidade:" %}</span>
-                                {{ row.missing_unit_flags|join:", " }}
-                                {% if can_manage_unit_access %}
-                                    · <a href="{% url 'companies:member_unit_access' company_id=company.pk membership_id=member.pk unit_id=row.unit.pk %}" class="font-semibold underline hover:text-[#6B3F0B]">{% translate "Liberar agora" %}</a>
-                                {% endif %}
-                            </div>
-                        {% endif %}
-
-                        <div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#F1F3EE] pt-2.5 text-[11.5px]">
-                            <span class="text-[#657268]">
-                                {% if row.wallet_permissions %}
-                                    <i class="fa-solid fa-circle-check mr-1 text-[#1E6B3C]" aria-hidden="true"></i>
-                                    {% translate "Carteira autorizada on-chain nesta unidade" %}
-                                {% else %}
-                                    <i class="fa-regular fa-circle mr-1 text-[#9CA3AF]" aria-hidden="true"></i>
-                                    {% translate "Nenhuma permissão on-chain registrada nesta unidade" %}
-                                {% endif %}
-                            </span>
-                            <a href="{% url 'companies:unit_detail' company_id=company.pk unit_id=row.unit.pk %}" class="font-semibold text-[#1E6B3C] hover:underline">
-                                {% translate "Abrir unidade e carteiras" %} <i class="fa-solid fa-arrow-right ml-0.5 text-[10px]" aria-hidden="true"></i>
-                            </a>
-                        </div>
-                    </div>
-                {% empty %}
-                    <p class="py-6 text-center text-[12.5px] text-[#657268]">{% translate "Nenhuma unidade cadastrada." %}</p>
-                {% endfor %}
-            </div>
         </section>
-    </div>
+    {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+    {% if can_edit_permissions %}
+        <script src="{% static 'companies/member_permissions.js' %}" defer></script>
+    {% endif %}
 {% endblock %}

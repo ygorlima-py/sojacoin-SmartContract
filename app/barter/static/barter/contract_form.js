@@ -91,6 +91,7 @@
     let currentVolumeUnit = (volumeUnitSelect && volumeUnitSelect.value) || "sc";
 
     function renderProducerFarms(autoSelectSingle) {
+        if (holderSelect && holderSelect.value === "revenda") return;
         if (!producerFarmsPills || !participantSelect) return;
         const selectedParticipantId = participantSelect.value || "";
         producerFarmsPills.innerHTML = "";

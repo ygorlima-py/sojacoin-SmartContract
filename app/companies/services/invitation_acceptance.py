@@ -18,6 +18,7 @@ from accounts.rules.account_access import is_active_account
 
 from ..models import (
     AccessChange,
+    Company,
     CompanyInvitation,
     CompanyMembership,
     MembershipRole,
@@ -50,7 +51,7 @@ def get_company_invitation(token: str) -> CompanyInvitation | None:
     with transaction.atomic():
         invitation = (
             CompanyInvitation.objects.select_for_update()
-            .select_related("company", "invited_by", "invited_by__profile")
+            .select_related("company", "invited_by")
             .prefetch_related("roles", "unit_accesses__unit")
             .filter(token_digest=token_digest)
             .first()
@@ -102,7 +103,7 @@ def accept_company_invitation(
         with transaction.atomic():
             invitation = (
                 CompanyInvitation.objects.select_for_update()
-                .select_related("company", "invited_by", "invited_by__profile")
+                .select_related("company", "invited_by")
                 .prefetch_related("roles", "unit_accesses__unit")
                 .filter(token_digest=token_digest)
                 .first()
@@ -158,6 +159,26 @@ def accept_company_invitation(
                     company=invitation.company,
                     user=user,
                     active=True,
+                    visibility_scope=(
+                        CompanyMembership.VisibilityScope.ALL_UNITS
+                        if invitation.is_admin
+                        else invitation.visibility_scope
+                    ),
+                    can_manage_producers=(
+                        True if invitation.is_admin else invitation.can_manage_producers
+                    ),
+                    can_manage_orders=(
+                        True if invitation.is_admin else invitation.can_manage_orders
+                    ),
+                    can_manage_cprs=(
+                        True if invitation.is_admin else invitation.can_manage_cprs
+                    ),
+                    can_manage_contracts=(
+                        True if invitation.is_admin else invitation.can_manage_contracts
+                    ),
+                    can_receive_grains=(
+                        True if invitation.is_admin else invitation.can_receive_grains
+                    ),
                 )
                 record_access_change(
                     company_id=invitation.company_id,
@@ -168,6 +189,7 @@ def accept_company_invitation(
                         "active": True,
                         "user_id": user.pk,
                         "invitation_id": invitation.pk,
+                        "visibility_scope": membership.visibility_scope,
                     },
                 )
 
@@ -215,6 +237,8 @@ def _validate_invitation_authority(invitation: CompanyInvitation) -> None:
 
     if not invitation.company.active:
         raise ValidationError(_("A empresa deste convite está inativa."))
+    if invitation.company.workspace_type == Company.WorkspaceType.PERSONAL:
+        raise ValidationError(_("Contas pessoais não permitem convites de equipe."))
     if not is_active_account(invitation.invited_by):
         raise ValidationError(_("Este convite precisa ser renovado por um administrador."))
     if not MembershipRole.objects.filter(
@@ -225,8 +249,18 @@ def _validate_invitation_authority(invitation: CompanyInvitation) -> None:
         active=True,
     ).exists():
         raise ValidationError(_("Este convite precisa ser renovado por um administrador."))
-    if not invitation.roles.exists():
-        raise ValidationError(_("O convite não contém funções para conceder."))
+    if not (
+        invitation.roles.exists()
+        or invitation.is_admin
+        or invitation.unit_accesses.exists()
+        or invitation.can_manage_producers
+        or invitation.can_manage_orders
+        or invitation.can_manage_cprs
+        or invitation.can_manage_contracts
+        or invitation.can_receive_grains
+        or invitation.visibility_scope == CompanyMembership.VisibilityScope.ALL_UNITS
+    ):
+        raise ValidationError(_("O convite não contém permissões para conceder."))
 
 
 def _resolve_recipient_account(
@@ -313,8 +347,11 @@ def _apply_invited_unit_accesses(
             )
 
         values = {
-            "can_view": True,
-            "can_receive": invited_access.can_receive,
+            "can_view": bool(getattr(invited_access, "can_view", True)),
+            "can_receive": bool(
+                invited_access.can_receive
+                or (invitation.can_receive_grains and invited_access.unit.is_warehouse)
+            ),
             "can_issue": invited_access.can_issue,
             "can_audit": invited_access.can_audit,
             "can_authorize_withdrawal": invited_access.can_authorize_withdrawal,

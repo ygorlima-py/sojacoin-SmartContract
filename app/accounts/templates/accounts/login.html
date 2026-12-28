@@ -24,7 +24,7 @@
 
             <div>
                 <h1 class="flex items-center gap-2 text-[24px] font-semibold leading-normal tracking-[-0.5px]"><span class="inline-flex text-current">{% include "includes/page_category_icon.html" with icon_width="w-[20px]" icon_size="text-[18px]" %}</span>{% translate "Entrar na sua conta" %}</h1>
-                <p class="mt-1 text-[13px] leading-5 text-[#5C685E]">{% translate "Use o usuário e a senha fornecidos pelo administrador da sua empresa." %}</p>
+                <p class="mt-1 text-[13px] leading-5 text-[#5C685E]">{% translate "Entre com seu usuário e senha." %}</p>
             </div>
 
             <form method="post" class="flex flex-col gap-4" novalidate>
@@ -78,9 +78,9 @@
                 <button type="submit" class="flex h-[38px] items-center justify-center rounded-[8px] bg-[#1E6B3C] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/30 focus:ring-offset-2">{% translate "Entrar" %}</button>
             </form>
 
-            <div class="flex flex-col gap-2 rounded-[8px] border border-[#E2E5DE] bg-[#F9FAF7] p-3">
-                <p class="w-full text-[10.5px] font-semibold tracking-[0.6px] text-[#8A948B]">{% translate "ACESSO ADMINISTRADO" %}</p>
-                <p class="text-[12px] leading-[17px] text-[#5C685E]">{% translate "As contas são criadas pelo administrador da empresa. Se você ainda não recebeu acesso, solicite o cadastro à sua empresa." %}</p>
+            <div class="flex items-center justify-between gap-3 rounded-[8px] border border-[#E2E5DE] bg-[#F9FAF7] px-3.5 py-3">
+                <p class="text-[12px] text-[#5C685E]">{% translate "Não tem uma conta?" %}</p>
+                <a href="{% url 'accounts:signup' %}" class="text-[12px] font-semibold text-[#1E6B3C] hover:underline">{% translate "Criar conta" %}</a>
             </div>
 
         </section>

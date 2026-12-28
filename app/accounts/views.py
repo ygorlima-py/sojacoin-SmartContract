@@ -1,33 +1,32 @@
-import json
 from typing import Any
 
+from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import views as auth_views
-from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.contrib.auth import login, views as auth_views
+from django.core.exceptions import ValidationError
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views import View
+from django.views.generic import FormView
 
 from .forms import (
     AccountAuthenticationForm,
     AccountPasswordChangeForm,
     AccountPasswordResetForm,
     AccountSetPasswordForm,
+    SignupForm,
     UserProfileForm,
 )
-from .models import UserWallet
 from .rules.account_access import ActiveAccountRequiredMixin
-from .services.wallet_verification import (
-    consume_wallet_verification_challenge,
-    create_wallet_verification_challenge,
-)
-from blockchain.models import Network
+from .services.signup import register_independent_account
+from companies.models import Company
 from companies.navigation import (
     get_active_company_memberships,
+    get_company_landing_url,
     get_selected_company_membership,
+    remember_company_selection,
 )
 
 
@@ -36,6 +35,54 @@ class AccountLoginView(auth_views.LoginView):
 
     template_name = "accounts/login.html"
     authentication_form = AccountAuthenticationForm
+
+
+class SignupView(FormView):
+    """Register an independent user, provision their Personal Account, and log them in."""
+
+    form_class = SignupForm
+    template_name = "accounts/signup.html"
+
+    def dispatch(
+        self,
+        request: HttpRequest,
+        *args: Any,
+        **kwargs: Any,
+    ) -> HttpResponse:
+        """Redirect already-authenticated users instead of rendering signup again."""
+        if request.user.is_authenticated:
+            return redirect(settings.LOGIN_REDIRECT_URL)
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form: SignupForm) -> HttpResponse:
+        """Atomically create User, Profile, Personal Account, and start session."""
+        try:
+            user, _personal_company, membership = register_independent_account(
+                full_name=form.cleaned_data["full_name"],
+                email=form.cleaned_data["email"],
+                username=form.cleaned_data["username"],
+                password=form.cleaned_data["password1"],
+                phone=form.cleaned_data.get("phone", ""),
+            )
+        except ValidationError as error:
+            for field_name, error_messages in getattr(error, "message_dict", {}).items():
+                target = "password1" if field_name == "password" else field_name
+                if target not in form.fields:
+                    target = None
+                for message in error_messages:
+                    form.add_error(target, message)
+            if not getattr(error, "message_dict", None):
+                for message in error.messages:
+                    form.add_error(None, message)
+            return self.form_invalid(form)
+
+        login(self.request, user)
+        remember_company_selection(self.request, membership)
+        messages.success(
+            self.request,
+            _("Conta Pessoal criada com sucesso!"),
+        )
+        return redirect(get_company_landing_url(membership))
 
 
 class AccountLogoutView(auth_views.LogoutView):
@@ -74,12 +121,11 @@ class ProfileView(ActiveAccountRequiredMixin, View):
         return {
             "form": form,
             "active_membership": membership,
+            "is_personal_workspace": bool(
+                membership and membership.company.workspace_type == Company.WorkspaceType.PERSONAL
+            ),
             "company_name": company_name,
             "primary_role_label": role_label,
-            "wallet_links": UserWallet.objects.filter(user=request.user)
-            .select_related("wallet")
-            .order_by("wallet__label", "wallet__address_normalized"),
-            "wallet_networks": Network.objects.filter(active=True).order_by("name"),
         }
 
     def get(self, request: HttpRequest) -> HttpResponse:
@@ -95,125 +141,6 @@ class ProfileView(ActiveAccountRequiredMixin, View):
             messages.success(request, "Perfil atualizado com sucesso.")
             return redirect("accounts:profile")
         return render(request, "accounts/profile.html", self.get_context_data(request, form))
-
-
-class WalletChallengeCreateView(ActiveAccountRequiredMixin, View):
-    """Create an expiring ownership challenge for the signed-in user's wallet."""
-
-    http_method_names = ["post", "options"]
-
-    def post(self, request: HttpRequest) -> JsonResponse:
-        """Return the exact challenge message that MetaMask must sign."""
-
-        try:
-            payload = json.loads(request.body or b"{}")
-            address = payload.get("address", "")
-            raw_chain_id = payload.get("chain_id")
-            if isinstance(raw_chain_id, bool):
-                raise ValueError
-            chain_id = int(raw_chain_id)
-            challenge = create_wallet_verification_challenge(
-                request.user,
-                address,
-                chain_id,
-            )
-        except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
-            return JsonResponse(
-                {"error": str(_("Informe um endereço e uma rede válidos."))},
-                status=400,
-            )
-        except ValidationError as error:
-            return JsonResponse({"error": _wallet_error_message(error)}, status=400)
-        except PermissionDenied as error:
-            return JsonResponse({"error": _wallet_error_message(error)}, status=400)
-
-        return JsonResponse(
-            {
-                "challenge_id": challenge.pk,
-                "message": challenge.message,
-                "address": challenge.user_wallet.wallet.address_normalized,
-                "chain_id": challenge.chain_id,
-                "expires_at": challenge.expires_at.isoformat(),
-            },
-            status=201,
-        )
-
-
-class WalletChallengeVerifyView(ActiveAccountRequiredMixin, View):
-    """Verify the wallet signature and mark the user's link as verified."""
-
-    http_method_names = ["post", "options"]
-
-    def post(self, request: HttpRequest) -> JsonResponse:
-        """Consume a challenge only when it belongs to this account."""
-
-        try:
-            payload = json.loads(request.body or b"{}")
-            challenge_id = int(payload.get("challenge_id"))
-            signature = payload.get("signature", "")
-            if not isinstance(signature, str):
-                raise ValueError
-            challenge = consume_wallet_verification_challenge(
-                request.user,
-                challenge_id,
-                signature,
-            )
-        except (json.JSONDecodeError, AttributeError, TypeError, ValueError):
-            return JsonResponse(
-                {
-                    "error": str(
-                        _("Os dados da assinatura estão incompletos ou inválidos.")
-                    )
-                },
-                status=400,
-            )
-        except ValidationError as error:
-            return JsonResponse({"error": _wallet_error_message(error)}, status=400)
-        except PermissionDenied as error:
-            return JsonResponse({"error": _wallet_error_message(error)}, status=400)
-        except Http404:
-            return JsonResponse(
-                {"error": str(_("Solicitação de verificação não encontrada."))},
-                status=404,
-            )
-
-        return JsonResponse(
-            {
-                "status": "verified",
-                "address": challenge.user_wallet.wallet.address_normalized,
-                "message": str(_("Carteira verificada e vinculada à sua conta.")),
-            }
-        )
-
-
-def _wallet_error_message(error: ValidationError | PermissionDenied) -> str:
-    """Translate wallet rule errors into concise messages for the profile UI."""
-
-    raw_messages = error.messages if isinstance(error, ValidationError) else [str(error)]
-    translations = {
-        "The wallet signature is invalid.": "A assinatura não corresponde a esta carteira.",
-        "The wallet verification challenge is expired or already used.": (
-            "Esta solicitação expirou ou já foi usada. Tente conectar a carteira novamente."
-        ),
-        "The wallet link is not pending verification.": (
-            "Esta carteira não está aguardando verificação. Atualize a página e tente novamente."
-        ),
-        "The wallet is inactive.": "Esta carteira está desativada.",
-        "The account is inactive.": "Sua conta está desativada.",
-        "Informe um endereço EVM válido.": "Informe um endereço EVM válido.",
-        "A rede selecionada não está ativa no SaaS.": "A rede selecionada não está ativa no SaaS.",
-        "Esta carteira já está verificada na sua conta.": (
-            "Esta carteira já está verificada na sua conta."
-        ),
-        "Esta carteira foi revogada. Vincule outra carteira.": (
-            "Esta carteira foi revogada. Vincule outra carteira."
-        ),
-        "Esta carteira está desativada.": "Esta carteira está desativada.",
-    }
-    return "; ".join(
-        str(_(translations[message])) if message in translations else message
-        for message in raw_messages
-    )
 
 
 class AccountPasswordChangeView(ActiveAccountRequiredMixin, auth_views.PasswordChangeView):

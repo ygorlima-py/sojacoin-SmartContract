@@ -1,197 +1,352 @@
-"""Create participant records and prepare the company owner's proposal."""
+"""Company-scoped direct participant registration and update services."""
 
 from __future__ import annotations
+
+from collections.abc import Collection
+from typing import Any
 
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction as db_transaction
-from web3 import Web3
 
-from blockchain.services.rpc import connect_to_rpc
-from companies.models import Company
-from companies.rules.role_access import require_registration_access
-from utils.identifiers import is_valid_wallet_address, normalize_wallet_address
+from companies.models import Company, CompanyMembership, Unit
+from companies.rules.permissions import (
+    can_membership_see_participant,
+    effective_visibility_scope,
+    get_assigned_unit_ids,
+    require_module_permission,
+)
+from utils.identifiers import (
+    is_valid_cnpj,
+    is_valid_cpf,
+    is_valid_wallet_address,
+    normalize_cnpj,
+    normalize_postal_code,
+    normalize_wallet_address,
+)
 
-from ..models import Participant, ParticipantRegistrationAttempt, ParticipantTerms
-from .attempts import (
-    PreparedParticipantTransaction,
-    _active_attempt,
-    _create_transaction_attempt,
-    _serialize_prepared_attempt,
-)
-from .contracts import (
-    _ensure_wallet_chain,
-    _get_company_contract,
-    _get_contract,
-    _verify_terms_contract,
-)
-from .terms import get_current_participant_terms_document
+from ..models import Participant
+
+
+_VALID_STATES = {choice[0] for choice in Unit.BrazilianState.choices}
+
+
+def _validate_participant_payload(
+    *,
+    company_id: int,
+    person_type: str,
+    name: str,
+    trade_name: str = "",
+    document: str = "",
+    phone: str = "",
+    email: str = "",
+    postal_code: str = "",
+    street_address: str = "",
+    address_number: str = "",
+    neighborhood: str = "",
+    city: str = "",
+    state_uf: str = "",
+    wallet_address: str = "",
+    notes: str = "",
+    active: bool = True,
+    exclude_participant_id: int | None = None,
+) -> dict[str, Any]:
+    """Validate and normalize participant fields for create and update."""
+
+    clean_person_type = (person_type or "").strip().upper()
+    if clean_person_type not in {
+        Participant.PersonType.INDIVIDUAL,
+        Participant.PersonType.COMPANY,
+    }:
+        raise ValidationError({"person_type": "Selecione Pessoa Física ou Pessoa Jurídica."})
+
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValidationError({"name": "Informe o nome ou razão social do participante."})
+
+    clean_document = normalize_cnpj(document) if (document or "").strip() else ""
+    if not clean_document:
+        raise ValidationError({"document": "Informe o CPF ou CNPJ."})
+    if clean_person_type == Participant.PersonType.INDIVIDUAL and not is_valid_cpf(clean_document):
+        raise ValidationError({"document": "Informe um CPF válido (11 dígitos)."})
+    if clean_person_type == Participant.PersonType.COMPANY and not is_valid_cnpj(clean_document):
+        raise ValidationError({"document": "Informe um CNPJ válido (14 caracteres)."})
+
+    duplicate_doc_qs = Participant.objects.filter(
+        company_id=company_id,
+        document=clean_document,
+    )
+    if exclude_participant_id is not None:
+        duplicate_doc_qs = duplicate_doc_qs.exclude(pk=exclude_participant_id)
+    if duplicate_doc_qs.exists():
+        raise ValidationError(
+            {"document": "Já existe um participante com este CPF/CNPJ nesta empresa."}
+        )
+
+    clean_email = (email or "").strip().casefold()
+    if clean_email:
+        try:
+            Participant._meta.get_field("email").clean(clean_email, None)
+        except ValidationError as error:
+            raise ValidationError({"email": "Informe um e-mail válido."}) from error
+
+    clean_postal_code = normalize_postal_code(postal_code)
+    if len(clean_postal_code) != 8:
+        raise ValidationError({"postal_code": "Informe um CEP válido com 8 dígitos."})
+
+    clean_street = (street_address or "").strip()
+    if not clean_street:
+        raise ValidationError({"street_address": "Informe o endereço."})
+
+    clean_number = (address_number or "").strip()
+    if not clean_number:
+        raise ValidationError({"address_number": "Informe o número ou S/N."})
+
+    clean_neighborhood = (neighborhood or "").strip()
+    if not clean_neighborhood:
+        raise ValidationError({"neighborhood": "Informe o bairro ou localidade."})
+
+    clean_city = (city or "").strip()
+    if not clean_city:
+        raise ValidationError({"city": "Informe o município."})
+
+    clean_state = (state_uf or "").strip().upper()
+    if clean_state not in _VALID_STATES:
+        raise ValidationError({"state_uf": "Selecione uma UF válida."})
+
+    raw_wallet = (wallet_address or "").strip()
+    normalized_wallet = ""
+    if raw_wallet:
+        normalized_wallet = normalize_wallet_address(raw_wallet)
+        if not is_valid_wallet_address(normalized_wallet):
+            raise ValidationError({"wallet_address": "Informe uma carteira EVM válida."})
+        duplicate_wallet_qs = Participant.objects.filter(
+            company_id=company_id,
+            wallet_address_normalized=normalized_wallet,
+        )
+        if exclude_participant_id is not None:
+            duplicate_wallet_qs = duplicate_wallet_qs.exclude(pk=exclude_participant_id)
+        if duplicate_wallet_qs.exists():
+            raise ValidationError(
+                {"wallet_address": "Esta carteira já está cadastrada nesta empresa."}
+            )
+
+    return {
+        "person_type": clean_person_type,
+        "name": clean_name,
+        "trade_name": (trade_name or "").strip(),
+        "document": clean_document,
+        "phone": (phone or "").strip(),
+        "email": clean_email,
+        "postal_code": clean_postal_code,
+        "street_address": clean_street,
+        "address_number": clean_number,
+        "neighborhood": clean_neighborhood,
+        "city": clean_city,
+        "state_uf": clean_state,
+        "wallet_address": normalized_wallet,
+        "notes": (notes or "").strip(),
+        "active": bool(active),
+    }
+
+
+def _resolve_participant_units(
+    membership: CompanyMembership,
+    unit_ids: Collection[int] | None,
+    *,
+    is_create: bool,
+) -> list[Unit] | None:
+    """Resolve and validate Unit links according to the member's visibility scope."""
+
+    scope = effective_visibility_scope(membership)
+    if scope == CompanyMembership.VisibilityScope.ALL_UNITS:
+        if unit_ids is None:
+            return None
+        requested = {int(uid) for uid in unit_ids}
+        units = list(
+            Unit.objects.filter(company_id=membership.company_id, active=True, pk__in=requested)
+        )
+        if len(units) != len(requested):
+            raise ValidationError({"units": "Uma das unidades informadas não pertence à empresa."})
+        return units
+
+    assigned_ids = get_assigned_unit_ids(membership, active_units_only=True)
+    if unit_ids is None or (is_create and not list(unit_ids)):
+        return list(
+            Unit.objects.filter(company_id=membership.company_id, active=True, pk__in=assigned_ids)
+        )
+
+    requested = {int(uid) for uid in unit_ids}
+    if not requested.issubset(assigned_ids):
+        raise PermissionDenied("Você não tem acesso para vincular uma das unidades informadas.")
+    if not requested and assigned_ids:
+        raise ValidationError({"units": "Selecione ao menos uma das suas unidades para este produtor."})
+    return list(
+        Unit.objects.filter(company_id=membership.company_id, active=True, pk__in=requested)
+    )
 
 
 def create_participant(
     *,
     user: AbstractBaseUser,
     company_id: int,
+    person_type: str = Participant.PersonType.INDIVIDUAL,
     name: str,
-    email: str,
-    wallet_address: str,
-    terms_document_id: int | None = None,
-) -> tuple[Participant, ParticipantTerms]:
-    """Create a participant linked to the company's currently published PDF terms."""
+    trade_name: str = "",
+    document: str,
+    phone: str = "",
+    email: str = "",
+    postal_code: str,
+    street_address: str,
+    address_number: str,
+    neighborhood: str,
+    city: str,
+    state_uf: str,
+    wallet_address: str = "",
+    notes: str = "",
+    active: bool = True,
+    unit_ids: Collection[int] | None = None,
+) -> Participant:
+    """Create a participant registered directly by an authorized company member."""
 
-    membership = require_registration_access(user, company_id)
-    normalized_wallet = normalize_wallet_address(wallet_address)
-    if not is_valid_wallet_address(normalized_wallet):
-        raise ValidationError({"wallet_address": "Informe uma carteira EVM válida."})
-
-    clean_name = (name or "").strip()
-    if not clean_name:
-        raise ValidationError({"name": "Informe o nome do participante."})
-    
-    clean_email = (email or "").strip().casefold()
-    if not clean_email:
-        raise ValidationError({"email": "Informe o e-mail do participante."})
-    
-    try:
-        Participant._meta.get_field("email").clean(clean_email, None)
-        
-    except ValidationError as error:
-        raise ValidationError({"email": "Informe um e-mail válido."}) from error
+    membership = require_module_permission(user, company_id, "can_manage_producers")
+    resolved_units = _resolve_participant_units(membership, unit_ids, is_create=True)
 
     with db_transaction.atomic():
         company = Company.objects.select_for_update().get(
             pk=membership.company_id,
             active=True,
         )
-        
-        document = get_current_participant_terms_document(company.pk, lock=True)
-        if document is None:
-            raise ValidationError(
-                "A empresa ainda não publicou o PDF dos termos do participante. "
-                "Peça ao administrador para publicá-lo antes de cadastrar participantes."
-            )
-            
-        if terms_document_id is not None and document.pk != terms_document_id:
-            raise ValidationError(
-                "A empresa publicou uma nova versão enquanto o formulário estava aberto. "
-                "Atualize a página e confira o termo vigente."
-            )
-            
-        participant = Participant.objects.create(
-            company=company,
-            name=clean_name,
-            email=clean_email,
-            wallet_address=normalized_wallet,
-            created_by=user,
-        )
-        terms = ParticipantTerms.objects.create(
-            participant=participant,
+        cleaned = _validate_participant_payload(
+            company_id=company.pk,
+            person_type=person_type,
+            name=name,
+            trade_name=trade_name,
             document=document,
-            version=document.version,
-            content="",
-            terms_hash=document.terms_hash,
+            phone=phone,
+            email=email,
+            postal_code=postal_code,
+            street_address=street_address,
+            address_number=address_number,
+            neighborhood=neighborhood,
+            city=city,
+            state_uf=state_uf,
+            wallet_address=wallet_address,
+            notes=notes,
+            active=active,
         )
-    return participant, terms
+        try:
+            participant = Participant.objects.create(
+                company=company,
+                created_by=user,
+                **cleaned,
+            )
+            if resolved_units:
+                participant.units.set(resolved_units)
+            return participant
+        except IntegrityError as error:
+            raise ValidationError(
+                "Já existe um participante com este CPF/CNPJ ou carteira nesta empresa."
+            ) from error
 
 
-def prepare_participant_proposal(
+def update_participant(
     *,
     user: AbstractBaseUser,
     company_id: int,
     participant_id: int,
-    terms_id: int,
-    network_id: int,
-    owner_address: str,
-    wallet_chain_id: int,
-) -> PreparedParticipantTransaction:
-    """Prepare the owner's registration proposal and persist it before MetaMask.
+    person_type: str,
+    name: str,
+    trade_name: str = "",
+    document: str,
+    phone: str = "",
+    email: str = "",
+    postal_code: str,
+    street_address: str,
+    address_number: str,
+    neighborhood: str,
+    city: str,
+    state_uf: str,
+    wallet_address: str = "",
+    notes: str = "",
+    active: bool = True,
+    unit_ids: Collection[int] | None = None,
+) -> Participant:
+    """Update an existing company-scoped participant record."""
 
-    Repeating this call returns the existing open attempt. It never creates a
-    second pending proposal while the wallet's answer or RPC result is uncertain.
-    """
-
-    require_registration_access(user, company_id)
-    owner = normalize_wallet_address(owner_address)
-    if not is_valid_wallet_address(owner):
-        raise ValidationError({"owner_address": "Conecte uma carteira EVM válida."})
-
-    try:
-        terms = ParticipantTerms.objects.select_related(
-            "participant__company", "network", "contract"
-        ).get(
-            pk=terms_id,
-            participant_id=participant_id,
-            participant__company_id=company_id,
-        )
-    except ParticipantTerms.DoesNotExist as error:
-        raise ValidationError("O termo deste participante não foi encontrado.") from error
-
-    company, network, deployment = _get_company_contract(
-        company_id=company_id,
-        network_id=network_id,
-    )
-    _ensure_wallet_chain(network, wallet_chain_id)
-    _verify_terms_contract(terms, deployment, network)
-
-    # The chain reads happen before taking database locks; the transaction is
-    # rechecked below so no stale state is used to create a competing proposal.
-    web3 = connect_to_rpc(network)
-    contract = _get_contract(web3, deployment)
-    current_owner = normalize_wallet_address(str(contract.functions.owner().call()))
-    if current_owner != owner:
-        raise PermissionDenied("Conecte a carteira dona atual da SojaCoin para propor o cadastro.")
-
-    participant_wallet = Web3.to_checksum_address(terms.participant.wallet_address_normalized)
-    if contract.functions.participantRegistered(participant_wallet).call():
-        raise ValidationError("Esta carteira já está cadastrada na SojaCoin.")
-    if contract.functions.participantRegistrationPending(participant_wallet).call():
-        raise ValidationError(
-            "Já existe uma proposta pendente para esta carteira na SojaCoin."
-        )
-
-    prepared_data = contract.functions.proposeParticipantRegistration(
-        participant_wallet,
-        bytes.fromhex(terms.terms_hash[2:]),
-    )._encode_transaction_data().lower()
+    membership = require_module_permission(user, company_id, "can_manage_producers")
 
     with db_transaction.atomic():
-        locked_terms = ParticipantTerms.objects.select_for_update().get(pk=terms.pk)
-        existing = _active_attempt(locked_terms, ParticipantRegistrationAttempt.Kind.PROPOSAL)
-        if existing is not None:
-            if (
-                existing.transaction.network_id != network.pk
-                or existing.transaction.contract_id != deployment.pk
-                or existing.sender_address != owner
-                or existing.prepared_data != prepared_data
-            ):
-                raise ValidationError(
-                    "Há uma tentativa de proposta aberta com dados diferentes. Confira-a antes de continuar."
-                )
-            return _serialize_prepared_attempt(existing)
+        Company.objects.get(pk=membership.company_id, active=True)
+        participant = Participant.objects.select_for_update().get(
+            pk=participant_id,
+            company_id=membership.company_id,
+        )
+        if not can_membership_see_participant(membership, participant):
+            raise PermissionDenied("Você não tem acesso para alterar este produtor.")
 
-        # Refuse a stale proposal if chain state changed while the form was open.
-        if contract.functions.participantRegistered(participant_wallet).call():
-            raise ValidationError("Esta carteira já está cadastrada na SojaCoin.")
-        if contract.functions.participantRegistrationPending(participant_wallet).call():
-            raise ValidationError("Já existe uma proposta pendente para esta carteira.")
-
-        locked_terms.network = network
-        locked_terms.contract = deployment
-        locked_terms.status = ParticipantTerms.Status.PROPOSAL_PREPARED
-        locked_terms.save(update_fields=("network", "contract", "status", "updated_at"))
-
+        resolved_units = (
+            _resolve_participant_units(membership, unit_ids, is_create=False)
+            if unit_ids is not None
+            else None
+        )
+        cleaned = _validate_participant_payload(
+            company_id=membership.company_id,
+            person_type=person_type,
+            name=name,
+            trade_name=trade_name,
+            document=document,
+            phone=phone,
+            email=email,
+            postal_code=postal_code,
+            street_address=street_address,
+            address_number=address_number,
+            neighborhood=neighborhood,
+            city=city,
+            state_uf=state_uf,
+            wallet_address=wallet_address,
+            notes=notes,
+            active=active,
+            exclude_participant_id=participant.pk,
+        )
+        for field, value in cleaned.items():
+            setattr(participant, field, value)
         try:
-            attempt = _create_transaction_attempt(
-                terms=locked_terms,
-                network=network,
-                contract=deployment,
-                kind=ParticipantRegistrationAttempt.Kind.PROPOSAL,
-                sender_address=owner,
-                prepared_data=prepared_data,
-            )
+            participant.save()
         except IntegrityError as error:
             raise ValidationError(
-                "Outra solicitação preparou a proposta ao mesmo tempo. Atualize a página."
+                "Já existe um participante com este CPF/CNPJ ou carteira nesta empresa."
             ) from error
 
-    return _serialize_prepared_attempt(attempt)
+        if resolved_units is not None:
+            if effective_visibility_scope(membership) == CompanyMembership.VisibilityScope.ALL_UNITS:
+                participant.units.set(resolved_units)
+            else:
+                assigned_ids = get_assigned_unit_ids(membership, active_units_only=False)
+                preserved_outside = list(
+                    participant.units.exclude(pk__in=assigned_ids).values_list("pk", flat=True)
+                )
+                participant.units.set([*preserved_outside, *(u.pk for u in resolved_units)])
+        return participant
+
+
+def link_participant_to_member_units(
+    *,
+    user: AbstractBaseUser,
+    company_id: int,
+    participant_id: int,
+) -> Participant:
+    """Link an existing company participant to the acting member's assigned branch units."""
+
+    membership = require_module_permission(user, company_id, "can_manage_producers")
+    assigned_ids = get_assigned_unit_ids(membership, active_units_only=True)
+    if not assigned_ids:
+        raise ValidationError("Nenhuma filial ativa está vinculada ao seu usuário.")
+
+    with db_transaction.atomic():
+        participant = Participant.objects.select_for_update().get(
+            pk=participant_id,
+            company_id=membership.company_id,
+        )
+        participant.units.add(*assigned_ids)
+        return participant

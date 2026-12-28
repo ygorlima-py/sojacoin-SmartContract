@@ -96,6 +96,9 @@ class CompanyContextMixin:
                 "company": self.company,
                 "membership": self.membership,
                 "can_manage_company": has_administrator_role(self.membership),
+                "is_personal_workspace": (
+                    self.company.workspace_type == Company.WorkspaceType.PERSONAL
+                ),
             }
         )
         return context
@@ -119,3 +122,18 @@ class CompanyAdministratorRequiredMixin(ActiveCompanyRequiredMixin):
 
         if not has_administrator_role(self.membership):
             raise PermissionDenied("The user is not a company administrator.")
+
+
+class CorporateAdministratorRequiredMixin(CompanyAdministratorRequiredMixin):
+    """Block corporate-only team/unit actions inside Personal Accounts."""
+
+    corporate_only_message: str = (
+        "Este recurso está disponível apenas para Contas Empresariais."
+    )
+
+    def check_company_permissions(self, request: HttpRequest) -> None:
+        """Require active admin role and reject Personal Accounts with 403."""
+
+        super().check_company_permissions(request)
+        if self.company.workspace_type == Company.WorkspaceType.PERSONAL:
+            raise PermissionDenied(self.corporate_only_message)

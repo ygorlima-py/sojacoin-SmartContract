@@ -30,9 +30,9 @@
     {% if not has_eligible_units or not has_confirmed_participants %}
         <p class="receipt-entry__notice" role="status">
             {% if not has_eligible_units %}
-                {% translate "Você precisa de acesso de recebimento a uma unidade ativa e registrada na blockchain. Peça ao administrador para conferir seus acessos." %}
+                {% translate "Você precisa de acesso de recebimento a uma unidade ativa configurada como armazém próprio. Peça ao administrador para conferir seus acessos." %}
             {% else %}
-                {% translate "Cadastre e confirme um participante antes de registrar o recebimento." %}
+                {% translate "Cadastre um participante antes de registrar o recebimento." %}
             {% endif %}
         </p>
     {% endif %}

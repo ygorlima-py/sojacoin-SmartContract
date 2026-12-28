@@ -10,8 +10,13 @@ from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
-from companies.models import CompanyMembership, Unit, UnitAccess
-from participants.models import Participant, ParticipantTerms
+from companies.models import CompanyMembership, Unit
+from companies.rules.permissions import (
+    effective_visibility_scope,
+    is_company_admin,
+    visible_participants_for_membership,
+)
+from participants.models import Participant
 
 from .services.documents import (
     crop_year_to_bytes32,
@@ -34,12 +39,12 @@ FILE_CLASSES = (
 
 
 class RegisteredUnitChoiceField(forms.ModelChoiceField):
-    """Show the human unit code and on-chain ID in each authorized choice."""
+    """Show the human unit name in each authorized warehouse choice."""
 
     def label_from_instance(self, unit: Unit) -> str:
-        """Return a label that distinguishes similarly named storage units."""
+        """Return a clear label for warehouse branches."""
 
-        return f"{unit.name} — {unit.code} (ID na rede: {unit.chain_unit_id})"
+        return unit.name
 
 
 class ReceiptCreateForm(forms.Form):
@@ -49,7 +54,7 @@ class ReceiptCreateForm(forms.Form):
         label="Participante",
         queryset=Participant.objects.none(),
         empty_label=_("Selecione o participante"),
-        help_text="Somente participantes com cadastro confirmado aparecem aqui.",
+        help_text="Participante pertencente a esta empresa.",
     )
     unit = RegisteredUnitChoiceField(
         label="Unidade de recebimento",
@@ -59,7 +64,7 @@ class ReceiptCreateForm(forms.Form):
     crop_year = forms.CharField(
         label="Safra",
         max_length=32,
-        help_text="Exemplo: 2026/2027. O valor também será convertido para bytes32.",
+        help_text="Exemplo: 2026/2027.",
         widget=forms.TextInput(attrs={"placeholder": "2026/2027", "autocomplete": "off"}),
     )
     gross_weight_kg = forms.IntegerField(
@@ -181,22 +186,31 @@ class ReceiptCreateForm(forms.Form):
         self.membership = membership
         self.draft_mode = draft_mode
         self.fields["participant"].queryset = (
-            Participant.objects.filter(
-                company_id=company_id,
-                terms_versions__status=ParticipantTerms.Status.CONFIRMED,
-            )
-            .distinct()
+            visible_participants_for_membership(membership)
             .order_by("name", "pk")
         )
-        
-        self.fields["unit"].queryset = Unit.objects.filter(
-            company_id=company_id,
-            active=True,
-            chain_unit_id__gt=0,
-            access_grants__membership=membership,
-            access_grants__active=True,
-            access_grants__can_receive=True,
-        ).order_by("name", "code")
+
+        if (
+            is_company_admin(membership)
+            or (
+                membership.can_receive_grains
+                and effective_visibility_scope(membership) == CompanyMembership.VisibilityScope.ALL_UNITS
+            )
+        ):
+            self.fields["unit"].queryset = Unit.objects.filter(
+                company_id=company_id,
+                active=True,
+                is_warehouse=True,
+            ).order_by("name", "code")
+        else:
+            self.fields["unit"].queryset = Unit.objects.filter(
+                company_id=company_id,
+                active=True,
+                is_warehouse=True,
+                access_grants__membership=membership,
+                access_grants__active=True,
+                access_grants__can_receive=True,
+            ).order_by("name", "code")
         
         self.fields["weighed_at"].initial = timezone.localtime(timezone.now()).strftime(
             "%Y-%m-%dT%H:%M"

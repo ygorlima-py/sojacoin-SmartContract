@@ -47,6 +47,17 @@ class FarmProperty(models.Model):
             "Fica vazio no modo avulso (sem blockchain)."
         ),
     )
+    unit = models.ForeignKey(
+        "companies.Unit",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="farm_properties",
+        verbose_name=_("Unidade / Filial"),
+        help_text=_(
+            "Filial responsável pela fazenda dentro da empresa (vazio para visão geral da matriz)."
+        ),
+    )
     participant = models.ForeignKey(
         "participants.Participant",
         on_delete=models.SET_NULL,
@@ -137,6 +148,7 @@ class FarmProperty(models.Model):
         indexes = [
             models.Index(fields=["created_by", "name"], name="geo_farm_creator_name_idx"),
             models.Index(fields=["company", "name"], name="geo_farm_company_name_idx"),
+            models.Index(fields=["company", "unit"], name="geo_farm_company_unit_idx"),
         ]
 
     def __str__(self) -> str:
@@ -169,6 +181,15 @@ class FarmProperty(models.Model):
                     )
                 }
             )
+        if self.unit_id:
+            if not self.company_id or self.unit.company_id != self.company_id:
+                raise ValidationError(
+                    {
+                        "unit": _(
+                            "A filial selecionada deve pertencer à mesma empresa vinculada à fazenda."
+                        )
+                    }
+                )
         self._normalize_fields()
 
     def save(self, *args, **kwargs) -> None:

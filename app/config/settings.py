@@ -88,12 +88,10 @@ INSTALLED_APPS = [
     'blockchain.apps.BlockchainConfig',
     'participants.apps.ParticipantsConfig',
     'receipts.apps.ReceiptsConfig',
-    'issuance_batches.apps.IssuanceBatchesConfig',
-    'audits.apps.AuditsConfig',
     'dashboard.apps.DashboardConfig',
-    'redemptions.apps.RedemptionsConfig',
     'geomonitoring.apps.GeomonitoringConfig',
     'barter.apps.BarterConfig',
+    'integrations.apps.IntegrationsConfig',
     'config.apps.DjangoCeleryBeatConfig',
 ]
 
@@ -280,4 +278,29 @@ CELERY_BEAT_SCHEDULE = {
         "task": "geomonitoring.tasks.sync_geo_layers_task",
         "schedule": crontab(day_of_week="mon", hour=4, minute=0),
     },
+    "integrations-cleanup-ocr-temp": {
+        "task": "integrations.tasks.cleanup_stale_ocr_temp_files_task",
+        "schedule": crontab(hour=3, minute=30),
+    },
+    "barter-daily-overdue-recalculation": {
+        "task": "barter.tasks.recalculate_all_companies_overdue_statuses_task",
+        "schedule": crontab(hour=3, minute=15),
+    },
 }
+
+# Dedicated OCR queue & Claim-Check temp storage settings
+OCR_CELERY_QUEUE = os.environ.get("OCR_CELERY_QUEUE", "ocr").strip() or "ocr"
+OCR_ASYNC_QUEUE_ENABLED = (
+    os.environ.get(
+        "OCR_ASYNC_QUEUE_ENABLED",
+        "0" if "test" in sys.argv else "1",
+    )
+    .strip()
+    .lower()
+    in {"1", "true", "yes"}
+)
+OCR_TEMP_STORAGE_PREFIX = (
+    os.environ.get("OCR_TEMP_STORAGE_PREFIX", "tmp_ocr").strip("/") or "tmp_ocr"
+)
+OCR_TASK_OWNER_TTL_SECONDS = int(os.environ.get("OCR_TASK_OWNER_TTL_SECONDS", "3600"))
+OCR_TEMP_MAX_AGE_HOURS = int(os.environ.get("OCR_TEMP_MAX_AGE_HOURS", "24"))

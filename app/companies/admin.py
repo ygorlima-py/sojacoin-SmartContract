@@ -10,7 +10,6 @@ from .models import (
     MembershipRole,
     Unit,
     UnitAccess,
-    UnitWalletPermission,
 )
 from .services.access_history import record_access_change
 from .services.unit_registration import save_unit_registration
@@ -59,9 +58,23 @@ class CompanyUnitInline(admin.TabularInline):
 
 @admin.register(Company)
 class CompanyAdmin(admin.ModelAdmin):
-    list_display = ("legal_name", "trade_name", "cnpj", "active", "created_at")
-    list_filter = ("active",)
-    search_fields = ("legal_name", "trade_name", "cnpj")
+    list_display = (
+        "legal_name",
+        "trade_name",
+        "workspace_type",
+        "personal_owner",
+        "cnpj",
+        "active",
+        "created_at",
+    )
+    list_filter = ("active", "workspace_type")
+    search_fields = (
+        "legal_name",
+        "trade_name",
+        "cnpj",
+        "personal_owner__username",
+        "personal_owner__email",
+    )
     readonly_fields = ("created_at", "updated_at")
     inlines = (CompanyUnitInline,)
 
@@ -222,11 +235,12 @@ class UnitAdmin(admin.ModelAdmin):
         "name",
         "code",
         "company",
+        "is_warehouse",
         "chain_unit_id",
         "registration_hash",
         "active",
     )
-    list_filter = ("active", "company")
+    list_filter = ("active", "is_warehouse", "company")
     search_fields = (
         "name",
         "code",
@@ -349,63 +363,6 @@ class UnitAccessAdmin(admin.ModelAdmin):
         obj: UnitAccess | None = None,
     ) -> bool:
         """Preserve inactive grants and their access history."""
-
-        return False
-
-
-@admin.register(UnitWalletPermission)
-class UnitWalletPermissionAdmin(admin.ModelAdmin):
-    """Expose the latest on-chain snapshot without allowing manual edits."""
-
-    list_display = (
-        "unit",
-        "membership",
-        "wallet",
-        "permission_mask",
-        "sync_status",
-        "transaction",
-    )
-    list_filter = ("sync_status", "unit__company")
-    search_fields = (
-        "wallet",
-        "transaction",
-        "unit__name",
-        "unit__code",
-        "membership__user__username",
-        "membership__user__email",
-    )
-    fields = (
-        "unit",
-        "membership",
-        "wallet",
-        "permission_mask",
-        "sync_status",
-        "transaction",
-        "created_at",
-        "updated_at",
-    )
-    readonly_fields = fields
-
-    def has_add_permission(self, request: HttpRequest) -> bool:
-        """Create permission snapshots only after a confirmed blockchain event."""
-
-        return False
-
-    def has_change_permission(
-        self,
-        request: HttpRequest,
-        obj: UnitWalletPermission | None = None,
-    ) -> bool:
-        """Keep the confirmed permission snapshot controlled by its service."""
-
-        return False
-
-    def has_delete_permission(
-        self,
-        request: HttpRequest,
-        obj: UnitWalletPermission | None = None,
-    ) -> bool:
-        """Preserve the latest permission state and its linked history."""
 
         return False
 

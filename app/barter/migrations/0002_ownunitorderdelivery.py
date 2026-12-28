@@ -8,7 +8,6 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('barter', '0001_initial'),
-        ('issuance_batches', '0005_remove_legacy_signature_approval'),
         ('receipts', '0005_receipt_cancellation'),
     ]
 
@@ -23,7 +22,7 @@ class Migration(migrations.Migration):
                 ('physical_applied', models.BooleanField(default=False, editable=False, verbose_name='Entrega física aplicada')),
                 ('financial_settled', models.BooleanField(default=False, editable=False, verbose_name='Liquidação por SJC aplicada')),
                 ('barter_order', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='own_unit_deliveries', to='barter.barterorder', verbose_name='Pedido em barter')),
-                ('issuance_batch', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='barter_deliveries', to='issuance_batches.issuancebatch', verbose_name='Lote de emissão')),
+                ('issuance_batch', models.BigIntegerField(blank=True, db_column='issuance_batch_id', null=True)),
                 ('receipt', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='barter_deliveries', to='receipts.receipt', verbose_name='Recebimento')),
             ],
             options={

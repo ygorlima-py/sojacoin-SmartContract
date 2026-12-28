@@ -37,19 +37,9 @@ urlpatterns = [
         name="cancel",
     ),
     path(
-        "<int:company_id>/<int:receipt_id>/blockchain/attempt/",
-        views.ReceiptBlockchainActionView.as_view(),
-        name="blockchain-attempt-base",
-    ),
-    path(
-        "<int:company_id>/<int:receipt_id>/blockchain/attempt/<int:attempt_id>/<str:action>/",
-        views.ReceiptBlockchainActionView.as_view(),
-        name="blockchain-attempt-action",
-    ),
-    path(
-        "<int:company_id>/<int:receipt_id>/blockchain/prepare/",
-        views.ReceiptBlockchainActionView.as_view(),
-        name="blockchain-prepare",
+        "<int:company_id>/<int:receipt_id>/confirm/",
+        views.ReceiptConfirmView.as_view(),
+        name="confirm",
     ),
     path(
         "<int:company_id>/<int:receipt_id>/documents/<int:document_id>/",

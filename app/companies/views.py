@@ -28,20 +28,14 @@ from django.views.generic import (
     UpdateView,
     View,
 )
-from accounts.models import UserWallet
 from accounts.rules.account_access import ActiveAccountRequiredMixin, is_active_account
-from blockchain.models import (
-    BlockchainTransaction,
-    ContractInstance,
-    UnitRegistrationAttempt,
-    UnitWalletPermissionAttempt,
-    UNIT_REGISTRATION_OPERATION_TYPE,
-)
 
 from .forms import (
+    BusinessWorkspaceForm,
     CompanyForm,
     CompanyInvitationAcceptanceForm,
     CompanyInvitationForm,
+    MemberPermissionsForm,
     MembershipRoleForm,
     UnitAccessForm,
     UnitForm,
@@ -54,12 +48,16 @@ from .models import (
     MembershipRole,
     Unit,
     UnitAccess,
-    UnitWalletPermission,
 )
 from .rules.company_access import (
     CompanyAccessMixin,
     CompanyAdministratorRequiredMixin,
+    CorporateAdministratorRequiredMixin,
     has_administrator_role,
+)
+from .rules.permissions import (
+    summarize_invitation_permissions,
+    summarize_membership_permissions,
 )
 from .rules.role_access import require_administrator_access, require_role_grant_access
 from .navigation import (
@@ -73,6 +71,7 @@ from .services.access_history import (
     grant_membership_role,
     revoke_membership_role,
     set_unit_access,
+    update_member_permissions,
 )
 from .services.invitations import create_and_send_company_invitation, resend_company_invitation
 from .services.invitation_acceptance import (
@@ -80,45 +79,24 @@ from .services.invitation_acceptance import (
     find_account_by_email,
     get_company_invitation,
 )
-from .services.unit_blockchain_registration import (
-    confirm_unit_registration_attempt,
-    mark_unit_registration_submission_started,
-    prepare_unit_registration,
-    register_unit_registration_transaction_hash,
-    reject_unit_registration_attempt,
-)
 from .services.unit_registration import save_unit_registration
-from .services.unit_wallet_permissions import (
-    WalletPermissionCandidate,
-    confirm_wallet_permission_attempt,
-    get_unit_wallet_permission_candidates,
-    mark_wallet_permission_submission_started,
-    prepare_unit_wallet_permission,
-    register_wallet_permission_transaction_hash,
-    reject_wallet_permission_attempt,
+from .services.workspaces import (
+    create_business_workspace,
+    migrate_to_business_workspace,
 )
-from utils.identifiers import is_valid_bytes32_hash
 
 
-class UnitWalletPermissionRow(TypedDict):
-    """Describe one wallet permission row presented on the unit detail page."""
-
-    wallet: str
-    member: str
-    status: str
-    permission_active: bool
-    attempt: UnitWalletPermissionAttempt | None
-    latest_attempt: UnitWalletPermissionAttempt | None
-    can_revoke: bool
-    membership_id: int | None
-    user_wallet_id: int | None
-    target: str
-
-
-def unit_blockchain_onboarding_session_key(company_id: int, unit_id: int) -> str:
-    """Build the per-session dismissal key for a unit onboarding notice."""
-
-    return f"unit_blockchain_onboarding_dismissed:{company_id}:{unit_id}"
+def _attach_validation_errors(form: Any, error: ValidationError) -> None:
+    """Attach Django ValidationError field or non-field messages onto a form."""
+    message_dict = getattr(error, "message_dict", None)
+    if message_dict:
+        for field_name, error_messages in message_dict.items():
+            target = field_name if field_name in form.fields else None
+            for message in error_messages:
+                form.add_error(target, message)
+        return
+    for message in error.messages:
+        form.add_error(None, message)
 
 
 class CompanyListView(ActiveAccountRequiredMixin, TemplateView):
@@ -154,6 +132,30 @@ class CompanyListView(ActiveAccountRequiredMixin, TemplateView):
         return context
 
 
+class CompanyCreateView(ActiveAccountRequiredMixin, FormView):
+    """Create a new Business Account workspace while keeping any Personal Account intact."""
+
+    form_class = BusinessWorkspaceForm
+    template_name = "companies/business_create.html"
+
+    def form_valid(self, form: BusinessWorkspaceForm) -> HttpResponse:
+        """Provision the corporate workspace and switch the user directly into it."""
+        try:
+            _company, membership = create_business_workspace(
+                user=self.request.user,
+                legal_name=form.cleaned_data["legal_name"],
+                trade_name=form.cleaned_data["trade_name"],
+                cnpj=form.cleaned_data["cnpj"],
+            )
+        except ValidationError as error:
+            _attach_validation_errors(form, error)
+            return self.form_invalid(form)
+
+        remember_company_selection(self.request, membership)
+        messages.success(self.request, _("Conta empresarial criada com sucesso."))
+        return redirect(get_company_landing_url(membership))
+
+
 class CompanySelectView(ActiveAccountRequiredMixin, View):
     """Validate a company choice and send the member to its dashboard."""
 
@@ -176,16 +178,38 @@ class CompanyDetailView(CompanyAccessMixin, TemplateView):
 
         context = super().get_context_data(**kwargs)
         context["can_edit"] = has_administrator_role(self.membership)
+        context["is_personal_workspace"] = (
+            self.company.workspace_type == Company.WorkspaceType.PERSONAL
+        )
         return context
 
 
 class CompanyUpdateView(CompanyAdministratorRequiredMixin, UpdateView):
-    """Allow an active company administrator to edit company identity data."""
+    """Allow an active company administrator to edit corporate identity data."""
 
     model = Company
     form_class = CompanyForm
     template_name = "companies/company_form.html"
     context_object_name = "company"
+
+    def dispatch(
+        self,
+        request: HttpRequest,
+        *args: Any,
+        **kwargs: Any,
+    ) -> HttpResponse:
+        """Redirect Personal Accounts to the user's profile; corporate accounts edit Company."""
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if self.company.workspace_type == Company.WorkspaceType.PERSONAL:
+            return redirect("accounts:profile")
+        return super().get(request, *args, **kwargs)
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if self.company.workspace_type == Company.WorkspaceType.PERSONAL:
+            return redirect("accounts:profile")
+        return super().post(request, *args, **kwargs)
 
     def get_object(self, queryset: QuerySet[Company] | None = None) -> Company:
         """Return the company loaded by the membership-scoped context."""
@@ -203,6 +227,63 @@ class CompanyUpdateView(CompanyAdministratorRequiredMixin, UpdateView):
         response = super().form_valid(form)
         messages.success(self.request, "Dados da empresa atualizados com sucesso.")
         return response
+
+
+class CompanyMigrateToBusinessView(CompanyAdministratorRequiredMixin, FormView):
+    """Promote an existing Personal Account to a Business Account while preserving all data."""
+
+    form_class = BusinessWorkspaceForm
+    template_name = "companies/migrate_to_business.html"
+
+    def dispatch(
+        self,
+        request: HttpRequest,
+        *args: Any,
+        **kwargs: Any,
+    ) -> HttpResponse:
+        """Validate administrator access via mixin and bounce already-corporate accounts."""
+        response = super().dispatch(request, *args, **kwargs)
+        return response
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """Redirect away if this workspace is already a Business Account."""
+        if self.company.workspace_type != Company.WorkspaceType.PERSONAL:
+            return redirect("companies:detail", company_id=self.company.pk)
+        return super().get(request, *args, **kwargs)
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        """Allow corporate CNPJ uniqueness checks to ignore the migrating row."""
+        kwargs = super().get_form_kwargs()
+        kwargs["exclude_company_id"] = self.company.pk
+        return kwargs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        """Provide the validated workspace to the migration template."""
+        context = super().get_context_data(**kwargs)
+        context.update(
+            {
+                "company": self.company,
+                "membership": self.membership,
+            }
+        )
+        return context
+
+    def form_valid(self, form: BusinessWorkspaceForm) -> HttpResponse:
+        """Execute atomic promotion and redirect to the upgraded Business Account."""
+        try:
+            migrate_to_business_workspace(
+                membership=self.membership,
+                legal_name=form.cleaned_data["legal_name"],
+                trade_name=form.cleaned_data["trade_name"],
+                cnpj=form.cleaned_data["cnpj"],
+                actor=self.request.user,
+            )
+        except ValidationError as error:
+            _attach_validation_errors(form, error)
+            return self.form_invalid(form)
+
+        messages.success(self.request, _("Conta migrada para Conta Empresarial."))
+        return redirect("companies:detail", company_id=self.company.pk)
 
 
 class MemberListView(CompanyAccessMixin, ListView):
@@ -227,22 +308,32 @@ class MemberListView(CompanyAccessMixin, ListView):
                     "roles",
                     queryset=MembershipRole.objects.filter(active=True),
                     to_attr="active_roles",
-                )
+                ),
+                Prefetch(
+                    "unit_accesses",
+                    queryset=UnitAccess.objects.filter(active=True).select_related("unit"),
+                    to_attr="active_unit_accesses",
+                ),
             )
             .order_by("user__username")
         )
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Expose the administrator-only add-member action state."""
+        """Expose the administrator-only add-member action state and plain summaries."""
 
         context = super().get_context_data(**kwargs)
         context["can_manage_team"] = has_administrator_role(self.membership)
+        for member in context["members"]:
+            member.permission_summary = summarize_membership_permissions(member)
         return context
 
 
-class MemberCreateView(CompanyAdministratorRequiredMixin, FormView):
+class MemberCreateView(CorporateAdministratorRequiredMixin, FormView):
     """Create a company invitation and print its email through Django's backend."""
 
+    corporate_only_message = (
+        "Contas pessoais não permitem convidar membros. Migre para Conta Empresarial."
+    )
     form_class = CompanyInvitationForm
     template_name = "companies/member_form.html"
 
@@ -280,8 +371,10 @@ class MemberCreateView(CompanyAdministratorRequiredMixin, FormView):
             create_and_send_company_invitation(
                 company=self.company,
                 email=form.cleaned_data["email"],
-                company_roles=form.get_company_roles(),
-                unit_permissions=form.get_unit_permissions(),
+                visibility_scope=form.cleaned_data["visibility_scope"],
+                is_admin=bool(form.cleaned_data.get("is_admin", False)),
+                unit_ids=form.get_unit_ids(),
+                module_permissions=form.get_module_permissions_dict(),
                 actor=self.request.user,
                 site_base_url=self.request.build_absolute_uri("/"),
             )
@@ -298,8 +391,12 @@ class MemberCreateView(CompanyAdministratorRequiredMixin, FormView):
         return HttpResponseRedirect(self.get_success_url())
 
 
-class CompanyInvitationResendView(CompanyAdministratorRequiredMixin, View):
+class CompanyInvitationResendView(CorporateAdministratorRequiredMixin, View):
     """Allow an administrator to send a new link for a pending invitation."""
+
+    corporate_only_message = (
+        "Contas pessoais não permitem reenviar convites de equipe."
+    )
 
     def post(self, request: HttpRequest, company_id: int, invitation_id: int) -> HttpResponse:
         """Resend a company-scoped invitation and return to the invite page."""
@@ -453,6 +550,7 @@ class CompanyInvitationAcceptView(View):
             context["unit_accesses"] = list(
                 invitation.unit_accesses.select_related("unit").all()
             )
+            context["invitation_summary"] = summarize_invitation_permissions(invitation)
             context["matching_account"] = find_account_by_email(invitation.email)
             matching_account = context["matching_account"]
             if matching_account is not None:
@@ -528,7 +626,7 @@ def _add_validation_errors(
 
 
 class MemberDetailView(CompanyAccessMixin, DetailView):
-    """Display a membership belonging to the selected company."""
+    """Display and edit a membership's 2-question permissions inside the selected company."""
 
     model = CompanyMembership
     template_name = "companies/member_detail.html"
@@ -554,84 +652,57 @@ class MemberDetailView(CompanyAccessMixin, DetailView):
             )
         )
 
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """Persist updated 2-question permissions when edited by an administrator."""
+
+        self.object = self.get_object()
+        require_administrator_access(request.user, self.company.pk)
+        if not self.object.active:
+            raise PermissionDenied("O vínculo do membro está inativo.")
+
+        form = MemberPermissionsForm(
+            request.POST,
+            membership=self.object,
+            actor=request.user,
+        )
+        if form.is_valid():
+            try:
+                update_member_permissions(
+                    membership=self.object,
+                    actor=request.user,
+                    visibility_scope=form.cleaned_data["visibility_scope"],
+                    is_admin=bool(form.cleaned_data.get("is_admin", False)),
+                    unit_ids=form.get_unit_ids(),
+                    **form.get_module_permissions_dict(),
+                )
+            except ValidationError as error:
+                for message in error.messages:
+                    form.add_error(None, message)
+            else:
+                messages.success(request, _("Permissões do membro atualizadas com sucesso."))
+                return HttpResponseRedirect(
+                    reverse(
+                        "companies:member_detail",
+                        kwargs={"company_id": self.company.pk, "membership_id": self.object.pk},
+                    )
+                )
+
+        return self.render_to_response(self.get_context_data(form=form))
+
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Expose role-management actions only to company administrators."""
+        """Expose unified permissions form for administrators and clear summary for everyone."""
 
         context = super().get_context_data(**kwargs)
-        can_manage_roles = has_administrator_role(self.membership)
-        context["can_manage_roles"] = can_manage_roles
-        context["can_grant_roles"] = (
-            can_manage_roles
-            and self.object.active
-            and self.object.user_id != self.request.user.pk
-        )
-        grants = {
-            access.unit_id: access
-            for access in UnitAccess.objects.filter(
+        can_manage_team = has_administrator_role(self.membership)
+        can_edit_permissions = can_manage_team and self.object.active
+        context["can_manage_team"] = can_manage_team
+        context["can_edit_permissions"] = can_edit_permissions
+        context["permission_summary"] = summarize_membership_permissions(self.object)
+        if can_edit_permissions:
+            context["form"] = kwargs.get("form") or MemberPermissionsForm(
                 membership=self.object,
-            ).select_related("unit")
-        }
-        wallet_perms_by_unit: dict[int, list[UnitWalletPermission]] = {}
-        for perm in (
-            UnitWalletPermission.objects.filter(
-                membership=self.object,
-                sync_status=UnitWalletPermission.SyncStatus.CONFIRMED,
-                permission_mask__gt=0,
-                unit__company=self.company,
+                actor=self.request.user,
             )
-            .order_by("unit_id", "pk")
-        ):
-            wallet_perms_by_unit.setdefault(perm.unit_id, []).append(perm)
-
-        active_role_codes = {role.role for role in self.object.active_roles}
-        role_access_requirements = [
-            (
-                MembershipRole.Role.RECEIVING,
-                "can_receive",
-                _("Recebimento"),
-            ),
-            (
-                MembershipRole.Role.ISSUANCE,
-                "can_issue",
-                _("Emissão"),
-            ),
-            (
-                MembershipRole.Role.AUDITOR,
-                "can_audit",
-                _("Auditoria"),
-            ),
-            (
-                MembershipRole.Role.WITHDRAWAL_AUTHORIZER,
-                "can_authorize_withdrawal",
-                _("Autorizar retiradas"),
-            ),
-            (
-                MembershipRole.Role.WITHDRAWAL_COMPLETER,
-                "can_complete_withdrawal",
-                _("Concluir retiradas"),
-            ),
-        ]
-
-        unit_access_rows = []
-        for unit in self.company.units.all().order_by("name"):
-            access = grants.get(unit.pk)
-            missing_unit_flags = []
-            for role_code, field_name, label in role_access_requirements:
-                if role_code in active_role_codes and (
-                    access is None or not access.active or not getattr(access, field_name, False)
-                ):
-                    missing_unit_flags.append(label)
-            unit_access_rows.append(
-                {
-                    "unit": unit,
-                    "access": access,
-                    "wallet_permissions": wallet_perms_by_unit.get(unit.pk, []),
-                    "missing_unit_flags": missing_unit_flags,
-                }
-            )
-
-        context["can_manage_unit_access"] = can_manage_roles and self.object.active
-        context["unit_access_rows"] = unit_access_rows
         return context
 
 
@@ -796,24 +867,10 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
         )
         field_specs = [
             (
-                _("Geral e auditoria"),
+                _("Acesso à unidade"),
                 [
-                    ("can_view", None, None, _("Consultar lotes, recibos e resgates da unidade.")),
-                    ("can_audit", MembershipRole.Role.AUDITOR, _("Auditoria"), _("Registrar relatórios de auditoria física.")),
-                ],
-            ),
-            (
-                _("Entrada e emissão"),
-                [
+                    ("can_view", None, None, _("Consultar movimentações e recebimentos da unidade.")),
                     ("can_receive", MembershipRole.Role.RECEIVING, _("Recebimento"), _("Registrar depósitos físicos de soja na entrada.")),
-                    ("can_issue", MembershipRole.Role.ISSUANCE, _("Emissão"), _("Emitir tokens SJC após conferência do depósito.")),
-                ],
-            ),
-            (
-                _("Saída e resgates"),
-                [
-                    ("can_authorize_withdrawal", MembershipRole.Role.WITHDRAWAL_AUTHORIZER, _("Autorizador de retirada"), _("Reservar lastro físico para pedidos de resgate.")),
-                    ("can_complete_withdrawal", MembershipRole.Role.WITHDRAWAL_COMPLETER, _("Operador de conclusão de retirada"), _("Confirmar entrega, anexar NF-e e queimar tokens.")),
                 ],
             ),
         ]
@@ -841,27 +898,7 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
         context["permission_groups"] = permission_groups
         context["can_grant_role"] = member.user_id != self.request.user.pk
 
-        pending_wallet_labels = (
-            self._pending_wallet_permission_labels(member, unit, current_access)
-            if self.request.GET.get("wallet_onboarding") == "1"
-            else []
-        )
-        context["show_wallet_onboarding_modal"] = bool(pending_wallet_labels)
-        if pending_wallet_labels:
-            context["pending_wallet_permission_labels"] = pending_wallet_labels
-            context["member_has_verified_wallet"] = UserWallet.objects.filter(
-                user_id=member.user_id,
-                verification_status=UserWallet.VerificationStatus.VERIFIED,
-                wallet__active=True,
-            ).exists()
-            context["unit_wallet_permissions_url"] = (
-                reverse(
-                    "companies:unit_detail",
-                    kwargs={"company_id": self.company.pk, "unit_id": unit.pk},
-                )
-                + "#unit-wallet-permissions"
-            )
-            context["member_detail_url"] = self.get_success_url()
+        context["show_wallet_onboarding_modal"] = False
         return context
 
     @staticmethod
@@ -929,19 +966,6 @@ class MemberUnitAccessUpdateView(CompanyAdministratorRequiredMixin, FormView):
             return self.form_invalid(form)
 
         messages.success(self.request, _("Acesso à unidade atualizado."))
-        if self._pending_wallet_permission_labels(member, unit, access):
-            onboarding_url = (
-                reverse(
-                    "companies:member_unit_access",
-                    kwargs={
-                        "company_id": self.company.pk,
-                        "membership_id": member.pk,
-                        "unit_id": unit.pk,
-                    },
-                )
-                + "?wallet_onboarding=1"
-            )
-            return HttpResponseRedirect(onboarding_url)
         return HttpResponseRedirect(self.get_success_url())
 
 
@@ -960,15 +984,16 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
         AccessChange.Action.ROLE_REVOKED: _("Função revogada"),
         AccessChange.Action.UNIT_ACCESS_UPDATED: _("Acesso à unidade alterado"),
         AccessChange.Action.WALLET_PERMISSION_UPDATED: _("Permissão de carteira alterada"),
+        AccessChange.Action.WORKSPACE_MIGRATED: _("Migração para Conta Empresarial"),
     }
     ROLE_LABELS = {
         MembershipRole.Role.ADMINISTRATOR: _("Administrator"),
         MembershipRole.Role.REGISTRATION: _("Registration operator"),
         MembershipRole.Role.RECEIVING: _("Receiving operator"),
-        MembershipRole.Role.ISSUANCE: _("Issuance operator"),
-        MembershipRole.Role.AUDITOR: _("Auditor"),
-        MembershipRole.Role.WITHDRAWAL_AUTHORIZER: _("Withdrawal authorizer"),
-        MembershipRole.Role.WITHDRAWAL_COMPLETER: _("Withdrawal completer"),
+        "issuance": _("Issuance operator"),
+        "auditor": _("Auditor"),
+        "withdrawal_authorizer": _("Withdrawal authorizer"),
+        "withdrawal_completer": _("Withdrawal completer"),
     }
     PERMISSION_LABELS = {
         "can_view": _("Viewing"),
@@ -1022,29 +1047,64 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
         details: list[dict[str, str]] = []
 
         if change.action == AccessChange.Action.UNIT_ACCESS_UPDATED:
-            if current.get("active") is False:
-                action_label = _("Acesso à unidade revogado")
-
-            elif not previous:
-                action_label = _("Acesso à unidade criado")
-
-            elif previous.get("active") is False:
-                action_label = _("Acesso à unidade reativado")
-
-            for field, label in self.PERMISSION_LABELS.items():
+            if "visibility_scope" in current:
+                action_label = _("Permissões do membro atualizadas")
+                scope_labels = dict(CompanyMembership.VisibilityScope.choices)
+                if "visibility_scope" in current:
+                    old_scope = previous.get("visibility_scope")
+                    new_scope = current.get("visibility_scope")
+                    if old_scope != new_scope or not previous:
+                        details.append(
+                            {
+                                "label": _("Visibilidade"),
+                                "before": str(scope_labels.get(old_scope, "")) if old_scope else "",
+                                "after": str(scope_labels.get(new_scope, new_scope)),
+                            }
+                        )
+                module_labels = {
+                    "can_manage_producers": _("Cadastrar e editar produtores"),
+                    "can_manage_orders": _("Fazer pedidos"),
+                    "can_manage_cprs": _("Fazer CPR"),
+                    "can_manage_contracts": _("Fazer contratos com trading"),
+                    "can_receive_grains": _("Receber grãos no armazém"),
+                }
+                for field, label in module_labels.items():
+                    if field in current:
+                        old_val = previous.get(field)
+                        new_val = current[field]
+                        if field in previous and old_val == new_val:
+                            continue
+                        details.append(
+                            {
+                                "label": str(label),
+                                "before": self._permission_text(old_val) if field in previous else "",
+                                "after": self._permission_text(new_val),
+                            }
+                        )
+            else:
                 if current.get("active") is False:
-                    if field in previous:
-                        details.append({"label": label, "after": self._permission_text(previous[field]), "before": ""})
+                    action_label = _("Acesso à unidade revogado")
 
-                elif field in current:
-                    old = previous.get(field)
-                    new = current[field]
+                elif not previous:
+                    action_label = _("Acesso à unidade criado")
 
-                    if previous.get("active") is True and field in previous and old == new:
-                        continue
+                elif previous.get("active") is False:
+                    action_label = _("Acesso à unidade reativado")
 
-                    before = self._permission_text(old) if previous.get("active") is True and field in previous else ""
-                    details.append({"label": label, "before": before, "after": self._permission_text(new)})
+                for field, label in self.PERMISSION_LABELS.items():
+                    if current.get("active") is False:
+                        if field in previous:
+                            details.append({"label": label, "after": self._permission_text(previous[field]), "before": ""})
+
+                    elif field in current:
+                        old = previous.get(field)
+                        new = current[field]
+
+                        if previous.get("active") is True and field in previous and old == new:
+                            continue
+
+                        before = self._permission_text(old) if previous.get("active") is True and field in previous else ""
+                        details.append({"label": label, "before": before, "after": self._permission_text(new)})
 
         elif change.action in {AccessChange.Action.ROLE_GRANTED, AccessChange.Action.ROLE_REVOKED}:
             role = current.get("role", previous.get("role"))
@@ -1082,6 +1142,27 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
                 )
             )
 
+        elif change.action == AccessChange.Action.WORKSPACE_MIGRATED:
+            details.extend(
+                (
+                    {
+                        "label": _("Tipo de conta"),
+                        "before": _("Conta Pessoal"),
+                        "after": _("Conta Empresarial"),
+                    },
+                    {
+                        "label": _("Razão social"),
+                        "before": str(previous.get("legal_name", "")),
+                        "after": str(current.get("legal_name", "")),
+                    },
+                    {
+                        "label": _("CNPJ"),
+                        "before": str(previous.get("cnpj") or "—"),
+                        "after": str(current.get("cnpj") or "—"),
+                    },
+                )
+            )
+
         return {
             "change": change,
             "action_label": action_label,
@@ -1097,16 +1178,9 @@ class UnitListView(CompanyAccessMixin, ListView):
     context_object_name = "units"
 
     def get_queryset(self) -> QuerySet:
-        """Filter units by company and annotate each latest blockchain attempt."""
+        """Filter units by company ordered by name."""
 
-        latest_registration_attempt = UnitRegistrationAttempt.objects.filter(
-            unit_id=OuterRef("pk")
-        ).order_by("-created_at", "-pk")
-        return self.company.units.annotate(
-            latest_blockchain_registration_status=Subquery(
-                latest_registration_attempt.values("transaction__status")[:1]
-            )
-        ).order_by("name")
+        return self.company.units.order_by("name")
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """Expose the unit list and the administrator-only action state."""
@@ -1129,738 +1203,20 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
 
         return self.company.units.all()
 
-    def get_template_names(self) -> list[str]:
-        """Return only the wallet-permission panel for its targeted HTMX refresh."""
-
-        is_wallet_panel_refresh = (
-            self.request.headers.get("HX-Request", "").lower() == "true"
-            and self.request.headers.get("HX-Target") == "unit-wallet-permissions"
-            and self.request.GET.get("fragment") == "wallet-permissions"
-        )
-        if is_wallet_panel_refresh:
-            return ["companies/_unit_wallet_permissions.html"]
-        return super().get_template_names()
-
-    def _wallet_permission_rows(self) -> dict[str, list[UnitWalletPermissionRow]]:
-        """Combine the latest confirmed snapshot with each wallet's latest attempt."""
-
-        snapshots = {
-            row.wallet: row
-            for row in UnitWalletPermission.objects.filter(unit=self.object).select_related(
-                "membership__user"
-            )
-        }
-
-        attempts = list(
-            UnitWalletPermissionAttempt.objects.filter(unit=self.object)
-            .select_related(
-                "membership__user",
-                "user_wallet__wallet",
-                "transaction__network",
-                "transaction__contract",
-            )
-            .order_by("-created_at", "-pk")
-        )
-
-        latest_attempts: dict[tuple[str, str], UnitWalletPermissionAttempt] = {}
-        for attempt in attempts:
-            key = (attempt.permission_kind, attempt.wallet_address)
-            latest_attempts.setdefault(key, attempt)
-
-        result: dict[str, list[UnitWalletPermissionRow]] = {
-            "receive": [],
-            "issue": [],
-            "authorize_withdrawal": [],
-            "complete_withdrawal": [],
-        }
-        # UnitRegistry constants: PERMISSION_RECEIVE_SOYBEANS (1), PERMISSION_ISSUE_SJC (2),
-        # PERMISSION_AUTHORIZE_WITHDRAWAL (4), and PERMISSION_COMPLETE_WITHDRAWAL (8).
-        permission_bits = {
-            "receive": 1,
-            "issue": 2,
-            "authorize_withdrawal": 4,
-            "complete_withdrawal": 8,
-        }
-        for permission_kind, bit in permission_bits.items():
-            addresses = {
-                wallet for wallet, snapshot in snapshots.items()
-                if int(snapshot.permission_mask) & bit
-            }
-            addresses.update(
-                wallet for kind, wallet in latest_attempts if kind == permission_kind
-            )
-
-            for wallet in sorted(addresses):
-                snapshot = snapshots.get(wallet)
-                attempt = latest_attempts.get((permission_kind, wallet))
-                permission_active = bool(
-                    snapshot
-                    and snapshot.sync_status == UnitWalletPermission.SyncStatus.CONFIRMED
-                    and int(snapshot.permission_mask) & bit
-                )
-                pending = bool(attempt and attempt.is_open)
-                failed = bool(
-                    attempt
-                    and attempt.transaction.status == BlockchainTransaction.Status.FAILED
-                )
-
-                if pending:
-                    status = (
-                        "Aguardando confirmação"
-                        if attempt.action == UnitWalletPermissionAttempt.Action.GRANT
-                        else "Aguardando revogação"
-                    )
-                elif failed and permission_active:
-                    status = "Ativa; revogação não concluída"
-                elif failed:
-                    status = "Falhou"
-                elif permission_active:
-                    status = "Ativa"
-                elif attempt and attempt.action == UnitWalletPermissionAttempt.Action.REVOKE:
-                    status = "Revogada"
-                else:
-                    status = "Sem permissão ativa"
-
-                membership = (
-                    snapshot.membership if snapshot and snapshot.membership_id else None
-                ) or (attempt.membership if attempt else None)
-
-                user_wallet = attempt.user_wallet if attempt else None
-
-                if user_wallet is None and membership is not None:
-                    user_wallet = (
-                        UserWallet.objects.filter(
-                            user_id=membership.user_id,
-                            wallet__address_normalized=wallet,
-                        )
-                        .select_related("wallet")
-                        .first()
-                    )
-
-                result[permission_kind].append(
-                    {
-                        "wallet": wallet,
-                        "member": str(membership) if membership else "Pessoa não vinculada",
-                        "status": status,
-                        "permission_active": permission_active,
-                        "attempt": attempt if pending else None,
-                        "latest_attempt": attempt,
-                        "can_revoke": bool(
-                            permission_active and not pending and membership and user_wallet
-                        ),
-                        "membership_id": membership.pk if membership else None,
-                        "user_wallet_id": user_wallet.pk if user_wallet else None,
-                        "target": (
-                            f"{membership.pk}:{user_wallet.pk}"
-                            if membership and user_wallet
-                            else ""
-                        ),
-                    }
-                )
-
-        return result
-
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Expose unit status, available registries and the latest attempt."""
+        """Expose unit details and local administrator permission."""
 
         context = super().get_context_data(**kwargs)
-        can_manage_units = has_administrator_role(self.membership)
-        attempts = UnitRegistrationAttempt.objects.filter(unit=self.object).select_related(
-            "transaction__network",
-            "transaction__contract",
-        )
-        open_attempt = attempts.filter(is_open=True).order_by("-created_at", "-pk").first()
-        latest_attempt = attempts.order_by("-created_at", "-pk").first()
-
-        # Offer only networks with both required active deployments for this company.
-        registry_rows: list[dict[str, Any]] = []
-        registries = ContractInstance.objects.filter(
-            company=self.company,
-            kind=ContractInstance.Kind.UNIT_REGISTRY,
-            active=True,
-            network__active=True,
-        ).select_related("network").order_by("network__name")
-
-        for registry in registries:
-            has_soja_coin = ContractInstance.objects.filter(
-                company=self.company,
-                network_id=registry.network_id,
-                kind=ContractInstance.Kind.SOJA_COIN,
-                active=True,
-            ).exists()
-
-            if has_soja_coin:
-                registry_rows.append(
-                    {
-                        "network": registry.network,
-                        "registry": registry,
-                    }
-                )
-
-        context["can_manage_units"] = can_manage_units
-        context["can_view_unit_audit"] = bool(
-            can_manage_units
-            or (
-                self.membership.roles.filter(
-                    role=MembershipRole.Role.AUDITOR,
-                    active=True,
-                ).exists()
-                and UnitAccess.objects.filter(
-                    membership=self.membership,
-                    unit=self.object,
-                    active=True,
-                    can_audit=True,
-                ).exists()
-            )
-        )
-        context["show_unit_blockchain_onboarding"] = bool(
-            can_manage_units
-            and self.company.active
-            and self.object.active
-            and self.object.chain_unit_id is None
-            and not self.request.session.get(
-                unit_blockchain_onboarding_session_key(
-                    self.company.pk,
-                    self.object.pk,
-                )
-            )
-        )
-        context["unit_registry_options"] = registry_rows
-        context["unit_registration_attempt"] = open_attempt or latest_attempt
-        context["blockchain_transaction"] = (
-            latest_attempt.transaction if latest_attempt is not None else None
-        )
-        registration_hash_valid = is_valid_bytes32_hash(self.object.registration_hash)
-        context["unit_registration_hash_valid"] = registration_hash_valid
-        context["can_register_unit_on_chain"] = (
-            can_manage_units
-            and self.company.active
-            and self.object.active
-            and self.object.chain_unit_id is None
-            and registration_hash_valid
-            and bool(registry_rows)
-        )
-
-        # The permission operation must use the same confirmed deployment that
-        # wrote the unit's chain ID; the browser cannot choose another network.
-        permission_registration = (
-            UnitRegistrationAttempt.objects.filter(
-                unit=self.object,
-                transaction__status=BlockchainTransaction.Status.CONFIRMED,
-                transaction__operation_type=UNIT_REGISTRATION_OPERATION_TYPE,
-                transaction__contract__kind=ContractInstance.Kind.UNIT_REGISTRY,
-            )
-            .select_related("transaction__network", "transaction__contract")
-            .order_by("-transaction__confirmed_at", "-pk")
-            .first()
-            if self.object.chain_unit_id is not None
-            else None
-        )
-        context["wallet_permission_registration"] = permission_registration
-        context["wallet_permission_rows"] = self._wallet_permission_rows()
-        receive_candidates: list[WalletPermissionCandidate] = (
-            get_unit_wallet_permission_candidates(
-                self.object,
-                "receive",
-            )
-        )
-
-        issue_candidates: list[WalletPermissionCandidate] = (
-            get_unit_wallet_permission_candidates(
-                self.object,
-                "issue",
-            )
-        )
-        authorize_withdrawal_candidates: list[WalletPermissionCandidate] = (
-            get_unit_wallet_permission_candidates(
-                self.object,
-                "authorize_withdrawal",
-            )
-        )
-        complete_withdrawal_candidates: list[WalletPermissionCandidate] = (
-            get_unit_wallet_permission_candidates(
-                self.object,
-                "complete_withdrawal",
-            )
-        )
-
-        context["receive_wallet_candidates"] = receive_candidates
-        context["issue_wallet_candidates"] = issue_candidates
-        context["authorize_withdrawal_wallet_candidates"] = authorize_withdrawal_candidates
-        context["complete_withdrawal_wallet_candidates"] = complete_withdrawal_candidates
-        permission_rows = context["wallet_permission_rows"]
-        context["wallet_permission_sections"] = [
-            (
-                "receive",
-                "Recebimento",
-                receive_candidates,
-                permission_rows["receive"],
-            ),
-            (
-                "issue",
-                "Emissão",
-                issue_candidates,
-                permission_rows["issue"],
-            ),
-            (
-                "authorize_withdrawal",
-                "Autorizar retirada",
-                authorize_withdrawal_candidates,
-                permission_rows["authorize_withdrawal"],
-            ),
-            (
-                "complete_withdrawal",
-                "Concluir retirada",
-                complete_withdrawal_candidates,
-                permission_rows["complete_withdrawal"],
-            ),
-        ]
-        context["can_manage_wallet_permissions"] = bool(
-            can_manage_units
-            and self.company.active
-            and self.object.active
-            and permission_registration is not None
-            and permission_registration.transaction.contract.active
-            and permission_registration.transaction.network.active
-        )
+        context["can_manage_units"] = has_administrator_role(self.membership)
         return context
 
 
-class UnitBlockchainOnboardingView(CompanyAdministratorRequiredMixin, View):
-    """Serve and dismiss the HTMX onboarding prompt for an unregistered unit."""
-
-    template_name = "companies/_unit_blockchain_onboarding.html"
-
-    def get_unit(self) -> Unit:
-        """Return a unit scoped to the active company in the URL."""
-
-        return get_object_or_404(
-            Unit.objects.filter(company=self.company),
-            pk=self.kwargs["unit_id"],
-        )
-
-    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        """Render the prompt only while the unit still needs blockchain registration."""
-
-        if request.headers.get("HX-Request") != "true":
-            return HttpResponseBadRequest("This endpoint requires an HTMX request.")
-
-        unit = self.get_unit()
-        if (
-            not self.company.active
-            or not unit.active
-            or unit.chain_unit_id is not None
-            or request.session.get(
-                unit_blockchain_onboarding_session_key(self.company.pk, unit.pk)
-            )
-        ):
-            return HttpResponse(status=204)
-
-        return render(
-            request,
-            self.template_name,
-            {"company": self.company, "unit": unit},
-        )
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
-        """Remember dismissal and notify the browser when it should scroll onward."""
-
-        if request.headers.get("HX-Request") != "true":
-            return HttpResponseBadRequest("This endpoint requires an HTMX request.")
-
-        unit = self.get_unit()
-        action = request.POST.get("action")
-        if action not in {"close", "continue"}:
-            return HttpResponseBadRequest("Unknown onboarding action.")
-
-        request.session[
-            unit_blockchain_onboarding_session_key(self.company.pk, unit.pk)
-        ] = True
-        response = HttpResponse()
-        if action == "continue":
-            response["HX-Trigger-After-Swap"] = (
-                '{"unitBlockchainOnboardingContinue":{"target":"body"}}'
-            )
-        return response
-
-
-class UnitRegistrationActionView(CompanyAdministratorRequiredMixin, View):
-    """Share company and unit scoping for unit-registration POST endpoints."""
-
-    def get_unit(self) -> Unit:
-        """Load the target unit only inside the administrator's company."""
-
-        return get_object_or_404(
-            Unit.objects.select_related("company"),
-            pk=self.kwargs["unit_id"],
-            company_id=self.company.pk,
-        )
-
-    def get_attempt(self) -> UnitRegistrationAttempt:
-        """Load an attempt only when it belongs to this URL's unit and company."""
-
-        return get_object_or_404(
-            UnitRegistrationAttempt.objects.select_related(
-                "unit",
-                "transaction__network",
-                "transaction__contract",
-            ),
-            pk=self.kwargs["attempt_id"],
-            unit_id=self.get_unit().pk,
-            transaction__company_id=self.company.pk,
-        )
-
-    def validation_error(self, error: ValidationError) -> JsonResponse:
-        """Return Django validation details as a small JSON error response."""
-
-        return JsonResponse({"error": "; ".join(error.messages)}, status=400)
-
-    def service_unavailable(self, error: Exception) -> JsonResponse:
-        """Tell the browser to keep the attempt and retry the same operation."""
-
-        return JsonResponse(
-            {
-                "error": str(error)
-                or "Não foi possível consultar a rede agora. Tente novamente depois."
-            },
-            status=503,
-        )
-
-
-class UnitRegistrationPrepareView(UnitRegistrationActionView):
-    """Prepare and persist the exact call before the browser opens MetaMask."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Validate wallet/network data and return the saved attempt request."""
-
-        unit = self.get_unit()
-        try:
-            prepared = prepare_unit_registration(
-                company_id=self.company.pk,
-                unit_id=unit.pk,
-                network_id=int(request.POST.get("network_id", "")),
-                sender_address=request.POST.get("sender_address", ""),
-                wallet_chain_id=int(request.POST.get("wallet_chain_id", ""), 10),
-            )
-
-        except (TypeError, ValueError):
-            return JsonResponse(
-                {"error": "Selecione uma rede e conecte uma carteira válida."},
-                status=400,
-            )
-
-        except ValidationError as error:
-            return self.validation_error(error)
-
-        except (ConnectionError, ImproperlyConfigured) as error:
-            return self.service_unavailable(error)
-
-        attempt_kwargs = {
-            "company_id": self.company.pk,
-            "unit_id": unit.pk,
-            "attempt_id": prepared.attempt.pk,
-        }
-        result: dict[str, Any] = {
-            "status": prepared.status,
-            "attempt_id": prepared.attempt.pk,
-            "chain_id": prepared.chain_id,
-            "owner_address": prepared.owner_address,
-            "contract_address": prepared.contract_address,
-            "transaction_data": prepared.transaction_data,
-            "started_url": reverse("companies:unit_registration_started", kwargs=attempt_kwargs),
-            "rejected_url": reverse("companies:unit_registration_rejected", kwargs=attempt_kwargs),
-            "register_url": reverse("companies:unit_registration_hash", kwargs=attempt_kwargs),
-            "confirm_url": reverse("companies:unit_registration_confirm", kwargs=attempt_kwargs),
-        }
-        if prepared.status == "submitted":
-            result["message"] = "Esta tentativa já foi enviada. Consulte a confirmação da rede."
-        elif prepared.status == "recover":
-            result["message"] = (
-                "Esta tentativa já abriu a carteira. Informe a hash dela; não envie outra transação."
-            )
-        else:
-            result["message"] = "Tentativa preparada. Confirme a operação na carteira."
-        return JsonResponse(result)
-
-
-class UnitRegistrationStartedView(UnitRegistrationActionView):
-    """Save a send-intent marker before a wallet confirmation prompt is opened."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Mark the existing attempt as potentially submitted by the wallet."""
-
-        attempt = self.get_attempt()
-        try:
-            mark_unit_registration_submission_started(attempt.pk)
-
-        except ValidationError as error:
-            return self.validation_error(error)
-
-        return JsonResponse({"status": "ready"})
-
-
-class UnitRegistrationRejectedView(UnitRegistrationActionView):
-    """Record an explicit rejection from the connected wallet."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Close the rejected attempt while preserving its transaction record."""
-
-        attempt = self.get_attempt()
-        try:
-            reject_unit_registration_attempt(attempt.pk)
-        except ValidationError as error:
-            return self.validation_error(error)
-        return JsonResponse({"status": "failed", "message": "Envio recusado pela carteira."})
-
-
-class UnitRegistrationHashView(UnitRegistrationActionView):
-    """Verify the wallet-returned hash against the saved call on the RPC."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Save a verified hash or ask the browser to retry with that same hash."""
-
-        attempt = self.get_attempt()
-        try:
-            transaction_record = register_unit_registration_transaction_hash(
-                attempt_id=attempt.pk,
-                transaction_hash=request.POST.get("transaction_hash", ""),
-            )
-        except ValidationError as error:
-            return self.validation_error(error)
-        except (ConnectionError, ImproperlyConfigured) as error:
-            return self.service_unavailable(error)
-
-        if transaction_record is None:
-            return JsonResponse(
-                {
-                    "status": "waiting_for_rpc",
-                    "message": (
-                        "A rede ainda não encontrou esta transação. Tente conferir a mesma hash novamente."
-                    ),
-                },
-                status=202,
-            )
-        return JsonResponse(
-            {
-                "status": "submitted",
-                "message": "Hash conferida. Aguardando confirmação da rede.",
-            }
-        )
-
-
-class UnitRegistrationConfirmView(UnitRegistrationActionView):
-    """Query the saved transaction receipt without opening or sending a wallet call."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Return the chain result after validating its UnitRegistered event."""
-
-        attempt = self.get_attempt()
-        try:
-            result = confirm_unit_registration_attempt(attempt.pk)
-
-        except ValidationError as error:
-            return self.validation_error(error)
-
-        except (ConnectionError, ImproperlyConfigured) as error:
-            return self.service_unavailable(error)
-
-        response: dict[str, Any] = {
-            "status": result.status,
-            "chain_unit_id": result.chain_unit_id,
-        }
-        if result.status == "pending":
-            response["message"] = "A rede ainda não confirmou esta transação. Consulte novamente depois."
-        elif result.status == "failed":
-            response["message"] = "A transação falhou na rede. Você pode iniciar uma nova tentativa."
-        else:
-            response["message"] = (
-                f"Unidade registrada na blockchain. ID: {result.chain_unit_id}."
-            )
-        return JsonResponse(response)
-
-
-class UnitWalletPermissionActionView(CompanyAdministratorRequiredMixin, View):
-    """Scope wallet-permission endpoints to the active company and unit."""
-
-    def get_unit(self) -> Unit:
-        """Load only the unit belonging to the company validated by the mixin."""
-
-        return get_object_or_404(
-            Unit.objects.select_related("company"),
-            pk=self.kwargs["unit_id"],
-            company_id=self.company.pk,
-        )
-
-    def get_attempt(self) -> UnitWalletPermissionAttempt:
-        """Hide an attempt unless its unit and transaction match the URL company."""
-
-        return get_object_or_404(
-            UnitWalletPermissionAttempt.objects.select_related(
-                "unit",
-                "membership__user",
-                "user_wallet__wallet",
-                "transaction__network",
-                "transaction__contract",
-            ),
-            pk=self.kwargs["attempt_id"],
-            unit_id=self.get_unit().pk,
-            transaction__company_id=self.company.pk,
-        )
-
-    def validation_error(self, error: ValidationError) -> JsonResponse:
-        """Return a clear form-level error without changing the saved attempt."""
-
-        return JsonResponse({"error": "; ".join(error.messages)}, status=400)
-
-
-class UnitWalletPermissionPrepareView(UnitWalletPermissionActionView):
-    """Save a verified permission call before asking the owner to sign it."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Resolve the selected member wallet and return the MetaMask request."""
-
-        target_parts = request.POST.get("target", "").split(":")
-        if len(target_parts) != 2:
-            return JsonResponse({"error": "Selecione uma pessoa e uma carteira."}, status=400)
-        try:
-            membership_id, user_wallet_id = (int(value) for value in target_parts)
-            wallet_chain_id = int(request.POST.get("wallet_chain_id", ""), 10)
-        except (TypeError, ValueError):
-            return JsonResponse({"error": "A pessoa, carteira ou rede é inválida."}, status=400)
-
-        try:
-            prepared = prepare_unit_wallet_permission(
-                company_id=self.company.pk,
-                unit_id=self.get_unit().pk,
-                membership_id=membership_id,
-                user_wallet_id=user_wallet_id,
-                permission_kind=self.kwargs["permission_kind"],
-                action=self.kwargs["action"],
-                owner_address=request.POST.get("owner_address", ""),
-                wallet_chain_id=wallet_chain_id,
-                actor=request.user,
-            )
-        except ValidationError as error:
-            return self.validation_error(error)
-        except (ConnectionError, ImproperlyConfigured) as error:
-            return JsonResponse({"error": str(error)}, status=503)
-
-        attempt_kwargs = {
-            "company_id": self.company.pk,
-            "unit_id": self.get_unit().pk,
-            "attempt_id": prepared.attempt.pk,
-        }
-        return JsonResponse(
-            {
-                "status": prepared.status,
-                "attempt_id": prepared.attempt.pk,
-                "chain_id": prepared.chain_id,
-                "owner_address": prepared.owner_address,
-                "contract_address": prepared.contract_address,
-                "transaction_data": prepared.transaction_data,
-                "started_url": reverse(
-                    "companies:unit_wallet_permission_started", kwargs=attempt_kwargs
-                ),
-                "rejected_url": reverse(
-                    "companies:unit_wallet_permission_rejected", kwargs=attempt_kwargs
-                ),
-                "register_url": reverse(
-                    "companies:unit_wallet_permission_hash", kwargs=attempt_kwargs
-                ),
-                "confirm_url": reverse(
-                    "companies:unit_wallet_permission_confirm", kwargs=attempt_kwargs
-                ),
-            }
-        )
-
-
-class UnitWalletPermissionStartedView(UnitWalletPermissionActionView):
-    """Persist the intent to open the owner's wallet prompt."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Mark the attempt as uncertain before the browser sends the call."""
-
-        try:
-            attempt = mark_wallet_permission_submission_started(self.get_attempt().pk)
-        except ValidationError as error:
-            return self.validation_error(error)
-        return JsonResponse({"status": "ready", "attempt_id": attempt.pk})
-
-
-class UnitWalletPermissionRejectedView(UnitWalletPermissionActionView):
-    """Record a definitive cancellation returned by the connected wallet."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Close the attempt while keeping its transaction history."""
-
-        try:
-            reject_wallet_permission_attempt(self.get_attempt().pk)
-        except ValidationError as error:
-            return self.validation_error(error)
-        return JsonResponse(
-            {"status": "failed", "message": "A carteira recusou a alteração de permissão."}
-        )
-
-
-class UnitWalletPermissionHashView(UnitWalletPermissionActionView):
-    """Verify and save the transaction hash returned by the owner wallet."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Keep the same attempt open if its transaction is not visible in the RPC yet."""
-
-        try:
-            transaction_record = register_wallet_permission_transaction_hash(
-                attempt_id=self.get_attempt().pk,
-                transaction_hash=request.POST.get("transaction_hash", ""),
-            )
-        except ValidationError as error:
-            return self.validation_error(error)
-        except (ConnectionError, ImproperlyConfigured) as error:
-            return JsonResponse({"error": str(error)}, status=503)
-
-        if transaction_record is None:
-            return JsonResponse(
-                {
-                    "status": "waiting_for_rpc",
-                    "message": "A rede ainda não encontrou a transação. Confira novamente a mesma hash.",
-                },
-                status=202,
-            )
-        return JsonResponse(
-            {"status": "submitted", "message": "Transação enviada. Aguardando confirmação."}
-        )
-
-
-class UnitWalletPermissionConfirmView(UnitWalletPermissionActionView):
-    """Query the existing permission transaction without opening the wallet."""
-
-    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> JsonResponse:
-        """Return pending, failed or confirmed status for the saved attempt."""
-
-        try:
-            result = confirm_wallet_permission_attempt(self.get_attempt().pk)
-        except ValidationError as error:
-            return self.validation_error(error)
-        except (ConnectionError, ImproperlyConfigured) as error:
-            return JsonResponse({"error": str(error)}, status=503)
-
-        messages = {
-            "pending": "A rede ainda não confirmou esta alteração. Consulte novamente depois.",
-            "failed": "A transação falhou. Você poderá tentar novamente.",
-            "confirmed": "Permissão atualizada e confirmada na blockchain.",
-        }
-        return JsonResponse(
-            {
-                "status": result.status,
-                "message": messages[result.status],
-                "transaction_hash": result.transaction.transaction_hash,
-            }
-        )
-
-
-class UnitCreateView(CompanyAdministratorRequiredMixin, CreateView):
+class UnitCreateView(CorporateAdministratorRequiredMixin, CreateView):
     """Create and hash a unit locally for the validated active company."""
 
+    corporate_only_message = (
+        "Contas pessoais não permitem cadastrar unidades ou armazéns. Migre para Conta Empresarial."
+    )
     model = Unit
     form_class = UnitForm
     template_name = "companies/unit_form.html"

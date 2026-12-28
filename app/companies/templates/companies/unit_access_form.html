@@ -5,7 +5,7 @@
 {% block page_title %}{% translate "Acesso à unidade" %}{% endblock %}
 {% block page_subtitle %}
     <p class="mt-0.5 text-[11.5px] text-[#657268]">
-        {{ member.user.profile.full_name|default:member.user.username }} · {{ unit.name }} ({{ unit.code }})
+        {{ member.user.profile.full_name|default:member.user.username }} · {{ unit.name }}
     </p>
 {% endblock %}
 
@@ -94,16 +94,7 @@
                 </fieldset>
             {% endfor %}
 
-            <div class="rounded-[8px] border border-[#E2E5DE] bg-[#F8FAF8] px-4 py-3 text-[11.5px] leading-5 text-[#536057]">
-                <i class="fa-solid fa-circle-info mr-1.5 text-[#1E6B3C]" aria-hidden="true"></i>
-                {% translate "Essas opções liberam o acesso no sistema. Para assinar transações na blockchain, conceda também a permissão da carteira na página da unidade." %}
-            </div>
-
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[#ECEFEA] pt-4">
-                <a href="{% url 'companies:unit_detail' company_id=company.pk unit_id=unit.pk %}" class="text-[12px] font-semibold text-[#1E6B3C] hover:underline">
-                    {% translate "Ir para permissões de carteira da unidade" %} <i class="fa-solid fa-arrow-right ml-0.5 text-[10px]" aria-hidden="true"></i>
-                </a>
-
+            <div class="flex flex-wrap items-center justify-end gap-3 border-t border-[#ECEFEA] pt-4">
                 <div class="flex items-center gap-2.5">
                     <a href="{% url 'companies:member_detail' company_id=company.pk membership_id=member.pk %}" class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] border border-[#CBD6CC] bg-white px-4 text-[12.5px] font-semibold text-[#465349] transition duration-200 hover:bg-[#F8FAF8]">
                         {% translate "Cancelar" %}
@@ -117,7 +108,4 @@
         </form>
     </section>
 </div>
-{% if show_wallet_onboarding_modal %}
-    {% include "companies/_unit_access_wallet_onboarding.html" %}
-{% endif %}
 {% endblock %}

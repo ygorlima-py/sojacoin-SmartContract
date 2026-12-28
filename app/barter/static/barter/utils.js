@@ -61,7 +61,7 @@
                 dragClasses.forEach(function (cls) { dropzone.classList.remove(cls); });
                 if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
                     fileInput.files = e.dataTransfer.files;
-                    renderFilePreview();
+                    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
                 }
             });
             fileInput.addEventListener("change", renderFilePreview);
@@ -71,7 +71,7 @@
             clearBtn.addEventListener("click", function (e) {
                 e.stopPropagation();
                 fileInput.value = "";
-                renderFilePreview();
+                fileInput.dispatchEvent(new Event("change", { bubbles: true }));
             });
         }
     }

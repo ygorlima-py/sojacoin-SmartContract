@@ -5,9 +5,11 @@ from django.contrib.auth.forms import (
     PasswordResetForm,
     SetPasswordForm,
 )
+from django.core.exceptions import ValidationError
 
 from .models import UserProfile
 from .rules.account_access import is_active_account
+from .services.signup import validate_independent_signup_data
 
 
 COMPACT_INPUT_CLASSES = (
@@ -90,3 +92,71 @@ class UserProfileForm(forms.ModelForm):
             field.widget.attrs["class"] = COMPACT_INPUT_CLASSES
         self.fields["full_name"].widget.attrs["autocomplete"] = "name"
         self.fields["phone"].widget.attrs["autocomplete"] = "tel"
+
+
+class SignupForm(forms.Form):
+    """Collect only personal account identity fields for self-service signup."""
+
+    full_name = forms.CharField(
+        label="Nome completo",
+        max_length=255,
+    )
+    email = forms.EmailField(
+        label="E-mail",
+        max_length=254,
+    )
+    username = forms.CharField(
+        label="Usuário",
+        max_length=150,
+    )
+    password1 = forms.CharField(
+        label="Senha",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    password2 = forms.CharField(
+        label="Confirme a senha",
+        strip=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        """Apply consistent compact input styling and autocomplete hints."""
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = COMPACT_INPUT_CLASSES
+        self.fields["full_name"].widget.attrs["autocomplete"] = "name"
+        self.fields["email"].widget.attrs["autocomplete"] = "email"
+        self.fields["username"].widget.attrs["autocomplete"] = "username"
+
+    def clean(self):
+        """Validate password match and delegate domain checks to the signup service."""
+        cleaned_data = super().clean()
+        password1 = cleaned_data.get("password1") or ""
+        password2 = cleaned_data.get("password2") or ""
+        if password1 and password2 and password1 != password2:
+            self.add_error("password2", "As duas senhas não conferem.")
+            return cleaned_data
+
+        # Wait until field-level required checks pass before running cross-field signup checks.
+        if self.errors:
+            return cleaned_data
+
+        try:
+            normalized = validate_independent_signup_data(
+                full_name=cleaned_data.get("full_name", ""),
+                email=cleaned_data.get("email", ""),
+                username=cleaned_data.get("username", ""),
+                password=password1,
+            )
+        except ValidationError as error:
+            for field_name, messages in getattr(error, "message_dict", {}).items():
+                target_field = "password1" if field_name == "password" else field_name
+                if target_field not in self.fields:
+                    target_field = None
+                for message in messages:
+                    self.add_error(target_field, message)
+            return cleaned_data
+
+        cleaned_data.update(normalized)
+        return cleaned_data

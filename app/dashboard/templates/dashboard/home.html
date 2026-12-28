@@ -3,20 +3,9 @@
 
 {% block title %}{% translate "Início | SojaCoin" %}{% endblock %}
 {% block page_title %}{% translate "Início" %}{% endblock %}
-{% block page_subtitle %}<p class="mt-0.5 text-[11.5px] text-[#7A867D]">{{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
-
-{% block extra_head %}
-    {{ block.super }}
-    <link rel="stylesheet" href="{% static 'dashboard/wallet_onboarding.css' %}">
-{% endblock %}
+{% block page_subtitle %}<p class="mt-0.5 text-[11.5px] text-[#7A867D]">{% if company.workspace_type == "personal" %}{{ request.user.profile.full_name|default:request.user.username }}{% else %}{{ company.trade_name|default:company.legal_name }}{% endif %}</p>{% endblock %}
 
 {% block content %}
-<div id="wallet-onboarding-slot"
-     hx-get="{% url 'dashboard:wallet_onboarding' company_id=company.pk %}"
-     hx-trigger="load"
-     hx-swap="innerHTML"
-     aria-live="polite"></div>
-
 <div class="mx-auto w-full max-w-[1440px] space-y-4">
     {% if not company.active %}
         <div class="rounded-[9px] border border-[#E2E5DE] bg-white px-4 py-3 text-[12px] text-[#657268]">{% translate "Esta empresa está inativa. As operações estão bloqueadas." %}</div>
@@ -103,51 +92,6 @@
         </section>
     </div>
 
-    {% if home.can_view_issuance_summary %}
-        <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-            <div class="flex items-center justify-between gap-3 border-b border-[#E8EBE5] px-4 py-3.5 sm:px-5">
-                <div class="flex items-center gap-2.5">
-                    <i class="fa-solid fa-boxes-stacked text-[13px] text-[#17211A]" aria-hidden="true"></i>
-                    <h2 class="text-[13px] font-semibold text-[#17211A]">{% translate "Emissões recentes" %}</h2>
-                </div>
-                {% if home.can_issue %}
-                    <a href="{% url 'issuance_batches:list' company_id=company.pk %}" class="inline-flex min-h-[32px] items-center gap-1.5 rounded-[6px] px-2 text-[10.5px] font-semibold text-[#465349] transition hover:bg-[#F3F5F2]">
-                        {% translate "Ver emissões" %}<i class="fa-solid fa-arrow-right text-[9px]" aria-hidden="true"></i>
-                    </a>
-                {% endif %}
-            </div>
-            {% if home.recent_issuances %}
-                <div class="overflow-x-auto">
-                    <table class="w-full min-w-[850px] table-fixed border-collapse text-[11.5px]">
-                        <colgroup><col class="w-[13%]"><col class="w-[25%]"><col class="w-[22%]"><col class="w-[18%]"><col class="w-[22%]"></colgroup>
-                        <thead class="bg-[#F8F9F6] text-[9.5px] font-bold uppercase tracking-[0.45px] text-[#657268]">
-                            <tr>
-                                <th class="px-4 py-2.5 text-left sm:px-5">{% translate "Lote" %}</th>
-                                <th class="px-4 py-2.5 text-left">{% translate "Participante" %}</th>
-                                <th class="px-4 py-2.5 text-left">{% translate "Unidade" %}</th>
-                                <th class="px-4 py-2.5 text-right">{% translate "Peso líquido" %}</th>
-                                <th class="px-4 py-2.5 text-right">{% translate "Total emitido" %}</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[#EEF0EC]">
-                            {% for issuance in home.recent_issuances %}
-                                <tr class="transition hover:bg-[#FCFDFC]">
-                                    <td class="px-4 py-3.5 text-left font-semibold text-[#17211A] sm:px-5">{% if issuance.chain_batch_id %}#{{ issuance.chain_batch_id }}{% else %}—{% endif %}</td>
-                                    <td class="px-4 py-3.5 text-left font-medium text-[#344238]">{{ issuance.participant_name }}</td>
-                                    <td class="px-4 py-3.5 text-left text-[#465349]">{{ issuance.unit_name }}</td>
-                                    <td class="px-4 py-3.5 text-right font-semibold tabular-nums text-[#17211A]">{{ issuance.net_weight_kg }} kg</td>
-                                    <td class="px-4 py-3.5 text-right font-semibold tabular-nums text-[#1E6B3C]">{% if issuance.issued_amount_sjc %}{{ issuance.issued_amount_sjc }} SJC{% else %}—{% endif %}</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            {% else %}
-                <p class="px-4 py-5 text-[11.5px] text-[#7A867D] sm:px-5">{% translate "Nenhuma emissão confirmada ainda." %}</p>
-            {% endif %}
-        </section>
-    {% endif %}
-
     {% if home.can_browse_receipts %}
         <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
             <div class="flex items-center justify-between gap-3 border-b border-[#E8EBE5] px-4 py-3.5 sm:px-5">
@@ -168,7 +112,7 @@
                                 <th class="px-4 py-2.5 text-left sm:px-5">{% translate "Participante" %}</th>
                                 <th class="px-4 py-2.5 text-left">{% translate "Unidade" %}</th>
                                 <th class="px-4 py-2.5 text-right">{% translate "Peso líquido" %}</th>
-                                <th class="px-4 py-2.5 text-center">{% translate "Blockchain" %}</th>
+                                <th class="px-4 py-2.5 text-center">{% translate "Situação" %}</th>
                                 <th class="px-4 py-2.5 text-center">{% translate "Criado em" %}</th>
                             </tr>
                         </thead>
@@ -196,9 +140,4 @@
         </section>
     {% endif %}
 </div>
-{% endblock %}
-
-{% block extra_scripts %}
-    <script src="https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js" integrity="sha384-2OatzQy1H+Zd/IIrjr1TcuDGqLXeHhbooAyJY1KdQMKnr4LZ22k31GBLdYKHmVjg" crossorigin="anonymous" defer></script>
-    <script src="{% static 'dashboard/wallet_onboarding.js' %}" defer></script>
 {% endblock %}

@@ -81,6 +81,31 @@ services:
       redis:
         condition: service_healthy
 
+  celery-ocr:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: celery -A config worker -Q ${OCR_CELERY_QUEUE:-ocr} --loglevel=info --concurrency=2
+    env_file:
+      - ./app/.env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sojacoin}
+      POSTGRES_USER: ${POSTGRES_USER:-sojacoin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sojacoin}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
+      REDIS_CACHE_URL: ${REDIS_CACHE_URL:-redis://redis:6379/2}
+    volumes:
+      - ./app:/app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   celery-beat:
     build:
       context: ./app

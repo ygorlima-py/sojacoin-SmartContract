@@ -1,46 +1,459 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}CPR {{ cpr.cpr_number }} — SojaCoin{% endblock %}
 {% block page_title %}CPR {{ cpr.cpr_number }}{% endblock %}
 {% block page_subtitle %}
-    <p class="text-xs text-[#5C685E]">Emitente: {{ cpr.participant.name }} · Safra {{ cpr.crop_year }} · Prioridade #{{ cpr.priority }}</p>
+    <p class="text-[11.5px] text-[#78837A]">
+        {{ cpr.issuer_name|default:cpr.participant.name }}
+        {% if cpr.formatted_issuer_document %} · <span class="font-mono">{{ cpr.formatted_issuer_document }}</span>{% endif %}
+        · {{ cpr.commodity }} · Safra {{ cpr.crop_year }} · Prioridade #{{ cpr.priority }}
+    </p>
 {% endblock %}
+
 {% block header_actions %}
-    <a href="{% url 'barter:cprs_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A]">Voltar</a>
+    <div class="flex flex-wrap items-center gap-2">
+        {% if cpr.status == 'settled' %}
+            <span class="inline-flex h-[32px] items-center gap-1.5 rounded-[7px] border border-[#CFE2D4] bg-[#F4F9F5] px-2.5 text-[11.5px] font-semibold text-[#1E6B3C]">
+                <span class="h-1.5 w-1.5 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+                <span>CPR quitada</span>
+            </span>
+        {% elif cpr.needs_registration_alert %}
+            <span class="inline-flex h-[32px] items-center gap-1.5 rounded-[7px] border border-[#EFE0B5] bg-[#FEF9EC] px-2.5 text-[11.5px] font-semibold text-[#8C5A08]">
+                <span class="h-1.5 w-1.5 rounded-full bg-[#D97706]" aria-hidden="true"></span>
+                <span>{{ cpr.get_registry_entity_display }}</span>
+            </span>
+        {% endif %}
+        <a href="{% url 'barter:cprs_list' company_id=company.pk %}" class="inline-flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#D8DED6] bg-white px-3 text-[12px] font-medium text-[#344238] transition hover:bg-[#F7F9F6]">
+            <i class="fa-solid fa-arrow-left text-[10.5px] text-[#647166]" aria-hidden="true"></i>
+            <span>Voltar</span>
+        </a>
+        {% if can_edit_cpr %}
+            <a href="{% url 'barter:cpr_edit' company_id=company.pk cpr_id=cpr.pk %}" class="inline-flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[7px] bg-[#1E6B3C] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
+                <i class="fa-regular fa-pen-to-square text-[11px]" aria-hidden="true"></i>
+                <span>Editar CPR</span>
+            </a>
+        {% endif %}
+    </div>
 {% endblock %}
+
 {% block content %}
-<div class="space-y-6">
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Volume inicial</div>
-            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ cpr.initial_bags }} sc</div>
-            <div class="text-xs tabular-nums text-[#8A948B]">{{ cpr.initial_kg }} kg</div>
+<div class="mx-auto max-w-[1380px] space-y-5">
+
+    {# ── Alerta jurídico de registro ──────────────────────────────────────── #}
+    {% if cpr.needs_registration_alert %}
+        <div role="alert" class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#E8DEC0] border-l-[3px] border-l-[#D97706] bg-[#FCFBF7] px-5 py-3.5 text-[12px] text-[#6B4E12]">
+            <div class="flex items-start gap-2.5">
+                <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-[12px] text-[#B45309]" aria-hidden="true"></i>
+                <p class="leading-relaxed">
+                    <strong class="font-semibold text-[#4A350B]">Atenção jurídica — CPR sem registro definitivo:</strong>
+                    estágio atual <strong class="font-semibold">{{ cpr.get_registration_status_display }}</strong> ({{ cpr.get_registry_entity_display }}). Anexe a cédula assinada e registre na B3, CERC ou CRDC para garantia contra terceiros.
+                </p>
+            </div>
+            {% if can_edit_cpr %}
+                <a href="{% url 'barter:cpr_edit' company_id=company.pk cpr_id=cpr.pk %}" class="inline-flex h-[32px] shrink-0 cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#E2CFA0] bg-white px-3 text-[11.5px] font-semibold text-[#6B4E12] transition hover:bg-[#FEF9EC]">
+                    <i class="fa-regular fa-pen-to-square text-[10.5px]" aria-hidden="true"></i>
+                    <span>Atualizar registro</span>
+                </a>
+            {% endif %}
         </div>
-        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Saldo em aberto</div>
-            <div class="mt-1 text-xl font-bold tabular-nums text-amber-700">{{ cpr.outstanding_bags }} sc</div>
-            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
-                <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ settled_pct }}%"></div>
+    {% endif %}
+
+    {# ── 1. Faixa Unificada de Indicadores (4 colunas) ───────────────────── #}
+    <section aria-label="Indicadores principais da CPR" class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-[#ECEFEA]">
+        <div class="grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-4">
+            <article class="flex flex-col justify-between bg-white px-5 py-4">
+                <p class="text-[11px] font-medium tracking-[0.01em] text-[#737E75]">
+                    {% if cpr.modality == 'financial' and not cpr.initial_kg %}Valor referencial (CPR-F){% else %}Volume comprometido{% endif %}
+                </p>
+                {% if cpr.initial_kg %}
+                    <p class="mt-2 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">
+                        {{ cpr.initial_bags }}<span class="ml-1 text-[13px] font-normal text-[#78837A]">sc</span>
+                    </p>
+                    <p class="mt-2 text-[11.5px] tabular-nums text-[#78837A]">{{ cpr.initial_kg }} kg</p>
+                {% else %}
+                    <p class="mt-2 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">
+                        {{ cpr.currency_symbol }} {{ cpr.reference_value|floatformat:"2g"|default:"-" }}
+                    </p>
+                    <p class="mt-2 text-[11.5px] text-[#78837A]">{{ cpr.financial_index|default:"Sem índice informado" }}</p>
+                {% endif %}
+            </article>
+
+            <article class="flex flex-col justify-between bg-white px-5 py-4">
+                <p class="text-[11px] font-medium tracking-[0.01em] text-[#737E75]">Saldo em aberto</p>
+                <p class="mt-2 text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums {% if cpr.outstanding_kg %}text-amber-700{% else %}text-[#1E6B3C]{% endif %}">
+                    {{ cpr.outstanding_bags }} sc
+                </p>
+                <div class="mt-2.5 space-y-1.5">
+                    <div class="h-[5px] w-full overflow-hidden rounded-full bg-[#EFF1EC]">
+                        <div class="h-full rounded-full bg-[#1E6B3C] transition-all" style="width: {{ settled_pct }}%"></div>
+                    </div>
+                    <p class="text-[11px] tabular-nums text-[#78837A]">Baixado: {{ cpr.settled_kg }} kg ({{ settled_pct }}%)</p>
+                </div>
+            </article>
+
+            <article class="flex flex-col justify-between bg-white px-5 py-4">
+                <p class="text-[11px] font-medium tracking-[0.01em] text-[#737E75]">Ciclo formal / Registro</p>
+                <p class="mt-2 text-[15px] leading-snug font-semibold text-[#17211A]">{{ cpr.get_registration_status_display }}</p>
+                <div class="mt-1.5 space-y-0.5 text-[11.5px] text-[#647166]">
+                    <p class="truncate">
+                        {{ cpr.get_registry_entity_display }}
+                        {% if cpr.registry_asset_code %} · <span class="font-mono font-semibold text-[#17211A]">{{ cpr.registry_asset_code }}</span>{% endif %}
+                    </p>
+                    {% if cpr.registered_at %}
+                        <p class="text-[11px] tabular-nums text-[#78837A]">Registrada em {{ cpr.registered_at|date:"d/m/Y" }}</p>
+                    {% endif %}
+                </div>
+            </article>
+
+            <article class="flex flex-col justify-between bg-white px-5 py-4">
+                <p class="text-[11px] font-medium tracking-[0.01em] text-[#737E75]">Situação & Prazos</p>
+                <div class="mt-2 flex items-center gap-2">
+                    <span class="inline-flex items-center gap-1.5 text-[14px] font-semibold
+                        {% if cpr.status == 'settled' %}text-[#1E6B3C]
+                        {% elif cpr.status == 'partial' %}text-[#1D4ED8]
+                        {% elif cpr.status == 'overdue' %}text-[#AE3026]
+                        {% elif cpr.status == 'canceled' %}text-[#AE3026]
+                        {% else %}text-[#17211A]{% endif %}">
+                        <span class="h-2 w-2 shrink-0 rounded-full
+                            {% if cpr.status == 'settled' %}bg-[#1E6B3C]
+                            {% elif cpr.status == 'partial' %}bg-[#2563EB]
+                            {% elif cpr.status == 'overdue' %}bg-[#C8372D]
+                            {% elif cpr.status == 'canceled' %}bg-[#C8372D]
+                            {% else %}bg-[#869188]{% endif %}" aria-hidden="true"></span>
+                        <span>{{ cpr.get_status_display }}</span>
+                    </span>
+                </div>
+                <p class="mt-2 text-[11.5px] tabular-nums text-[#78837A]">
+                    {% if cpr.issue_date %}Emissão {{ cpr.issue_date|date:"d/m/Y" }} · {% endif %}
+                    Venc. {{ cpr.due_date|date:"d/m/Y" }}
+                </p>
+            </article>
+        </div>
+    </section>
+
+    {# ── 2. Ficha Estruturada da Cédula (2 grupos claros sem caixas internas) ─ #}
+    <section class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-white">
+        <header class="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEFEA] px-5 py-4">
+            <div>
+                <h2 class="text-[14.5px] font-semibold tracking-[-0.01em] text-[#17211A]">Resumo da Cédula (CPR)</h2>
+                <p class="mt-0.5 text-[11.5px] text-[#78837A]">Dados jurídicos, emitente, credor, endosso e local de entrega da CPR {{ cpr.cpr_number }}.</p>
+            </div>
+            {% if can_manage_cprs and not cancel_block_reason %}
+                <button type="button" id="open-cancel-cpr-modal-btn" class="inline-flex h-[32px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#F0CECA] bg-white px-3 text-[11.5px] font-medium text-[#AE3026] transition hover:bg-[#FDF2F1]">
+                    <i class="fa-solid fa-ban text-[10.5px]" aria-hidden="true"></i>
+                    <span>Cancelar CPR</span>
+                </button>
+            {% endif %}
+        </header>
+
+        <div class="divide-y divide-[#ECEFEA]">
+            {# Grupo A: Partes & Titularidade (grade 4 colunas alinhada aos KPIs) #}
+            <div>
+                <div class="border-b border-[#ECEFEA] bg-[#FAFBF9] px-5 py-2">
+                    <h3 class="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#737E75]">Partes & Titularidade</h3>
+                </div>
+                <dl class="grid grid-cols-1 gap-px bg-[#ECEFEA] sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="bg-white px-5 py-3.5">
+                        <dt class="text-[11px] font-medium text-[#78837A]">Emitente na cédula</dt>
+                        <dd class="mt-1 text-[13px] font-semibold text-[#17211A]">
+                            {{ cpr.issuer_name|default:cpr.participant.name }}
+                            {% if cpr.formatted_issuer_document %}
+                                <div class="mt-0.5 font-mono text-[11.5px] font-normal text-[#647166]">{{ cpr.formatted_issuer_document }}</div>
+                            {% endif %}
+                        </dd>
+                    </div>
+                    <div class="bg-white px-5 py-3.5">
+                        <dt class="text-[11px] font-medium text-[#78837A]">Produtor titular (cliente)</dt>
+                        <dd class="mt-1 text-[13px] font-semibold text-[#17211A]">{{ cpr.participant.name }}</dd>
+                    </div>
+                    <div class="bg-white px-5 py-3.5">
+                        <dt class="text-[11px] font-medium text-[#78837A]">Credor original</dt>
+                        <dd class="mt-1 text-[13px] font-semibold text-[#17211A]">
+                            {{ cpr.original_creditor_display }}
+                            {% if cpr.original_creditor %}
+                                <div class="mt-0.5 text-[11.5px] font-normal text-[#647166]">
+                                    {% if cpr.original_creditor.category != 'other' %}{{ cpr.original_creditor.get_category_display }} · {% endif %}<span class="font-mono">{{ cpr.original_creditor.formatted_document }}</span>
+                                </div>
+                            {% endif %}
+                        </dd>
+                    </div>
+                    <div class="bg-white px-5 py-3.5">
+                        <dt class="text-[11px] font-medium text-[#78837A]">Titular atual / Endosso</dt>
+                        <dd class="mt-1 text-[13px] font-semibold text-[#17211A]">
+                            {% if cpr.holder_status == 'endorsed' %}
+                                Endossada para {{ cpr.endorsed_to_display }}
+                                {% if cpr.endorsed_to_creditor %}
+                                    <div class="mt-0.5 text-[11.5px] font-normal text-[#647166]">
+                                        {% if cpr.endorsed_to_creditor.category != 'other' %}{{ cpr.endorsed_to_creditor.get_category_display }} · {% endif %}<span class="font-mono">{{ cpr.endorsed_to_creditor.formatted_document }}</span>
+                                    </div>
+                                {% endif %}
+                            {% else %}
+                                {{ cpr.get_holder_status_display }}
+                            {% endif %}
+                        </dd>
+                    </div>
+                </dl>
+            </div>
+
+            {# Grupo B: Condições & Entrega (mesma grade exata de 4 colunas) #}
+            <div>
+                <div class="border-b border-[#ECEFEA] bg-[#FAFBF9] px-5 py-2">
+                    <h3 class="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#737E75]">Condições & Entrega</h3>
+                </div>
+                <dl class="grid grid-cols-1 gap-px bg-[#ECEFEA] sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="bg-white px-5 py-3.5">
+                        <dt class="text-[11px] font-medium text-[#78837A]">Modalidade</dt>
+                        <dd class="mt-1 text-[13px] font-semibold text-[#17211A]">{{ cpr.get_modality_display }}</dd>
+                    </div>
+                    <div class="bg-white px-5 py-3.5">
+                        <dt class="text-[11px] font-medium text-[#78837A]">Cultura e Safra</dt>
+                        <dd class="mt-1 text-[13px] font-semibold text-[#17211A]">{{ cpr.commodity }} · {{ cpr.crop_year }}</dd>
+                    </div>
+                    <div class="bg-white px-5 py-3.5">
+                        <dt class="text-[11px] font-medium text-[#78837A]">Valor referencial / Índice</dt>
+                        <dd class="mt-1 text-[13px] font-semibold tabular-nums text-[#17211A]">
+                            {% if cpr.reference_value %}
+                                {{ cpr.currency_symbol }} {{ cpr.reference_value|floatformat:"2g" }}
+                                {% if cpr.financial_index %}
+                                    <div class="mt-0.5 text-[11.5px] font-normal text-[#647166]">{{ cpr.financial_index }}</div>
+                                {% endif %}
+                            {% else %}
+                                <span class="font-normal text-[#8A948B]">Não informado</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+                    <div class="bg-white px-5 py-3.5">
+                        <dt class="text-[11px] font-medium text-[#78837A]">Local de entrega</dt>
+                        <dd class="mt-1 text-[13px] font-semibold text-[#17211A]">
+                            {% if cpr.delivery_warehouse %}
+                                {{ cpr.delivery_warehouse.trading_company.name }} — {{ cpr.delivery_warehouse.display_location }}
+                                {% if cpr.delivery_warehouse.formatted_address %}
+                                    <div class="mt-0.5 text-[11.5px] font-normal leading-relaxed text-[#647166]">{{ cpr.delivery_warehouse.formatted_address }}</div>
+                                {% endif %}
+                            {% elif cpr.delivery_unit %}
+                                {{ cpr.delivery_unit.name }}
+                                {% if cpr.delivery_unit.formatted_address %}
+                                    <div class="mt-0.5 text-[11.5px] font-normal leading-relaxed text-[#647166]">{{ cpr.delivery_unit.formatted_address }}</div>
+                                {% endif %}
+                            {% elif cpr.delivery_location %}
+                                {{ cpr.delivery_location }}
+                            {% else %}
+                                <span class="font-normal text-[#8A948B]">Não informado</span>
+                            {% endif %}
+                        </dd>
+                    </div>
+                </dl>
             </div>
         </div>
-        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Situação</div>
-            <div class="mt-2"><span class="inline-flex rounded-full bg-[#E9F2EC] px-2.5 py-1 text-xs font-semibold text-[#1E6B3C]">{{ cpr.get_status_display }}</span></div>
-            <div class="mt-1 text-xs text-[#8A948B]">Vencimento: {{ cpr.due_date|date:"d/m/Y" }}</div>
-        </div>
-    </div>
+    </section>
 
-    <div class="rounded-xl border border-[#E2E5DE] bg-white p-5">
-        <h2 class="text-sm font-semibold text-[#17211A]">Pedidos garantidos por esta CPR</h2>
-        <div class="mt-3 space-y-2">
-            {% for order in cpr.orders.all %}
-                <a href="{% url 'barter:order_detail' company_id=company.pk order_id=order.pk %}" class="flex items-center justify-between rounded-lg border border-[#E2E5DE] p-3 hover:bg-[#F9FAF7]">
-                    <span class="text-sm font-semibold text-[#1E6B3C]">Pedido {{ order.order_number }}</span>
-                    <span class="text-xs tabular-nums text-[#5C685E]">{{ order.settled_financial_bags }} / {{ order.locked_bags }} sc</span>
-                </a>
-            {% empty %}
-                <p class="text-xs text-[#8A948B]">Nenhum pedido vinculado.</p>
-            {% endfor %}
+    {# ── 3. Vínculos Operacionais & Documentos (50% / 50% alinhado à grade) ── #}
+    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:items-start">
+
+        {# Coluna Esquerda: Pedidos garantidos + Histórico de baixas #}
+        <div class="space-y-5">
+            <section class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-white">
+                <header class="flex items-center justify-between gap-2 border-b border-[#ECEFEA] px-5 py-3.5">
+                    <div>
+                        <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-[#17211A]">Pedidos garantidos por esta CPR</h2>
+                        <p class="mt-0.5 text-[11.5px] text-[#78837A]">Pedidos de barter lastreados por este título.</p>
+                    </div>
+                    <span class="text-[11.5px] font-medium tabular-nums text-[#78837A]">{{ cpr.orders.all|length }}</span>
+                </header>
+                {% if cpr.orders.all %}
+                    <div class="divide-y divide-[#F0F2EE]">
+                        {% for order in cpr.orders.all %}
+                            <a href="{% url 'barter:order_detail' company_id=company.pk order_id=order.pk %}" class="group flex items-center justify-between gap-4 px-5 py-3 transition hover:bg-[#FAFBF9]">
+                                <div class="min-w-0">
+                                    <div class="truncate text-[13px] font-semibold text-[#17211A] transition group-hover:text-[#1E6B3C]">Pedido {{ order.order_number }}</div>
+                                    <div class="mt-0.5 truncate text-[11.5px] text-[#78837A]">{{ order.participant.name }} · {{ order.get_status_display }}</div>
+                                </div>
+                                <div class="flex shrink-0 items-center gap-2.5">
+                                    <span class="text-[12.5px] font-semibold tabular-nums text-[#17211A]">{{ order.settled_financial_bags }} / {{ order.locked_bags }} sc</span>
+                                    <i class="fa-solid fa-chevron-right text-[9.5px] text-[#95A097] transition group-hover:text-[#1E6B3C]" aria-hidden="true"></i>
+                                </div>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="px-5 py-4 text-[12px] text-[#78837A]">Nenhum pedido vinculado a esta CPR.</p>
+                {% endif %}
+            </section>
+
+            <section class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-white">
+                <header class="flex items-center justify-between gap-2 border-b border-[#ECEFEA] px-5 py-3.5">
+                    <div>
+                        <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-[#17211A]">Histórico de baixas (Liquidações)</h2>
+                        <p class="mt-0.5 text-[11.5px] text-[#78837A]">Abatimentos aplicados por liquidações financeiras em contratos.</p>
+                    </div>
+                    <span class="text-[11.5px] font-medium tabular-nums text-[#78837A]">{{ cpr.settlement_allocations.all|length }}</span>
+                </header>
+                {% if cpr.settlement_allocations.all %}
+                    <div class="divide-y divide-[#F0F2EE]">
+                        {% for alloc in cpr.settlement_allocations.all %}
+                            <a href="{% url 'barter:contract_detail' company_id=company.pk contract_id=alloc.settlement.trading_contract_id %}" class="group flex items-center justify-between gap-4 px-5 py-3 transition hover:bg-[#FAFBF9]">
+                                <div class="min-w-0">
+                                    <div class="truncate text-[13px] font-semibold text-[#17211A] transition group-hover:text-[#1E6B3C]">CCV {{ alloc.settlement.trading_contract.contract_number }}</div>
+                                    <div class="mt-0.5 text-[11.5px] tabular-nums text-[#78837A]">Liquidado em {{ alloc.settlement.settled_at|date:"d/m/Y" }}</div>
+                                </div>
+                                <div class="flex shrink-0 items-center gap-2.5">
+                                    <span class="text-[12.5px] font-semibold tabular-nums text-[#1E6B3C]">-{{ alloc.settled_kg }} kg</span>
+                                    <i class="fa-solid fa-chevron-right text-[9.5px] text-[#95A097] transition group-hover:text-[#1E6B3C]" aria-hidden="true"></i>
+                                </div>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="px-5 py-4 text-[12px] text-[#78837A]">Nenhuma baixa financeira registrada ainda.</p>
+                {% endif %}
+            </section>
         </div>
+
+        {# Coluna Direita: Documentos e Anexos da CPR #}
+        <section class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-white">
+            <header class="border-b border-[#ECEFEA] px-5 py-3.5">
+                <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-[#17211A]">Documentos e Anexos (PDF)</h2>
+                <p class="mt-0.5 text-[11.5px] text-[#78837A]">Via assinada, certificado da registradora, aditivos e termos de baixa.</p>
+            </header>
+
+            {# Documentos principais da cédula (2 colunas com hairline) #}
+            <div class="grid grid-cols-1 gap-px border-b border-[#ECEFEA] bg-[#ECEFEA] sm:grid-cols-2">
+                <div class="bg-white px-5 py-3.5">
+                    <div class="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#78837A]">CPR Assinada</div>
+                    {% if cpr.signed_document %}
+                        <a href="{% url 'barter:cpr_document' company_id=company.pk cpr_id=cpr.pk doc_kind='signed' %}" target="_blank" rel="noopener noreferrer" class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1E6B3C] underline-offset-2 transition hover:underline">
+                            <i class="fa-solid fa-file-pdf text-[13px]" aria-hidden="true"></i>
+                            <span>Abrir PDF assinado</span>
+                        </a>
+                    {% else %}
+                        <p class="mt-1.5 text-[12px] text-[#8A948B]">Aguardando anexo</p>
+                    {% endif %}
+                </div>
+                <div class="bg-white px-5 py-3.5">
+                    <div class="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#78837A]">Certificado de Registro</div>
+                    {% if cpr.registration_certificate %}
+                        <a href="{% url 'barter:cpr_document' company_id=company.pk cpr_id=cpr.pk doc_kind='certificate' %}" target="_blank" rel="noopener noreferrer" class="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1E6B3C] underline-offset-2 transition hover:underline">
+                            <i class="fa-solid fa-file-pdf text-[13px]" aria-hidden="true"></i>
+                            <span>Abrir Certificado</span>
+                        </a>
+                    {% else %}
+                        <p class="mt-1.5 text-[12px] text-[#8A948B]">Não anexado</p>
+                    {% endif %}
+                </div>
+            </div>
+
+            {# Lista de Aditivos e Termos de Baixa #}
+            <div class="px-5 py-4">
+                <h3 class="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#78837A]">Aditivos e Termos de Baixa</h3>
+                {% if cpr.documents.all %}
+                    <div class="mt-2.5 divide-y divide-[#F0F2EE] border-t border-[#F0F2EE]">
+                        {% for doc in cpr.documents.all %}
+                            <div class="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="shrink-0 rounded-[5px] border border-[#DCE1D9] bg-[#FAFBF9] px-1.5 py-0.5 text-[10px] font-semibold text-[#556157]">{{ doc.get_kind_display }}</span>
+                                        <a href="{% url 'barter:cpr_attachment_document' company_id=company.pk cpr_id=cpr.pk doc_id=doc.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-[#1E6B3C] underline-offset-2 transition hover:underline">
+                                            <i class="fa-solid fa-file-pdf shrink-0 text-[11.5px]" aria-hidden="true"></i>
+                                            <span class="truncate">{{ doc.title|default:doc.get_kind_display }}</span>
+                                        </a>
+                                    </div>
+                                    <p class="mt-0.5 text-[11px] tabular-nums text-[#78837A]">Enviado em {{ doc.created_at|date:"d/m/Y H:i" }}</p>
+                                </div>
+                                {% if cpr.status != 'canceled' %}
+                                    <form method="post" class="inline shrink-0">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_document">
+                                        <input type="hidden" name="document_id" value="{{ doc.pk }}">
+                                        <button type="submit" class="cursor-pointer rounded-[6px] px-2 py-1 text-[11px] font-medium text-[#9A3A30] transition hover:bg-[#FDF2F1] hover:text-[#AE3026]">
+                                            Remover
+                                        </button>
+                                    </form>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="mt-2 text-[12px] text-[#78837A]">Nenhum aditivo ou termo de baixa anexado.</p>
+                {% endif %}
+            </div>
+
+            {# Formulário de novo anexo em área distinta #}
+            {% if cpr.status != 'canceled' %}
+                <form id="cpr-attachment-form" method="post" enctype="multipart/form-data" class="space-y-3 border-t border-[#ECEFEA] bg-[#FAFBF9] px-5 py-4" data-doc-input-id="{{ document_form.document.id_for_label }}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_document">
+                    {% with form=document_form %}{% include "barter/_form_errors.html" %}{% endwith %}
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div>
+                            <label for="{{ document_form.kind.id_for_label }}" class="mb-1 block text-[11.5px] font-medium text-[#344238]">{{ document_form.kind.label }}</label>
+                            {{ document_form.kind }}
+                        </div>
+                        <div>
+                            <label for="{{ document_form.title.id_for_label }}" class="mb-1 block text-[11.5px] font-medium text-[#344238]">{{ document_form.title.label }}</label>
+                            {{ document_form.title }}
+                        </div>
+                    </div>
+                    {% include "barter/_dropzone_field.html" with field=document_form.document prefix="cpr-doc" title="Arraste o Aditivo ou Termo de Baixa (PDF) aqui" hint="(somente PDF)" aria_label="Anexar aditivo ou termo de baixa em PDF" %}
+                    <div class="flex justify-end">
+                        <button type="submit" class="inline-flex h-[34px] cursor-pointer items-center rounded-[7px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185A32] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
+                            Adicionar anexo
+                        </button>
+                    </div>
+                </form>
+            {% endif %}
+        </section>
     </div>
 </div>
+
+{% if not cancel_block_reason %}
+<!-- Modal: Confirmar cancelamento da CPR -->
+<div id="cancel-cpr-modal"
+     class="fixed inset-0 z-50 hidden items-center justify-center bg-[#17211A]/45 p-4 backdrop-blur-[2px]"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="cancel-cpr-modal-title">
+    <div class="w-full max-w-md rounded-[10px] border border-[#E4E7E1] bg-white p-6 shadow-xl">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <h3 id="cancel-cpr-modal-title" class="text-[15px] font-semibold text-[#17211A]">
+                    Tem certeza que deseja cancelar esta CPR?
+                </h3>
+                <p class="mt-0.5 text-[12px] text-[#657268]">
+                    O histórico será preservado, mas o título não poderá mais receber baixas.
+                </p>
+            </div>
+            <button type="button"
+                    data-close-cancel-cpr-modal
+                    aria-label="Fechar"
+                    class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[#647166] transition hover:bg-[#F3F5F1] hover:text-[#17211A]">
+                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <dl class="mt-4 divide-y divide-[#ECEFEA] rounded-[8px] border border-[#E4E7E1] bg-[#FAFBF9] px-4 text-[12.5px]">
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">CPR</dt>
+                <dd class="font-semibold text-[#17211A]">{{ cpr.cpr_number }}</dd>
+            </div>
+            <div class="flex items-center justify-between gap-3 py-2.5">
+                <dt class="text-[#657268]">Emitente</dt>
+                <dd class="truncate font-semibold text-[#17211A]">{{ cpr.issuer_name|default:cpr.participant.name }}</dd>
+            </div>
+        </dl>
+
+        <form method="post" action="{% url 'barter:cpr_cancel' company_id=company.pk cpr_id=cpr.pk %}" class="mt-5 flex justify-end gap-2">
+            {% csrf_token %}
+            <button type="button" data-close-cancel-cpr-modal class="inline-flex h-[38px] cursor-pointer items-center justify-center rounded-[7px] border border-[#D4DDD4] bg-white px-4 text-[12.5px] font-medium text-[#344238] transition hover:bg-[#F7F8F6]">
+                Cancelar
+            </button>
+            <button type="submit" class="inline-flex h-[38px] cursor-pointer items-center justify-center rounded-[7px] bg-[#A33C2E] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#8B3125]">
+                Confirmar cancelamento
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+<script src="{% static 'barter/utils.js' %}" defer></script>
+<script src="{% static 'barter/cpr_detail.js' %}" defer></script>
 {% endblock %}

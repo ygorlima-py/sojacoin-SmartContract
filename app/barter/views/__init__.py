@@ -1,0 +1,91 @@
+"""Company-scoped views for Barter Orders, Trading Contracts, Tradings, and CPRs."""
+
+from barter.views.contract_deliveries import (
+    TradingDeliveryDeleteView,
+    TradingDeliveryDetailView,
+    TradingDeliveryDocumentView,
+    TradingDeliveryUpdateView,
+)
+from barter.views.contract_settlements import (
+    TradingSettlementDeleteView,
+    TradingSettlementDetailView,
+    TradingSettlementDocumentView,
+    TradingSettlementUpdateView,
+)
+from barter.views.contracts import (
+    TradingContractAllocationDeleteView,
+    TradingContractCancelView,
+    TradingContractCreateView,
+    TradingContractDetailView,
+    TradingContractListView,
+    TradingContractUpdateView,
+)
+from barter.views.cprs import (
+    CPRAttachmentDocumentView,
+    CPRCancelView,
+    CPRCreateView,
+    CPRDetailView,
+    CPRDocumentDownloadView,
+    CPRListView,
+    CPRUpdateView,
+    ThirdPartyCreditorQuickCreateView,
+)
+from barter.views.orders import (
+    BarterOrderCancelView,
+    BarterOrderCreateView,
+    BarterOrderDetailView,
+    BarterOrderDocumentView,
+    BarterOrderInvoiceDocumentView,
+    BarterOrderInvoiceOCRView,
+    BarterOrderListView,
+    BarterOrderUpdateView,
+)
+from barter.views.tradings import (
+    TradingCompanyCreateView,
+    TradingCompanyDetailView,
+    TradingCompanyListView,
+    TradingCompanyUpdateView,
+    TradingQuickCreateView,
+    TradingWarehouseUpdateView,
+    WarehouseQuickCreateView,
+)
+
+__all__ = [
+    "BarterOrderCancelView",
+    "BarterOrderCreateView",
+    "BarterOrderDetailView",
+    "BarterOrderDocumentView",
+    "BarterOrderInvoiceDocumentView",
+    "BarterOrderInvoiceOCRView",
+    "BarterOrderListView",
+    "BarterOrderUpdateView",
+    "CPRAttachmentDocumentView",
+    "CPRCancelView",
+    "CPRCreateView",
+    "CPRDetailView",
+    "CPRDocumentDownloadView",
+    "CPRListView",
+    "CPRUpdateView",
+    "ThirdPartyCreditorQuickCreateView",
+    "TradingCompanyCreateView",
+    "TradingCompanyDetailView",
+    "TradingCompanyListView",
+    "TradingCompanyUpdateView",
+    "TradingContractAllocationDeleteView",
+    "TradingContractCancelView",
+    "TradingContractCreateView",
+    "TradingContractDetailView",
+    "TradingContractListView",
+    "TradingContractUpdateView",
+    "TradingDeliveryDeleteView",
+    "TradingDeliveryDetailView",
+    "TradingDeliveryDocumentView",
+    "TradingDeliveryUpdateView",
+    "TradingQuickCreateView",
+    "TradingSettlementDeleteView",
+    "TradingSettlementDetailView",
+    "TradingSettlementDocumentView",
+    "TradingSettlementUpdateView",
+    "TradingWarehouseUpdateView",
+    "WarehouseQuickCreateView",
+]

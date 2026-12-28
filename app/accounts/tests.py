@@ -1,57 +1,24 @@
-import json
+from datetime import timedelta
+from decimal import Decimal
+from unittest.mock import patch
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.http import Http404
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
-from django.utils import timezone
-from datetime import timedelta
 
-from eth_account import Account
-from eth_account.messages import encode_defunct
+from companies.models import Company, CompanyMembership, MembershipRole
 
-from blockchain.models import Network
-from companies.models import Company, CompanyMembership, MembershipRole, Unit, UnitAccess
-
-from .models import (
-    UserProfile,
-    UserWallet,
-    Wallet,
-    WalletVerificationChallenge,
-)
-from .forms import UserProfileForm
+from .forms import SignupForm, UserProfileForm
+from .models import UserProfile
 from .rules.account_access import is_active_account
-from .rules.operation_rules import (
-    BLOCKCHAIN_TRANSACTION_CONFIRMED,
-    ISSUANCE_BATCH_APPROVED,
-    BatchReceiptCandidate,
-    calculate_net_weight_kg,
-    can_display_issued_tokens,
-    require_accepted_terms,
-    require_approved_batch_for_issuance,
-    require_compatible_batch,
-    require_confirmed_issuance,
-    require_cpr_balance_unchanged,
-    require_registered_participants,
-    require_unique_weighing_ticket,
-)
-from .rules.wallet_access import (
-    consume_wallet_challenge,
-    get_user_challenge,
-    get_user_wallet,
-    require_consumable_challenge,
-    require_verified_wallet,
-    require_verified_wallet_for_operation,
-)
-from .services.wallet_verification import (
-    consume_wallet_verification_challenge,
-    create_wallet_verification_challenge,
-)
+from .services.signup import register_independent_account
 
 
 User = get_user_model()
@@ -106,7 +73,7 @@ class AccountAccessTests(TestCase):
             "username": "operator", "password": "secure-test-password",
             "next": "https://example.com/steal",
         })
-        self.assertRedirects(response, reverse("accounts:profile"))
+        self.assertRedirects(response, reverse("companies:list"))
         self.assertEqual(int(self.client.session["_auth_user_id"]), self.user.pk)
 
     def test_login_rejects_wrong_password_and_inactive_profile(self):
@@ -174,8 +141,19 @@ class AccountAccessTests(TestCase):
 
         self.assertEqual(set(form.fields), {"full_name", "phone"})
 
-    def test_public_signup_is_not_available(self):
-        self.assertEqual(self.client.get("/accounts/signup/").status_code, 404)
+    def test_public_signup_is_available_from_login_page(self):
+        login_response = self.client.get(reverse("accounts:login"))
+        signup_url = reverse("accounts:signup")
+        self.assertContains(login_response, signup_url)
+        self.assertContains(login_response, "Criar conta")
+
+        signup_response = self.client.get(signup_url)
+        self.assertEqual(signup_response.status_code, 200)
+        form_fields = set(signup_response.context["form"].fields)
+        self.assertNotIn("cnpj", form_fields)
+        self.assertNotIn("legal_name", form_fields)
+        self.assertNotIn("trade_name", form_fields)
+        self.assertNotIn("phone", form_fields)
 
     def test_inactive_profile_ends_existing_session(self):
         self.client.force_login(self.user)
@@ -267,779 +245,283 @@ class UserProfileModelTests(TestCase):
         self.assertFalse(UserProfile.objects.filter(pk=profile_id).exists())
 
 
-class WalletModelTests(TestCase):
-    """Verify public address normalization and wallet classification."""
+class SelfServiceSignupTests(TestCase):
+    """Verify atomic self-service signup, validation/rollback, and Personal Account usage."""
 
-    def test_wallet_normalizes_and_preserves_the_display_address(self):
-        wallet = Wallet.objects.create(
-            address="  0xAbCdEf0123456789AbCdEf0123456789AbCdEf01  ",
-            label="Settlement wallet",
-        )
-
-        self.assertEqual(wallet.address, "0xAbCdEf0123456789AbCdEf0123456789AbCdEf01")
-        self.assertEqual(
-            wallet.address_normalized,
-            "0xabcdef0123456789abcdef0123456789abcdef01",
-        )
-        self.assertEqual(str(wallet), "Settlement wallet")
-
-    def test_wallet_rejects_an_invalid_address(self):
-        with self.assertRaises(ValidationError):
-            Wallet.objects.create(address="not-an-evm-address")
-
-    def test_normalized_address_is_unique_case_insensitively(self):
-        Wallet.objects.create(address="0xabcdef0123456789abcdef0123456789abcdef01")
-
-        with self.assertRaises(ValidationError):
-            Wallet.objects.create(address="0xABCDEF0123456789ABCDEF0123456789ABCDEF01")
-
-    def test_contract_wallet_is_a_declared_classification_only(self):
-        wallet = Wallet.objects.create(
-            address="0x1234567890123456789012345678901234567890",
-            wallet_type=Wallet.WalletType.CONTRACT,
-        )
-
-        self.assertEqual(wallet.wallet_type, Wallet.WalletType.CONTRACT)
-        self.assertTrue(wallet.active)
-
-
-class UserWalletModelTests(TestCase):
-    """Verify user-specific wallet links and their audit states."""
-
-    def setUp(self):
-        self.wallet = Wallet.objects.create(
-            address="0x1234567890123456789012345678901234567890",
-            label="Shared corporate wallet",
-            wallet_type=Wallet.WalletType.CONTRACT,
-        )
-
-    def create_user(self, username):
-        return User.objects.create_user(
-            username=username,
-            password="a-secure-development-password",
-        )
-
-    def test_link_starts_pending(self):
-        user = self.create_user("pending-link")
-
-        link = UserWallet.objects.create(user=user, wallet=self.wallet)
-
-        self.assertEqual(
-            link.verification_status,
-            UserWallet.VerificationStatus.PENDING,
-        )
-        self.assertIsNone(link.verified_at)
-        self.assertIsNone(link.revoked_at)
-
-    def test_same_wallet_can_be_linked_to_multiple_users(self):
-        first = self.create_user("first-wallet-user")
-        second = self.create_user("second-wallet-user")
-
-        UserWallet.objects.create(user=first, wallet=self.wallet)
-        UserWallet.objects.create(user=second, wallet=self.wallet)
-
-        self.assertEqual(self.wallet.user_links.count(), 2)
-
-    def test_same_user_cannot_repeat_the_same_wallet_link(self):
-        user = self.create_user("duplicate-wallet-link")
-        UserWallet.objects.create(user=user, wallet=self.wallet)
-
-        with self.assertRaises(ValidationError):
-            UserWallet.objects.create(user=user, wallet=self.wallet)
-
-    def test_verified_link_records_the_verification_time(self):
-        user = self.create_user("verified-wallet-link")
-
-        link = UserWallet.objects.create(
-            user=user,
-            wallet=self.wallet,
-            verification_status=UserWallet.VerificationStatus.VERIFIED,
-        )
-
-        self.assertIsNotNone(link.verified_at)
-        self.assertIsNone(link.revoked_at)
-
-    def test_revoked_link_records_date_and_reason(self):
-        user = self.create_user("revoked-wallet-link")
-
-        link = UserWallet.objects.create(
-            user=user,
-            wallet=self.wallet,
-            verification_status=UserWallet.VerificationStatus.REVOKED,
-            revocation_reason="The account no longer controls this wallet.",
-        )
-
-        self.assertIsNotNone(link.revoked_at)
-        self.assertEqual(
-            link.revocation_reason,
-            "The account no longer controls this wallet.",
-        )
-
-    def test_revoked_link_requires_a_reason(self):
-        user = self.create_user("revoked-without-reason")
-
-        with self.assertRaises(ValidationError):
-            UserWallet.objects.create(
-                user=user,
-                wallet=self.wallet,
-                verification_status=UserWallet.VerificationStatus.REVOKED,
-            )
-
-
-class WalletVerificationChallengeModelTests(TestCase):
-    """Verify network binding and one-time challenge lifecycle data."""
-
-    def setUp(self):
-        user = User.objects.create_user(
-            username="challenge-user",
-            password="a-secure-development-password",
-        )
-        wallet = Wallet.objects.create(
-            address="0x1234567890123456789012345678901234567890",
-        )
-        self.user_wallet = UserWallet.objects.create(user=user, wallet=wallet)
-        self.expires_at = timezone.now() + timedelta(minutes=10)
-
-    def create_challenge(self, **overrides):
-        values = {
-            "user_wallet": self.user_wallet,
-            "message": "SojaCoin wallet ownership challenge v1",
-            "digest": "0x" + "ab" * 32,
-            "domain": "sojacoin.local",
-            "chain_id": 31337,
-            "expires_at": self.expires_at,
+    def _valid_signup_payload(self, **overrides):
+        payload = {
+            "full_name": "Carlos Agrônomo",
+            "email": "Carlos.Agro@Example.COM",
+            "username": "carlos_agro",
+            "password1": "Str0ng-Agro-Pass!9",
+            "password2": "Str0ng-Agro-Pass!9",
         }
-        values.update(overrides)
-        return WalletVerificationChallenge.objects.create(**values)
+        payload.update(overrides)
+        return payload
 
-    def test_pending_challenge_is_bound_to_a_network_and_can_expire(self):
-        challenge = self.create_challenge()
-
-        self.assertEqual(challenge.chain_id, 31337)
-        self.assertEqual(challenge.digest, "0x" + "ab" * 32)
-        self.assertFalse(challenge.is_expired())
-        self.assertTrue(challenge.can_be_consumed())
-
-    def test_invalid_digest_is_rejected(self):
-        with self.assertRaises(ValidationError):
-            self.create_challenge(digest="not-a-bytes32-hash")
-
-    def test_chain_id_is_required_and_positive(self):
-        with self.assertRaises(ValidationError):
-            self.create_challenge(chain_id=0)
-
-    def test_nonce_is_unique(self):
-        first = self.create_challenge()
-
-        with self.assertRaises(ValidationError):
-            self.create_challenge(nonce=first.nonce)
-
-    def test_expired_challenge_cannot_be_consumed(self):
-        challenge = self.create_challenge(
-            expires_at=timezone.now() - timedelta(seconds=1),
-        )
-
-        self.assertTrue(challenge.is_expired())
-        self.assertFalse(challenge.can_be_consumed())
-
-    def test_consumed_challenge_requires_and_records_a_signature(self):
-        challenge = self.create_challenge(
-            status=WalletVerificationChallenge.Status.CONSUMED,
-            signature="0x" + "11" * 65,
-        )
-
-        self.assertIsNotNone(challenge.consumed_at)
-        self.assertTrue(challenge.signature)
-        self.assertFalse(challenge.can_be_consumed())
-
-    def test_consumed_challenge_cannot_be_reopened(self) -> None:
-        challenge = self.create_challenge(
-            status=WalletVerificationChallenge.Status.CONSUMED,
-            signature="0x" + "11" * 65,
-        )
-        challenge.status = WalletVerificationChallenge.Status.PENDING
-        challenge.signature = ""
-        challenge.consumed_at = None
-
-        with self.assertRaises(ValidationError):
-            challenge.save()
-
-    def test_cancelled_challenge_requires_and_records_a_reason(self):
-        challenge = self.create_challenge(
-            status=WalletVerificationChallenge.Status.CANCELLED,
-            cancellation_reason="The user rejected the wallet request.",
-        )
-
-        self.assertIsNotNone(challenge.cancelled_at)
-        self.assertEqual(
-            challenge.cancellation_reason,
-            "The user rejected the wallet request.",
-        )
-        self.assertFalse(challenge.can_be_consumed())
-
-    def test_cancelled_challenge_requires_a_reason(self):
-        with self.assertRaises(ValidationError):
-            self.create_challenge(
-                status=WalletVerificationChallenge.Status.CANCELLED,
-            )
-
-
-class WalletAccessRuleTests(TestCase):
-    """Verify wallet ownership, verification and one-time challenge rules."""
-
-    def setUp(self) -> None:
-        self.user = User.objects.create_user(
-            username="wallet-rule-user",
-            password="a-secure-development-password",
-        )
-        self.other_user = User.objects.create_user(
-            username="other-wallet-rule-user",
-            password="a-secure-development-password",
-        )
-        self.wallet = Wallet.objects.create(
-            address="0x1234567890123456789012345678901234567890",
-        )
-        self.user_wallet = UserWallet.objects.create(
-            user=self.user,
-            wallet=self.wallet,
-        )
-        self.expires_at = timezone.now() + timedelta(minutes=10)
-
-    def create_challenge(
-        self,
-        **overrides: object,
-    ) -> WalletVerificationChallenge:
-        """Create a valid pending challenge for the test wallet link."""
-
-        values: dict[str, object] = {
-            "user_wallet": self.user_wallet,
-            "message": "SojaCoin wallet ownership challenge v1",
-            "digest": "0x" + "ab" * 32,
-            "domain": "sojacoin.local",
-            "chain_id": 31337,
-            "expires_at": self.expires_at,
-        }
-        values.update(overrides)
-        return WalletVerificationChallenge.objects.create(**values)
-
-    def test_wallet_link_is_scoped_to_the_authenticated_user(self) -> None:
-        with self.assertRaises(Http404):
-            get_user_wallet(self.other_user, self.user_wallet.pk)
-
-    def test_pending_wallet_cannot_be_used_for_an_operation(self) -> None:
-        with self.assertRaises(PermissionDenied):
-            require_verified_wallet_for_operation(self.user, self.user_wallet.pk)
-
-    def test_verified_wallet_can_be_used_when_account_and_wallet_are_active(self) -> None:
-        self.user_wallet.verification_status = UserWallet.VerificationStatus.VERIFIED
-        self.user_wallet.save()
-
-        result = require_verified_wallet_for_operation(self.user, self.user_wallet.pk)
-
-        self.assertEqual(result.pk, self.user_wallet.pk)
-
-    def test_inactive_wallet_cannot_be_used_even_when_link_is_verified(self) -> None:
-        self.user_wallet.verification_status = UserWallet.VerificationStatus.VERIFIED
-        self.user_wallet.save()
-        self.wallet.active = False
-        self.wallet.save()
-
-        with self.assertRaises(PermissionDenied):
-            require_verified_wallet(self.user_wallet)
-
-    def test_expired_challenge_cannot_be_consumed(self) -> None:
-        challenge = self.create_challenge(
-            expires_at=timezone.now() - timedelta(seconds=1),
-        )
-
-        with self.assertRaises(PermissionDenied):
-            require_consumable_challenge(challenge)
-
-    def test_invalid_signature_keeps_challenge_and_link_pending(self) -> None:
-        challenge = self.create_challenge()
-
-        def reject_signature(
-            current_challenge: WalletVerificationChallenge,
-            signature: str,
-        ) -> bool:
-            return False
-
-        with self.assertRaises(ValidationError):
-            consume_wallet_challenge(
-                self.user,
-                challenge.pk,
-                "0x" + "11" * 65,
-                signature_validator=reject_signature,
-            )
-
-        challenge.refresh_from_db()
-        self.user_wallet.refresh_from_db()
-        self.assertEqual(
-            challenge.status,
-            WalletVerificationChallenge.Status.PENDING,
-        )
-        self.assertEqual(
-            self.user_wallet.verification_status,
-            UserWallet.VerificationStatus.PENDING,
-        )
-
-    def test_valid_signature_consumes_challenge_and_verifies_link(self) -> None:
-        challenge = self.create_challenge()
-
-        def accept_signature(
-            current_challenge: WalletVerificationChallenge,
-            signature: str,
-        ) -> bool:
-            return current_challenge.digest == "0x" + "ab" * 32 and bool(signature)
-
-        consumed = consume_wallet_challenge(
-            self.user,
-            challenge.pk,
-            "0x" + "11" * 65,
-            signature_validator=accept_signature,
-        )
-
-        consumed.refresh_from_db()
-        self.user_wallet.refresh_from_db()
-        self.assertEqual(
-            consumed.status,
-            WalletVerificationChallenge.Status.CONSUMED,
-        )
-        self.assertEqual(
-            self.user_wallet.verification_status,
-            UserWallet.VerificationStatus.VERIFIED,
-        )
-        self.assertIsNotNone(consumed.consumed_at)
-        self.assertIsNotNone(self.user_wallet.verified_at)
-
-    def test_consumed_challenge_cannot_be_replayed(self) -> None:
-        challenge = self.create_challenge()
-
-        def accept_signature(
-            current_challenge: WalletVerificationChallenge,
-            signature: str,
-        ) -> bool:
-            return True
-
-        consume_wallet_challenge(
-            self.user,
-            challenge.pk,
-            "0x" + "11" * 65,
-            signature_validator=accept_signature,
-        )
-
-        with self.assertRaises(PermissionDenied):
-            consume_wallet_challenge(
-                self.user,
-                challenge.pk,
-                "0x" + "22" * 65,
-                signature_validator=accept_signature,
-            )
-
-    def test_inactive_account_cannot_read_wallet_or_challenge(self) -> None:
-        self.user.profile.active = False
-        self.user.profile.save()
-        challenge = self.create_challenge()
-
-        with self.assertRaises(Http404):
-            get_user_wallet(self.user, self.user_wallet.pk)
-        with self.assertRaises(Http404):
-            get_user_challenge(self.user, challenge.pk)
-
-    def test_challenge_lookup_is_scoped_to_the_authenticated_user(self) -> None:
-        challenge = self.create_challenge()
-
-        with self.assertRaises(Http404):
-            get_user_challenge(self.other_user, challenge.pk)
-
-
-class OperationRuleTests(TestCase):
-    """Verify shared invariants used by future operation apps."""
-
-    def test_cpr_requires_registered_producer_and_creditor(self) -> None:
-        require_registered_participants(True, True)
-
-        with self.assertRaises(ValidationError):
-            require_registered_participants(True, False)
-
-    def test_terms_are_required_only_when_the_operation_uses_them(self) -> None:
-        require_accepted_terms(True, operation_name="CPR")
-
-        with self.assertRaises(ValidationError):
-            require_accepted_terms(False, operation_name="CPR")
-
-    def test_cpr_balance_cannot_be_changed_manually(self) -> None:
-        require_cpr_balance_unchanged(400_000_000, 400_000_000)
-
-        with self.assertRaises(ValidationError):
-            require_cpr_balance_unchanged(400_000_000, 300_000_000)
-
-    def test_net_weight_is_calculated_from_gross_tare_and_deductions(self) -> None:
-        self.assertEqual(
-            calculate_net_weight_kg(
-                gross_weight_kg=1_000,
-                tare_weight_kg=100,
-                moisture_deduction_kg=20,
-                impurities_deduction_kg=10,
-                damaged_grain_deduction_kg=5,
-                other_deduction_kg=15,
-            ),
-            850,
-        )
-
-        with self.assertRaises(ValidationError):
-            calculate_net_weight_kg(100, 90, other_deduction_kg=11)
-
-    def test_weighing_ticket_hash_is_normalized_and_single_use(self) -> None:
-        used_hashes: set[str] = set()
-
-        def is_used(ticket_hash: str) -> bool:
-            return ticket_hash in used_hashes
-
-        ticket_hash = "0x" + "AB" * 32
-        normalized_hash = require_unique_weighing_ticket(
-            ticket_hash,
-            is_used=is_used,
-        )
-        used_hashes.add(normalized_hash)
-
-        self.assertEqual(normalized_hash, "0x" + "ab" * 32)
-        with self.assertRaises(ValidationError):
-            require_unique_weighing_ticket(ticket_hash, is_used=is_used)
-
-    def test_batch_requires_eligible_receipts_from_one_producer(self) -> None:
-        producer = "0x1234567890123456789012345678901234567890"
-        result = require_compatible_batch(
-            [
-                BatchReceiptCandidate(1, producer),
-                BatchReceiptCandidate(2, producer.upper()),
-            ]
-        )
-        self.assertEqual(result, producer.lower())
-
-        with self.assertRaises(ValidationError):
-            require_compatible_batch(
-                [
-                    BatchReceiptCandidate(1, producer),
-                    BatchReceiptCandidate(
-                        2,
-                        "0xabcdef0123456789abcdef0123456789abcdef01",
-                    ),
-                ]
-            )
-
-    def test_batch_rejects_duplicate_or_ineligible_receipts(self) -> None:
-        producer = "0x1234567890123456789012345678901234567890"
-
-        with self.assertRaises(ValidationError):
-            require_compatible_batch(
-                [
-                    BatchReceiptCandidate(1, producer),
-                    BatchReceiptCandidate(1, producer),
-                ]
-            )
-        with self.assertRaises(ValidationError):
-            require_compatible_batch(
-                [BatchReceiptCandidate(1, producer, eligible=False)]
-            )
-
-    def test_issuance_requires_approved_batch(self) -> None:
-        require_approved_batch_for_issuance(ISSUANCE_BATCH_APPROVED)
-
-        with self.assertRaises(ValidationError):
-            require_approved_batch_for_issuance("pending_approval")
-
-    def test_tokens_are_visible_only_after_confirmed_transaction(self) -> None:
-        self.assertTrue(can_display_issued_tokens(BLOCKCHAIN_TRANSACTION_CONFIRMED))
-        self.assertFalse(can_display_issued_tokens("submitted"))
-
-        with self.assertRaises(ValidationError):
-            require_confirmed_issuance("failed")
-
-
-class WalletLinkingFlowTests(TestCase):
-    """Exercise the profile-to-MetaMask wallet ownership flow."""
-
-    def setUp(self) -> None:
-        self.user = User.objects.create_user(
-            username="wallet-owner",
-            password="secure-test-password",
-        )
-        self.client.force_login(self.user)
-        self.network = Network.objects.create(
-            name="Anvil Local",
-            chain_id=31337,
-            rpc_url="http://127.0.0.1:8545",
-            active=True,
-        )
-        self.account = Account.create()
-
-    def _create_challenge(self, address: str | None = None) -> WalletVerificationChallenge:
-        """Create a challenge for a generated EOA test account."""
-
-        return create_wallet_verification_challenge(
-            self.user,
-            address or self.account.address,
-            self.network.chain_id,
-        )
-
-    @staticmethod
-    def _sign(challenge: WalletVerificationChallenge, account=None) -> str:
-        """Return a MetaMask-compatible personal-signature for a challenge."""
-
-        signer = account or Account.create()
-        return Account.sign_message(
-            encode_defunct(text=challenge.message),
-            private_key=signer.key,
-        ).signature.hex()
-
-    def test_profile_shows_wallet_section_and_active_network(self) -> None:
-        response = self.client.get(reverse("accounts:profile"))
-
-        self.assertContains(response, "Minha carteira")
-        self.assertContains(response, "Conectar carteira")
-        self.assertContains(response, "Anvil Local (ID 31337)")
-        self.assertContains(response, "Nenhuma carteira vinculada.")
-
-    def test_authenticated_user_can_create_and_consume_valid_signature(self) -> None:
-        challenge_response = self.client.post(
-            reverse("accounts:wallet_challenge_create"),
-            data=json.dumps(
-                {"address": self.account.address, "chain_id": self.network.chain_id}
-            ),
-            content_type="application/json",
-        )
-
-        self.assertEqual(challenge_response.status_code, 201)
-        response_data = challenge_response.json()
-        challenge = WalletVerificationChallenge.objects.get(
-            pk=response_data["challenge_id"]
-        )
-        self.assertEqual(challenge.chain_id, self.network.chain_id)
-        self.assertEqual(len(challenge.nonce.hex), 32)
-        self.assertEqual(challenge.user_wallet.verification_status, UserWallet.VerificationStatus.PENDING)
-
-        verify_response = self.client.post(
-            reverse("accounts:wallet_challenge_verify"),
-            data=json.dumps(
-                {
-                    "challenge_id": challenge.pk,
-                    "signature": self._sign(challenge, self.account),
-                }
-            ),
-            content_type="application/json",
-        )
-
-        self.assertEqual(verify_response.status_code, 200)
-        challenge.refresh_from_db()
-        challenge.user_wallet.refresh_from_db()
-        self.assertEqual(challenge.status, WalletVerificationChallenge.Status.CONSUMED)
-        self.assertEqual(
-            challenge.user_wallet.verification_status,
-            UserWallet.VerificationStatus.VERIFIED,
-        )
-        self.assertEqual(challenge.user_wallet.wallet.address_normalized, self.account.address.lower())
-        self.assertTrue(challenge.signature)
-
-    def test_invalid_signature_does_not_verify_or_consume_wallet_link(self) -> None:
-        challenge = self._create_challenge()
+    def test_signup_creates_user_profile_personal_workspace_and_logs_in(self):
         response = self.client.post(
-            reverse("accounts:wallet_challenge_verify"),
-            data=json.dumps(
-                {"challenge_id": challenge.pk, "signature": self._sign(challenge)}
-            ),
-            content_type="application/json",
+            reverse("accounts:signup"),
+            self._valid_signup_payload(),
         )
 
-        challenge.refresh_from_db()
-        challenge.user_wallet.refresh_from_db()
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(challenge.status, WalletVerificationChallenge.Status.PENDING)
-        self.assertEqual(
-            challenge.user_wallet.verification_status,
-            UserWallet.VerificationStatus.PENDING,
+        user = User.objects.get(username="carlos_agro")
+        self.assertEqual(user.email, "carlos.agro@example.com")
+        self.assertEqual(user.profile.full_name, "Carlos Agrônomo")
+        self.assertEqual(user.profile.phone, "")
+        self.assertTrue(user.profile.active)
+
+        personal_company = Company.objects.get(personal_owner=user)
+        self.assertEqual(personal_company.workspace_type, Company.WorkspaceType.PERSONAL)
+        self.assertIsNone(personal_company.cnpj)
+        self.assertEqual(personal_company.legal_name, "Conta Pessoal")
+        self.assertEqual(personal_company.units.count(), 0)
+
+        membership = CompanyMembership.objects.get(company=personal_company, user=user)
+        self.assertEqual(membership.visibility_scope, CompanyMembership.VisibilityScope.ALL_UNITS)
+        self.assertTrue(
+            MembershipRole.objects.filter(
+                membership=membership,
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+                granted_by=None,
+            ).exists()
         )
 
-    def test_expired_signature_challenge_is_rejected(self) -> None:
-        now = timezone.now()
-        challenge = create_wallet_verification_challenge(
-            self.user,
-            self.account.address,
-            self.network.chain_id,
-            at=now - timedelta(minutes=6),
-        )
+        dashboard_url = reverse("dashboard:home", kwargs={"company_id": personal_company.pk})
+        self.assertRedirects(response, dashboard_url)
+        self.assertEqual(self.client.get(dashboard_url).status_code, 200)
 
-        with self.assertRaises(PermissionDenied):
-            consume_wallet_verification_challenge(
-                self.user,
-                challenge.pk,
-                self._sign(challenge, self.account),
-                at=now,
+    def test_personal_workspace_with_zero_units_allows_core_modules(self):
+        from django.contrib.gis.geos import MultiPolygon, Polygon
+
+        from barter.models import (
+            BarterOrder,
+            CPR,
+            Currency,
+            TradingCompany,
+            TradingContract,
+            TradingWarehouse,
+        )
+        from geomonitoring.models import FarmProperty, FieldPlot
+        from participants.models import Participant
+
+        self.client.post(reverse("accounts:signup"), self._valid_signup_payload())
+        user = User.objects.get(username="carlos_agro")
+        personal_company = Company.objects.get(personal_owner=user)
+        self.assertEqual(personal_company.units.count(), 0)
+
+        # Core module create pages are all accessible inside Conta Pessoal without any Unit
+        for url_name in (
+            "participants:create",
+            "geomonitoring:erp_farm_create",
+            "barter:order_create",
+            "barter:cpr_create",
+            "barter:contract_create",
+        ):
+            url = reverse(url_name, kwargs={"company_id": personal_company.pk})
+            self.assertEqual(
+                self.client.get(url).status_code,
+                200,
+                f"Expected 200 on {url_name} inside Personal Account",
             )
 
-        challenge.refresh_from_db()
-        challenge.user_wallet.refresh_from_db()
-        self.assertEqual(challenge.status, WalletVerificationChallenge.Status.PENDING)
-        self.assertEqual(
-            challenge.user_wallet.verification_status,
-            UserWallet.VerificationStatus.PENDING,
+        # Core domain records persist cleanly under Personal Account with zero units
+        producer = Participant.objects.create(
+            company=personal_company,
+            created_by=user,
+            name="Produtor Independente",
+            document="52998224725",
+            person_type=Participant.PersonType.INDIVIDUAL,
         )
-
-    def test_another_user_cannot_consume_challenge(self) -> None:
-        challenge = self._create_challenge()
-        another_user = User.objects.create_user(
-            username="different-wallet-owner",
-            password="secure-test-password",
+        farm = FarmProperty.objects.create(
+            company=personal_company,
+            participant=producer,
+            created_by=user,
+            name="Fazenda Boa Vista",
+            municipality="Vilhena",
+            state_uf="RO",
         )
-        self.client.force_login(another_user)
-
-        response = self.client.post(
-            reverse("accounts:wallet_challenge_verify"),
-            data=json.dumps(
-                {
-                    "challenge_id": challenge.pk,
-                    "signature": self._sign(challenge, self.account),
-                }
+        plot = FieldPlot.objects.create(
+            farm_property=farm,
+            created_by=user,
+            name="Talhão 01",
+            geom=MultiPolygon(
+                Polygon(
+                    (
+                        (-55.50, -11.80),
+                        (-55.49, -11.80),
+                        (-55.49, -11.81),
+                        (-55.50, -11.81),
+                        (-55.50, -11.80),
+                    )
+                )
             ),
-            content_type="application/json",
         )
-
-        challenge.refresh_from_db()
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(challenge.status, WalletVerificationChallenge.Status.PENDING)
-
-    def test_verified_wallet_cannot_be_added_twice_to_same_account(self) -> None:
-        challenge = self._create_challenge()
-        consume_wallet_verification_challenge(
-            self.user,
-            challenge.pk,
-            self._sign(challenge, self.account),
+        order = BarterOrder.objects.create(
+            company=personal_company,
+            created_by=user,
+            participant=producer,
+            order_number="PED-PERS-001",
+            crop_year="2026/2027",
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            currency=Currency.BRL,
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=6000,
+            package_value=Decimal("12000.00"),
+            due_date=timezone.localdate() + timedelta(days=90),
         )
-
-        with self.assertRaisesMessage(ValidationError, "já está verificada"):
-            self._create_challenge()
-
-        self.assertEqual(Wallet.objects.filter(address_normalized=self.account.address.lower()).count(), 1)
-        self.assertEqual(UserWallet.objects.filter(user=self.user).count(), 1)
-
-    def test_new_challenge_cancels_the_previous_pending_challenge(self) -> None:
-        first = self._create_challenge()
-        second = self._create_challenge()
-
-        first.refresh_from_db()
-        self.assertEqual(first.status, WalletVerificationChallenge.Status.CANCELLED)
-        self.assertEqual(second.status, WalletVerificationChallenge.Status.PENDING)
-        self.assertEqual(
-            WalletVerificationChallenge.objects.filter(
-                user_wallet=second.user_wallet,
-                status=WalletVerificationChallenge.Status.PENDING,
-            ).count(),
-            1,
+        cpr = CPR.objects.create(
+            company=personal_company,
+            created_by=user,
+            participant=producer,
+            issuer_name=producer.name,
+            issuer_document="52998224725",
+            cpr_number="CPR-PERS-001",
+            modality=CPR.Modality.PHYSICAL,
+            commodity="Soja",
+            crop_year="2026/2027",
+            initial_kg=6000,
+            currency=Currency.BRL,
+            issue_date=timezone.localdate(),
+            due_date=timezone.localdate() + timedelta(days=90),
         )
-
-    def test_consumed_challenge_cannot_be_replayed(self) -> None:
-        challenge = self._create_challenge()
-        signature = self._sign(challenge, self.account)
-        self.assertEqual(
-            self.client.post(
-                reverse("accounts:wallet_challenge_verify"),
-                data=json.dumps({"challenge_id": challenge.pk, "signature": signature}),
-                content_type="application/json",
-            ).status_code,
-            200,
-        )
-
-        replay_response = self.client.post(
-            reverse("accounts:wallet_challenge_verify"),
-            data=json.dumps({"challenge_id": challenge.pk, "signature": signature}),
-            content_type="application/json",
-        )
-
-        self.assertEqual(replay_response.status_code, 400)
-        self.assertIn("não está aguardando verificação", replay_response.json()["error"])
-
-    def test_challenge_rejects_inactive_or_unknown_network(self) -> None:
-        with self.assertRaisesMessage(ValidationError, "não está ativa"):
-            create_wallet_verification_challenge(
-                self.user,
-                self.account.address,
-                1,
-            )
-
-        self.network.active = False
-        self.network.save()
-        with self.assertRaisesMessage(ValidationError, "não está ativa"):
-            self._create_challenge()
-
-    def test_wallet_endpoints_require_post_and_csrf(self) -> None:
-        challenge_url = reverse("accounts:wallet_challenge_create")
-        self.assertEqual(self.client.get(challenge_url).status_code, 405)
-
-        csrf_client = Client(enforce_csrf_checks=True)
-        csrf_client.force_login(self.user)
-        csrf_client.get(reverse("accounts:profile"))
-        response = csrf_client.post(
-            challenge_url,
-            data=json.dumps(
-                {"address": self.account.address, "chain_id": self.network.chain_id}
-            ),
-            content_type="application/json",
-        )
-        self.assertEqual(response.status_code, 403)
-
-    def test_wallet_challenge_endpoint_requires_authentication(self) -> None:
-        anonymous_client = Client()
-        response = anonymous_client.post(
-            reverse("accounts:wallet_challenge_create"),
-            data=json.dumps(
-                {"address": self.account.address, "chain_id": self.network.chain_id}
-            ),
-            content_type="application/json",
-        )
-
-        self.assertEqual(response.status_code, 302)
-        self.assertIn(reverse("accounts:login"), response.url)
-
-    def test_verified_wallet_becomes_unit_permission_candidate(self) -> None:
-        company = Company.objects.create(
-            legal_name="Empresa de teste",
+        trading = TradingCompany.objects.create(
+            company=personal_company,
+            created_by=user,
+            name="Trading Parceira",
             cnpj="11222333000181",
         )
-        unit = Unit.objects.create(
-            company=company,
-            name="Unidade de teste",
-            code="TESTE",
-            cnpj="11444777000161",
+        warehouse = TradingWarehouse.objects.create(
+            company=personal_company,
+            created_by=user,
+            trading_company=trading,
+            name="Armazém Parceiro",
+            city="Vilhena",
+            state="RO",
+            branch_cnpj="11222333000181",
+            state_registration="123456789",
+            address="BR-364",
         )
-        administrator = User.objects.create_user(
-            username="company-admin",
-            password="secure-test-password",
-        )
-        membership = CompanyMembership.objects.create(company=company, user=self.user)
-        MembershipRole.objects.create(
-            membership=membership,
-            role=MembershipRole.Role.RECEIVING,
-            granted_by=administrator,
-        )
-        UnitAccess.objects.create(
-            membership=membership,
-            unit=unit,
-            can_view=True,
-            can_receive=True,
-        )
-
-        from companies.services.unit_wallet_permissions import (
-            get_unit_wallet_permission_candidates,
-        )
-
-        self.assertEqual(get_unit_wallet_permission_candidates(unit, "receive"), [])
-        challenge = self._create_challenge()
-        consume_wallet_verification_challenge(
-            self.user,
-            challenge.pk,
-            self._sign(challenge, self.account),
+        contract = TradingContract.objects.create(
+            company=personal_company,
+            created_by=user,
+            participant=producer,
+            trading_company=trading,
+            warehouse=warehouse,
+            trading_name=trading.name,
+            trading_cnpj=trading.cnpj,
+            contract_number="CTR-PERS-001",
+            delivery_location=warehouse.display_location,
+            crop_year="2026/2027",
+            total_contract_kg=6000,
+            assigned_to_revenda_kg=6000,
+            freight_mode=TradingContract.FreightMode.CIF,
+            currency=Currency.BRL,
+            pricing_type=TradingContract.PricingType.FIXED,
+            price_per_bag=Decimal("130.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
         )
 
-        candidates = get_unit_wallet_permission_candidates(unit, "receive")
-        self.assertEqual(len(candidates), 1)
-        self.assertEqual(candidates[0]["wallet_address"], self.account.address.lower())
+        self.assertEqual(farm.participant_id, producer.pk)
+        self.assertEqual(plot.farm_property_id, farm.pk)
+        self.assertEqual(order.company_id, personal_company.pk)
+        self.assertEqual(cpr.company_id, personal_company.pk)
+        self.assertEqual(contract.company_id, personal_company.pk)
+        self.assertEqual(personal_company.units.count(), 0)
+
+    def test_signup_rejects_duplicate_case_insensitive_email_and_username(self):
+        User.objects.create_user(
+            username="existing_user",
+            email="Existing@Example.com",
+            password="Str0ng-Existing-Pass!1",
+        )
+        initial_users = User.objects.count()
+        initial_companies = Company.objects.count()
+
+        resp_email = self.client.post(
+            reverse("accounts:signup"),
+            self._valid_signup_payload(
+                username="brand_new_user",
+                email="  existing@example.com ",
+            ),
+        )
+        self.assertEqual(resp_email.status_code, 200)
+        self.assertIn("email", resp_email.context["form"].errors)
+
+        resp_username = self.client.post(
+            reverse("accounts:signup"),
+            self._valid_signup_payload(
+                username="EXISTING_USER",
+                email="brandnew@example.com",
+            ),
+        )
+        self.assertEqual(resp_username.status_code, 200)
+        self.assertIn("username", resp_username.context["form"].errors)
+
+        self.assertEqual(User.objects.count(), initial_users)
+        self.assertEqual(Company.objects.count(), initial_companies)
+
+    def test_signup_rejects_weak_and_mismatched_password_without_orphans(self):
+        initial_users = User.objects.count()
+        initial_companies = Company.objects.count()
+
+        resp_weak = self.client.post(
+            reverse("accounts:signup"),
+            self._valid_signup_payload(password1="123456", password2="123456"),
+        )
+        self.assertEqual(resp_weak.status_code, 200)
+        self.assertIn("password1", resp_weak.context["form"].errors)
+
+        resp_mismatch = self.client.post(
+            reverse("accounts:signup"),
+            self._valid_signup_payload(
+                password1="Str0ng-Agro-Pass!9",
+                password2="Different-Pass!9",
+            ),
+        )
+        self.assertEqual(resp_mismatch.status_code, 200)
+        self.assertIn("password2", resp_mismatch.context["form"].errors)
+
+        self.assertEqual(User.objects.count(), initial_users)
+        self.assertEqual(Company.objects.count(), initial_companies)
+
+    def test_register_independent_account_rolls_back_on_workspace_failure(self):
+        initial_users = User.objects.count()
+        initial_profiles = UserProfile.objects.count()
+        initial_companies = Company.objects.count()
+
+        with patch(
+            "accounts.services.signup.create_personal_workspace",
+            side_effect=RuntimeError("simulated workspace failure"),
+        ):
+            with self.assertRaises(RuntimeError):
+                register_independent_account(
+                    full_name="Rollback Test",
+                    email="rollback@example.com",
+                    username="rollback_user",
+                    password="Str0ng-Rollback-Pass!9",
+                )
+
+        self.assertEqual(User.objects.count(), initial_users)
+        self.assertEqual(UserProfile.objects.count(), initial_profiles)
+        self.assertEqual(Company.objects.count(), initial_companies)
+
+    def test_authenticated_user_visiting_signup_redirects_cleanly(self):
+        existing_user = User.objects.create_user(
+            username="already_logged",
+            email="already@example.com",
+            password="Str0ng-Logged-Pass!9",
+        )
+        self.client.force_login(existing_user)
+
+        get_resp = self.client.get(reverse("accounts:signup"))
+        self.assertRedirects(get_resp, reverse("companies:list"), fetch_redirect_response=False)
+
+        post_resp = self.client.post(
+            reverse("accounts:signup"),
+            self._valid_signup_payload(username="ignored_new", email="ignored@example.com"),
+        )
+        self.assertRedirects(post_resp, reverse("companies:list"), fetch_redirect_response=False)
+        self.assertFalse(User.objects.filter(username="ignored_new").exists())
+

@@ -24,26 +24,25 @@ from pydantic import ValidationError as OCRValidationError
 from web3.exceptions import Web3Exception
 
 from accounts.rules.account_access import ActiveAccountRequiredMixin
-from companies.models import CompanyMembership, UnitAccess
+from companies.models import CompanyMembership, Unit, UnitAccess
 from companies.rules.company_access import CompanyAccessMixin
+from companies.rules.permissions import (
+    can_membership_see_record,
+    effective_visibility_scope,
+    has_module_permission,
+    is_company_admin,
+    visible_queryset_for_membership,
+)
 from companies.rules.role_access import (
     CompanyAction,
     require_company_action,
-    require_issuance_access,
     require_receiving_access,
 )
 from integrations.ocr import OCRDocumentType, extract_document_fields
 
-from .services.blockchain import (
-    cancel_receipt_call,
-    get_receipt_blockchain_context,
-    mark_receipt_call_started,
-    register_receipt_call_hash,
-    reject_receipt_call,
-)
 from .services.cancellation import cancel_receipt_before_blockchain
-from .services.confirmation import confirm_receipt_attempt
 from .services.documents import read_valid_receipt_pdf, receipt_pdf_max_size
+from .services.offchain import confirm_receipt_offchain
 from .services.drafts import (
     DraftInvoiceData,
     DraftWeighingData,
@@ -54,9 +53,7 @@ from .services.drafts import (
 )
 from .forms import ReceiptCreateForm, ReceiptDraftForm
 from .models import Receipt, ReceiptDocument, TaxInvoice, WeighingTicket
-from .services.preparation import prepare_receipt_call
 from .services.receipt_creation import save_complete_receipt
-from issuance_batches.services import get_batch_status_label, get_receipt_issuance_context
 
 
 logger = logging.getLogger(__name__)
@@ -181,10 +178,9 @@ class ReceivingCompanyAccessMixin(CompanyAccessMixin):
 
 
 class ReceiptBrowsingAccessMixin(CompanyAccessMixin):
-    """Allow receipt reading for users with receive or issuance access."""
+    """Allow receipt reading for users with receiving access."""
 
     receiving_membership: CompanyMembership | None = None
-    issuance_membership: CompanyMembership | None = None
 
     def dispatch(
         self,
@@ -205,56 +201,41 @@ class ReceiptBrowsingAccessMixin(CompanyAccessMixin):
             )
 
     def check_company_permissions(self, request: HttpRequest) -> None:
-        """Accept either operational role while retaining the company URL scope."""
+        """Verify the receiving permission while retaining the company URL scope."""
 
-        try:
-            self.receiving_membership = require_company_action(
-                request.user, self.company.pk, CompanyAction.RECEIVE_LOAD
-            )
-        except PermissionDenied:
-            self.receiving_membership = None
-        try:
-            self.issuance_membership = require_company_action(
-                request.user, self.company.pk, CompanyAction.CREATE_ISSUANCE
-            )
-        except PermissionDenied:
-            self.issuance_membership = None
-        if self.receiving_membership is None and self.issuance_membership is None:
-            raise PermissionDenied("A função de recebimento ou emissão é necessária para consultar cargas.")
+        self.receiving_membership = require_company_action(
+            request.user, self.company.pk, CompanyAction.RECEIVE_LOAD
+        )
 
     def check_unit_browsing_access(self, unit_id: int) -> None:
-        """Require the matching per-unit grant for at least one allowed role."""
+        """Require the per-unit grant for grain receiving."""
 
-        allowed = False
-        if self.receiving_membership is not None:
-            try:
-                require_receiving_access(self.request.user, self.company.pk, unit_id)
-                allowed = True
-            except PermissionDenied:
-                pass
-        if self.issuance_membership is not None:
-            try:
-                require_issuance_access(self.request.user, self.company.pk, unit_id)
-                allowed = True
-            except PermissionDenied:
-                pass
-        if not allowed:
+        if self.receiving_membership is None:
             raise PermissionDenied("O usuário não tem acesso a esta unidade.")
+        require_receiving_access(self.request.user, self.company.pk, unit_id)
 
 
 class ReceiptListView(ReceiptBrowsingAccessMixin, ListView):
-    """List receipts in units where the user can receive or issue loads."""
+    """List receipts in units where the user can receive loads."""
 
     template_name = "receipts/receipt_list.html"
     context_object_name = "receipts"
     paginate_by = 25
 
     def get_queryset(self) -> QuerySet[Receipt]:
-        """Apply company and active unit-receiving filters at the database layer."""
+        """Apply company, unit-receiving, and creator visibility filters."""
 
-        access_filters = []
-        if self.receiving_membership is not None:
-            access_filters.append(
+        if (
+            is_company_admin(self.membership)
+            or (
+                has_module_permission(self.membership, "can_receive_grains")
+                and effective_visibility_scope(self.membership)
+                == CompanyMembership.VisibilityScope.ALL_UNITS
+            )
+        ):
+            qs = Receipt.objects.filter(company=self.company)
+        else:
+            accessible_unit_ids = set(
                 UnitAccess.objects.filter(
                     membership=self.receiving_membership,
                     active=True,
@@ -262,51 +243,46 @@ class ReceiptListView(ReceiptBrowsingAccessMixin, ListView):
                     unit__active=True,
                 ).values_list("unit_id", flat=True)
             )
-        if self.issuance_membership is not None:
-            access_filters.append(
-                UnitAccess.objects.filter(
-                    membership=self.issuance_membership,
-                    active=True,
-                    can_issue=True,
-                    unit__active=True,
-                ).values_list("unit_id", flat=True)
+            qs = visible_queryset_for_membership(
+                Receipt.objects.filter(
+                    company=self.company,
+                    unit_id__in=accessible_unit_ids,
+                ),
+                self.membership,
             )
-        accessible_unit_ids = set().union(*(set(queryset) for queryset in access_filters))
+
         return (
-            Receipt.objects.filter(
-                company=self.company,
-                unit_id__in=accessible_unit_ids,
-            )
-            .exclude(status=Receipt.Status.DRAFT)
+            qs.exclude(status=Receipt.Status.DRAFT)
             .select_related("participant", "unit", "created_by", "weighing_ticket")
             .order_by("-created_at", "-pk")
         )
 
     def _has_accessible_registered_units(self) -> bool:
-        """Return whether either authorized role has a grant to an active on-chain unit."""
+        """Return whether the user can access an active warehouse unit."""
 
-        access_filters: list[QuerySet[UnitAccess]] = []
-        if self.receiving_membership is not None:
-            access_filters.append(
-                UnitAccess.objects.filter(
-                    membership=self.receiving_membership,
-                    active=True,
-                    can_receive=True,
-                    unit__active=True,
-                    unit__chain_unit_id__gt=0,
-                )
+        if (
+            is_company_admin(self.membership)
+            or (
+                has_module_permission(self.membership, "can_receive_grains")
+                and effective_visibility_scope(self.membership)
+                == CompanyMembership.VisibilityScope.ALL_UNITS
             )
-        if self.issuance_membership is not None:
-            access_filters.append(
-                UnitAccess.objects.filter(
-                    membership=self.issuance_membership,
-                    active=True,
-                    can_issue=True,
-                    unit__active=True,
-                    unit__chain_unit_id__gt=0,
-                )
-            )
-        return any(access_filter.exists() for access_filter in access_filters)
+        ):
+            return Unit.objects.filter(
+                company=self.company,
+                active=True,
+                is_warehouse=True,
+            ).exists()
+
+        if self.receiving_membership is None:
+            return False
+        return UnitAccess.objects.filter(
+            membership=self.receiving_membership,
+            active=True,
+            can_receive=True,
+            unit__active=True,
+            unit__is_warehouse=True,
+        ).exists()
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         """Show whether the operator has a registered unit for any authorized role."""
@@ -395,7 +371,7 @@ class ReceiptFormView(ReceivingCompanyAccessMixin, FormView):
 
         messages.success(
             self.request,
-            _("Recebimento salvo na plataforma. Nenhuma transação foi enviada à blockchain."),
+            _("Recebimento salvo com sucesso. Confira os dados e confirme a entrada."),
         )
         return redirect(self.get_success_url())
 
@@ -425,6 +401,8 @@ class ReceiptUpdateView(ReceiptFormView):
             company=self.company,
         )
         require_receiving_access(request.user, self.company.pk, self.receipt.unit_id)
+        if not can_membership_see_record(self.membership, self.receipt):
+            raise Http404(_("Este recebimento não está disponível."))
         if not self.receipt.can_edit_before_blockchain():
             raise Http404(_("Este recebimento não está mais disponível para edição."))
 
@@ -536,21 +514,32 @@ class ReceiptDraftSaveView(ReceivingCompanyAccessMixin, View):
     http_method_names = ["get", "post"]
 
     def _draft_queryset(self) -> QuerySet[Receipt]:
-        """Return only drafts in units where this member currently receives loads."""
+        """Return only drafts in units/creator scope accessible to this member."""
 
-        accessible_unit_ids = UnitAccess.objects.filter(
-            membership=self.receiving_membership,
-            active=True,
-            can_receive=True,
-        ).values("unit_id")
-        return (
-            Receipt.objects.filter(
-                company=self.company,
-                status=Receipt.Status.DRAFT,
-                unit_id__in=accessible_unit_ids,
-                unit__active=True,
+        qs = Receipt.objects.filter(
+            company=self.company,
+            status=Receipt.Status.DRAFT,
+            unit__active=True,
+        )
+        if not (
+            is_company_admin(self.receiving_membership)
+            or (
+                has_module_permission(self.receiving_membership, "can_receive_grains")
+                and effective_visibility_scope(self.receiving_membership)
+                == CompanyMembership.VisibilityScope.ALL_UNITS
             )
-            .select_related("participant", "unit", "weighing_ticket", "tax_invoice__document")
+        ):
+            accessible_unit_ids = UnitAccess.objects.filter(
+                membership=self.receiving_membership,
+                active=True,
+                can_receive=True,
+            ).values("unit_id")
+            qs = visible_queryset_for_membership(
+                qs.filter(unit_id__in=accessible_unit_ids),
+                self.receiving_membership,
+            )
+        return (
+            qs.select_related("participant", "unit", "weighing_ticket", "tax_invoice__document")
             .prefetch_related("documents")
             .order_by("-created_at", "-pk")
         )
@@ -727,8 +716,39 @@ class ReceiptCancelView(ReceivingCompanyAccessMixin, View):
         return redirect("receipts:list", company_id=company_id)
 
 
+class ReceiptConfirmView(ReceivingCompanyAccessMixin, View):
+    """Confirm a warehouse receipt off-chain and sync any linked Barter orders."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        receipt_id: int,
+    ) -> HttpResponse:
+        try:
+            confirm_receipt_offchain(
+                user=request.user,
+                company_id=company_id,
+                receipt_id=receipt_id,
+            )
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+        else:
+            messages.success(
+                request,
+                _("Recebimento confirmado com sucesso."),
+            )
+        return redirect(
+            "receipts:detail",
+            company_id=company_id,
+            receipt_id=receipt_id,
+        )
+
+
 class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
-    """Show receipt details to receiving staff and authorized issuers."""
+    """Show receipt details to receiving staff and authorized company members."""
 
     template_name = "receipts/receipt_detail.html"
     context_object_name = "receipt"
@@ -751,200 +771,32 @@ class ReceiptDetailView(ReceiptBrowsingAccessMixin, DetailView):
             status__in=(
                 Receipt.Status.READY_FOR_BLOCKCHAIN,
                 Receipt.Status.BLOCKCHAIN_IN_PROGRESS,
+                Receipt.Status.CONFIRMED,
                 Receipt.Status.BLOCKCHAIN_CONFIRMED,
                 Receipt.Status.NEEDS_REVIEW,
                 Receipt.Status.CANCELLED,
             ),
         )
         self.check_unit_browsing_access(receipt.unit_id)
+        if not can_membership_see_record(self.membership, receipt):
+            raise Http404(_("Este recebimento não está disponível."))
         return receipt
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Show the ordered transaction state and eligible saved networks."""
+        """Expose receipt edit, cancellation, and off-chain confirmation permissions."""
 
         context = super().get_context_data(**kwargs)
-        context["can_manage_receipt_blockchain"] = self.receiving_membership is not None
-        if self.receiving_membership is not None:
-            context.update(get_receipt_blockchain_context(self.object))
-            if self.object.can_edit_before_blockchain():
-                try:
-                    require_receiving_access(self.request.user, self.company.pk, self.object.unit_id)
-                except PermissionDenied:
-                    pass
-                else:
-                    context["can_edit_receipt"] = True
-                    context["can_cancel_receipt"] = True
-        else:
-            context["blockchain_operation"] = getattr(
-                self.object,
-                "blockchain_operation",
-                None,
-            )
-        if (
-            self.issuance_membership is not None
-            and self.object.status != Receipt.Status.CANCELLED
-        ):
-            context.update(get_receipt_issuance_context(self.object))
-            context["can_create_issuance_batch"] = True
-            default_deadline = timezone.localtime(timezone.now() + timedelta(days=2))
-            batch = context.get("issuance_batch")
-            if batch is not None:
-                default_deadline = timezone.localtime(
-                    datetime.fromtimestamp(batch.approval_deadline, tz=timezone.get_current_timezone())
-                )
-            context["issuance_deadline_input"] = default_deadline.strftime("%Y-%m-%dT%H:%M")
-            if batch is not None:
-                context["issuance_batch_status_label"] = get_batch_status_label(batch)
-        else:
-            context["can_create_issuance_batch"] = False
-        return context
-
-
-class ReceiptBlockchainActionView(ReceivingCompanyAccessMixin, View):
-    """Handle CSRF-protected receipt transaction actions as JSON responses."""
-
-    http_method_names = ["post"]
-
-    def _response_for_attempt(self, attempt: Any, *, status: int = 200) -> JsonResponse:
-        """Return safe transaction lifecycle data without exposing private records."""
-
-        transaction_record = attempt.transaction
-        return JsonResponse(
-            {
-                "attempt_id": attempt.pk,
-                "status": transaction_record.status,
-                "transaction_hash": transaction_record.transaction_hash,
-                "error": transaction_record.error_message,
-            },
-            status=status,
-        )
-
-    def post(
-        self,
-        request: HttpRequest,
-        company_id: int,
-        receipt_id: int,
-        attempt_id: int | None = None,
-        action: str | None = None,
-    ) -> JsonResponse:
-        """Dispatch one requested preparation, wallet, hash, or polling action."""
-
-        try:
-            if action is None:
-                network_id = int(request.POST.get("network_id", ""))
-                prepared, warnings = prepare_receipt_call(
-                    user=request.user,
-                    company_id=company_id,
-                    receipt_id=receipt_id,
-                    network_id=network_id,
-                    sender_address=request.POST.get("sender_address", ""),
-                )
-                return JsonResponse(
-                    {
-                        "status": prepared.status,
-                        "attempt_id": prepared.attempt.pk,
-                        "chain_id": prepared.chain_id,
-                        "contract_address": prepared.contract_address,
-                        "transaction_data": prepared.transaction_data,
-                        "transaction_hash": prepared.attempt.transaction.transaction_hash,
-                        "warnings": warnings,
-                    }
-                )
-
-            if attempt_id is None:
-                return JsonResponse({"error": "Identificador de tentativa ausente."}, status=400)
-
-            if action == "started":
-                attempt = mark_receipt_call_started(
-                    user=request.user,
-                    company_id=company_id,
-                    receipt_id=receipt_id,
-                    attempt_id=attempt_id,
-                    sender_address=request.POST.get("sender_address", ""),
-                )
-                return self._response_for_attempt(attempt)
-            
-            if action == "cancel":
-                attempt = cancel_receipt_call(
-                    user=request.user,
-                    company_id=company_id,
-                    receipt_id=receipt_id,
-                    attempt_id=attempt_id,
-                )
-                return self._response_for_attempt(attempt)
-            
-            if action == "rejected":
-                attempt = reject_receipt_call(
-                    user=request.user,
-                    company_id=company_id,
-                    receipt_id=receipt_id,
-                    attempt_id=attempt_id,
-                )
-                return self._response_for_attempt(attempt)
-            
-            if action == "hash":
-                record = register_receipt_call_hash(
-                    user=request.user,
-                    company_id=company_id,
-                    receipt_id=receipt_id,
-                    attempt_id=attempt_id,
-                    transaction_hash=request.POST.get("transaction_hash", ""),
-                )
-                
-                if record is None:
-                    return JsonResponse(
-                        {
-                            "status": "pending",
-                            "message": "O RPC ainda não encontrou esta hash. A tentativa foi preservada.",
-                        }
-                    )
-                attempt = record.receipt_chain_attempt
-                return self._response_for_attempt(attempt)
-            
-            if action == "confirm":
-                result = confirm_receipt_attempt(
-                    user=request.user,
-                    company_id=company_id,
-                    receipt_id=receipt_id,
-                    attempt_id=attempt_id,
-                )
-                return JsonResponse(
-                    {
-                        "status": result.status,
-                        "attempt_id": result.attempt.pk,
-                        "transaction_hash": result.transaction.transaction_hash,
-                        "deposit_id": result.deposit_id,
-                        "error": result.transaction.error_message,
-                    }
-                )
-            return JsonResponse({"error": "Ação de transação desconhecida."}, status=404)
-
-        except (TypeError, ValueError):
-            return JsonResponse({"error": "Os dados enviados estão incompletos ou inválidos."}, status=400)
-
-        except ValidationError as error:
-            if hasattr(error, "message_dict"):
-                details = [message for values in error.message_dict.values() for message in values]
+        context["can_confirm_receipt"] = False
+        if self.receiving_membership is not None and self.object.can_edit_before_blockchain():
+            try:
+                require_receiving_access(self.request.user, self.company.pk, self.object.unit_id)
+            except PermissionDenied:
+                pass
             else:
-                details = error.messages
-            return JsonResponse({"error": " ".join(details)}, status=400)
-
-        except PermissionDenied as error:
-            return JsonResponse({"error": str(error)}, status=403)
-
-        except IntegrityError:
-            return JsonResponse(
-                {"error": "Outra solicitação reservou o registro. Atualize a página."},
-                status=409,
-            )
-
-        except (ConnectionError, Web3Exception) as error:
-            logger.warning("Receipt blockchain RPC action failed: %s", error)
-            
-            return JsonResponse(
-                {"error": "Não foi possível consultar a rede. A tentativa foi preservada; tente novamente."},
-                status=503,
-            )
+                context["can_edit_receipt"] = True
+                context["can_cancel_receipt"] = True
+                context["can_confirm_receipt"] = bool(self.object.unit.is_warehouse)
+        return context
 
 
 class ReceiptDocumentFileView(ReceiptBrowsingAccessMixin, View):
@@ -965,6 +817,8 @@ class ReceiptDocumentFileView(ReceiptBrowsingAccessMixin, View):
             company=self.company,
         )
         self.check_unit_browsing_access(receipt.unit_id)
+        if not can_membership_see_record(self.membership, receipt):
+            raise Http404("Este recebimento não está disponível.")
         document = get_object_or_404(
             ReceiptDocument,
             pk=document_id,

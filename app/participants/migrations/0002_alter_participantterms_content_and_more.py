@@ -2,9 +2,12 @@
 
 import django.db.models.deletion
 import django.utils.timezone
-import participants.models
 from django.conf import settings
 from django.db import migrations, models
+
+
+def _participant_terms_upload_path(instance, filename):
+    return f"participant_terms/company_{instance.company_id}/{filename}"
 
 
 class Migration(migrations.Migration):
@@ -29,7 +32,7 @@ class Migration(migrations.Migration):
                 ('updated_at', models.DateTimeField(auto_now=True, verbose_name='Atualizado em')),
                 ('version', models.PositiveIntegerField(verbose_name='Versão')),
                 ('original_filename', models.CharField(max_length=255, verbose_name='Nome original do arquivo')),
-                ('pdf_file', models.FileField(max_length=300, upload_to=participants.models.participant_terms_upload_path, verbose_name='Arquivo PDF')),
+                ('pdf_file', models.FileField(max_length=300, upload_to=_participant_terms_upload_path, verbose_name='Arquivo PDF')),
                 ('terms_hash', models.CharField(max_length=66, verbose_name='Hash Keccak-256 do PDF')),
                 ('company_approval_confirmed', models.BooleanField(default=False, verbose_name='Aprovação da empresa confirmada')),
                 ('published_at', models.DateTimeField(default=django.utils.timezone.now, verbose_name='Publicado em')),

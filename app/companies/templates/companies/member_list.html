@@ -9,7 +9,11 @@
 <section class="max-w-4xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
     <div class="flex items-center justify-between gap-4 border-b border-[#E2E5DE] px-4 py-3">
         <h2 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Membros da equipe" %}</h2>
-        {% if can_manage_team %}
+        {% if can_manage_team and is_personal_workspace %}
+            <a href="{% url 'companies:migrate_to_business' company_id=company.pk %}" class="inline-flex h-[32px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
+                {% translate "Migrar para Conta Empresarial" %}
+            </a>
+        {% elif can_manage_team %}
             <a href="{% url 'companies:member_new' company_id=company.pk %}" class="inline-flex h-[32px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
                 <i class="fa-solid fa-user-plus text-[11px]" aria-hidden="true"></i>
                 {% translate "Convidar funcionário" %}

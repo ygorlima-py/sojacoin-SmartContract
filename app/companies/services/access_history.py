@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import datetime
 from django.contrib.auth.models import AbstractBaseUser
 from django.core.exceptions import ValidationError
@@ -16,6 +16,7 @@ from ..models import (
     Unit,
     UnitAccess,
 )
+from ..rules.company_access import has_administrator_role
 from ..rules.role_access import (
     require_administrator_access,
     require_role_grant_access,
@@ -277,3 +278,206 @@ def deactivate_unit_access(
             previous_value=previous_value,
             new_value={"active": False},
         )
+
+
+def update_member_permissions(
+    *,
+    membership: CompanyMembership,
+    actor: AbstractBaseUser,
+    visibility_scope: str,
+    is_admin: bool = False,
+    unit_ids: Collection[int] = (),
+    can_manage_producers: bool = False,
+    can_manage_orders: bool = False,
+    can_manage_cprs: bool = False,
+    can_manage_contracts: bool = False,
+    can_receive_grains: bool = False,
+) -> CompanyMembership:
+    """Update a member's visibility scope, module flags, admin status, and unit links atomically."""
+
+    require_administrator_access(actor, membership.company_id)
+    if not membership.active:
+        raise ValidationError("Não é possível alterar permissões de um membro inativo.")
+
+    valid_scopes = {choice for choice, _label in CompanyMembership.VisibilityScope.choices}
+    if visibility_scope not in valid_scopes:
+        raise ValidationError({"visibility_scope": "Opção de visualização inválida."})
+
+    was_admin = has_administrator_role(membership)
+    if is_admin and visibility_scope != CompanyMembership.VisibilityScope.ALL_UNITS:
+        visibility_scope = CompanyMembership.VisibilityScope.ALL_UNITS
+
+    if actor.pk == membership.user_id and was_admin and not is_admin:
+        raise ValidationError(
+            "Você não pode remover seu próprio acesso de administrador."
+        )
+
+    if was_admin and not is_admin:
+        other_admin_exists = MembershipRole.objects.filter(
+            membership__company_id=membership.company_id,
+            membership__active=True,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            active=True,
+        ).exclude(membership=membership).exists()
+        if not other_admin_exists:
+            raise ValidationError(
+                "A empresa precisa manter pelo menos um administrador ativo."
+            )
+
+    requested_unit_ids = {int(uid) for uid in unit_ids}
+    if visibility_scope == CompanyMembership.VisibilityScope.ALL_UNITS or is_admin:
+        selected_units: list[Unit] = []
+    else:
+        selected_units = list(
+            Unit.objects.filter(
+                company_id=membership.company_id,
+                pk__in=requested_unit_ids,
+            )
+        )
+        if len(selected_units) != len(requested_unit_ids):
+            raise ValidationError("Uma das unidades informadas não pertence à empresa.")
+        inactive_new = [
+            u for u in selected_units
+            if not u.active
+            and not UnitAccess.objects.filter(
+                membership=membership, unit=u, active=True
+            ).exists()
+        ]
+        if inactive_new:
+            raise ValidationError("Não é possível vincular uma unidade inativa.")
+        if visibility_scope == CompanyMembership.VisibilityScope.SELECTED_UNITS and not selected_units:
+            raise ValidationError(
+                "Selecione ao menos uma unidade para o membro visualizar."
+            )
+        if (
+            visibility_scope == CompanyMembership.VisibilityScope.OWN_RECORDS
+            and not selected_units
+            and Unit.objects.filter(company_id=membership.company_id, active=True).exists()
+        ):
+            raise ValidationError(
+                "Selecione em qual unidade essa pessoa trabalha."
+            )
+
+    if is_admin:
+        can_manage_producers = True
+        can_manage_orders = True
+        can_manage_cprs = True
+        can_manage_contracts = True
+        can_receive_grains = True
+
+    previous_state = {
+        "visibility_scope": membership.visibility_scope,
+        "is_admin": was_admin,
+        "can_manage_producers": membership.can_manage_producers,
+        "can_manage_orders": membership.can_manage_orders,
+        "can_manage_cprs": membership.can_manage_cprs,
+        "can_manage_contracts": membership.can_manage_contracts,
+        "can_receive_grains": membership.can_receive_grains,
+        "unit_ids": sorted(
+            UnitAccess.objects.filter(membership=membership, active=True).values_list(
+                "unit_id", flat=True
+            )
+        ),
+    }
+
+    with db_transaction.atomic():
+        membership.visibility_scope = visibility_scope
+        membership.can_manage_producers = can_manage_producers
+        membership.can_manage_orders = can_manage_orders
+        membership.can_manage_cprs = can_manage_cprs
+        membership.can_manage_contracts = can_manage_contracts
+        membership.can_receive_grains = can_receive_grains
+        membership.save(
+            update_fields=(
+                "visibility_scope",
+                "can_manage_producers",
+                "can_manage_orders",
+                "can_manage_cprs",
+                "can_manage_contracts",
+                "can_receive_grains",
+                "updated_at",
+            )
+        )
+
+        # Sync ADMINISTRATOR role and deactivate legacy roles removed from the UI.
+        if is_admin and not was_admin:
+            grant_membership_role(
+                membership=membership,
+                role=MembershipRole.Role.ADMINISTRATOR,
+                actor=actor,
+            )
+        elif not is_admin and was_admin:
+            for active_admin_role in MembershipRole.objects.filter(
+                membership=membership,
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+            ):
+                revoke_membership_role(active_admin_role, actor)
+
+        for legacy_role in MembershipRole.objects.filter(
+            membership=membership,
+            active=True,
+        ).exclude(role=MembershipRole.Role.ADMINISTRATOR):
+            revoke_membership_role(legacy_role, actor)
+
+        selected_by_id = {u.pk: u for u in selected_units}
+        existing_grants = {
+            grant.unit_id: grant
+            for grant in UnitAccess.objects.filter(membership=membership).select_related("unit")
+        }
+
+        for unit_id, grant in existing_grants.items():
+            if unit_id not in selected_by_id:
+                if grant.active:
+                    deactivate_unit_access(grant, actor)
+                continue
+            target_unit = selected_by_id[unit_id]
+            set_unit_access(
+                membership=membership,
+                unit=target_unit,
+                actor=actor,
+                can_view=True,
+                can_receive=bool(can_receive_grains and target_unit.is_warehouse),
+                can_issue=False,
+                can_audit=False,
+                can_authorize_withdrawal=False,
+                can_complete_withdrawal=False,
+            )
+
+        for unit_id, target_unit in selected_by_id.items():
+            if unit_id not in existing_grants:
+                set_unit_access(
+                    membership=membership,
+                    unit=target_unit,
+                    actor=actor,
+                    can_view=True,
+                    can_receive=bool(can_receive_grains and target_unit.is_warehouse),
+                    can_issue=False,
+                    can_audit=False,
+                    can_authorize_withdrawal=False,
+                    can_complete_withdrawal=False,
+                )
+
+        new_state = {
+            "visibility_scope": membership.visibility_scope,
+            "is_admin": is_admin,
+            "can_manage_producers": membership.can_manage_producers,
+            "can_manage_orders": membership.can_manage_orders,
+            "can_manage_cprs": membership.can_manage_cprs,
+            "can_manage_contracts": membership.can_manage_contracts,
+            "can_receive_grains": membership.can_receive_grains,
+            "unit_ids": sorted(selected_by_id.keys()),
+        }
+        if new_state != previous_state:
+            record_access_change(
+                company_id=membership.company_id,
+                membership=membership,
+                actor=actor,
+                action=AccessChange.Action.ROLE_GRANTED
+                if is_admin and not was_admin
+                else AccessChange.Action.UNIT_ACCESS_UPDATED,
+                previous_value=previous_state,
+                new_value=new_state,
+            )
+
+    return membership

@@ -78,17 +78,9 @@ def remember_company_selection(
 
 
 def get_company_landing_url(membership: CompanyMembership) -> str:
-    """Choose the first useful page for a member's selected company.
+    """Send every authenticated company member directly to the company dashboard."""
 
-    Members enter the dashboard when the company already has units. If it has
-    none, send them to the unit list, whose empty state offers unit creation to
-    administrators and explains the missing setup to other members.
-    """
-
-    company_id = membership.company_id
-    if membership.company.units.exists():
-        return reverse("dashboard:home", kwargs={"company_id": company_id})
-    return reverse("companies:unit_list", kwargs={"company_id": company_id})
+    return reverse("dashboard:home", kwargs={"company_id": membership.company_id})
 
 
 def select_company_for_user(

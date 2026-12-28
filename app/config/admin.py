@@ -22,6 +22,9 @@ FRIENDLY_TASK_LABELS: dict[str, str] = {
     "geomonitoring.tasks.fetch_optical_tile_layer_task": (
         "Geração de mapa de vigor (tiles Sentinel-2)"
     ),
+    "barter.tasks.recalculate_all_companies_overdue_statuses_task": (
+        "Recálculo diário de pedidos e CPRs vencidos (Barter)"
+    ),
     "celery.backend_cleanup": "Limpeza automática de resultados antigos (Celery)",
 }
 

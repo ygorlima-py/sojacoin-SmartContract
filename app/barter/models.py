@@ -16,8 +16,14 @@ from companies.models import Company, Unit
 from geomonitoring.models import FarmProperty
 from participants.models import Participant
 from receipts.models import Receipt
-from issuance_batches.models import IssuanceBatch
-from utils.identifiers import is_valid_cnpj, normalize_cnpj
+from utils.identifiers import (
+    format_cnpj_display,
+    format_tax_document_display,
+    is_valid_cnpj,
+    is_valid_cpf,
+    is_valid_cpf_or_cnpj as _is_valid_cpf_or_cnpj,
+    normalize_cnpj,
+)
 
 KG_PER_BAG = 60
 
@@ -39,7 +45,11 @@ def barter_document_upload_path(instance: Any, filename: str) -> str:
     company_id = getattr(instance, "company_id", None)
     if company_id is None and hasattr(instance, "trading_contract"):
         company_id = instance.trading_contract.company_id
-    return f"barter/company_{company_id or shared}/{uuid4().hex}{ext}"
+    elif company_id is None and hasattr(instance, "cpr") and instance.cpr_id:
+        company_id = instance.cpr.company_id
+    elif company_id is None and hasattr(instance, "barter_order") and instance.barter_order_id:
+        company_id = instance.barter_order.company_id
+    return f"barter/company_{company_id or 'shared'}/{uuid4().hex}{ext}"
 
 
 class Currency(models.TextChoices):
@@ -63,7 +73,7 @@ class BarterOrder(TimestampedModel):
     """Commercial input package order locked in soybean bags between Revenda and Producer."""
 
     class DeliveryMode(models.TextChoices):
-        OWN_UNIT = "own_unit", _("Armazém próprio (gera SJC)")
+        OWN_UNIT = "own_unit", _("Armazém próprio")
         EXTERNAL_TRADING = "external_trading", _("Trading externa (triangular)")
 
     class Status(models.TextChoices):
@@ -79,6 +89,14 @@ class BarterOrder(TimestampedModel):
         on_delete=models.PROTECT,
         related_name="barter_orders",
         verbose_name=_("Empresa"),
+    )
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.PROTECT,
+        related_name="owned_barter_orders",
+        null=True,
+        blank=True,
+        verbose_name=_("Unidade / Filial"),
     )
     participant = models.ForeignKey(
         Participant,
@@ -102,6 +120,7 @@ class BarterOrder(TimestampedModel):
     order_document = models.FileField(
         _("Documento do pedido (PDF ou foto)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     currency = models.CharField(
@@ -164,6 +183,7 @@ class BarterOrder(TimestampedModel):
         indexes = [
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
+            models.Index(fields=("company", "unit")),
         ]
 
     @property
@@ -216,6 +236,14 @@ class BarterOrder(TimestampedModel):
             raise ValidationError(
                 {"farm_property": _("A fazenda deve pertencer à mesma empresa.")}
             )
+        if self.unit_id and self.unit.company_id != self.company_id:
+            raise ValidationError(
+                {"unit": _("A filial deve pertencer à mesma empresa.")}
+            )
+        if self.unit_id and self.unit.company_id != self.company_id:
+            raise ValidationError(
+                {"unit": _("A filial deve pertencer à mesma empresa.")}
+            )
         if self.delivery_unit_id and self.delivery_unit.company_id != self.company_id:
             raise ValidationError(
                 {"delivery_unit": _("A unidade de entrega deve pertencer à mesma empresa.")}
@@ -228,6 +256,32 @@ class BarterOrder(TimestampedModel):
                     )
                 }
             )
+        if self.delivery_mode == self.DeliveryMode.OWN_UNIT and self.delivery_unit_id:
+            if self._state.adding:
+                unit_is_warehouse = self.delivery_unit.is_warehouse
+            else:
+                previous = (
+                    type(self)
+                    .objects.only("delivery_mode", "delivery_unit_id")
+                    .filter(pk=self.pk)
+                    .first()
+                )
+                selection_changed = (
+                    previous is None
+                    or previous.delivery_mode != self.delivery_mode
+                    or previous.delivery_unit_id != self.delivery_unit_id
+                )
+                unit_is_warehouse = (
+                    self.delivery_unit.is_warehouse if selection_changed else True
+                )
+            if not unit_is_warehouse:
+                raise ValidationError(
+                    {
+                        "delivery_unit": _(
+                            "Selecione uma unidade configurada como armazém próprio."
+                        )
+                    }
+                )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.full_clean()
@@ -237,14 +291,208 @@ class BarterOrder(TimestampedModel):
         return f"Pedido {self.order_number} ({self.participant.name})"
 
 
+class BarterOrderInvoice(TimestampedModel):
+    """Input NF-e invoice attached to a BarterOrder (1 order -> N invoices)."""
+
+    barter_order = models.ForeignKey(
+        BarterOrder,
+        on_delete=models.CASCADE,
+        related_name="invoices",
+        verbose_name=_("Pedido em barter"),
+    )
+    invoice_number = models.CharField(_("Número da NF-e"), max_length=64)
+    access_key = models.CharField(
+        _("Chave de acesso (44 dígitos)"), max_length=44, blank=True
+    )
+    issued_at = models.DateField(_("Data de emissão"))
+    invoice_value = models.DecimalField(
+        _("Valor da nota"), max_digits=14, decimal_places=2, null=True, blank=True
+    )
+    document = models.FileField(
+        _("Arquivo da NF-e (PDF, imagem ou XML)"),
+        upload_to=barter_document_upload_path,
+        max_length=300,
+        blank=True,
+    )
+    notes = models.CharField(_("Observações"), max_length=300, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_barter_order_invoices",
+        verbose_name=_("Registrado por"),
+    )
+
+    class Meta:
+        ordering = ("-issued_at", "-pk")
+        verbose_name = _("nota fiscal do pedido")
+        verbose_name_plural = _("notas fiscais do pedido")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("barter_order", "access_key"),
+                condition=Q(access_key__gt=""),
+                name="uniq_barter_order_invoice_access_key",
+            ),
+        ]
+
+    @property
+    def formatted_access_key(self) -> str:
+        digits = self.access_key or ""
+        return " ".join(digits[i : i + 4] for i in range(0, len(digits), 4))
+
+    def clean(self) -> None:
+        super().clean()
+        self.invoice_number = (self.invoice_number or "").strip()
+        self.access_key = "".join(ch for ch in (self.access_key or "") if ch.isdigit())
+        self.notes = (self.notes or "").strip()
+
+        if not self.invoice_number:
+            raise ValidationError({"invoice_number": _("Informe o número da NF-e.")})
+        if not self.issued_at:
+            raise ValidationError({"issued_at": _("Informe a data de emissão da NF-e.")})
+        if self.access_key and len(self.access_key) != 44:
+            raise ValidationError(
+                {"access_key": _("A chave de acesso da NF-e deve ter exatamente 44 dígitos.")}
+            )
+        if self.invoice_value is not None and self.invoice_value <= 0:
+            raise ValidationError(
+                {"invoice_value": _("O valor da nota deve ser maior que zero.")}
+            )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"NF-e {self.invoice_number} — {self.barter_order.order_number}"
+
+
+class ThirdPartyCreditor(TimestampedModel):
+    """External creditor (Trading, Cooperative, Bank, FII/FIDC, or Other) for CPR guarantees."""
+
+    class Category(models.TextChoices):
+        TRADING = "trading", _("Trading")
+        COOPERATIVE = "cooperative", _("Cooperativa")
+        BANK = "bank", _("Banco / Financeira")
+        FII_FIDC = "fii_fidc", _("FII / FIDC")
+        OTHER = "other", _("Outro")
+
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        related_name="third_party_creditors",
+        verbose_name=_("Empresa"),
+    )
+    category = models.CharField(
+        _("Tipo de credor"),
+        max_length=16,
+        choices=Category.choices,
+        default=Category.OTHER,
+    )
+    trading_company = models.ForeignKey(
+        "TradingCompany",
+        on_delete=models.SET_NULL,
+        related_name="cpr_creditors",
+        null=True,
+        blank=True,
+        verbose_name=_("Trading cadastrada"),
+    )
+    name = models.CharField(_("Nome / Razão Social"), max_length=200)
+    document = models.CharField(_("CPF/CNPJ"), max_length=18)
+    phone = models.CharField(_("Telefone / Contato"), max_length=40, blank=True)
+    email = models.EmailField(_("E-mail"), blank=True)
+    notes = models.TextField(_("Observações"), blank=True)
+    is_active = models.BooleanField(_("Ativo"), default=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_third_party_creditors",
+        verbose_name=_("Criado por"),
+    )
+
+    class Meta:
+        ordering = ("name", "pk")
+        verbose_name = _("credor terceiro")
+        verbose_name_plural = _("credores terceiros")
+        constraints = [
+            models.UniqueConstraint(
+                fields=("company", "document"),
+                name="uniq_third_party_creditor_doc_per_company",
+            ),
+        ]
+
+    @property
+    def formatted_document(self) -> str:
+        return format_tax_document_display(self.document)
+
+    def clean(self) -> None:
+        super().clean()
+        self.phone = (self.phone or "").strip()
+        self.email = (self.email or "").strip()
+        self.notes = (self.notes or "").strip()
+
+        if self.category == self.Category.TRADING:
+            if not self.trading_company_id:
+                raise ValidationError(
+                    {"trading_company": _("Selecione uma trading cadastrada.")}
+                )
+            if self.trading_company.company_id != self.company_id:
+                raise ValidationError(
+                    {"trading_company": _("A trading deve pertencer à mesma empresa.")}
+                )
+            self.name = self.trading_company.name
+            self.document = self.trading_company.cnpj
+        else:
+            self.trading_company = None
+            self.name = (self.name or "").strip()
+            self.document = normalize_cnpj(self.document or "")
+            if not self.name:
+                raise ValidationError(
+                    {"name": _("Informe o nome ou razão social do credor.")}
+                )
+            if not self.document or not _is_valid_cpf_or_cnpj(self.document):
+                raise ValidationError(
+                    {"document": _("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.")}
+                )
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.get_category_display()} · {self.formatted_document})"
+
+
 class CPR(TimestampedModel):
-    """Physical CPR guarantee backing one or more barter orders."""
+    """Physical or financial CPR guarantee backing one or more barter orders."""
+
+    class Modality(models.TextChoices):
+        PHYSICAL = "physical", _("Física")
+        FINANCIAL = "financial", _("Financeira (CPR-F)")
+
+    class CreditorType(models.TextChoices):
+        OWN_COMPANY = "own_company", _("Própria empresa")
+        THIRD_PARTY = "third_party", _("Outros")
+
+    class HolderStatus(models.TextChoices):
+        IN_PORTFOLIO = "in_portfolio", _("Em carteira")
+        ENDORSED = "endorsed", _("Endossada")
+
+    class RegistrationStatus(models.TextChoices):
+        AWAITING_SIGNATURE = "awaiting_signature", _("Aguardando assinatura")
+        SIGNED = "signed", _("Assinada")
+        REGISTERED = "registered", _("Registrada")
+
+    class RegistryEntity(models.TextChoices):
+        UNREGISTERED = "unregistered", _("Não registrada")
+        B3 = "B3", _("B3")
+        CERC = "CERC", _("CERC")
+        CRDC = "CRDC", _("CRDC")
 
     class Status(models.TextChoices):
         OPEN = "open", _("Em aberto")
-        PARTIAL = "partial", _("Parcialmente baixada")
-        SETTLED = "settled", _("Quitada")
-        OVERDUE = "overdue", _("Vencida")
+        PARTIAL = "partial", _("Parcialmente liquidada")
+        SETTLED = "settled", _("Quitada / Baixada")
+        OVERDUE = "overdue", _("Vencida / Em Execução")
         CANCELED = "canceled", _("Cancelada")
 
     company = models.ForeignKey(
@@ -253,11 +501,19 @@ class CPR(TimestampedModel):
         related_name="cprs",
         verbose_name=_("Empresa"),
     )
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.PROTECT,
+        related_name="owned_cprs",
+        null=True,
+        blank=True,
+        verbose_name=_("Unidade / Filial"),
+    )
     participant = models.ForeignKey(
         Participant,
         on_delete=models.PROTECT,
         related_name="cprs",
-        verbose_name=_("Emitente (Produtor)"),
+        verbose_name=_("Produtor (Cliente)"),
     )
     orders = models.ManyToManyField(
         BarterOrder,
@@ -266,6 +522,55 @@ class CPR(TimestampedModel):
         verbose_name=_("Pedidos vinculados"),
     )
     cpr_number = models.CharField(_("Número da CPR"), max_length=64)
+    modality = models.CharField(
+        _("Modalidade"),
+        max_length=16,
+        choices=Modality.choices,
+        default=Modality.PHYSICAL,
+    )
+    issuer_name = models.CharField(
+        _("Emitente (Nome / Razão Social)"), max_length=200, blank=True
+    )
+    issuer_document = models.CharField(
+        _("CPF/CNPJ do emitente"), max_length=18, blank=True
+    )
+    original_creditor_type = models.CharField(
+        _("Credor original"),
+        max_length=16,
+        choices=CreditorType.choices,
+        default=CreditorType.OWN_COMPANY,
+    )
+    original_creditor = models.ForeignKey(
+        ThirdPartyCreditor,
+        on_delete=models.PROTECT,
+        related_name="cprs",
+        null=True,
+        blank=True,
+        verbose_name=_("Credor (Terceiro)"),
+    )
+    original_creditor_name = models.CharField(
+        _("Nome do credor original"), max_length=200, blank=True
+    )
+    holder_status = models.CharField(
+        _("Titular atual / endosso"),
+        max_length=16,
+        choices=HolderStatus.choices,
+        default=HolderStatus.IN_PORTFOLIO,
+    )
+    endorsed_to_creditor = models.ForeignKey(
+        ThirdPartyCreditor,
+        on_delete=models.PROTECT,
+        related_name="endorsed_cprs",
+        null=True,
+        blank=True,
+        verbose_name=_("Endossada para (Terceiro)"),
+    )
+    endorsed_to_name = models.CharField(
+        _("Endossada para"), max_length=200, blank=True
+    )
+    commodity = models.CharField(
+        _("Cultura"), max_length=80, default="Soja em grão"
+    )
     crop_year = models.CharField(_("Safra"), max_length=32)
     delivery_unit = models.ForeignKey(
         Unit,
@@ -273,15 +578,70 @@ class CPR(TimestampedModel):
         related_name="cprs",
         null=True,
         blank=True,
-        verbose_name=_("Unidade de entrega"),
+        verbose_name=_("Unidade própria de entrega"),
     )
-    initial_kg = models.PositiveBigIntegerField(_("Quantidade inicial (kg)"))
-    settled_kg = models.PositiveBigIntegerField(_("Quantidade baixada (kg)"), default=0)
-    due_date = models.DateField(_("Vencimento"))
+    delivery_warehouse = models.ForeignKey(
+        "TradingWarehouse",
+        on_delete=models.PROTECT,
+        related_name="cprs",
+        null=True,
+        blank=True,
+        verbose_name=_("Armazém de entrega (Trading)"),
+    )
+    delivery_location = models.CharField(
+        _("Local de entrega"), max_length=200, blank=True
+    )
+    initial_kg = models.PositiveBigIntegerField(
+        _("Volume comprometido (kg)"), default=0
+    )
+    settled_kg = models.PositiveBigIntegerField(
+        _("Quantidade baixada (kg)"), default=0
+    )
+    currency = models.CharField(
+        _("Moeda referencial"),
+        max_length=3,
+        choices=Currency.choices,
+        default=Currency.BRL,
+    )
+    reference_value = models.DecimalField(
+        _("Valor referencial / financeiro"),
+        max_digits=14,
+        decimal_places=2,
+        null=True,
+        blank=True,
+    )
+    financial_index = models.CharField(
+        _("Índice / preço de referência (CPR-F)"), max_length=120, blank=True
+    )
+    issue_date = models.DateField(_("Data de emissão"), null=True, blank=True)
+    due_date = models.DateField(_("Data de vencimento"))
     priority = models.PositiveIntegerField(_("Prioridade"), default=1)
+    registration_status = models.CharField(
+        _("Status formal / registro"),
+        max_length=24,
+        choices=RegistrationStatus.choices,
+        default=RegistrationStatus.AWAITING_SIGNATURE,
+    )
+    registry_entity = models.CharField(
+        _("Entidade registradora"),
+        max_length=16,
+        choices=RegistryEntity.choices,
+        default=RegistryEntity.UNREGISTERED,
+    )
+    registry_asset_code = models.CharField(
+        _("Código do ativo / protocolo"), max_length=120, blank=True
+    )
+    registered_at = models.DateField(_("Data do registro"), null=True, blank=True)
     signed_document = models.FileField(
-        _("Documento assinado (PDF)"),
+        _("CPR assinada (PDF)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
+        blank=True,
+    )
+    registration_certificate = models.FileField(
+        _("Certificado de registro (PDF)"),
+        upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     document_hash = models.CharField(_("Hash do documento"), max_length=66, blank=True)
@@ -316,62 +676,297 @@ class CPR(TimestampedModel):
         indexes = [
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
+            models.Index(fields=("company", "unit")),
         ]
 
     @property
+    def currency_symbol(self) -> str:
+        return "US$" if self.currency == Currency.USD else "R$"
+
+    @property
+    def formatted_issuer_document(self) -> str:
+        return format_tax_document_display(self.issuer_document)
+
+    @property
+    def original_creditor_display(self) -> str:
+        if self.original_creditor_type == self.CreditorType.OWN_COMPANY and self.company_id:
+            return self.company.trade_name or self.company.legal_name
+        if self.original_creditor_id:
+            return self.original_creditor.name
+        return self.original_creditor_name or self.get_original_creditor_type_display()
+
+    @property
+    def endorsed_to_display(self) -> str:
+        if self.endorsed_to_creditor_id:
+            return self.endorsed_to_creditor.name
+        return self.endorsed_to_name
+
+    @property
     def outstanding_kg(self) -> int:
-        return max(0, self.initial_kg - self.settled_kg)
+        return max(0, (self.initial_kg or 0) - self.settled_kg)
 
     @property
     def initial_bags(self) -> Decimal:
-        return kg_to_bags(self.initial_kg)
+        return kg_to_bags(self.initial_kg or 0)
 
     @property
     def outstanding_bags(self) -> Decimal:
         return kg_to_bags(self.outstanding_kg)
 
+    @property
+    def needs_registration_alert(self) -> bool:
+        return (
+            self.status not in (self.Status.CANCELED, self.Status.SETTLED)
+            and (
+                self.registration_status != self.RegistrationStatus.REGISTERED
+                or self.registry_entity == self.RegistryEntity.UNREGISTERED
+            )
+        )
+
     def clean(self) -> None:
         super().clean()
         self.cpr_number = (self.cpr_number or "").strip()
+        self.commodity = (self.commodity or "").strip()
         self.crop_year = (self.crop_year or "").strip()
+        self.issuer_name = (self.issuer_name or "").strip()
+        self.original_creditor_name = (self.original_creditor_name or "").strip()
+        self.endorsed_to_name = (self.endorsed_to_name or "").strip()
+        self.financial_index = (self.financial_index or "").strip()
+        self.delivery_location = (self.delivery_location or "").strip()
+        self.registry_asset_code = (self.registry_asset_code or "").strip()
+
+        raw_doc = (self.issuer_document or "").strip()
+        self.issuer_document = normalize_cnpj(raw_doc) if raw_doc else ""
+        if self.issuer_document and not _is_valid_cpf_or_cnpj(self.issuer_document):
+            raise ValidationError(
+                {"issuer_document": _("Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido.")}
+            )
+
         if not self.cpr_number:
             raise ValidationError({"cpr_number": _("Informe o número da CPR.")})
+        if not self.commodity:
+            raise ValidationError({"commodity": _("Informe a cultura da CPR.")})
         if not self.crop_year:
             raise ValidationError({"crop_year": _("Informe a safra.")})
-        if not self.initial_kg or self.initial_kg <= 0:
-            raise ValidationError({"initial_kg": _("A quantidade inicial em kg deve ser positiva.")})
-        if self.settled_kg > self.initial_kg:
+
+        if self.participant_id:
+            if self.participant.company_id != self.company_id:
+                raise ValidationError(
+                    {"participant": _("O emitente deve pertencer à mesma empresa.")}
+                )
+            if not self.issuer_name:
+                self.issuer_name = self.participant.name
+            if not self.issuer_document and self.participant.document:
+                self.issuer_document = self.participant.document
+
+        if self.original_creditor_type == self.CreditorType.OWN_COMPANY:
+            self.original_creditor = None
+            if self.company_id:
+                self.original_creditor_name = (
+                    self.company.trade_name or self.company.legal_name
+                )
+        else:
+            if self.original_creditor_id:
+                if self.original_creditor.company_id != self.company_id:
+                    raise ValidationError(
+                        {"original_creditor": _("O credor deve pertencer à mesma empresa.")}
+                    )
+                self.original_creditor_name = self.original_creditor.name
+            elif not self.original_creditor_name:
+                raise ValidationError(
+                    {"original_creditor": _("Selecione o credor terceiro.")}
+                )
+
+        if self.holder_status == self.HolderStatus.ENDORSED:
+            if self.endorsed_to_creditor_id:
+                if self.endorsed_to_creditor.company_id != self.company_id:
+                    raise ValidationError(
+                        {"endorsed_to_creditor": _("O endossatário deve pertencer à mesma empresa.")}
+                    )
+                self.endorsed_to_name = self.endorsed_to_creditor.name
+            elif not self.endorsed_to_name:
+                raise ValidationError(
+                    {"endorsed_to_creditor": _("Selecione para quem a CPR foi endossada.")}
+                )
+        else:
+            self.endorsed_to_creditor = None
+            self.endorsed_to_name = ""
+
+        if self.modality == self.Modality.PHYSICAL:
+            if not self.initial_kg or self.initial_kg <= 0:
+                raise ValidationError(
+                    {"initial_kg": _("A quantidade inicial em kg deve ser positiva.")}
+                )
+        else:
+            if self.reference_value is None or self.reference_value <= 0:
+                raise ValidationError(
+                    {
+                        "reference_value": _(
+                            "Informe o valor referencial financeiro maior que zero para CPR-F."
+                        )
+                    }
+                )
+
+        if self.reference_value is not None and self.reference_value <= 0:
+            raise ValidationError(
+                {"reference_value": _("O valor referencial deve ser maior que zero.")}
+            )
+
+        if self.initial_kg and self.settled_kg > self.initial_kg:
             raise ValidationError(
                 {"settled_kg": _("O volume baixado não pode exceder o volume inicial da CPR.")}
             )
-        if self.participant_id and self.participant.company_id != self.company_id:
+
+        if self.issue_date and self.due_date and self.due_date < self.issue_date:
             raise ValidationError(
-                {"participant": _("O emitente deve pertencer à mesma empresa.")}
+                {"due_date": _("O vencimento não pode ser anterior à data de emissão.")}
+            )
+
+        if self.unit_id and self.unit.company_id != self.company_id:
+            raise ValidationError(
+                {"unit": _("A filial deve pertencer à mesma empresa.")}
             )
         if self.delivery_unit_id and self.delivery_unit.company_id != self.company_id:
             raise ValidationError(
                 {"delivery_unit": _("A unidade de entrega deve pertencer à mesma empresa.")}
             )
+        if (
+            self.delivery_warehouse_id
+            and self.delivery_warehouse.company_id != self.company_id
+        ):
+            raise ValidationError(
+                {
+                    "delivery_warehouse": _(
+                        "O armazém de entrega deve pertencer à mesma empresa."
+                    )
+                }
+            )
+        if self.delivery_warehouse_id and self.delivery_unit_id:
+            raise ValidationError(
+                {
+                    "delivery_unit": _(
+                        "Escolha apenas um armazém da trading ou uma unidade própria."
+                    )
+                }
+            )
+        if self.delivery_warehouse_id:
+            self.delivery_location = self.delivery_warehouse.formatted_address
+        elif self.delivery_unit_id:
+            self.delivery_location = self.delivery_unit.formatted_address
+        elif not self.delivery_location:
+            self.delivery_location = ""
+
+        if self.registration_status in (
+            self.RegistrationStatus.SIGNED,
+            self.RegistrationStatus.REGISTERED,
+        ):
+            if not self.signed_document:
+                raise ValidationError(
+                    {
+                        "signed_document": _(
+                            "Anexe o PDF da CPR assinada quando o status sair de Aguardando assinatura."
+                        )
+                    }
+                )
+
+        if self.registration_status == self.RegistrationStatus.REGISTERED:
+            if self.registry_entity == self.RegistryEntity.UNREGISTERED:
+                raise ValidationError(
+                    {
+                        "registry_entity": _(
+                            "Selecione a entidade registradora (B3, CERC ou CRDC)."
+                        )
+                    }
+                )
+            if not self.registry_asset_code:
+                raise ValidationError(
+                    {
+                        "registry_asset_code": _(
+                            "Informe o código do ativo ou protocolo na registradora."
+                        )
+                    }
+                )
+            if not self.registered_at:
+                raise ValidationError(
+                    {"registered_at": _("Informe a data do registro na registradora.")}
+                )
+            if self.issue_date and self.registered_at < self.issue_date:
+                raise ValidationError(
+                    {
+                        "registered_at": _(
+                            "A data do registro não pode ser anterior à data de emissão."
+                        )
+                    }
+                )
+            if not self.registration_certificate:
+                raise ValidationError(
+                    {
+                        "registration_certificate": _(
+                            "Anexe o Certificado de Registro em PDF."
+                        )
+                    }
+                )
 
     def save(self, *args: Any, **kwargs: Any) -> None:
         self.full_clean()
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:
-        return f"CPR {self.cpr_number} ({self.participant.name})"
+        issuer = self.issuer_name or (self.participant.name if self.participant_id else "-")
+        return f"CPR {self.cpr_number} ({issuer})"
 
 
+class CPRDocument(TimestampedModel):
+    """Additional amendments, discharge terms, or supporting PDFs attached to a CPR."""
 
-def format_cnpj_display(value: str) -> str:
-    """Format a 14-char normalized CNPJ as XX.XXX.XXX/XXXX-XX when possible."""
+    class Kind(models.TextChoices):
+        AMENDMENT = "amendment", _("Aditivo")
+        DISCHARGE_TERM = "discharge_term", _("Termo de Baixa")
+        OTHER = "other", _("Outro anexo")
 
-    normalized = normalize_cnpj(value or "")
-    if len(normalized) == 14:
-        return (
-            f"{normalized[:2]}.{normalized[2:5]}.{normalized[5:8]}/"
-            f"{normalized[8:12]}-{normalized[12:14]}"
-        )
-    return (value or "").strip()
+    cpr = models.ForeignKey(
+        CPR,
+        on_delete=models.CASCADE,
+        related_name="documents",
+        verbose_name=_("CPR"),
+    )
+    kind = models.CharField(
+        _("Tipo de documento"),
+        max_length=24,
+        choices=Kind.choices,
+        default=Kind.AMENDMENT,
+    )
+    title = models.CharField(_("Título / Observação"), max_length=160, blank=True)
+    document = models.FileField(
+        _("Arquivo (PDF)"),
+        upload_to=barter_document_upload_path,
+        max_length=300,
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="created_cpr_documents",
+        verbose_name=_("Enviado por"),
+    )
+
+    class Meta:
+        ordering = ("-created_at", "-pk")
+        verbose_name = _("anexo da CPR")
+        verbose_name_plural = _("anexos da CPR")
+
+    def clean(self) -> None:
+        super().clean()
+        self.title = (self.title or "").strip()
+        if not self.document:
+            raise ValidationError({"document": _("Selecione o arquivo PDF do anexo.")})
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.full_clean()
+        super().save(*args, **kwargs)
+
+    def __str__(self) -> str:
+        return f"{self.get_kind_display()} — CPR {self.cpr.cpr_number}"
+
 
 
 class TradingCompany(TimestampedModel):
@@ -482,6 +1077,12 @@ class TradingWarehouse(TimestampedModel):
         return self.name
 
     @property
+    def formatted_address(self) -> str:
+        """Return the street/highway and municipality/UF without repeating warehouse name."""
+        city_uf = f"{self.city}/{self.state}" if self.city and self.state else (self.city or self.state)
+        return " — ".join(p for p in (self.address, city_uf) if p)
+
+    @property
     def formatted_branch_cnpj(self) -> str:
         return format_cnpj_display(self.branch_cnpj) if self.branch_cnpj else ""
 
@@ -574,6 +1175,14 @@ class TradingContract(TimestampedModel):
         on_delete=models.PROTECT,
         related_name="trading_contracts",
         verbose_name=_("Empresa"),
+    )
+    unit = models.ForeignKey(
+        Unit,
+        on_delete=models.PROTECT,
+        related_name="owned_trading_contracts",
+        null=True,
+        blank=True,
+        verbose_name=_("Unidade / Filial"),
     )
     contract_holder = models.CharField(
         _("Titular do contrato (CCV)"),
@@ -692,11 +1301,13 @@ class TradingContract(TimestampedModel):
     ccv_document = models.FileField(
         _("Contrato CCV (PDF)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     assignment_document = models.FileField(
         _("Termo de cessão de crédito (PDF)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     status = models.CharField(
@@ -725,6 +1336,7 @@ class TradingContract(TimestampedModel):
         indexes = [
             models.Index(fields=("company", "status", "crop_year")),
             models.Index(fields=("company", "participant")),
+            models.Index(fields=("company", "unit")),
         ]
 
     @property
@@ -758,6 +1370,14 @@ class TradingContract(TimestampedModel):
         return kg_to_bags(self.assigned_to_revenda_kg)
 
     @property
+    def delivered_physical_bags(self) -> Decimal:
+        return kg_to_bags(self.delivered_physical_kg)
+
+    @property
+    def settled_financial_bags(self) -> Decimal:
+        return kg_to_bags(self.settled_financial_kg)
+
+    @property
     def pending_physical_kg(self) -> int:
         return max(0, self.assigned_to_revenda_kg - self.delivered_physical_kg)
 
@@ -766,12 +1386,20 @@ class TradingContract(TimestampedModel):
         return max(0, self.assigned_to_revenda_kg - self.settled_financial_kg)
 
     @property
+    def pending_financial_bags(self) -> Decimal:
+        return kg_to_bags(self.pending_financial_kg)
+
+    @property
     def producer_surplus_kg(self) -> int:
         """Kilograms delivered beyond the volume assigned to the Revenda."""
         return max(0, self.delivered_physical_kg - self.assigned_to_revenda_kg)
 
     def clean(self) -> None:
         super().clean()
+        if self.unit_id and self.unit.company_id != self.company_id:
+            raise ValidationError(
+                {"unit": _("A filial deve pertencer à mesma empresa.")}
+            )
         if self.trading_company_id:
             if self.trading_company.company_id != self.company_id:
                 raise ValidationError(
@@ -896,6 +1524,42 @@ class TradingContractAllocation(TimestampedModel):
         if not self.allocated_kg or self.allocated_kg <= 0:
             raise ValidationError({"allocated_kg": _("O volume alocado deve ser positivo.")})
         if self.trading_contract_id and self.barter_order_id:
+            if not self.pk:
+                if self.barter_order.delivery_mode != BarterOrder.DeliveryMode.EXTERNAL_TRADING:
+                    raise ValidationError(
+                        {
+                            "barter_order": _(
+                                "Apenas pedidos de entrega em trading externa podem ser alocados em contratos."
+                            )
+                        }
+                    )
+                if self.barter_order.status == BarterOrder.Status.CANCELED:
+                    raise ValidationError(
+                        {"barter_order": _("Pedidos cancelados não podem ser alocados em contratos.")}
+                    )
+                if (
+                    self.barter_order.status == BarterOrder.Status.SETTLED
+                    or self.barter_order.settled_financial_kg > 0
+                    or self.barter_order.settlement_allocations.exists()
+                ):
+                    raise ValidationError(
+                        {
+                            "barter_order": _(
+                                "Pedidos que já iniciaram pagamento ou foram quitados não podem ser alocados em contratos."
+                            )
+                        }
+                    )
+                if (
+                    self.barter_order.status == BarterOrder.Status.PARTIAL_DELIVERY
+                    or self.barter_order.delivered_physical_kg > 0
+                ):
+                    raise ValidationError(
+                        {
+                            "barter_order": _(
+                                "Pedidos que já possuem entrega física registrada não podem ser alocados em contratos."
+                            )
+                        }
+                    )
             if self.trading_contract.company_id != self.barter_order.company_id:
                 raise ValidationError(
                     _("Contrato na trading e pedido devem pertencer à mesma empresa.")
@@ -974,6 +1638,7 @@ class TradingDelivery(TimestampedModel):
     romaneio_document = models.FileField(
         _("Documento comprobatório (PDF/Planilha/Imagem)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     nfe_number = models.CharField(_("Número da NF-e"), max_length=32, blank=True)
@@ -981,6 +1646,7 @@ class TradingDelivery(TimestampedModel):
     nfe_document = models.FileField(
         _("Arquivo da NF-e (PDF/XML)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     notes = models.CharField(_("Observações"), max_length=500, blank=True)
@@ -1078,6 +1744,7 @@ class TradingSettlement(TimestampedModel):
     payment_proof = models.FileField(
         _("Comprovante de pagamento (PDF/Imagem)"),
         upload_to=barter_document_upload_path,
+        max_length=300,
         blank=True,
     )
     notes = models.TextField(_("Observações"), blank=True)
@@ -1193,7 +1860,7 @@ class SettlementCPRAllocation(TimestampedModel):
 
 
 class OwnUnitOrderDelivery(TimestampedModel):
-    """Links a physical Receipt (and optional IssuanceBatch) at an own Unit to a BarterOrder."""
+    """Links a physical Receipt at an own Unit to a BarterOrder."""
 
     barter_order = models.ForeignKey(
         BarterOrder,
@@ -1206,14 +1873,6 @@ class OwnUnitOrderDelivery(TimestampedModel):
         on_delete=models.PROTECT,
         related_name="barter_deliveries",
         verbose_name=_("Recebimento"),
-    )
-    issuance_batch = models.ForeignKey(
-        IssuanceBatch,
-        on_delete=models.PROTECT,
-        related_name="barter_deliveries",
-        null=True,
-        blank=True,
-        verbose_name=_("Lote de emissão"),
     )
     allocated_kg = models.PositiveBigIntegerField(_("Volume alocado (kg)"))
     physical_applied = models.BooleanField(
@@ -1250,6 +1909,10 @@ class OwnUnitOrderDelivery(TimestampedModel):
             if self.receipt.unit_id != self.barter_order.delivery_unit_id:
                 raise ValidationError(
                     {"receipt": _("O recebimento deve ser na mesma unidade de entrega do pedido.")}
+                )
+            if not self.receipt.unit.is_warehouse:
+                raise ValidationError(
+                    {"receipt": _("A unidade do recebimento deve estar configurada como armazém próprio.")}
                 )
             if self.receipt.crop_year != self.barter_order.crop_year:
                 raise ValidationError(
