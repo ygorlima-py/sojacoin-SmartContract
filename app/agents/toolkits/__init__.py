@@ -2,8 +2,10 @@
 
 from agents.toolkits.base import BaseDomainToolkit
 from agents.toolkits.dashboard import DashboardToolkit
+from agents.toolkits.producers import ProducerToolkit
 
 __all__ = [
     "BaseDomainToolkit",
     "DashboardToolkit",
+    "ProducerToolkit",
 ]

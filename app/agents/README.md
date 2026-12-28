@@ -19,7 +19,8 @@ agents/
 ├── toolkits/
 │   ├── __init__.py
 │   ├── base.py             # Permissive BaseDomainToolkit & security guardrails
-│   └── dashboard.py        # DashboardToolkit (summary -> dashboard.services)
+│   ├── dashboard.py        # DashboardToolkit (summary -> dashboard.services)
+│   └── producers.py        # ProducerToolkit (list, get -> participants + visible_participants_for_membership)
 ├── tools/
 │   ├── __init__.py
 │   └── base.py             # StrictToolInput, RunnableConfig extraction, safe errors
