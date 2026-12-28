@@ -3564,8 +3564,11 @@ class BusinessWorkspaceUiAndIsolationTests(TestCase):
             reverse("dashboard:home", kwargs={"company_id": personal_company.pk})
         )
         self.assertEqual(dash_personal.status_code, 200)
+        self.assertContains(dash_personal, "CONTA PESSOAL")
+        self.assertContains(dash_personal, "Marina Consultora")
         self.assertContains(dash_personal, "Pessoal")
-        self.assertContains(dash_personal, "+ Criar conta empresarial")
+        self.assertContains(dash_personal, "Criar conta empresarial")
+        self.assertNotContains(dash_personal, "Conta Pessoal")
         self.assertNotContains(dash_personal, reverse("companies:unit_list", kwargs={"company_id": personal_company.pk}))
         self.assertNotContains(dash_personal, reverse("companies:member_list", kwargs={"company_id": personal_company.pk}))
 
@@ -3597,6 +3600,7 @@ class BusinessWorkspaceUiAndIsolationTests(TestCase):
         dash_business = self.client.get(
             reverse("dashboard:home", kwargs={"company_id": business_company.pk})
         )
+        self.assertContains(dash_business, "CONTA EMPRESARIAL")
         self.assertContains(dash_business, "Empresarial")
         self.assertContains(dash_business, reverse("companies:unit_list", kwargs={"company_id": business_company.pk}))
         self.assertContains(dash_business, reverse("companies:member_list", kwargs={"company_id": business_company.pk}))
@@ -3610,10 +3614,11 @@ class BusinessWorkspaceUiAndIsolationTests(TestCase):
         session.save()
         chooser_resp = self.client.get(reverse("companies:list"))
         self.assertEqual(chooser_resp.status_code, 200)
+        self.assertContains(chooser_resp, "Marina Consultora")
         self.assertContains(chooser_resp, "Pessoal")
         self.assertContains(chooser_resp, "Empresarial")
         self.assertNotContains(chooser_resp, "CNPJ None")
-        self.assertContains(chooser_resp, "+ Criar conta empresarial")
+        self.assertContains(chooser_resp, "Criar conta empresarial")
 
     def test_migrate_personal_to_business_ui_preserves_records_and_blocks_non_admin(self) -> None:
         from accounts.services.signup import register_independent_account

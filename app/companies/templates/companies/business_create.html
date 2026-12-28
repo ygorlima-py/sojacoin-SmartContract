@@ -36,7 +36,7 @@
 
             <div class="grid gap-4 sm:grid-cols-2">
                 {% for field in form %}
-                    <div {% if field.name == "cnpj" %}class="sm:col-span-2"{% endif %}>
+                    <div>
                         <label for="{{ field.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">
                             {{ field.label }}{% if field.field.required %}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span>{% endif %}
                         </label>

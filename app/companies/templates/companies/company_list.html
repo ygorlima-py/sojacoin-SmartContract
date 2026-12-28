@@ -14,7 +14,8 @@
                     <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Contas disponíveis" %}</h2>
                 </div>
                 <a href="{% url 'companies:create' %}" class="inline-flex h-[34px] items-center gap-1.5 rounded-[8px] bg-[#1E6B3C] px-3.5 text-[12.5px] font-semibold text-white transition hover:bg-[#17552F]">
-                    {% translate "+ Criar conta empresarial" %}
+                    <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
+                    {% translate "Criar conta empresarial" %}
                 </a>
             </div>
             <div class="divide-y divide-[#E2E5DE]">
@@ -23,7 +24,13 @@
                        class="flex min-h-[68px] items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-[#F9FAF7] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1E6B3C] sm:px-6">
                         <span class="min-w-0">
                             <span class="flex items-center gap-2">
-                                <span class="truncate text-[13.5px] font-semibold text-[#17211A]">{{ membership.company.trade_name|default:membership.company.legal_name }}</span>
+                                <span class="truncate text-[13.5px] font-semibold text-[#17211A]">
+                                    {% if membership.company.workspace_type == "personal" %}
+                                        {{ request.user.profile.full_name|default:request.user.username }}
+                                    {% else %}
+                                        {{ membership.company.trade_name|default:membership.company.legal_name }}
+                                    {% endif %}
+                                </span>
                                 {% if membership.company.workspace_type == "personal" %}
                                     <span class="shrink-0 rounded-full border border-[#D7DDD4] bg-[#F3F5F2] px-2 py-0.5 text-[10px] font-medium text-[#465349]">{% translate "Pessoal" %}</span>
                                 {% else %}
@@ -32,6 +39,8 @@
                             </span>
                             {% if membership.company.cnpj %}
                                 <span class="mt-0.5 block font-mono text-[11px] text-[#8A948B]">CNPJ {{ membership.company.cnpj }}</span>
+                            {% elif membership.company.workspace_type == "personal" and request.user.email %}
+                                <span class="mt-0.5 block text-[11px] text-[#8A948B]">{{ request.user.email }}</span>
                             {% endif %}
                         </span>
                         <span class="flex shrink-0 items-center gap-3">
@@ -52,8 +61,9 @@
                 <i class="fa-solid fa-building text-[17px]"></i>
             </span>
             <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Nenhuma empresa vinculada" %}</h2>
-            <a href="{% url 'companies:create' %}" class="inline-flex h-[36px] items-center rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#17552F]">
-                {% translate "+ Criar conta empresarial" %}
+            <a href="{% url 'companies:create' %}" class="inline-flex h-[36px] items-center gap-1.5 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#17552F]">
+                <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
+                {% translate "Criar conta empresarial" %}
             </a>
         </section>
     {% endif %}

@@ -5,19 +5,24 @@
         <details class="rounded-[8px] border border-[#E2E5DE] bg-white open:bg-[#F9FAF7]">
             <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
                 <span class="min-w-0 flex-1">
-                    <span class="flex items-center gap-1.5">
-                        <span class="text-[9.5px] font-semibold tracking-[0.7px] text-[#8A948B]">{% translate "CONTA" %}</span>
+                    <span class="block text-[9.5px] font-semibold uppercase tracking-[0.7px] text-[#8A948B]">
                         {% if selected_company_membership %}
                             {% if selected_company_membership.company.workspace_type == "personal" %}
-                                <span class="inline-flex items-center rounded-[4px] border border-[#D7DDD4] bg-[#F3F5F2] px-1.5 py-0.5 text-[9px] font-semibold text-[#465349]">{% translate "Pessoal" %}</span>
+                                {% translate "CONTA PESSOAL" %}
                             {% else %}
-                                <span class="inline-flex items-center rounded-[4px] border border-[#BBD8C5] bg-[#E9F2EC] px-1.5 py-0.5 text-[9px] font-semibold text-[#1E6B3C]">{% translate "Empresarial" %}</span>
+                                {% translate "CONTA EMPRESARIAL" %}
                             {% endif %}
+                        {% else %}
+                            {% translate "CONTA" %}
                         {% endif %}
                     </span>
                     <span class="block truncate text-[12.5px] font-semibold text-[#17211A]">
                         {% if selected_company_membership %}
-                            {{ selected_company_membership.company.trade_name|default:selected_company_membership.company.legal_name }}
+                            {% if selected_company_membership.company.workspace_type == "personal" %}
+                                {{ request.user.profile.full_name|default:request.user.username }}
+                            {% else %}
+                                {{ selected_company_membership.company.trade_name|default:selected_company_membership.company.legal_name }}
+                            {% endif %}
                         {% else %}
                             {% translate "Selecione uma empresa" %}
                         {% endif %}
@@ -30,7 +35,13 @@
                     <a href="{% url 'companies:select' company_id=membership.company_id %}"
                        class="flex min-h-[38px] items-center justify-between gap-2 rounded-[6px] px-2 text-[12px] transition hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]"
                        {% if selected_company_membership.company_id == membership.company_id %}aria-current="true"{% endif %}>
-                        <span class="min-w-0 flex-1 truncate font-medium text-[#17211A]">{{ membership.company.trade_name|default:membership.company.legal_name }}</span>
+                        <span class="min-w-0 flex-1 truncate font-medium text-[#17211A]">
+                            {% if membership.company.workspace_type == "personal" %}
+                                {{ request.user.profile.full_name|default:request.user.username }}
+                            {% else %}
+                                {{ membership.company.trade_name|default:membership.company.legal_name }}
+                            {% endif %}
+                        </span>
                         <span class="flex shrink-0 items-center gap-1.5">
                             {% if membership.company.workspace_type == "personal" %}
                                 <span class="rounded-[4px] bg-[#F3F5F2] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#5C685E]">{% translate "Pessoal" %}</span>
@@ -47,7 +58,7 @@
                     <a href="{% url 'companies:create' %}"
                        class="flex min-h-[34px] items-center gap-2 rounded-[6px] px-2 text-[11.5px] font-semibold text-[#1E6B3C] transition hover:bg-white">
                         <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
-                        <span>{% translate "+ Criar conta empresarial" %}</span>
+                        <span>{% translate "Criar conta empresarial" %}</span>
                     </a>
                 </div>
             </div>
@@ -60,7 +71,8 @@
             </div>
             <a href="{% url 'companies:create' %}"
                class="flex min-h-[32px] items-center justify-center gap-1.5 rounded-[6px] border border-[#1E6B3C] bg-[#F9FAF7] px-2 text-[11px] font-semibold text-[#1E6B3C] transition hover:bg-[#E9F2EC]">
-                <span>{% translate "+ Criar conta empresarial" %}</span>
+                <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
+                <span>{% translate "Criar conta empresarial" %}</span>
             </a>
         </div>
     {% endif %}
