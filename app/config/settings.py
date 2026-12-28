@@ -47,6 +47,7 @@ PARTICIPANT_PUBLIC_BASE_URL = os.environ.get(
 
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
 OPENROUTER_OCR_MODEL = os.environ.get("OPENROUTER_OCR_MODEL", "").strip()
+OPENROUTER_CHAT_MODEL = os.environ.get("OPENROUTER_CHAT_MODEL", "").strip()
 
 
 # Quick-start development settings - unsuitable for production
@@ -92,6 +93,7 @@ INSTALLED_APPS = [
     'geomonitoring.apps.GeomonitoringConfig',
     'barter.apps.BarterConfig',
     'integrations.apps.IntegrationsConfig',
+    'agents.apps.AgentsConfig',
     'config.apps.DjangoCeleryBeatConfig',
 ]
 
@@ -304,3 +306,17 @@ OCR_TEMP_STORAGE_PREFIX = (
 )
 OCR_TASK_OWNER_TTL_SECONDS = int(os.environ.get("OCR_TASK_OWNER_TTL_SECONDS", "3600"))
 OCR_TEMP_MAX_AGE_HOURS = int(os.environ.get("OCR_TEMP_MAX_AGE_HOURS", "24"))
+
+# Conversational AI Agents runtime configuration
+AGENTS_CELERY_QUEUE = os.environ.get("AGENTS_CELERY_QUEUE", "ai").strip() or "ai"
+AGENTS_MAX_STEPS = int(os.environ.get("AGENTS_MAX_STEPS", "12"))
+AGENTS_TOOL_DEFAULT_LIMIT = int(os.environ.get("AGENTS_TOOL_DEFAULT_LIMIT", "10"))
+AGENTS_TOOL_MAX_LIMIT = int(os.environ.get("AGENTS_TOOL_MAX_LIMIT", "20"))
+AGENTS_SUMMARY_TRIGGER_TOKENS = int(
+    os.environ.get("AGENTS_SUMMARY_TRIGGER_TOKENS", "300000")
+)
+AGENTS_SUMMARY_TARGET_TOKENS = int(
+    os.environ.get("AGENTS_SUMMARY_TARGET_TOKENS", "25000")
+)
+AGENTS_STREAM_MAXLEN = int(os.environ.get("AGENTS_STREAM_MAXLEN", "1000"))
+AGENTS_STREAM_TTL_SECONDS = int(os.environ.get("AGENTS_STREAM_TTL_SECONDS", "1800"))
