@@ -3632,11 +3632,22 @@ class BusinessWorkspaceUiAndIsolationTests(TestCase):
         self.client.force_login(user)
 
         detail_url = reverse("companies:detail", kwargs={"company_id": personal_company.pk})
+        edit_url = reverse("companies:edit", kwargs={"company_id": personal_company.pk})
         migrate_url = reverse(
             "companies:migrate_to_business",
             kwargs={"company_id": personal_company.pk},
         )
-        self.assertContains(self.client.get(detail_url), "Migrar para Conta Empresarial")
+        detail_resp = self.client.get(detail_url)
+        self.assertContains(detail_resp, "Lucas Produtor")
+        self.assertContains(detail_resp, "lucas@example.com")
+        self.assertContains(detail_resp, "lucas_prod")
+        self.assertContains(detail_resp, reverse("accounts:profile"))
+        self.assertContains(detail_resp, "Editar perfil")
+        self.assertContains(detail_resp, "Migrar para Conta Empresarial")
+        self.assertNotContains(detail_resp, "Nome da conta")
+        self.assertNotContains(detail_resp, "Nome de exibição")
+        self.assertRedirects(self.client.get(edit_url), reverse("accounts:profile"))
+        self.assertRedirects(self.client.post(edit_url, {"legal_name": "X"}), reverse("accounts:profile"))
         self.assertContains(
             self.client.get(reverse("companies:unit_list", kwargs={"company_id": personal_company.pk})),
             "Migrar para Conta Empresarial",

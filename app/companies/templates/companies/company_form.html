@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load i18n %}
 
-{% block title %}{% if is_personal_workspace %}{% translate "Editar conta | SojaCoin" %}{% else %}{% translate "Editar empresa | SojaCoin" %}{% endif %}{% endblock %}
-{% block page_title %}{% if is_personal_workspace %}{% translate "Editar conta" %}{% else %}{% translate "Editar empresa" %}{% endif %}{% endblock %}
+{% block title %}{% translate "Editar empresa | SojaCoin" %}{% endblock %}
+{% block page_title %}{% translate "Editar empresa" %}{% endblock %}
 {% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
 
 {% block content %}
@@ -19,25 +19,13 @@
         <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
             <div class="flex min-w-0 items-center gap-3">
                 <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] border border-[#E2E5DE] bg-[#F9FAF7] text-[14px] text-[#1E6B3C]" aria-hidden="true">
-                    <i class="fa-solid {% if is_personal_workspace %}fa-user{% else %}fa-building{% endif %}"></i>
+                    <i class="fa-solid fa-building"></i>
                 </span>
                 <div>
-                    <h2 class="text-[15px] font-semibold text-[#17211A]">
-                        {% if is_personal_workspace %}{% translate "Dados da conta" %}{% else %}{% translate "Dados da empresa" %}{% endif %}
-                    </h2>
-                    <p class="mt-0.5 text-[12px] text-[#657268]">
-                        {% if is_personal_workspace %}{% translate "Atualize o nome exibido na sua conta" %}{% else %}{% translate "Atualize os dados cadastrais da empresa" %}{% endif %}
-                    </p>
+                    <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Dados da empresa" %}</h2>
+                    <p class="mt-0.5 text-[12px] text-[#657268]">{% translate "Atualize os dados cadastrais da empresa" %}</p>
                 </div>
             </div>
-
-            {% if is_personal_workspace %}
-                <a href="{% url 'companies:migrate_to_business' company_id=company.pk %}"
-                   class="inline-flex h-[36px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3.5 text-[12.5px] font-semibold text-white transition hover:bg-[#17552F]">
-                    <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
-                    {% translate "Migrar para Conta Empresarial" %}
-                </a>
-            {% endif %}
         </div>
 
         <form method="post" class="space-y-4 p-5 sm:p-6">

@@ -55,8 +55,12 @@
                         </div>
                         <div class="flex flex-col gap-[5px]">
                             <span class="text-[12px] font-semibold text-[#8A948B]">{% translate "Perfil de acesso" %}</span>
-                            <div class="flex h-[38px] items-center rounded-[7px] border border-[#E2E5DE] bg-[#F9FAF7] px-[11px] text-[13px] text-[#17211A]">{{ primary_role_label }}</div>
-                            <p class="text-[11px] text-[#8A948B]">{% translate "Alterado em Equipe e permissões" %}</p>
+                            <div class="flex h-[38px] items-center rounded-[7px] border border-[#E2E5DE] bg-[#F9FAF7] px-[11px] text-[13px] text-[#17211A]">
+                                {% if is_personal_workspace %}{% translate "Titular" %}{% else %}{{ primary_role_label }}{% endif %}
+                            </div>
+                            {% if not is_personal_workspace %}
+                                <p class="text-[11px] text-[#8A948B]">{% translate "Alterado em Equipe e permissões" %}</p>
+                            {% endif %}
                         </div>
                     </div>
                 </form>
@@ -87,7 +91,9 @@
                         <div class="flex h-[38px] items-center rounded-[7px] border border-[#E2E5DE] bg-[#F9FAF7] px-[11px] text-[13px] text-[#5C685E]">{{ request.user.username }}</div>
                     </div>
                     <div class="flex flex-col gap-[5px]">
-                        <span class="text-[12px] font-semibold text-[#5C685E]">{% translate "Empresa" %}</span>
+                        <span class="text-[12px] font-semibold text-[#5C685E]">
+                            {% if is_personal_workspace %}{% translate "Conta ativa" %}{% else %}{% translate "Empresa" %}{% endif %}
+                        </span>
                         <div class="flex min-h-[38px] items-center rounded-[7px] border border-[#E2E5DE] bg-[#F9FAF7] px-[11px] text-[13px] text-[#5C685E]">{{ company_name }}</div>
                     </div>
                 </div>

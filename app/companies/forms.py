@@ -93,23 +93,6 @@ class CompanyForm(forms.ModelForm):
         return company
 
 
-class PersonalWorkspaceForm(forms.ModelForm):
-    """Edit the single display name of a Personal Account without corporate fields."""
-
-    class Meta:
-        model = Company
-        fields = ("legal_name",)
-        labels = {
-            "legal_name": "Nome da conta",
-        }
-
-    def __init__(self, *args: Any, **kwargs: Any) -> None:
-        """Apply consistent compact styling."""
-        super().__init__(*args, **kwargs)
-        for field in self.fields.values():
-            field.widget.attrs["class"] = COMPANY_INPUT_CLASSES
-
-
 class BusinessWorkspaceForm(forms.Form):
     """Collect corporate identity data for creating or upgrading a Business Account."""
 

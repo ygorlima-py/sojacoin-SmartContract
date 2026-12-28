@@ -37,7 +37,6 @@ from .forms import (
     CompanyInvitationForm,
     MemberPermissionsForm,
     MembershipRoleForm,
-    PersonalWorkspaceForm,
     UnitAccessForm,
     UnitForm,
 )
@@ -186,38 +185,43 @@ class CompanyDetailView(CompanyAccessMixin, TemplateView):
 
 
 class CompanyUpdateView(CompanyAdministratorRequiredMixin, UpdateView):
-    """Allow an active company administrator to edit company identity data."""
+    """Allow an active company administrator to edit corporate identity data."""
 
     model = Company
     form_class = CompanyForm
     template_name = "companies/company_form.html"
     context_object_name = "company"
 
-    def get_form_class(self):
-        """Hide corporate CNPJ editing while the workspace is still a Personal Account."""
+    def dispatch(
+        self,
+        request: HttpRequest,
+        *args: Any,
+        **kwargs: Any,
+    ) -> HttpResponse:
+        """Redirect Personal Accounts to the user's profile; corporate accounts edit Company."""
+        return super().dispatch(request, *args, **kwargs)
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
         if self.company.workspace_type == Company.WorkspaceType.PERSONAL:
-            return PersonalWorkspaceForm
-        return CompanyForm
+            return redirect("accounts:profile")
+        return super().get(request, *args, **kwargs)
+
+    def post(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        if self.company.workspace_type == Company.WorkspaceType.PERSONAL:
+            return redirect("accounts:profile")
+        return super().post(request, *args, **kwargs)
 
     def get_object(self, queryset: QuerySet[Company] | None = None) -> Company:
         """Return the company loaded by the membership-scoped context."""
 
         return self.company
 
-    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
-        """Expose workspace type for contextual upgrade navigation."""
-        context = super().get_context_data(**kwargs)
-        context["is_personal_workspace"] = (
-            self.company.workspace_type == Company.WorkspaceType.PERSONAL
-        )
-        return context
-
     def get_success_url(self) -> str:
         """Return to the same company after a successful update."""
 
         return reverse("companies:detail", kwargs={"company_id": self.company.pk})
 
-    def form_valid(self, form: CompanyForm | PersonalWorkspaceForm) -> HttpResponse:
+    def form_valid(self, form: CompanyForm) -> HttpResponse:
         """Save the form and show a confirmation on the next page."""
 
         response = super().form_valid(form)

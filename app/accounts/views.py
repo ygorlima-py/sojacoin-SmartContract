@@ -21,6 +21,7 @@ from .forms import (
 )
 from .rules.account_access import ActiveAccountRequiredMixin
 from .services.signup import register_independent_account
+from companies.models import Company
 from companies.navigation import (
     get_active_company_memberships,
     get_company_landing_url,
@@ -120,6 +121,9 @@ class ProfileView(ActiveAccountRequiredMixin, View):
         return {
             "form": form,
             "active_membership": membership,
+            "is_personal_workspace": bool(
+                membership and membership.company.workspace_type == Company.WorkspaceType.PERSONAL
+            ),
             "company_name": company_name,
             "primary_role_label": role_label,
         }
