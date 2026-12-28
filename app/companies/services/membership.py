@@ -29,6 +29,11 @@ def add_company_membership(
         raise ValidationError(
             "Não é possível adicionar membros a uma empresa inativa."
         )
+    if company.workspace_type == Company.WorkspaceType.PERSONAL:
+        raise ValidationError(
+            "Contas pessoais permitem apenas o usuário titular. "
+            "Migre para Conta Empresarial para adicionar membros."
+        )
     if not is_active_account(user):
         raise ValidationError("A conta selecionada está inativa.")
 

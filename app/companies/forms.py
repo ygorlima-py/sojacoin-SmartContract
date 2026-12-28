@@ -550,6 +550,10 @@ class CompanyInvitationForm(_MemberPermissionFormMixin, forms.Form):
 
     def clean(self) -> dict[str, Any]:
         cleaned_data = super().clean()
+        if self.company.workspace_type == Company.WorkspaceType.PERSONAL:
+            raise forms.ValidationError(
+                _("Contas pessoais não permitem convites de equipe. Migre para Conta Empresarial para adicionar membros.")
+            )
         return self.clean_permission_fields(cleaned_data)
 
     def get_unit_ids(self) -> list[int]:

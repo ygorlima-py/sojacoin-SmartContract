@@ -278,6 +278,23 @@ class CompanyMembership(TimestampedModel):
             ),
         ]
 
+    def clean(self) -> None:
+        """Prevent secondary or non-owner memberships inside Personal Accounts."""
+        super().clean()
+        if (
+            self.company_id
+            and self.company.workspace_type == Company.WorkspaceType.PERSONAL
+            and self.user_id != self.company.personal_owner_id
+        ):
+            raise ValidationError(
+                {
+                    "user": (
+                        "Contas pessoais permitem apenas o usuário titular. "
+                        "Migre para Conta Empresarial para adicionar membros."
+                    )
+                }
+            )
+
     def __str__(self):
         return f"{self.user} — {self.company}"
 
@@ -525,8 +542,16 @@ class Unit(TimestampedModel):
         return f"U-{uuid4().hex[:12].upper()}"
 
     def clean(self) -> None:
-        """Normalize unit identifiers and validate the address coordinates."""
+        """Normalize unit identifiers, enforce corporate workspace, and validate coordinates."""
         super().clean()
+        if (
+            self.company_id
+            and self.company.workspace_type == Company.WorkspaceType.PERSONAL
+        ):
+            raise ValidationError(
+                "Contas pessoais não permitem cadastrar unidades ou armazéns. "
+                "Migre para Conta Empresarial para continuar."
+            )
         self.cnpj = normalize_cnpj(self.cnpj or "")
         self.code = self._resolved_internal_code()
         self.postal_code = "".join(
@@ -775,6 +800,14 @@ class CompanyInvitation(TimestampedModel):
         """Normalize the recipient and keep lifecycle timestamps consistent."""
 
         super().clean()
+        if (
+            self.company_id
+            and self.company.workspace_type == Company.WorkspaceType.PERSONAL
+        ):
+            raise ValidationError(
+                "Contas pessoais não permitem convites de equipe. "
+                "Migre para Conta Empresarial para adicionar membros."
+            )
         self.email = (self.email or "").strip().casefold()
         self.token_digest = (self.token_digest or "").strip().lower()
         if len(self.token_digest) != 64 or any(
@@ -944,6 +977,8 @@ class AccessChange(ImmutableHistoryModel):
         UNIT_ACCESS_UPDATED = "unit_access_updated", _("Unit access updated")
         # An on-chain wallet permission mask changed or was synchronized.
         WALLET_PERMISSION_UPDATED = "wallet_permission_updated", _("Wallet permission updated")
+        # A Personal Account workspace was upgraded to a Business Account.
+        WORKSPACE_MIGRATED = "workspace_migrated", _("Workspace migrated to business")
 
     # Company scope used to prevent cross-company audit records.
     company = models.ForeignKey(

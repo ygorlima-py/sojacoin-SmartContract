@@ -291,6 +291,11 @@ def save_unit_registration(unit: "Unit", data: Mapping[str, object]) -> "Unit":
     ``UnitRegistered`` event is confirmed, its handler fills ``chain_unit_id``.
     """
     is_new_unit = unit._state.adding
+    if unit.company_id and unit.company.workspace_type == unit.company.WorkspaceType.PERSONAL:
+        raise ValidationError(
+            "Contas pessoais não permitem cadastrar unidades ou armazéns. "
+            "Migre para Conta Empresarial para continuar."
+        )
     fallback_code = unit.code if not is_new_unit else ""
     normalized = normalize_unit_registration_data(data, fallback_code=fallback_code)
     new_registration_hash = calculate_unit_registration_hash(data, fallback_code=fallback_code)

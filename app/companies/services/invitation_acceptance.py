@@ -236,6 +236,8 @@ def _validate_invitation_authority(invitation: CompanyInvitation) -> None:
 
     if not invitation.company.active:
         raise ValidationError(_("A empresa deste convite está inativa."))
+    if invitation.company.workspace_type == Company.WorkspaceType.PERSONAL:
+        raise ValidationError(_("Contas pessoais não permitem convites de equipe."))
     if not is_active_account(invitation.invited_by):
         raise ValidationError(_("Este convite precisa ser renovado por um administrador."))
     if not MembershipRole.objects.filter(

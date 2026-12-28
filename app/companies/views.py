@@ -51,6 +51,7 @@ from .models import (
 from .rules.company_access import (
     CompanyAccessMixin,
     CompanyAdministratorRequiredMixin,
+    CorporateAdministratorRequiredMixin,
     has_administrator_role,
 )
 from .rules.permissions import (
@@ -206,9 +207,12 @@ class MemberListView(CompanyAccessMixin, ListView):
         return context
 
 
-class MemberCreateView(CompanyAdministratorRequiredMixin, FormView):
+class MemberCreateView(CorporateAdministratorRequiredMixin, FormView):
     """Create a company invitation and print its email through Django's backend."""
 
+    corporate_only_message = (
+        "Contas pessoais não permitem convidar membros. Migre para Conta Empresarial."
+    )
     form_class = CompanyInvitationForm
     template_name = "companies/member_form.html"
 
@@ -266,8 +270,12 @@ class MemberCreateView(CompanyAdministratorRequiredMixin, FormView):
         return HttpResponseRedirect(self.get_success_url())
 
 
-class CompanyInvitationResendView(CompanyAdministratorRequiredMixin, View):
+class CompanyInvitationResendView(CorporateAdministratorRequiredMixin, View):
     """Allow an administrator to send a new link for a pending invitation."""
+
+    corporate_only_message = (
+        "Contas pessoais não permitem reenviar convites de equipe."
+    )
 
     def post(self, request: HttpRequest, company_id: int, invitation_id: int) -> HttpResponse:
         """Resend a company-scoped invitation and return to the invite page."""
@@ -855,6 +863,7 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
         AccessChange.Action.ROLE_REVOKED: _("Função revogada"),
         AccessChange.Action.UNIT_ACCESS_UPDATED: _("Acesso à unidade alterado"),
         AccessChange.Action.WALLET_PERMISSION_UPDATED: _("Permissão de carteira alterada"),
+        AccessChange.Action.WORKSPACE_MIGRATED: _("Migração para Conta Empresarial"),
     }
     ROLE_LABELS = {
         MembershipRole.Role.ADMINISTRATOR: _("Administrator"),
@@ -1012,6 +1021,27 @@ class AccessHistoryListView(CompanyAdministratorRequiredMixin, ListView):
                 )
             )
 
+        elif change.action == AccessChange.Action.WORKSPACE_MIGRATED:
+            details.extend(
+                (
+                    {
+                        "label": _("Tipo de conta"),
+                        "before": _("Conta Pessoal"),
+                        "after": _("Conta Empresarial"),
+                    },
+                    {
+                        "label": _("Razão social"),
+                        "before": str(previous.get("legal_name", "")),
+                        "after": str(current.get("legal_name", "")),
+                    },
+                    {
+                        "label": _("CNPJ"),
+                        "before": str(previous.get("cnpj") or "—"),
+                        "after": str(current.get("cnpj") or "—"),
+                    },
+                )
+            )
+
         return {
             "change": change,
             "action_label": action_label,
@@ -1060,9 +1090,12 @@ class UnitDetailView(CompanyAccessMixin, DetailView):
         return context
 
 
-class UnitCreateView(CompanyAdministratorRequiredMixin, CreateView):
+class UnitCreateView(CorporateAdministratorRequiredMixin, CreateView):
     """Create and hash a unit locally for the validated active company."""
 
+    corporate_only_message = (
+        "Contas pessoais não permitem cadastrar unidades ou armazéns. Migre para Conta Empresarial."
+    )
     model = Unit
     form_class = UnitForm
     template_name = "companies/unit_form.html"

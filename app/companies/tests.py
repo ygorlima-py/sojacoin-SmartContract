@@ -23,6 +23,7 @@ from .admin import (
 )
 from .forms import (
     CompanyForm,
+    CompanyInvitationForm,
     CompanyMembershipForm,
     MembershipRoleForm,
     UnitAccessForm,
@@ -47,9 +48,16 @@ from .rules.role_access import (
     require_role_grant_access,
 )
 from .rules.unit_access import get_unit_for_membership
+from .services.invitations import create_and_send_company_invitation
+from .services.membership import add_company_membership
 from .services.unit_registration import (
     calculate_unit_registration_hash,
     save_unit_registration,
+)
+from .services.workspaces import (
+    create_business_workspace,
+    create_personal_workspace,
+    migrate_to_business_workspace,
 )
 
 
@@ -3060,4 +3068,348 @@ class WorkspaceModelAndConstraintsTests(TestCase):
                 granted_by=self.owner_a,
             ).full_clean()
         self.assertIn("granted_by", ctx_self.exception.message_dict)
+
+
+class WorkspaceServiceAndGuardrailsTests(TestCase):
+    """Verify workspace creation/upgrade services and Personal Account guardrails."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.founder = User.objects.create_user(
+            username="workspace-founder",
+            email="founder@example.com",
+            password="secure-password-123",
+        )
+        cls.second_user = User.objects.create_user(
+            username="workspace-second",
+            email="second@example.com",
+            password="secure-password-123",
+        )
+        cls.inactive_user = User.objects.create_user(
+            username="workspace-inactive",
+            email="inactive@example.com",
+            password="secure-password-123",
+            is_active=False,
+        )
+
+    def test_create_personal_workspace_provisions_founder_and_is_idempotent(self) -> None:
+        company, membership = create_personal_workspace(user=self.founder)
+
+        self.assertEqual(company.workspace_type, Company.WorkspaceType.PERSONAL)
+        self.assertEqual(company.personal_owner, self.founder)
+        self.assertIsNone(company.cnpj)
+        self.assertEqual(company.legal_name, "Conta Pessoal")
+        self.assertTrue(company.active)
+
+        self.assertEqual(
+            membership.visibility_scope,
+            CompanyMembership.VisibilityScope.ALL_UNITS,
+        )
+        self.assertTrue(membership.can_manage_producers)
+        self.assertTrue(membership.can_manage_orders)
+        self.assertTrue(membership.can_manage_cprs)
+        self.assertTrue(membership.can_manage_contracts)
+        self.assertTrue(membership.can_receive_grains)
+
+        admin_role = MembershipRole.objects.get(
+            membership=membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            active=True,
+        )
+        self.assertIsNone(admin_role.granted_by)
+        self.assertTrue(
+            AccessChange.objects.filter(
+                company=company,
+                membership=membership,
+                action=AccessChange.Action.MEMBERSHIP_GRANTED,
+            ).exists()
+        )
+        self.assertTrue(
+            AccessChange.objects.filter(
+                company=company,
+                membership=membership,
+                action=AccessChange.Action.ROLE_GRANTED,
+            ).exists()
+        )
+
+        # Idempotent guard: never creates a second Personal Account for the same user
+        company_again, membership_again = create_personal_workspace(user=self.founder)
+        self.assertEqual(company_again.pk, company.pk)
+        self.assertEqual(membership_again.pk, membership.pk)
+        self.assertEqual(Company.objects.filter(personal_owner=self.founder).count(), 1)
+
+        with self.assertRaises(ValidationError):
+            create_personal_workspace(user=self.inactive_user)
+
+    def test_create_business_workspace_validates_cnpj_and_provisions_founder(self) -> None:
+        business, membership = create_business_workspace(
+            user=self.founder,
+            legal_name="  Agro Horizonte Ltda  ",
+            trade_name=" Agro Horizonte ",
+            cnpj="11.222.333/0001-81",
+        )
+
+        self.assertEqual(business.workspace_type, Company.WorkspaceType.COMPANY)
+        self.assertIsNone(business.personal_owner)
+        self.assertEqual(business.legal_name, "Agro Horizonte Ltda")
+        self.assertEqual(business.trade_name, "Agro Horizonte")
+        self.assertEqual(business.cnpj, "11222333000181")
+        self.assertEqual(membership.user, self.founder)
+        self.assertTrue(
+            MembershipRole.objects.filter(
+                membership=membership,
+                role=MembershipRole.Role.ADMINISTRATOR,
+                active=True,
+                granted_by=None,
+            ).exists()
+        )
+
+        # Duplicate CNPJ rejected cleanly
+        with self.assertRaises(ValidationError) as ctx_dup:
+            create_business_workspace(
+                user=self.second_user,
+                legal_name="Duplicada Ltda",
+                cnpj="11.222.333/0001-81",
+            )
+        self.assertIn("cnpj", ctx_dup.exception.message_dict)
+
+        # Invalid CNPJ rejected cleanly
+        with self.assertRaises(ValidationError) as ctx_invalid:
+            create_business_workspace(
+                user=self.second_user,
+                legal_name="Invalida Ltda",
+                cnpj="11.222.333/0001-80",
+            )
+        self.assertIn("cnpj", ctx_invalid.exception.message_dict)
+
+    def test_personal_workspace_guardrails_block_invites_memberships_and_units(self) -> None:
+        personal, membership = create_personal_workspace(user=self.founder)
+
+        # Secondary / foreign memberships rejected at model Clean and service layers
+        with self.assertRaises(ValidationError) as ctx_model:
+            CompanyMembership(
+                company=personal,
+                user=self.second_user,
+            ).full_clean()
+        self.assertIn("user", ctx_model.exception.message_dict)
+
+        with self.assertRaises(ValidationError):
+            add_company_membership(
+                company=personal,
+                user=self.second_user,
+                actor=self.founder,
+            )
+
+        # Invitation service, model, form, and views reject Personal Accounts
+        with self.assertRaises(ValidationError):
+            create_and_send_company_invitation(
+                company=personal,
+                email="convidado@example.com",
+                actor=self.founder,
+                site_base_url="https://example.com/",
+                visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+                module_permissions={"can_manage_producers": True},
+            )
+
+        with self.assertRaises(ValidationError):
+            CompanyInvitation(
+                company=personal,
+                email="convidado@example.com",
+                invited_by=self.founder,
+                token_digest="a" * 64,
+                expires_at=timezone.now() + timedelta(days=7),
+            ).full_clean()
+
+        invite_form = CompanyInvitationForm(
+            {
+                "email": "convidado@example.com",
+                "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                "can_manage_producers": True,
+            },
+            company=personal,
+            actor=self.founder,
+        )
+        self.assertFalse(invite_form.is_valid())
+        self.assertEqual(CompanyInvitation.objects.filter(company=personal).count(), 0)
+
+        # Unit model, registration service, and views reject Personal Accounts
+        with self.assertRaises(ValidationError):
+            Unit(
+                company=personal,
+                name="Filial Pessoal",
+                cnpj="11222333000181",
+            ).full_clean()
+
+        with self.assertRaises(ValidationError):
+            save_unit_registration(
+                Unit(company=personal),
+                {
+                    "name": "Filial Pessoal",
+                    "cnpj": "11.222.333/0001-81",
+                    "state_registration": "123456",
+                    "postal_code": "76801-000",
+                    "state": "RO",
+                    "municipality": "Porto Velho",
+                    "street_address": "Rua das Flores",
+                    "address_number": "10",
+                },
+            )
+
+        self.client.force_login(self.founder)
+        member_new_url = reverse(
+            "companies:member_new", kwargs={"company_id": personal.pk}
+        )
+        self.assertEqual(self.client.get(member_new_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                member_new_url,
+                {
+                    "email": "convidado@example.com",
+                    "visibility_scope": CompanyMembership.VisibilityScope.ALL_UNITS,
+                },
+            ).status_code,
+            403,
+        )
+
+        unit_new_url = reverse(
+            "companies:unit_new", kwargs={"company_id": personal.pk}
+        )
+        self.assertEqual(self.client.get(unit_new_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                unit_new_url,
+                {"name": "Filial Bloqueada", "cnpj": "11.222.333/0001-81"},
+            ).status_code,
+            403,
+        )
+        self.assertEqual(Unit.objects.filter(company=personal).count(), 0)
+
+    def test_migrate_to_business_workspace_promotes_atomically_and_unlocks_features(self) -> None:
+        create_business_workspace(
+            user=self.second_user,
+            legal_name="Empresa Existente Ltda",
+            cnpj="11.444.777/0001-61",
+        )
+        personal, membership = create_personal_workspace(user=self.founder)
+        original_company_id = personal.pk
+
+        # Invalid or conflicting CNPJ fails and leaves Personal Account intact
+        with self.assertRaises(ValidationError) as ctx_dup:
+            migrate_to_business_workspace(
+                membership=membership,
+                legal_name="Conflitante Ltda",
+                cnpj="11.444.777/0001-61",
+            )
+        self.assertIn("cnpj", ctx_dup.exception.message_dict)
+        personal.refresh_from_db()
+        self.assertEqual(personal.workspace_type, Company.WorkspaceType.PERSONAL)
+        self.assertEqual(personal.personal_owner, self.founder)
+        self.assertIsNone(personal.cnpj)
+
+        # Successful atomic upgrade preserves PK and membership, clears personal_owner, unlocks invites & units
+        upgraded = migrate_to_business_workspace(
+            membership=membership,
+            legal_name="Soja Independência Agro Ltda",
+            trade_name="Soja Independência",
+            cnpj="11.222.333/0001-81",
+        )
+
+        self.assertEqual(upgraded.pk, original_company_id)
+        self.assertEqual(upgraded.workspace_type, Company.WorkspaceType.COMPANY)
+        self.assertIsNone(upgraded.personal_owner)
+        self.assertEqual(upgraded.legal_name, "Soja Independência Agro Ltda")
+        self.assertEqual(upgraded.trade_name, "Soja Independência")
+        self.assertEqual(upgraded.cnpj, "11222333000181")
+
+        migration_log = AccessChange.objects.get(
+            company=upgraded,
+            action=AccessChange.Action.WORKSPACE_MIGRATED,
+        )
+        self.assertEqual(migration_log.actor, self.founder)
+        self.assertEqual(migration_log.previous_value["workspace_type"], Company.WorkspaceType.PERSONAL)
+        self.assertEqual(migration_log.new_value["workspace_type"], Company.WorkspaceType.COMPANY)
+
+        # Now invites and unit creation succeed on the same Company ID
+        invitation = create_and_send_company_invitation(
+            company=upgraded,
+            email="equipe@example.com",
+            actor=self.founder,
+            site_base_url="https://example.com/",
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            module_permissions={"can_manage_producers": True},
+        )
+        self.assertEqual(invitation.company_id, original_company_id)
+
+        self.client.force_login(self.founder)
+        self.assertEqual(
+            self.client.get(
+                reverse("companies:member_new", kwargs={"company_id": upgraded.pk})
+            ).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(
+                reverse("companies:unit_new", kwargs={"company_id": upgraded.pk})
+            ).status_code,
+            200,
+        )
+        unit = save_unit_registration(
+            Unit(company=upgraded),
+            {
+                "name": "Matriz",
+                "cnpj": "11.222.333/0001-81",
+                "state_registration": "123456789",
+                "postal_code": "76801-000",
+                "state": "RO",
+                "municipality": "Porto Velho",
+                "street_address": "Rua das Flores",
+                "address_number": "10",
+            },
+        )
+        self.assertEqual(unit.company_id, original_company_id)
+
+        # Second migration attempt fails cleanly
+        with self.assertRaises(ValidationError):
+            migrate_to_business_workspace(
+                membership=membership,
+                legal_name="Outra Ltda",
+                cnpj="22.333.444/0001-12",
+            )
+
+        # Corporate non-founder self-grant guard remains enforced after upgrade
+        membership.refresh_from_db()
+        with self.assertRaises(PermissionDenied):
+            require_role_grant_access(self.founder, membership)
+
+    def test_migrate_to_business_workspace_requires_active_admin_and_owner_actor(self) -> None:
+        personal, membership = create_personal_workspace(user=self.founder)
+
+        # Mismatched actor gets PermissionDenied (403)
+        with self.assertRaises(PermissionDenied):
+            migrate_to_business_workspace(
+                membership=membership,
+                legal_name="Invasor Ltda",
+                cnpj="11.222.333/0001-81",
+                actor=self.second_user,
+            )
+
+        # Revoking admin role makes upgrade raise PermissionDenied (403)
+        admin_role = MembershipRole.objects.get(
+            membership=membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            active=True,
+        )
+        admin_role.active = False
+        admin_role.save()
+
+        with self.assertRaises(PermissionDenied):
+            migrate_to_business_workspace(
+                membership=membership,
+                legal_name="Sem Admin Ltda",
+                cnpj="11.222.333/0001-81",
+            )
+
+        personal.refresh_from_db()
+        self.assertEqual(personal.workspace_type, Company.WorkspaceType.PERSONAL)
+
 

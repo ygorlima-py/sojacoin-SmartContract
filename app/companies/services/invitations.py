@@ -70,6 +70,10 @@ def create_and_send_company_invitation(
     inviter_email = (getattr(actor, "email", "") or "").strip().casefold()
     if not company.active:
         raise ValidationError(_("Não é possível convidar pessoas para uma empresa inativa."))
+    if company.workspace_type == Company.WorkspaceType.PERSONAL:
+        raise ValidationError(
+            _("Contas pessoais não permitem convites de equipe. Migre para Conta Empresarial para convidar membros.")
+        )
 
     if not normalized_email:
         raise ValidationError(_("Informe o e-mail de quem será convidado."))
