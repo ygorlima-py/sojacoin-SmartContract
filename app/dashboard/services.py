@@ -407,12 +407,16 @@ def build_home_snapshot(
             icon="fa-solid fa-draw-polygon",
             url=_company_url("geomonitoring:erp_dashboard", company.pk),
         ),
-        HomeQuickLink(
-            label=gettext("Unidades"),
-            icon="fa-solid fa-warehouse",
-            url=_company_url("companies:unit_list", company.pk),
-        ),
     ]
+    is_personal = company.workspace_type == Company.WorkspaceType.PERSONAL
+    if not is_personal:
+        quick_links.append(
+            HomeQuickLink(
+                label=gettext("Unidades"),
+                icon="fa-solid fa-warehouse",
+                url=_company_url("companies:unit_list", company.pk),
+            )
+        )
     if can_receive:
         quick_links.insert(
             0,
@@ -432,6 +436,7 @@ def build_home_snapshot(
         can_receive=can_receive,
         can_manage_team=(
             company.active
+            and not is_personal
             and MembershipRole.Role.ADMINISTRATOR in active_roles
         ),
     )

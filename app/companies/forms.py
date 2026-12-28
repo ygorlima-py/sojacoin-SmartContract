@@ -93,6 +93,81 @@ class CompanyForm(forms.ModelForm):
         return company
 
 
+class PersonalWorkspaceForm(forms.ModelForm):
+    """Edit the single display name of a Personal Account without corporate fields."""
+
+    class Meta:
+        model = Company
+        fields = ("legal_name",)
+        labels = {
+            "legal_name": "Nome da conta",
+        }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """Apply consistent compact styling."""
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = COMPANY_INPUT_CLASSES
+
+
+class BusinessWorkspaceForm(forms.Form):
+    """Collect corporate identity data for creating or upgrading a Business Account."""
+
+    legal_name = forms.CharField(
+        label="Razão social",
+        max_length=200,
+    )
+    trade_name = forms.CharField(
+        label="Nome fantasia",
+        max_length=200,
+        required=False,
+    )
+    cnpj = forms.CharField(
+        label="CNPJ",
+        max_length=18,
+    )
+
+    def __init__(
+        self,
+        *args: Any,
+        exclude_company_id: int | None = None,
+        **kwargs: Any,
+    ) -> None:
+        """Store optional company PK exclusion and apply compact input styles."""
+        self.exclude_company_id = exclude_company_id
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs["class"] = COMPANY_INPUT_CLASSES
+        self.fields["legal_name"].widget.attrs["autocomplete"] = "organization"
+        self.fields["trade_name"].widget.attrs["autocomplete"] = "organization"
+        self.fields["cnpj"].widget.attrs["inputmode"] = "numeric"
+
+    def clean_legal_name(self) -> str:
+        """Strip extra whitespace from corporate legal name."""
+        legal_name = " ".join((self.cleaned_data.get("legal_name") or "").split())
+        if not legal_name:
+            raise forms.ValidationError("Informe a razão social da empresa.")
+        return legal_name
+
+    def clean_trade_name(self) -> str:
+        """Strip extra whitespace from optional trade name."""
+        return " ".join((self.cleaned_data.get("trade_name") or "").split())
+
+    def clean_cnpj(self) -> str:
+        """Normalize, validate checksum, and enforce corporate CNPJ uniqueness."""
+        normalized = normalize_cnpj(self.cleaned_data.get("cnpj") or "")
+        if len(normalized) != 14 or not is_valid_cnpj(normalized):
+            raise forms.ValidationError("Informe um CNPJ válido.")
+
+        existing = Company.objects.filter(cnpj=normalized)
+        if self.exclude_company_id is not None:
+            existing = existing.exclude(pk=self.exclude_company_id)
+        if existing.exists():
+            raise forms.ValidationError("Já existe uma empresa cadastrada com este CNPJ.")
+
+        return normalized
+
+
 class BrazilianStateChoiceField(forms.ChoiceField):
     """Normalize state abbreviations before checking the available choices."""
 

@@ -18,6 +18,7 @@ from accounts.rules.account_access import is_active_account
 
 from ..models import (
     AccessChange,
+    Company,
     CompanyInvitation,
     CompanyMembership,
     MembershipRole,

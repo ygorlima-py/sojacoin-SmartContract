@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% load i18n %}
+
+{% block title %}{% translate "Criar conta empresarial | SojaCoin" %}{% endblock %}
+{% block page_title %}{% translate "Criar conta empresarial" %}{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Nova empresa" %}</p>{% endblock %}
+
+{% block content %}
+<div class="mx-auto w-full max-w-4xl space-y-4">
+    <div>
+        <a href="{% url 'companies:list' %}"
+           class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
+            <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
+            {% translate "Voltar" %}
+        </a>
+    </div>
+
+    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+        <div class="flex items-center gap-3 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] border border-[#E2E5DE] bg-[#F9FAF7] text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                <i class="fa-solid fa-building"></i>
+            </span>
+            <div>
+                <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Dados da empresa" %}</h2>
+            </div>
+        </div>
+
+        <form method="post" class="space-y-4 p-5 sm:p-6">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="rounded-[8px] border border-[#F0C8C4] bg-[#FFF7F6] px-3 py-2 text-[12px] text-[#AE3026]">
+                    {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="grid gap-4 sm:grid-cols-2">
+                {% for field in form %}
+                    <div {% if field.name == "cnpj" %}class="sm:col-span-2"{% endif %}>
+                        <label for="{{ field.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">
+                            {{ field.label }}{% if field.field.required %}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span>{% endif %}
+                        </label>
+                        {{ field }}
+                        {% for error in field.errors %}
+                            <p class="mt-1 text-[11px] text-[#AE3026]">{{ error }}</p>
+                        {% endfor %}
+                    </div>
+                {% endfor %}
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 border-t border-[#E2E5DE] pt-4">
+                <a href="{% url 'companies:list' %}" class="inline-flex h-[38px] items-center rounded-[8px] border border-[#D7DDD4] bg-white px-4 text-[13px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+                    {% translate "Cancelar" %}
+                </a>
+                <button type="submit" class="inline-flex h-[38px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#17552F]">
+                    <i class="fa-solid fa-check text-[12px]" aria-hidden="true"></i>
+                    {% translate "Criar conta empresarial" %}
+                </button>
+            </div>
+        </form>
+    </section>
+</div>
+{% endblock %}

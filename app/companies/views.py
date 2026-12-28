@@ -31,11 +31,13 @@ from django.views.generic import (
 from accounts.rules.account_access import ActiveAccountRequiredMixin, is_active_account
 
 from .forms import (
+    BusinessWorkspaceForm,
     CompanyForm,
     CompanyInvitationAcceptanceForm,
     CompanyInvitationForm,
     MemberPermissionsForm,
     MembershipRoleForm,
+    PersonalWorkspaceForm,
     UnitAccessForm,
     UnitForm,
 )
@@ -79,6 +81,23 @@ from .services.invitation_acceptance import (
     get_company_invitation,
 )
 from .services.unit_registration import save_unit_registration
+from .services.workspaces import (
+    create_business_workspace,
+    migrate_to_business_workspace,
+)
+
+
+def _attach_validation_errors(form: Any, error: ValidationError) -> None:
+    """Attach Django ValidationError field or non-field messages onto a form."""
+    message_dict = getattr(error, "message_dict", None)
+    if message_dict:
+        for field_name, error_messages in message_dict.items():
+            target = field_name if field_name in form.fields else None
+            for message in error_messages:
+                form.add_error(target, message)
+        return
+    for message in error.messages:
+        form.add_error(None, message)
 
 
 class CompanyListView(ActiveAccountRequiredMixin, TemplateView):
@@ -114,6 +133,30 @@ class CompanyListView(ActiveAccountRequiredMixin, TemplateView):
         return context
 
 
+class CompanyCreateView(ActiveAccountRequiredMixin, FormView):
+    """Create a new Business Account workspace while keeping any Personal Account intact."""
+
+    form_class = BusinessWorkspaceForm
+    template_name = "companies/business_create.html"
+
+    def form_valid(self, form: BusinessWorkspaceForm) -> HttpResponse:
+        """Provision the corporate workspace and switch the user directly into it."""
+        try:
+            _company, membership = create_business_workspace(
+                user=self.request.user,
+                legal_name=form.cleaned_data["legal_name"],
+                trade_name=form.cleaned_data["trade_name"],
+                cnpj=form.cleaned_data["cnpj"],
+            )
+        except ValidationError as error:
+            _attach_validation_errors(form, error)
+            return self.form_invalid(form)
+
+        remember_company_selection(self.request, membership)
+        messages.success(self.request, _("Conta empresarial criada com sucesso."))
+        return redirect(get_company_landing_url(membership))
+
+
 class CompanySelectView(ActiveAccountRequiredMixin, View):
     """Validate a company choice and send the member to its dashboard."""
 
@@ -136,6 +179,9 @@ class CompanyDetailView(CompanyAccessMixin, TemplateView):
 
         context = super().get_context_data(**kwargs)
         context["can_edit"] = has_administrator_role(self.membership)
+        context["is_personal_workspace"] = (
+            self.company.workspace_type == Company.WorkspaceType.PERSONAL
+        )
         return context
 
 
@@ -147,22 +193,93 @@ class CompanyUpdateView(CompanyAdministratorRequiredMixin, UpdateView):
     template_name = "companies/company_form.html"
     context_object_name = "company"
 
+    def get_form_class(self):
+        """Hide corporate CNPJ editing while the workspace is still a Personal Account."""
+        if self.company.workspace_type == Company.WorkspaceType.PERSONAL:
+            return PersonalWorkspaceForm
+        return CompanyForm
+
     def get_object(self, queryset: QuerySet[Company] | None = None) -> Company:
         """Return the company loaded by the membership-scoped context."""
 
         return self.company
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        """Expose workspace type for contextual upgrade navigation."""
+        context = super().get_context_data(**kwargs)
+        context["is_personal_workspace"] = (
+            self.company.workspace_type == Company.WorkspaceType.PERSONAL
+        )
+        return context
 
     def get_success_url(self) -> str:
         """Return to the same company after a successful update."""
 
         return reverse("companies:detail", kwargs={"company_id": self.company.pk})
 
-    def form_valid(self, form: CompanyForm) -> HttpResponse:
+    def form_valid(self, form: CompanyForm | PersonalWorkspaceForm) -> HttpResponse:
         """Save the form and show a confirmation on the next page."""
 
         response = super().form_valid(form)
         messages.success(self.request, "Dados da empresa atualizados com sucesso.")
         return response
+
+
+class CompanyMigrateToBusinessView(CompanyAdministratorRequiredMixin, FormView):
+    """Promote an existing Personal Account to a Business Account while preserving all data."""
+
+    form_class = BusinessWorkspaceForm
+    template_name = "companies/migrate_to_business.html"
+
+    def dispatch(
+        self,
+        request: HttpRequest,
+        *args: Any,
+        **kwargs: Any,
+    ) -> HttpResponse:
+        """Validate administrator access via mixin and bounce already-corporate accounts."""
+        response = super().dispatch(request, *args, **kwargs)
+        return response
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """Redirect away if this workspace is already a Business Account."""
+        if self.company.workspace_type != Company.WorkspaceType.PERSONAL:
+            return redirect("companies:detail", company_id=self.company.pk)
+        return super().get(request, *args, **kwargs)
+
+    def get_form_kwargs(self) -> dict[str, Any]:
+        """Allow corporate CNPJ uniqueness checks to ignore the migrating row."""
+        kwargs = super().get_form_kwargs()
+        kwargs["exclude_company_id"] = self.company.pk
+        return kwargs
+
+    def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
+        """Provide the validated workspace to the migration template."""
+        context = super().get_context_data(**kwargs)
+        context.update(
+            {
+                "company": self.company,
+                "membership": self.membership,
+            }
+        )
+        return context
+
+    def form_valid(self, form: BusinessWorkspaceForm) -> HttpResponse:
+        """Execute atomic promotion and redirect to the upgraded Business Account."""
+        try:
+            migrate_to_business_workspace(
+                membership=self.membership,
+                legal_name=form.cleaned_data["legal_name"],
+                trade_name=form.cleaned_data["trade_name"],
+                cnpj=form.cleaned_data["cnpj"],
+                actor=self.request.user,
+            )
+        except ValidationError as error:
+            _attach_validation_errors(form, error)
+            return self.form_invalid(form)
+
+        messages.success(self.request, _("Conta migrada para Conta Empresarial."))
+        return redirect("companies:detail", company_id=self.company.pk)
 
 
 class MemberListView(CompanyAccessMixin, ListView):

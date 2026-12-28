@@ -558,3 +558,29 @@ The `companies` test suite covers the local company and unit onboarding flow:
    tests for this new flow remain to be added.
 
 See [the MVP plan](../planejamento.md) for the complete workflow and the responsibilities of the other apps.
+
+## Personal & Business Workspaces — implemented
+
+`Company` supports two workspace modes via `Company.WorkspaceType` without duplicating
+multi-tenant business logic across domain apps:
+
+- **`PERSONAL` (`Conta Pessoal`):** single-owner workspace bound via
+  `Company.personal_owner` (`OneToOneField`, `PROTECT`), keeping `cnpj=None`.
+  Blocks team invitations, secondary `CompanyMembership` rows, and `Unit` creation
+  at the model, form, service, and view (`403`) layers.
+- **`COMPANY` (`Conta Empresarial`):** multi-user corporate workspace requiring a
+  globally unique, normalized 14-character `cnpj` (`uniq_company_non_empty_cnpj`)
+  with `personal_owner=None`, unlocking team invitations and branch/warehouse units.
+- **Founder bootstrap invariant:** `MembershipRole.granted_by` allows `null=True`
+  strictly for initial founder `ADMINISTRATOR` grants (enforced by
+  `membership_role_null_grantor_admin_only`); all non-founder grants continue
+  requiring a distinct grantor.
+- **Services (`companies/services/workspaces.py`):** `create_personal_workspace`
+  (atomic and idempotent), `create_business_workspace` (`/companies/new/`), and
+  `migrate_to_business_workspace` (`/companies/<company_id>/migrate/`, using
+  `select_for_update()` to promote `personal -> company` while preserving all
+  linked producers, farms, plots, orders, CPRs, and contracts and recording
+  `AccessChange.Action.WORKSPACE_MIGRATED`).
+- **Workspace Switcher UI:** sidebar switcher and `/companies/` display `Pessoal`
+  vs `Empresarial` badges and `+ Criar conta empresarial`; Personal Account
+  settings expose `Migrar para Conta Empresarial` while hiding team/unit CTAs.

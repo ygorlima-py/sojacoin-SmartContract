@@ -3413,3 +3413,398 @@ class WorkspaceServiceAndGuardrailsTests(TestCase):
         self.assertEqual(personal.workspace_type, Company.WorkspaceType.PERSONAL)
 
 
+class BusinessWorkspaceUiAndIsolationTests(TestCase):
+    """Verify UI create/upgrade flows, switcher badges, nav visibility, and 3-workspace isolation."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.external_admin = User.objects.create_user(
+            username="external-admin",
+            email="ext-admin@example.com",
+            password="Str0ng-External-Pass!1",
+        )
+        cls.external_company, _ = create_business_workspace(
+            user=cls.external_admin,
+            legal_name="Cooperativa Externa S.A.",
+            trade_name="Cooperativa Externa",
+            cnpj="27.865.757/0001-02",
+        )
+
+    def _create_workspace_records(self, *, company: Company, actor: User, tag: str) -> dict[str, object]:
+        from decimal import Decimal
+        from django.contrib.gis.geos import MultiPolygon, Polygon
+
+        from barter.models import (
+            BarterOrder,
+            CPR,
+            Currency,
+            TradingCompany,
+            TradingContract,
+            TradingWarehouse,
+        )
+        from geomonitoring.models import FarmProperty, FieldPlot
+        from participants.models import Participant
+
+        producer = Participant.objects.create(
+            company=company,
+            created_by=actor,
+            name=f"Produtor {tag}",
+            document="52998224725",
+            person_type=Participant.PersonType.INDIVIDUAL,
+        )
+        farm = FarmProperty.objects.create(
+            company=company,
+            participant=producer,
+            created_by=actor,
+            name=f"Fazenda {tag}",
+            municipality="Sorriso",
+            state_uf="MT",
+        )
+        plot = FieldPlot.objects.create(
+            farm_property=farm,
+            created_by=actor,
+            name=f"Talhao {tag}",
+            geom=MultiPolygon(
+                Polygon(
+                    (
+                        (-55.50, -11.80),
+                        (-55.49, -11.80),
+                        (-55.49, -11.81),
+                        (-55.50, -11.81),
+                        (-55.50, -11.80),
+                    )
+                )
+            ),
+        )
+        order = BarterOrder.objects.create(
+            company=company,
+            created_by=actor,
+            participant=producer,
+            order_number=f"PED-{tag}",
+            crop_year="2026/2027",
+            delivery_mode=BarterOrder.DeliveryMode.EXTERNAL_TRADING,
+            currency=Currency.BRL,
+            locked_price_per_bag=Decimal("120.00"),
+            locked_kg=6000,
+            package_value=Decimal("12000.00"),
+            due_date=timezone.localdate() + timedelta(days=90),
+        )
+        cpr = CPR.objects.create(
+            company=company,
+            created_by=actor,
+            participant=producer,
+            issuer_name=producer.name,
+            issuer_document="52998224725",
+            cpr_number=f"CPR-{tag}",
+            modality=CPR.Modality.PHYSICAL,
+            commodity="Soja",
+            crop_year="2026/2027",
+            initial_kg=6000,
+            currency=Currency.BRL,
+            issue_date=timezone.localdate(),
+            due_date=timezone.localdate() + timedelta(days=90),
+        )
+        trading = TradingCompany.objects.create(
+            company=company,
+            created_by=actor,
+            name=f"Trading {tag}",
+            cnpj="11222333000181",
+        )
+        warehouse = TradingWarehouse.objects.create(
+            company=company,
+            created_by=actor,
+            trading_company=trading,
+            name=f"Armazem {tag}",
+            city="Sorriso",
+            state="MT",
+            branch_cnpj="11222333000181",
+            state_registration="123456789",
+            address="BR-163",
+        )
+        contract = TradingContract.objects.create(
+            company=company,
+            created_by=actor,
+            participant=producer,
+            trading_company=trading,
+            warehouse=warehouse,
+            trading_name=trading.name,
+            trading_cnpj=trading.cnpj,
+            contract_number=f"CTR-{tag}",
+            delivery_location=warehouse.display_location,
+            crop_year="2026/2027",
+            total_contract_kg=6000,
+            assigned_to_revenda_kg=6000,
+            freight_mode=TradingContract.FreightMode.CIF,
+            currency=Currency.BRL,
+            pricing_type=TradingContract.PricingType.FIXED,
+            price_per_bag=Decimal("130.00"),
+            assignment_type=TradingContract.AssignmentType.IRREVOCABLE_PAYMENT_ORDER,
+        )
+        return {
+            "producer": producer,
+            "farm": farm,
+            "plot": plot,
+            "order": order,
+            "cpr": cpr,
+            "contract": contract,
+        }
+
+    def test_create_business_account_from_ui_preserves_personal_account_and_badges(self) -> None:
+        from accounts.services.signup import register_independent_account
+
+        user, personal_company, _ = register_independent_account(
+            full_name="Marina Consultora",
+            email="marina@example.com",
+            username="marina_agro",
+            password="Str0ng-Marina-Pass!9",
+        )
+        self.client.force_login(user)
+
+        dash_personal = self.client.get(
+            reverse("dashboard:home", kwargs={"company_id": personal_company.pk})
+        )
+        self.assertEqual(dash_personal.status_code, 200)
+        self.assertContains(dash_personal, "Pessoal")
+        self.assertContains(dash_personal, "+ Criar conta empresarial")
+        self.assertNotContains(dash_personal, reverse("companies:unit_list", kwargs={"company_id": personal_company.pk}))
+        self.assertNotContains(dash_personal, reverse("companies:member_list", kwargs={"company_id": personal_company.pk}))
+
+        # Create a separate Business Account via UI (+ Criar conta empresarial)
+        create_url = reverse("companies:create")
+        self.assertEqual(self.client.get(create_url).status_code, 200)
+
+        post_resp = self.client.post(
+            create_url,
+            {
+                "legal_name": "Marina Consultoria Agro Ltda",
+                "trade_name": "Marina Agro",
+                "cnpj": "11.222.333/0001-81",
+            },
+        )
+        business_company = Company.objects.get(cnpj="11222333000181")
+        self.assertRedirects(
+            post_resp,
+            reverse("dashboard:home", kwargs={"company_id": business_company.pk}),
+        )
+
+        # Personal Account stays intact alongside the Business Account
+        personal_company.refresh_from_db()
+        self.assertEqual(personal_company.workspace_type, Company.WorkspaceType.PERSONAL)
+        self.assertEqual(personal_company.personal_owner, user)
+        self.assertIsNone(personal_company.cnpj)
+
+        # Business dashboard shows Empresarial badge and team/unit navigation
+        dash_business = self.client.get(
+            reverse("dashboard:home", kwargs={"company_id": business_company.pk})
+        )
+        self.assertContains(dash_business, "Empresarial")
+        self.assertContains(dash_business, reverse("companies:unit_list", kwargs={"company_id": business_company.pk}))
+        self.assertContains(dash_business, reverse("companies:member_list", kwargs={"company_id": business_company.pk}))
+
+        # Switching context updates session cleanly, and company chooser shows badges without 'CNPJ None'
+        self.client.get(reverse("companies:select", kwargs={"company_id": personal_company.pk}))
+        self.assertEqual(self.client.session["active_company_id"], personal_company.pk)
+
+        session = self.client.session
+        session.pop("active_company_id", None)
+        session.save()
+        chooser_resp = self.client.get(reverse("companies:list"))
+        self.assertEqual(chooser_resp.status_code, 200)
+        self.assertContains(chooser_resp, "Pessoal")
+        self.assertContains(chooser_resp, "Empresarial")
+        self.assertNotContains(chooser_resp, "CNPJ None")
+        self.assertContains(chooser_resp, "+ Criar conta empresarial")
+
+    def test_migrate_personal_to_business_ui_preserves_records_and_blocks_non_admin(self) -> None:
+        from accounts.services.signup import register_independent_account
+
+        user, personal_company, membership = register_independent_account(
+            full_name="Lucas Produtor",
+            email="lucas@example.com",
+            username="lucas_prod",
+            password="Str0ng-Lucas-Pass!9",
+        )
+        records = self._create_workspace_records(
+            company=personal_company,
+            actor=user,
+            tag="MIG-01",
+        )
+        self.client.force_login(user)
+
+        detail_url = reverse("companies:detail", kwargs={"company_id": personal_company.pk})
+        migrate_url = reverse(
+            "companies:migrate_to_business",
+            kwargs={"company_id": personal_company.pk},
+        )
+        self.assertContains(self.client.get(detail_url), "Migrar para Conta Empresarial")
+        self.assertContains(
+            self.client.get(reverse("companies:unit_list", kwargs={"company_id": personal_company.pk})),
+            "Migrar para Conta Empresarial",
+        )
+        self.assertContains(
+            self.client.get(reverse("companies:member_list", kwargs={"company_id": personal_company.pk})),
+            "Migrar para Conta Empresarial",
+        )
+
+        # Reject conflicting corporate CNPJ cleanly without partial upgrade
+        conflict_resp = self.client.post(
+            migrate_url,
+            {
+                "legal_name": "Conflito Ltda",
+                "trade_name": "Conflito",
+                "cnpj": "27.865.757/0001-02",
+            },
+        )
+        self.assertEqual(conflict_resp.status_code, 200)
+        self.assertIn("cnpj", conflict_resp.context["form"].errors)
+        personal_company.refresh_from_db()
+        self.assertEqual(personal_company.workspace_type, Company.WorkspaceType.PERSONAL)
+
+        # Valid upgrade promotes workspace, preserves all records, and unlocks invites/units
+        ok_resp = self.client.post(
+            migrate_url,
+            {
+                "legal_name": "Fazendas Lucas S.A.",
+                "trade_name": "Fazendas Lucas",
+                "cnpj": "11.444.777/0001-61",
+            },
+        )
+        self.assertRedirects(ok_resp, detail_url)
+
+        personal_company.refresh_from_db()
+        self.assertEqual(personal_company.workspace_type, Company.WorkspaceType.COMPANY)
+        self.assertIsNone(personal_company.personal_owner)
+        self.assertEqual(personal_company.cnpj, "11444777000161")
+
+        # All previously created records remain linked to the promoted workspace
+        for obj in records.values():
+            obj.refresh_from_db()
+        self.assertEqual(records["producer"].company_id, personal_company.pk)
+        self.assertEqual(records["farm"].company_id, personal_company.pk)
+        self.assertEqual(records["order"].company_id, personal_company.pk)
+        self.assertEqual(records["cpr"].company_id, personal_company.pk)
+        self.assertEqual(records["contract"].company_id, personal_company.pk)
+
+        # Team invites & units are now unlocked
+        self.assertEqual(
+            self.client.get(reverse("companies:member_new", kwargs={"company_id": personal_company.pk})).status_code,
+            200,
+        )
+        self.assertEqual(
+            self.client.get(reverse("companies:unit_new", kwargs={"company_id": personal_company.pk})).status_code,
+            200,
+        )
+
+        # Non-admin user gets 403 on migrate endpoint
+        other_user, other_personal, other_membership = register_independent_account(
+            full_name="Outro Usuario",
+            email="outro@example.com",
+            username="outro_user",
+            password="Str0ng-Outro-Pass!9",
+        )
+        MembershipRole.objects.filter(
+            membership=other_membership,
+            role=MembershipRole.Role.ADMINISTRATOR,
+            active=True,
+        ).update(active=False)
+        self.client.force_login(other_user)
+        other_migrate_url = reverse(
+            "companies:migrate_to_business",
+            kwargs={"company_id": other_personal.pk},
+        )
+        self.assertEqual(self.client.get(other_migrate_url).status_code, 403)
+        self.assertEqual(
+            self.client.post(
+                other_migrate_url,
+                {"legal_name": "Sem Admin", "cnpj": "11.222.333/0001-81"},
+            ).status_code,
+            403,
+        )
+
+    def test_three_workspace_isolation_personal_owned_business_and_invited_external(self) -> None:
+        from accounts.services.signup import register_independent_account
+
+        # 1) User registers independently -> receives Personal Account
+        user, personal_company, _ = register_independent_account(
+            full_name="Helena Trader",
+            email="helena@example.com",
+            username="helena_trader",
+            password="Str0ng-Helena-Pass!9",
+        )
+
+        # 2) External admin invites Helena to external_company and she accepts via invitation flow
+        mail.outbox.clear()
+        create_and_send_company_invitation(
+            company=self.external_company,
+            email="helena@example.com",
+            actor=self.external_admin,
+            site_base_url="https://example.com/",
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            module_permissions={
+                "can_manage_producers": True,
+                "can_manage_orders": True,
+                "can_manage_cprs": True,
+                "can_manage_contracts": True,
+            },
+        )
+        invite_link = next(
+            line.split(": ", 1)[1]
+            for line in mail.outbox[0].body.splitlines()
+            if "/companies/invitations/" in line
+        )
+        invite_token = invite_link.rstrip("/").rsplit("/", 1)[-1]
+
+        self.client.force_login(user)
+        accept_resp = self.client.post(
+            reverse("companies:invitation_accept", kwargs={"token": invite_token})
+        )
+        self.assertRedirects(
+            accept_resp,
+            reverse("dashboard:home", kwargs={"company_id": self.external_company.pk}),
+        )
+
+        # 3) Helena also creates her own Business Account via UI
+        self.client.post(
+            reverse("companies:create"),
+            {
+                "legal_name": "Helena Mesa Agro Ltda",
+                "trade_name": "Helena Agro",
+                "cnpj": "11.222.333/0001-81",
+            },
+        )
+        owned_business = Company.objects.get(cnpj="11222333000181")
+
+        # Seed distinct records inside each of the 3 workspaces
+        self._create_workspace_records(company=personal_company, actor=user, tag="PERS")
+        self._create_workspace_records(company=owned_business, actor=user, tag="OWN")
+        self._create_workspace_records(
+            company=self.external_company,
+            actor=self.external_admin,
+            tag="EXT",
+        )
+
+        workspaces = (
+            (personal_company, "PERS", ("OWN", "EXT")),
+            (owned_business, "OWN", ("PERS", "EXT")),
+            (self.external_company, "EXT", ("PERS", "OWN")),
+        )
+        for company, own_tag, forbidden_tags in workspaces:
+            self.client.get(reverse("companies:select", kwargs={"company_id": company.pk}))
+            for url_name in (
+                "participants:list",
+                "geomonitoring:erp_dashboard",
+                "barter:orders_list",
+                "barter:cprs_list",
+                "barter:contracts_list",
+            ):
+                resp = self.client.get(
+                    reverse(url_name, kwargs={"company_id": company.pk})
+                )
+                self.assertEqual(resp.status_code, 200)
+                html = resp.content.decode()
+                self.assertIn(own_tag, html)
+                for forbidden in forbidden_tags:
+                    self.assertNotIn(forbidden, html)
+
+
+

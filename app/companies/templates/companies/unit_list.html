@@ -12,7 +12,7 @@
             <i class="fa-solid fa-warehouse text-[14px] text-[#17211A]" aria-hidden="true"></i>
             {% translate "Unidades cadastradas" %}
         </h2>
-        {% if units and can_manage_units %}
+        {% if units and can_manage_units and not is_personal_workspace %}
             <a href="{% url 'companies:unit_new' company_id=company.pk %}" class="inline-flex h-[30px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-2.5 text-[11px] font-semibold text-white transition hover:bg-[#185A32]">
                 <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
                 {% translate "Nova unidade" %}
@@ -79,7 +79,11 @@
     {% else %}
         <div class="flex flex-col items-center gap-3 px-4 py-8 text-center">
             <p class="text-[13px] text-[#5C685E]">{% translate "Nenhuma unidade cadastrada." %}</p>
-            {% if can_manage_units %}
+            {% if can_manage_units and is_personal_workspace %}
+                <a href="{% url 'companies:migrate_to_business' company_id=company.pk %}" class="inline-flex h-[34px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
+                    {% translate "Migrar para Conta Empresarial" %}
+                </a>
+            {% elif can_manage_units %}
                 <a href="{% url 'companies:unit_new' company_id=company.pk %}" class="inline-flex h-[34px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
                     <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
                     {% translate "Nova unidade" %}

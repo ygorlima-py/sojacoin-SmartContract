@@ -1,40 +1,111 @@
 {% extends "base.html" %}
 {% load i18n %}
 
-{% block title %}{{ company.trade_name|default:company.legal_name }} {% translate "| SojaCoin" %}{% endblock %}
-{% block page_title %}{{ company.trade_name|default:company.legal_name }}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Contexto selecionado" %}</p>{% endblock %}
-{% block header_actions %}
-    {% if can_edit %}
-        <a href="{% url 'companies:edit' company_id=company.pk %}" class="inline-flex h-[32px] items-center gap-2 rounded-[8px] border border-[#CCD3C9] bg-white px-3 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
-            <i class="fa-solid fa-pen-to-square text-[12px] text-[#5C685E]" aria-hidden="true"></i>
-            {% translate "Editar empresa" %}
-        </a>
-    {% endif %}
-{% endblock %}
+{% block title %}{% if is_personal_workspace %}{% translate "Minha conta" %}{% else %}{{ company.trade_name|default:company.legal_name }}{% endif %} {% translate "| SojaCoin" %}{% endblock %}
+{% block page_title %}{% if is_personal_workspace %}{% translate "Minha conta" %}{% else %}{{ company.trade_name|default:company.legal_name }}{% endif %}{% endblock %}
+{% block page_subtitle %}{% if not is_personal_workspace %}<p class="text-[11.5px] text-[#8A948B]">{{ company.legal_name }}</p>{% endif %}{% endblock %}
 
 {% block content %}
-<section class="max-w-3xl overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-    <div class="border-b border-[#E2E5DE] px-4 py-3">
-        <h2 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Dados da empresa" %}</h2>
-    </div>
-    <dl class="grid gap-4 p-4 text-[13px] sm:grid-cols-2">
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Razão social" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{{ company.legal_name }}</dd>
+<div class="mx-auto w-full max-w-4xl space-y-5">
+    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E5DE] px-5 py-5 sm:px-6">
+            <div class="flex min-w-0 items-center gap-3.5">
+                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-[#E2E5DE] bg-[#F9FAF7] text-[15px] text-[#1E6B3C]" aria-hidden="true">
+                    <i class="fa-solid {% if is_personal_workspace %}fa-user{% else %}fa-building{% endif %}"></i>
+                </span>
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="truncate text-[16px] font-semibold text-[#17211A]">
+                            {% if is_personal_workspace %}
+                                {{ request.user.profile.full_name|default:request.user.username }}
+                            {% else %}
+                                {{ company.trade_name|default:company.legal_name }}
+                            {% endif %}
+                        </h2>
+                        {% if is_personal_workspace %}
+                            <span class="inline-flex items-center rounded-full border border-[#D7DDD4] bg-[#F3F5F2] px-2.5 py-0.5 text-[11px] font-medium text-[#465349]">{% translate "Pessoal" %}</span>
+                        {% else %}
+                            <span class="inline-flex items-center rounded-full border border-[#BBD8C5] bg-[#E9F2EC] px-2.5 py-0.5 text-[11px] font-medium text-[#1E6B3C]">{% translate "Empresarial" %}</span>
+                        {% endif %}
+                        <span class="inline-flex items-center rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-[11px] font-medium {% if company.active %}text-[#1E6B3C]{% else %}text-[#657268]{% endif %}">
+                            {% if company.active %}{% translate "Ativa" %}{% else %}{% translate "Inativa" %}{% endif %}
+                        </span>
+                    </div>
+                    <p class="mt-0.5 truncate text-[12px] text-[#657268]">
+                        {% if company.cnpj %}
+                            <span class="font-mono">CNPJ {{ company.cnpj }}</span>
+                        {% elif request.user.email %}
+                            {{ request.user.email }}
+                        {% else %}
+                            {{ request.user.username }}
+                        {% endif %}
+                    </p>
+                </div>
+            </div>
+
+            {% if can_edit %}
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <a href="{% url 'companies:edit' company_id=company.pk %}"
+                       class="inline-flex h-[38px] items-center justify-center gap-2 rounded-[8px] border border-[#D7DDD4] bg-white px-3.5 text-[13px] font-semibold text-[#17211A] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/20 focus:ring-offset-2">
+                        <i class="fa-solid fa-pen-to-square text-[12px]" aria-hidden="true"></i>
+                        {% if is_personal_workspace %}{% translate "Editar conta" %}{% else %}{% translate "Editar empresa" %}{% endif %}
+                    </a>
+                    {% if is_personal_workspace %}
+                        <a href="{% url 'companies:migrate_to_business' company_id=company.pk %}"
+                           class="inline-flex h-[38px] items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/30 focus:ring-offset-2">
+                            <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
+                            {% translate "Migrar para Conta Empresarial" %}
+                        </a>
+                    {% endif %}
+                </div>
+            {% endif %}
         </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">CNPJ</dt>
-            <dd class="mt-1 text-[#17211A]">{{ company.cnpj }}</dd>
+
+        <div class="space-y-4 p-5 sm:p-6">
+            <div>
+                <h3 class="mb-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-[#7A867D]">
+                    {% if is_personal_workspace %}{% translate "Dados da conta" %}{% else %}{% translate "Dados da empresa" %}{% endif %}
+                </h3>
+                <dl class="grid gap-3 sm:grid-cols-2">
+                    {% if is_personal_workspace %}
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Titular" %}</dt>
+                            <dd class="mt-1 break-words text-[13.5px] font-medium text-[#17211A]">{{ request.user.profile.full_name|default:request.user.username }}</dd>
+                        </div>
+
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Nome da conta" %}</dt>
+                            <dd class="mt-1 break-words text-[13.5px] font-medium text-[#17211A]">{{ company.trade_name|default:company.legal_name }}</dd>
+                        </div>
+                    {% else %}
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">{% translate "Razão social" %}</dt>
+                            <dd class="mt-1 break-words text-[13.5px] font-medium text-[#17211A]">{{ company.legal_name }}</dd>
+                        </div>
+
+                        <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                            <dt class="text-[11px] font-medium text-[#657268]">CNPJ</dt>
+                            <dd class="mt-1 break-words font-mono text-[13px] text-[#17211A]">{{ company.cnpj }}</dd>
+                        </div>
+                    {% endif %}
+
+                    <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                        <dt class="text-[11px] font-medium text-[#657268]">{% translate "Seu acesso" %}</dt>
+                        <dd class="mt-1 break-words text-[13.5px] font-medium text-[#17211A]">
+                            {% if can_edit %}{% translate "Administrador" %}{% else %}{{ membership.get_visibility_scope_display }}{% endif %}
+                        </dd>
+                    </div>
+
+                    <div class="flex min-w-0 flex-col justify-between rounded-[9px] border border-[#E2E5DE] bg-white px-4 py-3 transition hover:border-[#CBD6CC]">
+                        <dt class="text-[11px] font-medium text-[#657268]">{% translate "Status" %}</dt>
+                        <dd class="mt-1 flex items-center gap-2 text-[13.5px] font-medium text-[#17211A]">
+                            <span class="h-2 w-2 rounded-full {% if company.active %}bg-[#1E6B3C]{% else %}bg-[#8A948B]{% endif %}" aria-hidden="true"></span>
+                            {% if company.active %}{% translate "Ativa" %}{% else %}{% translate "Inativa" %}{% endif %}
+                        </dd>
+                    </div>
+                </dl>
+            </div>
         </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Seu vínculo" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{{ membership }}</dd>
-        </div>
-        <div>
-            <dt class="text-[11px] font-semibold text-[#8A948B]">{% translate "Status" %}</dt>
-            <dd class="mt-1 text-[#17211A]">{% if company.active %}{% translate "Ativa" %}{% else %}{% translate "Inativa" %}{% endif %}</dd>
-        </div>
-    </dl>
-</section>
+    </section>
+</div>
 {% endblock %}

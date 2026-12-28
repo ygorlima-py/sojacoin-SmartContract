@@ -96,6 +96,9 @@ class CompanyContextMixin:
                 "company": self.company,
                 "membership": self.membership,
                 "can_manage_company": has_administrator_role(self.membership),
+                "is_personal_workspace": (
+                    self.company.workspace_type == Company.WorkspaceType.PERSONAL
+                ),
             }
         )
         return context

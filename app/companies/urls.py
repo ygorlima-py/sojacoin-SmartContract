@@ -11,6 +11,7 @@ urlpatterns = [
         name="invitation_accept",
     ),
     path("", views.CompanyListView.as_view(), name="list"),
+    path("new/", views.CompanyCreateView.as_view(), name="create"),
     path(
         "<int:company_id>/select/",
         views.CompanySelectView.as_view(),
@@ -20,6 +21,11 @@ urlpatterns = [
         "<int:company_id>/edit/",
         views.CompanyUpdateView.as_view(),
         name="edit",
+    ),
+    path(
+        "<int:company_id>/migrate/",
+        views.CompanyMigrateToBusinessView.as_view(),
+        name="migrate_to_business",
     ),
     path(
         "<int:company_id>/members/",

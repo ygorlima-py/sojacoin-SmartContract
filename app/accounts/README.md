@@ -282,18 +282,15 @@ membership records with `companies` and participant links with `participants`.
 Login, logout and profile are implemented; the remaining routes are planned.
 Keep URL names stable and protect every private view server-side.
 
-| Screen/action | Suggested route | Purpose and states |
+| Screen/action | Route | Purpose and states |
 | --- | --- | --- |
-| Create or activate account | Assisted in Django Admin | The platform team creates initial accounts before first login and explicitly establishes access; no public signup or automatic company privileges. |
-| Login | `/accounts/login/` | Username and password for the existing Django user model; missing data, invalid credentials and inactive account. Preserve only safe local `next` redirects. |
-| Logout | `/accounts/logout/` | POST with CSRF protection; end the Django session and redirect to a defined page. Disconnecting MetaMask is a separate browser action. |
+| Self-service signup | `/accounts/signup/` | Public registration (`SignupForm` / `SignupView`) collecting Full Name, unique Email, Username, and Password. Atomically creates `User`, `UserProfile`, and a `Conta Pessoal` workspace via `accounts/services/signup.py`, then logs in to `dashboard:home`. |
+| Login | `/accounts/login/` | Username and password for the existing Django user model; missing data, invalid credentials and inactive account. Preserve only safe local `next` redirects. Includes link to `/accounts/signup/`. |
+| Logout | `/accounts/logout/` | POST with CSRF protection; end the Django session and redirect to `/accounts/login/`. |
 | Password reset request | `/accounts/password-reset/` | Generic response whether an account exists or not; local email is visible in the console until real delivery is configured. |
 | Password reset confirmation | `/accounts/reset/<uidb64>/<token>/` | Validate expiring token and new password; show expired/invalid token and completion states. Reuse Django's authentication facilities. |
-| Profile | `/accounts/profile/` | Authenticated user views and edits permitted profile fields. Do not let a profile edit grant roles or change another user. |
+| Profile | `/accounts/profile/` | Authenticated user views and edits permitted profile fields (`full_name`, `phone`). Do not let a profile edit grant roles or change another user. |
 | Change password | `/accounts/password/change/` | Authenticated user proves the current password and sets a new one; preserve or invalidate sessions according to the chosen Django flow. |
-| Wallets | `/accounts/wallets/` | List this user's links and their pending, verified or revoked state. Provide connect, verification and revoke actions only when implemented. |
-| Verify wallet | `/accounts/wallets/verify/` | Show the intended public address, network and message; handle rejected signature, expiry, wrong wallet and wrong network. Never ask for private keys. |
-| No company access | Destination to be defined | After login, explain when the user has no active membership. Do not automatically create or grant a company. Producer/creditor access must be handled by their own participant links. |
 
 For login and reset flows, use accessible labels, clear Portuguese messages,
 keyboard focus, responsive layouts and no decorative emojis. Link to completed
@@ -349,24 +346,11 @@ checks belong to the company flow and must not trust a submitted company ID.
    company selection and a safe post-login destination without assuming that
    every user has a company. Do not create company routes here by implication;
    follow the company plan.
-6. **Create wallet models — complete.** `Wallet`, `UserWallet` and
-   `WalletVerificationChallenge` are complete with normalization, uniqueness,
-   migrations, controlled admin access and tests. Signature verification and
-   wallet screens remain separate steps.
-7. **Verify individual wallets — MetaMask EOA flow implemented.** The profile
-   creates short-lived challenges, checks MetaMask's network, verifies the
-   recovered signer, and consumes the challenge atomically. The existing unit
-   permission screen can select a verified wallet when its SaaS role and unit
-   access are active. Safe/ERC-1271 verification and the separate on-chain
-   permission remain outside this profile flow.
-8. **Integrate participant and transaction flows.** The shared operation rules
-   are implemented. Bind the correct user, wallet, company, network and contract
-   to each operation. Test term and CPR signatures against the deployed contract;
-   test batch approval through the participant-originated atomic transaction.
+6. **Self-service signup & Personal Account — complete.** `accounts/services/signup.py`
+   (`validate_independent_signup_data`, `register_independent_account`), `SignupForm`,
+   `SignupView` (`/accounts/signup/`), and `accounts/templates/accounts/signup.html`
+   atomically create `User`, `UserProfile`, and a `Conta Pessoal` workspace inside
+   `transaction.atomic()`, enforcing case-insensitive unique emails, unique usernames,
+   and Django password validators without collecting CNPJ or company fields.
 
-Run Django checks and targeted automated tests for each completed step. Record
-what was implemented and what remains; do not mark a UI, verification or
-blockchain operation complete merely because a model or screen exists.
-
-See [the MVP plan](../planejamento.md), [the companies plan](../companies/README.md)
-and [the screen design brief](../screams.md) for the rest of the system.
+Run Django checks and targeted automated tests from `app/` via `python manage.py test accounts`.

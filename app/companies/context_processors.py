@@ -4,6 +4,7 @@ from typing import Any
 
 from django.http import HttpRequest
 
+from companies.models import Company
 from companies.navigation import (
     get_active_company_memberships,
     get_selected_company_membership,
@@ -33,10 +34,15 @@ def company_navigation(request: HttpRequest) -> dict[str, Any]:
             is_warehouse=True,
         ).exists()
     )
+    selected_workspace_is_personal = bool(
+        selected_membership
+        and selected_membership.company.workspace_type == Company.WorkspaceType.PERSONAL
+    )
     return {
         "company_memberships": memberships,
         "selected_company_membership": selected_membership,
         "has_multiple_companies": len(memberships) > 1,
+        "selected_workspace_is_personal": selected_workspace_is_personal,
         "company_has_units": company_has_units,
         "company_has_warehouses": company_has_warehouses,
         "can_browse_receipts_nav": can_browse_receipts_nav,
