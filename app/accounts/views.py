@@ -1,24 +1,31 @@
 from typing import Any
 
+from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import views as auth_views
+from django.contrib.auth import login, views as auth_views
+from django.core.exceptions import ValidationError
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 from django.utils.translation import gettext_lazy as _
 from django.views import View
+from django.views.generic import FormView
 
 from .forms import (
     AccountAuthenticationForm,
     AccountPasswordChangeForm,
     AccountPasswordResetForm,
     AccountSetPasswordForm,
+    SignupForm,
     UserProfileForm,
 )
 from .rules.account_access import ActiveAccountRequiredMixin
+from .services.signup import register_independent_account
 from companies.navigation import (
     get_active_company_memberships,
+    get_company_landing_url,
     get_selected_company_membership,
+    remember_company_selection,
 )
 
 
@@ -27,6 +34,54 @@ class AccountLoginView(auth_views.LoginView):
 
     template_name = "accounts/login.html"
     authentication_form = AccountAuthenticationForm
+
+
+class SignupView(FormView):
+    """Register an independent user, provision their Personal Account, and log them in."""
+
+    form_class = SignupForm
+    template_name = "accounts/signup.html"
+
+    def dispatch(
+        self,
+        request: HttpRequest,
+        *args: Any,
+        **kwargs: Any,
+    ) -> HttpResponse:
+        """Redirect already-authenticated users instead of rendering signup again."""
+        if request.user.is_authenticated:
+            return redirect(settings.LOGIN_REDIRECT_URL)
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form: SignupForm) -> HttpResponse:
+        """Atomically create User, Profile, Personal Account, and start session."""
+        try:
+            user, _personal_company, membership = register_independent_account(
+                full_name=form.cleaned_data["full_name"],
+                email=form.cleaned_data["email"],
+                username=form.cleaned_data["username"],
+                password=form.cleaned_data["password1"],
+                phone=form.cleaned_data.get("phone", ""),
+            )
+        except ValidationError as error:
+            for field_name, error_messages in getattr(error, "message_dict", {}).items():
+                target = "password1" if field_name == "password" else field_name
+                if target not in form.fields:
+                    target = None
+                for message in error_messages:
+                    form.add_error(target, message)
+            if not getattr(error, "message_dict", None):
+                for message in error.messages:
+                    form.add_error(None, message)
+            return self.form_invalid(form)
+
+        login(self.request, user)
+        remember_company_selection(self.request, membership)
+        messages.success(
+            self.request,
+            _("Conta Pessoal criada com sucesso!"),
+        )
+        return redirect(get_company_landing_url(membership))
 
 
 class AccountLogoutView(auth_views.LogoutView):

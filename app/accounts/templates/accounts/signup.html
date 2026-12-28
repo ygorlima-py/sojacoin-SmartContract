@@ -1,0 +1,59 @@
+{% load static i18n %}
+<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Criar conta no sistema SojaCoin">
+    <title>{% translate "Criar conta | SojaCoin" %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/app.css' %}">
+    <script src="{% url 'javascript-catalog' %}"></script>
+</head>
+<body class="min-h-screen bg-white font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A] antialiased">
+    <main class="box-border flex min-h-screen w-full items-center justify-center px-6 py-12 sm:px-20">
+        <section class="box-border flex w-full max-w-[420px] flex-col gap-4">
+            <div class="flex w-full items-center">
+                {% include "includes/brand_logo.html" with logo_class="h-[40px] w-auto object-contain" only %}
+            </div>
+            {% include "includes/language_switcher.html" %}
+
+            <div class="h-[4px]" aria-hidden="true"></div>
+
+            <div>
+                <h1 class="text-[24px] font-semibold leading-normal tracking-[-0.5px]">{% translate "Criar conta" %}</h1>
+            </div>
+
+            <form method="post" class="flex flex-col gap-3.5" novalidate>
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div role="alert" class="rounded-[7px] border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-700">
+                        {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+                    </div>
+                {% endif %}
+
+                {% for field in form %}
+                    <div class="flex flex-col gap-[5px]">
+                        <label for="{{ field.id_for_label }}" class="text-[12px] font-semibold text-[#5C685E]">
+                            {{ field.label }}
+                            {% if field.field.required %}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span>{% endif %}
+                        </label>
+                        {{ field }}
+                        {% if field.help_text %}<p class="text-[11px] leading-4 text-[#7A867D]">{{ field.help_text }}</p>{% endif %}
+                        {% for error in field.errors %}<p class="text-[12px] leading-4 text-red-700">{{ error }}</p>{% endfor %}
+                    </div>
+                {% endfor %}
+
+                <button type="submit" class="mt-1 flex h-[38px] items-center justify-center rounded-[8px] bg-[#1E6B3C] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/30 focus:ring-offset-2">{% translate "Criar conta" %}</button>
+            </form>
+
+            <div class="flex items-center justify-between gap-3 rounded-[8px] border border-[#E2E5DE] bg-[#F9FAF7] px-3.5 py-3">
+                <p class="text-[12px] text-[#5C685E]">{% translate "Já possui uma conta?" %}</p>
+                <a href="{% url 'accounts:login' %}" class="text-[12px] font-semibold text-[#1E6B3C] hover:underline">{% translate "Entrar" %}</a>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
