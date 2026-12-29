@@ -157,32 +157,29 @@ class ProducerListInput(StrictToolInput):
     search: OptionalCleanStr = Field(
         default=None,
         description=(
-            "Termo de busca opcional para filtrar por nome, razão social, cidade, "
-            "e-mail ou CPF/CNPJ do produtor."
+            "Optional search text matching producer name, trade name, city, "
+            "email, or CPF/CNPJ tax ID."
         ),
     )
     status: ProducerStatusFilter = Field(
         default="active",
-        description="Filtro de status cadastral do produtor: 'active', 'inactive' ou 'all'.",
+        description="Registration status filter: 'active', 'inactive', or 'all'.",
     )
     person_type: PersonTypeFilter | None = Field(
         default=None,
-        description="Filtra por tipo de pessoa: 'PF' (Pessoa Física) ou 'PJ' (Pessoa Jurídica).",
+        description="Legal person type filter: 'PF' (individual) or 'PJ' (company).",
     )
     state_uf: StateUFFilter | None = Field(
         default=None,
-        description="Sigla UF brasileira com 2 letras (ex.: 'MT', 'GO', 'PR').",
+        description="2-letter Brazilian state code (UF), e.g. 'MT', 'GO', or 'PR'.",
     )
     unit_id: PositiveStrictInt | None = Field(
         default=None,
-        description="ID inteiro positivo da filial/unidade vinculada (apenas conta empresarial).",
+        description="Positive integer ID of a linked branch unit (business accounts only).",
     )
     limit: ToolLimitInt | None = Field(
         default=None,
-        description=(
-            "Quantidade máxima de produtores retornados. Se omitido usa o padrão "
-            "configurado e sempre respeita o limite máximo do runtime."
-        ),
+        description="Maximum rows to return (clamped to the runtime maximum limit).",
     )
 
 
@@ -191,7 +188,7 @@ class ProducerDetailInput(StrictToolInput):
 
     participant_id: PositiveStrictInt = Field(
         ...,
-        description="ID inteiro positivo do produtor/participante a consultar.",
+        description="Positive integer ID of the producer participant.",
     )
 
 
@@ -205,13 +202,13 @@ class ContractSummaryInput(StrictToolInput):
 
     crop_year: OptionalCropYearStr = Field(
         default=None,
-        description="Safra opcional para filtrar o resumo (ex.: '2025/2026').",
+        description="Optional crop season filter, e.g. '2025/2026'.",
     )
     status: ContractStatusFilter | None = Field(
         default=None,
         description=(
-            "Status opcional do contrato: 'active', 'partial_delivery', "
-            "'delivered', 'settled' ou 'canceled'."
+            "Optional contract status filter: 'active', 'partial_delivery', "
+            "'delivered', 'settled', or 'canceled'."
         ),
     )
 
@@ -222,36 +219,36 @@ class ContractListInput(StrictToolInput):
     search: OptionalCleanStr = Field(
         default=None,
         description=(
-            "Busca opcional por número do contrato, safra, nome/CPF/CNPJ do produtor "
-            "ou nome da trading compradora."
+            "Optional search text matching contract number, crop season, "
+            "producer name/CPF/CNPJ, or buyer trading company."
         ),
     )
     status: ContractStatusFilter | None = Field(
         default=None,
         description=(
-            "Filtra pelo status do contrato: 'active', 'partial_delivery', "
-            "'delivered', 'settled' ou 'canceled'."
+            "Optional contract status: 'active', 'partial_delivery', "
+            "'delivered', 'settled', or 'canceled'."
         ),
     )
     crop_year: OptionalCropYearStr = Field(
         default=None,
-        description="Safra opcional (ex.: '2025/2026').",
+        description="Optional crop season filter, e.g. '2025/2026'.",
     )
     contract_holder: ContractHolderFilter | None = Field(
         default=None,
-        description="Titularidade do contrato: 'producer' ou 'revenda'.",
+        description="Contract holder party: 'producer' or 'revenda' (input dealer).",
     )
     participant_id: PositiveStrictInt | None = Field(
         default=None,
-        description="ID inteiro positivo do produtor para filtrar seus contratos.",
+        description="Positive integer producer ID to filter contracts.",
     )
     currency: CurrencyFilter | None = Field(
         default=None,
-        description="Moeda do contrato: 'BRL' ou 'USD'.",
+        description="Contract currency: 'BRL' or 'USD'.",
     )
     limit: ToolLimitInt | None = Field(
         default=None,
-        description="Quantidade máxima de contratos retornados (respeita o teto do runtime).",
+        description="Maximum rows to return (clamped to the runtime maximum limit).",
     )
 
 
@@ -260,7 +257,7 @@ class ContractDetailInput(StrictToolInput):
 
     contract_id: PositiveStrictInt = Field(
         ...,
-        description="ID inteiro positivo do contrato na trading (CCV).",
+        description="Positive integer ID of the trading contract.",
     )
 
 
@@ -274,18 +271,18 @@ class BarterOrderSummaryInput(StrictToolInput):
 
     crop_year: OptionalCropYearStr = Field(
         default=None,
-        description="Safra opcional para filtrar o resumo (ex.: '2025/2026').",
+        description="Optional crop season filter, e.g. '2025/2026'.",
     )
     status: BarterOrderStatusFilter | None = Field(
         default=None,
         description=(
-            "Status opcional do pedido: 'draft', 'active', 'partial_delivery', "
-            "'settled', 'defaulted' ou 'canceled'."
+            "Optional order status: 'draft', 'active', 'partial_delivery', "
+            "'settled', 'defaulted', or 'canceled'."
         ),
     )
     delivery_mode: DeliveryModeFilter | None = Field(
         default=None,
-        description="Modalidade logística: 'own_unit' ou 'external_trading'.",
+        description="Grain delivery mode: 'own_unit' or 'external_trading'.",
     )
 
 
@@ -294,38 +291,38 @@ class BarterOrderListInput(StrictToolInput):
 
     search: OptionalCleanStr = Field(
         default=None,
-        description="Busca opcional por código do pedido, safra ou nome do produtor.",
+        description="Optional search text matching order number, crop season, or producer name.",
     )
     status: BarterOrderStatusFilter | None = Field(
         default=None,
         description=(
-            "Status opcional: 'draft', 'active', 'partial_delivery', "
-            "'settled', 'defaulted' ou 'canceled'."
+            "Optional order status: 'draft', 'active', 'partial_delivery', "
+            "'settled', 'defaulted', or 'canceled'."
         ),
     )
     delivery_mode: DeliveryModeFilter | None = Field(
         default=None,
-        description="Modalidade logística: 'own_unit' ou 'external_trading'.",
+        description="Grain delivery mode: 'own_unit' or 'external_trading'.",
     )
     crop_year: OptionalCropYearStr = Field(
         default=None,
-        description="Safra opcional (ex.: '2025/2026').",
+        description="Optional crop season filter, e.g. '2025/2026'.",
     )
     participant_id: PositiveStrictInt | None = Field(
         default=None,
-        description="ID inteiro positivo do produtor vinculado ao pedido.",
+        description="Positive integer producer ID linked to the order.",
     )
     currency: CurrencyFilter | None = Field(
         default=None,
-        description="Moeda do pedido: 'BRL' ou 'USD'.",
+        description="Order currency: 'BRL' or 'USD'.",
     )
     overdue_only: StrictBool = Field(
         default=False,
-        description="Quando True, retorna apenas pedidos em atraso/inadimplentes.",
+        description="When true, returns only overdue or defaulted orders.",
     )
     limit: ToolLimitInt | None = Field(
         default=None,
-        description="Quantidade máxima de pedidos retornados (respeita o teto do runtime).",
+        description="Maximum rows to return (clamped to the runtime maximum limit).",
     )
 
 
@@ -334,7 +331,7 @@ class BarterOrderDetailInput(StrictToolInput):
 
     order_id: PositiveStrictInt = Field(
         ...,
-        description="ID inteiro positivo do pedido em barter.",
+        description="Positive integer ID of the barter order.",
     )
 
 
@@ -348,11 +345,11 @@ class CPRSummaryInput(StrictToolInput):
 
     crop_year: OptionalCropYearStr = Field(
         default=None,
-        description="Safra opcional para filtrar o resumo de CPRs (ex.: '2025/2026').",
+        description="Optional crop season filter, e.g. '2025/2026'.",
     )
     status: CPRStatusFilter | None = Field(
         default=None,
-        description="Status opcional da CPR: 'open', 'partial', 'settled', 'overdue' ou 'canceled'.",
+        description="Optional CPR status: 'open', 'partial', 'settled', 'overdue', or 'canceled'.",
     )
 
 
@@ -361,31 +358,31 @@ class CPRListInput(StrictToolInput):
 
     search: OptionalCleanStr = Field(
         default=None,
-        description="Busca opcional por número da CPR, safra ou nome do emitente.",
+        description="Optional search text matching CPR number, crop season, or issuer name.",
     )
     status: CPRStatusFilter | None = Field(
         default=None,
-        description="Status da CPR: 'open', 'partial', 'settled', 'overdue' ou 'canceled'.",
+        description="Optional CPR status: 'open', 'partial', 'settled', 'overdue', or 'canceled'.",
     )
     modality: CPRModalityFilter | None = Field(
         default=None,
-        description="Modalidade da CPR: 'physical' (Física) ou 'financial' (Financeira).",
+        description="CPR settlement modality: 'physical' or 'financial'.",
     )
     crop_year: OptionalCropYearStr = Field(
         default=None,
-        description="Safra opcional (ex.: '2025/2026').",
+        description="Optional crop season filter, e.g. '2025/2026'.",
     )
     unregistered_only: StrictBool = Field(
         default=False,
-        description="Quando True, filtra apenas CPRs pendentes de registro ou sem registradora.",
+        description="When true, filters only CPRs pending registry formalization.",
     )
     participant_id: PositiveStrictInt | None = Field(
         default=None,
-        description="ID inteiro positivo do produtor/emitente.",
+        description="Positive integer producer/issuer ID.",
     )
     limit: ToolLimitInt | None = Field(
         default=None,
-        description="Quantidade máxima de CPRs retornadas (respeita o teto do runtime).",
+        description="Maximum rows to return (clamped to the runtime maximum limit).",
     )
 
 
@@ -394,7 +391,7 @@ class CPRDetailInput(StrictToolInput):
 
     cpr_id: PositiveStrictInt = Field(
         ...,
-        description="ID inteiro positivo da CPR.",
+        description="Positive integer ID of the CPR.",
     )
 
 
@@ -412,19 +409,19 @@ class GeomonitoringFarmListInput(StrictToolInput):
 
     participant_id: PositiveStrictInt | None = Field(
         default=None,
-        description="ID inteiro positivo do produtor dono/vinculado às fazendas.",
+        description="Positive integer producer ID owning/linked to the farms.",
     )
     state_uf: StateUFFilter | None = Field(
         default=None,
-        description="Sigla UF brasileira com 2 letras (ex.: 'MT', 'GO', 'BA').",
+        description="2-letter Brazilian state code (UF), e.g. 'MT', 'GO', or 'BA'.",
     )
     search: OptionalCleanStr = Field(
         default=None,
-        description="Busca opcional por nome da fazenda, código CAR, município ou produtor.",
+        description="Optional search text matching farm name, CAR code, municipality, or producer.",
     )
     limit: ToolLimitInt | None = Field(
         default=None,
-        description="Quantidade máxima de fazendas retornadas (respeita o teto do runtime).",
+        description="Maximum rows to return (clamped to the runtime maximum limit).",
     )
 
 
@@ -433,38 +430,38 @@ class GeomonitoringPlotListInput(StrictToolInput):
 
     farm_id: PositiveStrictInt | None = Field(
         default=None,
-        description="ID inteiro positivo da fazenda para filtrar seus talhões.",
+        description="Positive integer farm ID to filter its field plots.",
     )
     participant_id: PositiveStrictInt | None = Field(
         default=None,
-        description="ID inteiro positivo do produtor para filtrar talhões de suas fazendas.",
+        description="Positive integer producer ID to filter plots across their farms.",
     )
     compliance_status: ComplianceStatusFilter | None = Field(
         default=None,
-        description="Status socioambiental: 'clean', 'warning', 'blocked' ou 'unchecked'.",
+        description="Socio-environmental compliance status: 'clean', 'warning', 'blocked', or 'unchecked'.",
     )
     alert_level: PlotAlertLevelFilter | None = Field(
         default=None,
-        description="Nível de alerta agronômico: 'none', 'info', 'warning' ou 'critical'.",
+        description="Agronomic alert severity: 'none', 'info', 'warning', or 'critical'.",
     )
     coverage_stage: PlotCoverageStageFilter | None = Field(
         default=None,
         description=(
-            "Estágio de cobertura: 'no_reading', 'bare_soil', 'emergence', "
-            "'vegetative' ou 'dense_canopy'."
+            "Crop canopy stage: 'no_reading', 'bare_soil', 'emergence', "
+            "'vegetative', or 'dense_canopy'."
         ),
     )
     eudr_only: StrictBool = Field(
         default=False,
-        description="Quando True, retorna apenas talhões com alerta de desmatamento pós-2020 (EUDR).",
+        description="When true, returns only plots with post-2020 deforestation alerts (EUDR).",
     )
     search: OptionalCleanStr = Field(
         default=None,
-        description="Busca opcional por nome do talhão, cultura, safra ou nome da fazenda.",
+        description="Optional search text matching plot name, crop, crop season, or farm name.",
     )
     limit: ToolLimitInt | None = Field(
         default=None,
-        description="Quantidade máxima de talhões retornados (respeita o teto do runtime).",
+        description="Maximum rows to return (clamped to the runtime maximum limit).",
     )
 
 
@@ -473,7 +470,7 @@ class GeomonitoringFarmAnalysisInput(StrictToolInput):
 
     farm_id: PositiveStrictInt = Field(
         ...,
-        description="ID inteiro positivo da fazenda a analisar.",
+        description="Positive integer ID of the farm to analyze.",
     )
 
 
@@ -482,11 +479,11 @@ class GeomonitoringPlotTemporalInput(StrictToolInput):
 
     plot_id: PositiveStrictInt = Field(
         ...,
-        description="ID inteiro positivo do talhão.",
+        description="Positive integer ID of the field plot.",
     )
     lookback_days: LookbackDaysInt = Field(
         default=180,
-        description="Janela temporal em dias (entre 14 e 730; padrão 180).",
+        description="Temporal lookback window in days (14 to 730; default 180).",
     )
 
 
@@ -495,11 +492,11 @@ class GeomonitoringPlotSeasonsInput(StrictToolInput):
 
     plot_id: PositiveStrictInt = Field(
         ...,
-        description="ID inteiro positivo do talhão.",
+        description="Positive integer ID of the field plot.",
     )
     seasons_back: SeasonsBackInt = Field(
         default=5,
-        description="Quantidade de safras para comparação histórica (entre 1 e 10; padrão 5).",
+        description="Number of historical seasons to compare (1 to 10; default 5).",
     )
 
 
@@ -508,5 +505,5 @@ class GeomonitoringPlotComplianceInput(StrictToolInput):
 
     plot_id: PositiveStrictInt = Field(
         ...,
-        description="ID inteiro positivo do talhão.",
+        description="Positive integer ID of the field plot.",
     )

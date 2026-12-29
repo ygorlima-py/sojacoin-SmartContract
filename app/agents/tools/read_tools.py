@@ -49,7 +49,7 @@ from agents.tools.types import (
 
 @tool(args_schema=DashboardSummaryInput)
 def get_dashboard_summary(config: RunnableConfig) -> dict[str, Any]:
-    """Retorna o resumo operacional do workspace (KPIs de produtores, barter, CPRs, contratos e recebimentos permitidos)."""
+    """Return workspace operational summary: KPIs for producers, barter orders, CPRs, contracts, and permitted receipts."""
 
     return execute_toolkit_action(config, DashboardToolkit, lambda tk: tk.summary())
 
@@ -64,7 +64,7 @@ def list_producers(
     unit_id: int | None = None,
     limit: int | None = None,
 ) -> dict[str, Any]:
-    """Lista e pesquisa produtores visíveis no workspace atual com filtros opcionais e paginação limitada."""
+    """Search and paginate visible producers in the current workspace."""
 
     return execute_toolkit_action(
         config,
@@ -85,7 +85,7 @@ def get_producer(
     config: RunnableConfig,
     participant_id: int,
 ) -> dict[str, Any]:
-    """Retorna o dossiê detalhado de um produtor específico visível no escopo do usuário."""
+    """Return detailed dossier for a single visible producer."""
 
     return execute_toolkit_action(
         config,
@@ -100,7 +100,7 @@ def get_contracts_summary(
     crop_year: str | None = None,
     status: str | None = None,
 ) -> dict[str, Any]:
-    """Retorna totais consolidados de contratos de venda na trading (CCVs): volumes, financeiro e alertas de prazo."""
+    """Return aggregated trading contract (CCV) KPIs, volumes, financials, and deadline alerts."""
 
     return execute_toolkit_action(
         config,
@@ -120,7 +120,7 @@ def list_contracts(
     currency: str | None = None,
     limit: int | None = None,
 ) -> dict[str, Any]:
-    """Lista e pesquisa contratos na trading (CCVs) visíveis com progresso físico/financeiro."""
+    """Search and paginate visible trading contracts (CCVs) with physical and financial progress."""
 
     return execute_toolkit_action(
         config,
@@ -142,7 +142,7 @@ def get_contract(
     config: RunnableConfig,
     contract_id: int,
 ) -> dict[str, Any]:
-    """Retorna o dossiê completo de um contrato na trading (CCV), incluindo alocações, entregas e liquidações visíveis."""
+    """Return full scoped dossier for a trading contract, including visible allocations, deliveries, and settlements."""
 
     return execute_toolkit_action(
         config,
@@ -158,7 +158,7 @@ def get_barter_orders_summary(
     status: str | None = None,
     delivery_mode: str | None = None,
 ) -> dict[str, Any]:
-    """Retorna totais agregados de pedidos em barter (volumes travados/entregues/pendentes, notas e atrasos)."""
+    """Return aggregated barter order KPIs: locked/delivered/pending volumes, invoiced totals, and overdue alerts."""
 
     return execute_toolkit_action(
         config,
@@ -183,7 +183,7 @@ def list_barter_orders(
     overdue_only: bool = False,
     limit: int | None = None,
 ) -> dict[str, Any]:
-    """Lista e pesquisa pedidos em barter visíveis com saldos físicos/financeiros e sinalização de atraso."""
+    """Search and paginate visible barter orders with physical/financial balances and overdue flags."""
 
     return execute_toolkit_action(
         config,
@@ -206,7 +206,7 @@ def get_barter_order(
     config: RunnableConfig,
     order_id: int,
 ) -> dict[str, Any]:
-    """Retorna o dossiê detalhado de um pedido em barter com notas fiscais, entregas, contratos e CPRs vinculadas."""
+    """Return full scoped dossier for one barter order with invoices, deliveries, contracts, and linked CPRs."""
 
     return execute_toolkit_action(
         config,
@@ -221,7 +221,7 @@ def get_cprs_summary(
     crop_year: str | None = None,
     status: str | None = None,
 ) -> dict[str, Any]:
-    """Retorna resumo agregado de CPRs (saldos em kg/sacas, física vs. financeira, vencidas e pendências de registro)."""
+    """Return aggregated CPR guarantee KPIs: kg/bag balances, modality split, overdue counts, and registry alerts."""
 
     return execute_toolkit_action(
         config,
@@ -241,7 +241,7 @@ def list_cprs(
     participant_id: int | None = None,
     limit: int | None = None,
 ) -> dict[str, Any]:
-    """Lista e pesquisa CPRs visíveis com saldos, status de registro e alertas de vencimento/endosso."""
+    """Search and paginate visible CPR guarantees with balances, registration status, and maturity/endorsement alerts."""
 
     return execute_toolkit_action(
         config,
@@ -263,7 +263,7 @@ def get_cpr(
     config: RunnableConfig,
     cpr_id: int,
 ) -> dict[str, Any]:
-    """Retorna o dossiê detalhado de uma CPR com formalização, documentos, pedidos e liquidações vinculadas."""
+    """Return full scoped dossier for one CPR with formalization details, documents, linked orders, and settlements."""
 
     return execute_toolkit_action(
         config,
@@ -274,7 +274,7 @@ def get_cpr(
 
 @tool(args_schema=GeomonitoringSummaryInput)
 def get_geomonitoring_summary(config: RunnableConfig) -> dict[str, Any]:
-    """Retorna o resumo executivo de geomonitoramento: área monitorada, estágios de cobertura, alertas e compliance."""
+    """Return executive geomonitoring summary: monitored area, canopy coverage stages, agronomic alerts, and compliance."""
 
     return execute_toolkit_action(config, GeomonitoringToolkit, lambda tk: tk.summary())
 
@@ -287,7 +287,7 @@ def list_farms(
     search: str | None = None,
     limit: int | None = None,
 ) -> dict[str, Any]:
-    """Lista e pesquisa fazendas visíveis com contagem de talhões, área total e status socioambiental consolidado."""
+    """Search and paginate visible farms with plot count, total area, and rolled-up socio-environmental status."""
 
     return execute_toolkit_action(
         config,
@@ -313,7 +313,7 @@ def list_plots(
     search: str | None = None,
     limit: int | None = None,
 ) -> dict[str, Any]:
-    """Lista e pesquisa talhões visíveis com insights espectrais compactos, estágio fenológico e status EUDR/compliance."""
+    """Search and paginate visible field plots with spectral insights, canopy stage, and EUDR/compliance status."""
 
     return execute_toolkit_action(
         config,
@@ -336,7 +336,7 @@ def get_farm_analysis(
     config: RunnableConfig,
     farm_id: int,
 ) -> dict[str, Any]:
-    """Retorna análise ponderada por área da fazenda, fila de atenção, outliers entre talhões (MAD) e tendência NDVI."""
+    """Return area-weighted farm analytics, priority attention queue, intra-farm MAD outliers, and NDVI trend."""
 
     return execute_toolkit_action(
         config,
@@ -351,7 +351,7 @@ def get_plot_temporal_analysis(
     plot_id: int,
     lookback_days: int = 180,
 ) -> dict[str, Any]:
-    """Retorna análise temporal de 6 índices espectrais, sinais agronômicos (seca/nitrogênio/senescência), SAR e fenologia."""
+    """Return 6-index temporal spectral phenology, agronomic stress signals (drought/nitrogen/senescence), and SAR fallback."""
 
     return execute_toolkit_action(
         config,
@@ -369,7 +369,7 @@ def compare_plot_seasons(
     plot_id: int,
     seasons_back: int = 5,
 ) -> dict[str, Any]:
-    """Compara o desempenho do talhão entre safras históricas (picos, AUC) e benchmark no mesmo dia da safra."""
+    """Compare field plot performance across historical crop seasons (peaks, AUC) and day-of-season benchmark."""
 
     return execute_toolkit_action(
         config,
@@ -386,7 +386,7 @@ def get_plot_compliance(
     config: RunnableConfig,
     plot_id: int,
 ) -> dict[str, Any]:
-    """Retorna dossiê socioambiental do talhão, histórico de sobreposições e trajetória MapBiomas/EUDR pós-2020."""
+    """Return socio-environmental compliance dossier, overlap checks, and post-2020 MapBiomas/EUDR trajectory for a plot."""
 
     return execute_toolkit_action(
         config,
