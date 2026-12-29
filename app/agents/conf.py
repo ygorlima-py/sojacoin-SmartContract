@@ -25,6 +25,8 @@ class AgentRuntimeConfig:
     summary_target_tokens: int
     stream_maxlen: int
     stream_ttl_seconds: int
+    max_active_runs_per_thread: int
+    max_active_runs_per_user: int
 
     @property
     def is_llm_configured(self) -> bool:
@@ -68,5 +70,11 @@ def get_agent_runtime_config() -> AgentRuntimeConfig:
         stream_maxlen=max(1, int(getattr(settings, "AGENTS_STREAM_MAXLEN", 1000))),
         stream_ttl_seconds=max(
             60, int(getattr(settings, "AGENTS_STREAM_TTL_SECONDS", 1800))
+        ),
+        max_active_runs_per_thread=max(
+            1, int(getattr(settings, "AGENTS_MAX_ACTIVE_RUNS_PER_THREAD", 1))
+        ),
+        max_active_runs_per_user=max(
+            1, int(getattr(settings, "AGENTS_MAX_ACTIVE_RUNS_PER_USER", 2))
         ),
     )
