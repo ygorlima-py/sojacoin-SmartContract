@@ -208,7 +208,7 @@ Follow-up hardening under Issue `#34` (`6eccdd4`, `ff7a2e3`) addresses intermitt
 Using exact tags from `GET /api/v1/models/deepseek/deepseek-v4.1-flash/endpoints` (~2,480-token static prefix):
 - **Automatic prefix caching works on all 6 tested providers** without explicit `cache_control` markers (`98.2%` cache hits on `deepinfra/fp8`, `alibaba`, and `inference-net/fp8`, reducing tool-turn cost by up to ~10×).
 - Recommended balanced `.env` order: `AGENTS_OPENROUTER_PROVIDER_ORDER=deepinfra/fp8,inference-net/fp8,alibaba` (pinning `deepinfra/fp8` explicitly avoids `deepinfra/fp8/flex`) with `AGENTS_OPENROUTER_PROVIDER_IGNORE=relace/fp8,wafer/us`.
-- `build_fallback_chat_model()` intentionally disables `openrouter_provider` and `models` inheritance so secondary model families (e.g. `google/gemini-2.5-flash-lite`) never receive incompatible primary provider tags.
+- `build_fallback_chat_model()` intentionally disables `openrouter_provider` and `models` inheritance so secondary model families (e.g. `google/gemini-2.5-flash-lite`) never receive incompatible primary provider tags, and defaults to `reasoning={"enabled": False, "exclude": cfg.reasoning_exclude}` so emergency failover responds quickly without hidden thinking delay.
 
 ### Two-Layer Fallback & SSE Hardening (`runtime/llm.py`, `base.py`, `tasks.py`, `exceptions.py`)
 - **`max_retries=0` default:** Prevents `ChatOpenRouter` from silently converting `max_retries >= 1` into a `150_000ms` retry loop inside Celery `-Q ai` workers.
