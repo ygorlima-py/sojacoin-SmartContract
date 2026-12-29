@@ -1,0 +1,346 @@
+"""Tests for agents HTTP, JSON API, IDOR isolation, inactive gates, and async SSE."""
+
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import AsyncClient, TestCase
+from django.urls import reverse
+
+from agents.models import AgentMessage, AgentRun
+from agents.runtime.stream import (
+    RunStreamPublisher,
+    build_run_stream_key,
+    create_sync_redis_client,
+)
+from agents.tasks import execute_chat_run_task
+from companies.models import Company, CompanyMembership
+from companies.navigation import ACTIVE_COMPANY_SESSION_KEY
+from companies.services.workspaces import create_personal_workspace
+
+UserModel = get_user_model()
+
+
+def _redis_reachable() -> bool:
+    try:
+        client = create_sync_redis_client()
+        try:
+            return bool(client.ping())
+        finally:
+            client.close()
+    except Exception:
+        return False
+
+
+class AgentViewsAndSSETests(TestCase):
+    """Verify workspace access, IDOR 404 isolation, 202 submit, cancel, and SSE replay."""
+
+    @classmethod
+    def setUpTestData(cls) -> None:
+        cls.user_a = UserModel.objects.create_user(username="view_user_a", password="secret")
+        cls.user_b = UserModel.objects.create_user(username="view_user_b", password="secret")
+        cls.outsider = UserModel.objects.create_user(username="view_outsider", password="secret")
+
+        cls.company_1 = Company.objects.create(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            legal_name="Views Agro S.A.",
+            cnpj="11222333000181",
+            active=True,
+        )
+        cls.company_2 = Company.objects.create(
+            workspace_type=Company.WorkspaceType.COMPANY,
+            legal_name="Views Trading S.A.",
+            cnpj="44555666000170",
+            active=True,
+        )
+        cls.personal_ws, _ = create_personal_workspace(user=cls.user_a)
+
+        cls.mem_a1 = CompanyMembership.objects.create(
+            company=cls.company_1,
+            user=cls.user_a,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            active=True,
+        )
+        cls.mem_b1 = CompanyMembership.objects.create(
+            company=cls.company_1,
+            user=cls.user_b,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            active=True,
+        )
+        cls.mem_a2 = CompanyMembership.objects.create(
+            company=cls.company_2,
+            user=cls.user_a,
+            visibility_scope=CompanyMembership.VisibilityScope.ALL_UNITS,
+            active=True,
+        )
+
+    def test_unauthenticated_and_workspace_redirect_views(self) -> None:
+        index_url = reverse("agents:index")
+        chat_url = reverse("agents:chat", kwargs={"company_id": self.company_1.pk})
+        submit_url = reverse("agents:chat_submit", kwargs={"company_id": self.company_1.pk})
+        stream_url = reverse(
+            "agents:run_stream",
+            kwargs={"company_id": self.company_1.pk, "run_id": "00000000-0000-0000-0000-000000000001"},
+        )
+
+        self.assertEqual(self.client.get(index_url).status_code, 302)
+        self.assertEqual(self.client.get(chat_url).status_code, 302)
+        self.assertEqual(
+            self.client.post(submit_url, {"content": "Oi"}).status_code,
+            401,
+        )
+        self.assertEqual(self.client.get(stream_url).status_code, 401)
+
+        # Authenticated user with multiple workspaces goes to companies:list when none selected
+        self.client.force_login(self.user_a)
+        resp_no_sel = self.client.get(index_url)
+        self.assertRedirects(resp_no_sel, reverse("companies:list"))
+
+        # Personal & business chat pages both render cleanly and remember selection
+        personal_url = reverse("agents:chat", kwargs={"company_id": self.personal_ws.pk})
+        self.assertEqual(self.client.get(personal_url).status_code, 200)
+        self.assertEqual(
+            self.client.session.get(ACTIVE_COMPANY_SESSION_KEY),
+            self.personal_ws.pk,
+        )
+        self.assertRedirects(self.client.get(index_url), personal_url)
+
+    def test_submit_concurrency_cancel_and_cross_actor_404_isolation(self) -> None:
+        self.client.force_login(self.user_a)
+        submit_url = reverse("agents:chat_submit", kwargs={"company_id": self.company_1.pk})
+        dispatched: list[dict[str, Any]] = []
+
+        with patch.object(
+            execute_chat_run_task,
+            "apply_async",
+            side_effect=lambda **kw: dispatched.append(kw),
+        ):
+            resp = self.client.post(
+                submit_url,
+                data='{"content": "Qual o total de CPRs?"}',
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 202)
+        payload = resp.json()
+        thread_id = payload["thread"]["id"]
+        run_id = payload["run"]["id"]
+        self.assertEqual(payload["run"]["status"], AgentRun.Status.QUEUED)
+        self.assertEqual(len(dispatched), 1)
+        self.assertEqual(dispatched[0]["queue"], "ai")
+
+        # Duplicate active prompt on same thread returns 409 Conflict
+        resp_dup = self.client.post(
+            submit_url,
+            data=f'{{"thread_id": "{thread_id}", "content": "Outra"}}',
+            content_type="application/json",
+        )
+        self.assertEqual(resp_dup.status_code, 409)
+
+        # User A sees thread + message in detail endpoint
+        detail_url = reverse(
+            "agents:thread_detail",
+            kwargs={"company_id": self.company_1.pk, "thread_id": thread_id},
+        )
+        detail_resp = self.client.get(detail_url)
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertEqual(len(detail_resp.json()["messages"]), 1)
+
+        # Cross-user (User B same company), cross-company (User A company_2), and outsider get 404
+        foreign_clients: list[tuple[Any, int]] = [
+            (self.user_b, self.company_1.pk),
+            (self.user_a, self.company_2.pk),
+            (self.outsider, self.company_1.pk),
+        ]
+        for foreign_user, target_company_id in foreign_clients:
+            self.client.force_login(foreign_user)
+            self.assertEqual(
+                self.client.get(
+                    reverse(
+                        "agents:thread_page",
+                        kwargs={"company_id": target_company_id, "thread_id": thread_id},
+                    )
+                ).status_code,
+                404,
+            )
+            self.assertEqual(
+                self.client.get(
+                    reverse(
+                        "agents:thread_detail",
+                        kwargs={"company_id": target_company_id, "thread_id": thread_id},
+                    )
+                ).status_code,
+                404,
+            )
+            self.assertEqual(
+                self.client.post(
+                    reverse(
+                        "agents:thread_archive",
+                        kwargs={"company_id": target_company_id, "thread_id": thread_id},
+                    )
+                ).status_code,
+                404,
+            )
+            self.assertEqual(
+                self.client.post(
+                    reverse("agents:chat_submit", kwargs={"company_id": target_company_id}),
+                    data=f'{{"thread_id": "{thread_id}", "content": "IDOR"}}',
+                    content_type="application/json",
+                ).status_code,
+                404,
+            )
+            self.assertEqual(
+                self.client.get(
+                    reverse(
+                        "agents:run_stream",
+                        kwargs={"company_id": target_company_id, "run_id": run_id},
+                    )
+                ).status_code,
+                404,
+            )
+            self.assertEqual(
+                self.client.post(
+                    reverse(
+                        "agents:run_cancel",
+                        kwargs={"company_id": target_company_id, "run_id": run_id},
+                    )
+                ).status_code,
+                404,
+            )
+
+        # User A cancels and then archives cleanly
+        self.client.force_login(self.user_a)
+        cancel_url = reverse(
+            "agents:run_cancel",
+            kwargs={"company_id": self.company_1.pk, "run_id": run_id},
+        )
+        cancel_resp = self.client.post(cancel_url)
+        self.assertEqual(cancel_resp.status_code, 200)
+        self.assertEqual(cancel_resp.json()["run"]["status"], AgentRun.Status.CANCELLED)
+
+        archive_url = reverse(
+            "agents:thread_archive",
+            kwargs={"company_id": self.company_1.pk, "thread_id": thread_id},
+        )
+        archive_resp = self.client.post(archive_url)
+        self.assertEqual(archive_resp.status_code, 200)
+        self.assertTrue(archive_resp.json()["thread"]["is_archived"])
+
+    def test_inactive_profile_company_and_membership_are_blocked(self) -> None:
+        self.client.force_login(self.user_a)
+        submit_url = reverse("agents:chat_submit", kwargs={"company_id": self.company_1.pk})
+        chat_url = reverse("agents:chat", kwargs={"company_id": self.company_1.pk})
+
+        # Inactive company -> 403
+        self.company_1.active = False
+        self.company_1.save(update_fields=["active"])
+        try:
+            self.assertEqual(self.client.get(chat_url).status_code, 403)
+            self.assertEqual(
+                self.client.post(
+                    submit_url,
+                    data='{"content": "Oi"}',
+                    content_type="application/json",
+                ).status_code,
+                403,
+            )
+        finally:
+            self.company_1.active = True
+            self.company_1.save(update_fields=["active"])
+
+        # Inactive membership -> 404
+        self.mem_a1.active = False
+        self.mem_a1.save(update_fields=["active"])
+        try:
+            self.assertEqual(self.client.get(chat_url).status_code, 404)
+            self.assertEqual(
+                self.client.post(
+                    submit_url,
+                    data='{"content": "Oi"}',
+                    content_type="application/json",
+                ).status_code,
+                404,
+            )
+        finally:
+            self.mem_a1.active = True
+            self.mem_a1.save(update_fields=["active"])
+
+        # Inactive user profile -> 403 on JSON API, logout + redirect on HTML page
+        self.user_a.profile.active = False
+        self.user_a.profile.save(update_fields=["active"])
+        try:
+            self.assertEqual(
+                self.client.post(
+                    submit_url,
+                    data='{"content": "Oi"}',
+                    content_type="application/json",
+                ).status_code,
+                403,
+            )
+            self.assertEqual(self.client.get(chat_url).status_code, 302)
+        finally:
+            self.user_a.profile.active = True
+            self.user_a.profile.save(update_fields=["active"])
+
+    async def test_async_sse_endpoint_replays_events_with_last_event_id(self) -> None:
+        if not _redis_reachable():
+            self.skipTest("Redis server unavailable")
+
+        from asgiref.sync import sync_to_async
+
+        async_client = AsyncClient()
+        await async_client.aforce_login(self.user_a)
+
+        submit_url = reverse("agents:chat_submit", kwargs={"company_id": self.company_1.pk})
+        with patch.object(execute_chat_run_task, "apply_async"):
+            submit_resp = await async_client.post(
+                submit_url,
+                data='{"content": "Teste SSE replay"}',
+                content_type="application/json",
+            )
+        self.assertEqual(submit_resp.status_code, 202)
+        run_id = submit_resp.json()["run"]["id"]
+        stream_url = submit_resp.json()["run"]["stream_url"]
+        stream_key = build_run_stream_key(run_id)
+
+        redis_client = create_sync_redis_client()
+        try:
+            with RunStreamPublisher(run_id, client=redis_client) as pub:
+                id1 = pub.publish({"type": "token", "content": "Parte A "})
+                id2 = pub.publish({"type": "token", "content": "Parte B"})
+                id3 = pub.publish({"type": "done", "content": "Parte A Parte B"})
+
+            await sync_to_async(
+                lambda: AgentRun.objects.filter(pk=run_id).update(
+                    status=AgentRun.Status.SUCCEEDED
+                ),
+                thread_sensitive=True,
+            )()
+
+            sse_resp = await async_client.get(
+                stream_url,
+                headers={"Last-Event-ID": id1},
+            )
+            self.assertEqual(sse_resp.status_code, 200)
+            self.assertEqual(
+                sse_resp["Content-Type"],
+                "text/event-stream; charset=utf-8",
+            )
+            self.assertEqual(sse_resp["X-Accel-Buffering"], "no")
+
+            chunks: list[str] = []
+            async for chunk in sse_resp.streaming_content:
+                chunks.append(
+                    chunk.decode("utf-8") if isinstance(chunk, bytes) else str(chunk)
+                )
+            joined = "".join(chunks)
+
+            self.assertNotIn(f"id: {id1}\n", joined)
+            self.assertIn(f"id: {id2}\n", joined)
+            self.assertIn("Parte B", joined)
+            self.assertIn(f"id: {id3}\n", joined)
+            self.assertIn("event: done\n", joined)
+        finally:
+            redis_client.delete(stream_key)
+            redis_client.close()
