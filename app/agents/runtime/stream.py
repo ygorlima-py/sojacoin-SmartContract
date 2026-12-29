@@ -98,14 +98,33 @@ def resolve_stream_redis_url() -> str:
 def create_sync_redis_client(url: str | None = None) -> redis.Redis:
     """Create a synchronous ``redis.Redis`` client decoding UTF-8 text responses."""
 
-    return redis.Redis.from_url(url or resolve_stream_redis_url(), decode_responses=True)
+    return redis.Redis.from_url(
+        url or resolve_stream_redis_url(),
+        decode_responses=True,
+        socket_connect_timeout=5.0,
+        socket_timeout=5.0,
+    )
 
 
-def create_async_redis_client(url: str | None = None) -> aioredis.Redis:
-    """Create an async ``redis.asyncio.Redis`` client decoding UTF-8 responses."""
+def create_async_redis_client(
+    url: str | None = None,
+    *,
+    block_ms: int = 10000,
+) -> aioredis.Redis:
+    """Create an async ``redis.asyncio.Redis`` client safe for blocking ``XREAD``.
 
+    Why: redis-py 8.x defaults to a 5s socket_timeout, which throws
+    ``TimeoutError`` before a blocking ``XREAD`` returns. Setting
+    ``socket_timeout`` well above ``block_ms`` prevents ASGI SSE crashes.
+    """
+
+    socket_timeout = max(30.0, (max(0, int(block_ms)) / 1000.0) + 15.0)
     return aioredis.Redis.from_url(
-        url or resolve_stream_redis_url(), decode_responses=True
+        url or resolve_stream_redis_url(),
+        decode_responses=True,
+        socket_connect_timeout=5.0,
+        socket_timeout=socket_timeout,
+        health_check_interval=30,
     )
 
 
@@ -400,7 +419,7 @@ async def _iter_run_stream_frames(
     client: Any | None = None,
     redis_url: str | None = None,
     batch_size: int = 50,
-    block_ms: int = 15000,
+    block_ms: int = 10000,
     max_idle_polls: int = 120,
     check_terminal: TerminalCheckCallback | None = None,
     include_keepalives: bool = False,
@@ -408,17 +427,26 @@ async def _iter_run_stream_frames(
     stream_key = build_run_stream_key(run_id)
     cursor = normalize_stream_cursor(last_event_id)
     owns_client = client is None
-    active_client = client if client is not None else create_async_redis_client(redis_url)
+    active_client = (
+        client
+        if client is not None
+        else create_async_redis_client(redis_url, block_ms=block_ms)
+    )
     saw_terminal = False
     idle_polls = 0
 
     try:
         while True:
-            raw = await active_client.xread(
-                streams={stream_key: cursor},
-                count=max(1, int(batch_size)),
-                block=max(0, int(block_ms)),
-            )
+            try:
+                raw = await active_client.xread(
+                    streams={stream_key: cursor},
+                    count=max(1, int(batch_size)),
+                    block=max(0, int(block_ms)),
+                )
+            except (redis.exceptions.TimeoutError, TimeoutError):
+                # Treat transient read timeouts as idle polls so keepalives and
+                # DB terminal checks still run cleanly without crashing ASGI.
+                raw = []
             entries = _extract_stream_entries(raw, stream_key)
             if entries:
                 idle_polls = 0
@@ -477,7 +505,7 @@ async def iter_run_stream_events(
     client: Any | None = None,
     redis_url: str | None = None,
     batch_size: int = 50,
-    block_ms: int = 15000,
+    block_ms: int = 10000,
     max_idle_polls: int = 120,
     check_terminal: TerminalCheckCallback | None = None,
 ) -> AsyncIterator[StreamEvent]:
@@ -505,7 +533,7 @@ async def async_stream_sse_events(
     client: Any | None = None,
     redis_url: str | None = None,
     batch_size: int = 50,
-    block_ms: int = 15000,
+    block_ms: int = 10000,
     max_idle_polls: int = 120,
     check_terminal: TerminalCheckCallback | None = None,
 ) -> AsyncIterator[str]:

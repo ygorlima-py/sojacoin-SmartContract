@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from celery import shared_task
+from celery.exceptions import SoftTimeLimitExceeded
 from django.db import transaction
 from kombu.exceptions import KombuError
 from langchain_core.language_models import BaseChatModel
@@ -13,7 +14,12 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.errors import GraphRecursionError
 
 from agents.chat import ChatAgent
-from agents.exceptions import AgentCancelledError, AgentContextError, AgentError
+from agents.exceptions import (
+    AgentCancelledError,
+    AgentContextError,
+    AgentError,
+    sanitize_user_error_message,
+)
 from agents.models import AgentMessage, AgentRun
 from agents.runtime.context import load_execution_context
 from agents.runtime.llm import open_checkpointer
@@ -108,7 +114,8 @@ def run_chat_execution(
                 company_id=run.company_id,
             )
         except AgentContextError as exc:
-            safe_msg = str(exc)
+            logger.warning("AgentRun %s context rejected: %s", run.pk, exc)
+            safe_msg = sanitize_user_error_message(str(exc))
             run.mark_failed(
                 error_code="context_unauthorized",
                 error_message=safe_msg,
@@ -237,21 +244,36 @@ def run_chat_execution(
             )
             return {"status": AgentRun.Status.FAILED}
         except AgentError as exc:
-            safe_msg = str(exc) or "Não foi possível concluir a solicitação."
+            raw_error = str(exc)
+            safe_msg = sanitize_user_error_message(raw_error)
+            error_code = (
+                "service_unavailable"
+                if safe_msg != raw_error.strip() and raw_error.strip()
+                else exc.error_code
+            )
             logger.warning(
                 "AgentRun %s failed with domain error (%s): %s",
                 run.pk,
                 exc.error_code,
-                safe_msg,
+                raw_error,
             )
-            run.mark_failed(error_code=exc.error_code, error_message=safe_msg)
+            run.mark_failed(error_code=error_code, error_message=safe_msg)
             _emit_safe(
                 publisher,
                 {
                     "type": "error",
-                    "error_code": exc.error_code,
+                    "error_code": error_code,
                     "message": safe_msg,
                 },
+            )
+            return {"status": AgentRun.Status.FAILED}
+        except SoftTimeLimitExceeded:
+            safe_msg = "A solicitação demorou mais do que o esperado. Tente novamente."
+            logger.warning("AgentRun %s exceeded Celery soft_time_limit.", run.pk)
+            run.mark_failed(error_code="timeout", error_message=safe_msg)
+            _emit_safe(
+                publisher,
+                {"type": "error", "error_code": "timeout", "message": safe_msg},
             )
             return {"status": AgentRun.Status.FAILED}
         except Exception:
@@ -321,7 +343,12 @@ def run_chat_execution(
         }
 
 
-@shared_task(bind=True, name="agents.tasks.execute_chat_run_task")
+@shared_task(
+    bind=True,
+    name="agents.tasks.execute_chat_run_task",
+    soft_time_limit=120,
+    time_limit=150,
+)
 def execute_chat_run_task(self, *, run_id: str) -> dict[str, Any]:
     """Celery task routed to ``-Q ai`` that runs one conversational :class:`AgentRun`."""
 

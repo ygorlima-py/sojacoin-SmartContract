@@ -27,10 +27,14 @@ agents/
 ├── services/
 │   ├── __init__.py
 │   └── chat.py             # Thread CRUD, submit_user_message(), cooperative cancel orchestration
+├── static/
+│   └── agents/
+│       ├── css/chat.css    # Safe Markdown typography, scrollbars & reduced-motion keyframes
+│       └── js/chat.js      # EventSource SSE client, Last-Event-ID reconnect, cancel & safe DOM renderer
 ├── tasks.py                # Celery -Q ai task (execute_chat_run_task -> run_chat_execution)
 ├── templates/
 │   └── agents/
-│       └── chat.html       # Tenant-scoped chat page template
+│       └── chat.html       # Focus Mode AI Copilot UI with drawer nav, thread rail & composer
 ├── toolkits/
 │   ├── __init__.py
 │   ├── barter_orders.py    # BarterOrderToolkit (summary, list, get -> BarterOrder + invoices + links)
@@ -134,4 +138,5 @@ See [`docs/persistence_and_streaming.md`](docs/persistence_and_streaming.md) for
 - **Bounded Redis Streams (`runtime/stream.py`):** `RunStreamPublisher` caps `agent:run:{run_id}` with `MAXLEN ~ AGENTS_STREAM_MAXLEN` + `EXPIRE AGENTS_STREAM_TTL_SECONDS`, while `async_stream_sse_events()` supports `Last-Event-ID` replay, keepalives, and PostgreSQL terminal fallbacks.
 - **Async Worker & Cancellation (`services/chat.py`, `tasks.py`, `base.py`):** `submit_user_message()` dispatches `execute_chat_run_task` to `-Q ai`; `run_chat_execution()` reloads fresh PostgreSQL permissions, streams tokens/thinking/tool events via `bound_model.stream()` on the caller thread, and supports cooperative cancellation via PostgreSQL + Redis (`agent:cancel:{run_id}`).
 - **ASGI & HTTP/SSE Endpoints (`config/asgi.py`, `views.py`, `urls.py`):** Served with `uvicorn` (`celery-ai` worker in Docker Compose), exposing multi-tenant page routes, JSON APIs (`/api/threads/`, `/api/chat/submit/`, `/api/runs/<run_id>/cancel/`), and async `run_stream_view` (`/api/runs/<run_id>/stream/`).
+- **AI Copilot UI (`templates/base.html`, `agents/chat.html`, `static/agents/`):** Accessible Focus Mode workspace (main navigation tucked in an accessible `Menu` drawer), thread rail with creation/archiving, starter command cards, live `thinking` / `tool_start` / `tool_end` / `compacted` indicators, cooperative `Parar` cancellation, reload `EventSource` reconnect, and pure-DOM Markdown rendering (`textContent` / `createElement` only, zero `innerHTML`).
 

@@ -60,6 +60,8 @@ class OpenRouterClientTests(SimpleTestCase):
         self.assertEqual(llm.max_tokens, 1024)
         self.assertTrue(llm.streaming)
         self.assertEqual(llm.reasoning, {"effort": "low"})
+        # langchain-openrouter expects milliseconds (60.0s -> 60000ms)
+        self.assertEqual(llm.request_timeout, 60000)
 
     @override_settings(
         OPENROUTER_API_KEY="sk-or-default",

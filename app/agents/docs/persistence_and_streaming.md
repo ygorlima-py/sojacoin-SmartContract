@@ -162,9 +162,17 @@ Mounted under `/agents/` (`app_name = "agents"`):
 
 ---
 
-## 7. Verification Status (Steps 1–5 Completed; Step 6 Next)
+## 7. Interactive `AI Copilot` UI (`chat.html`, `static/agents/`, `base.html`)
 
-The persistence, streaming, service, worker, ASGI, and API layers completed in Steps 1–5 have dedicated test suites:
+- **Navigation & Focus Mode (`app/templates/base.html`, `app/templates/includes/page_category_icon.html`):** Adds the `AI Copilot` navigation entry directly under `Início` and switches `<aside>` on `/agents/.../` into an accessible `Menu` overlay drawer (`#app-sidebar-backdrop`, `Escape` dismissal, focus restoration), leaving full horizontal width for the conversation rail and message stage.
+- **Responsive Workspace (`agents/templates/agents/chat.html`, `agents/static/agents/css/chat.css`):** Docked thread sidebar (`lg+`) and slide-over drawer (`< lg`), `Voltar ao Início` shortcut, structured starter prompt cards, live execution badge, tool activity pills, collapsible thinking disclosure, compacted-context pill, and auto-resizing composer with `Parar` cancellation.
+- **XSS-Safe Client & Reconnect (`agents/static/agents/js/chat.js`):** Hydrates `initial_state`, switches threads via `fetch` + `history.pushState`, consumes `EventSource` events (`status`, `thinking`, `tool_start`, `tool_end`, `token`, `done`, `error`, `approval_required`) with `Last-Event-ID` cursor recovery on reload/network blips, and renders Markdown (headings, lists, code blocks with copy button, tables, links restricted strictly to `http:`/`https:`) purely via `document.createElement` and `textContent` with zero `innerHTML`.
+
+---
+
+## 8. Verification Status
+
+All deliverables for Issue `#31` (`[15.3]`) have dedicated test suites:
 
 | Test Suite | Covered Behavior |
 | :--- | :--- |
@@ -172,6 +180,4 @@ The persistence, streaming, service, worker, ASGI, and API layers completed in S
 | `agents/tests/test_runtime_stream.py` | `RunStreamPublisher` `MAXLEN`/`EXPIRE` bounds (including live Redis test), SSE formatting, cursor sanitization, `Last-Event-ID` replay, keepalives, terminal stop. |
 | `agents/tests/test_chat_service_and_tasks.py` | `submit_user_message()` transaction + `-Q ai` dispatch, queue failure marking, `run_chat_execution()` streaming/tool metadata/compaction persistence, pre-start and mid-stream cooperative cancellation. |
 | `agents/tests/test_initial_config.py` | Runtime config defaults, `AGENTS_MAX_ACTIVE_RUNS_*`, `build_asgi_application()` debug vs non-debug `ASGIStaticFilesHandler` wrapping. |
-| `agents/tests/test_views_and_sse.py` | HTML page context/`initial_state`, multi-tenant IDOR `404` isolation, `409` concurrency cap response, `202` submit, cancellation endpoint, async `run_stream_view` SSE replay & terminal DB fallback. |
-
-**Next (Step 6 of Issue `#31`):** Implement the interactive responsive Chat UI (`agents/templates/agents/chat.html`, static JS/CSS, sidebar link in `templates/base.html`), safe DOM Markdown rendering, `EventSource` client + reload reconnect, Tailwind CSS rebuild, and update `app/agents/README.md`.
+| `agents/tests/test_views_and_sse.py` | HTML page context/`initial_state`, Focus Mode drawer & sidebar navigation links, XSS-safe JS/CSS static asset checks, multi-tenant IDOR `404` isolation, `409` concurrency cap response, `202` submit, cancellation endpoint, async `run_stream_view` SSE replay & terminal DB fallback. |

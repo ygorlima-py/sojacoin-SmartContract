@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+import logging
 from typing import Any, Literal
 from urllib.parse import quote, urlencode
 
@@ -14,7 +15,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 
 from agents.conf import get_agent_runtime_config
-from agents.exceptions import AgentContextError
+from agents.exceptions import AgentContextError, DEFAULT_UNAVAILABLE_MESSAGE
+
+logger = logging.getLogger(__name__)
 
 CheckpointerBackend = Literal["postgres", "memory", "auto"]
 
@@ -37,6 +40,10 @@ def build_chat_model(
 ) -> ChatOpenRouter:
     """Build a configured :class:`ChatOpenRouter` client from Django settings.
 
+    ``request_timeout`` is specified in **seconds** and converted to integer
+    milliseconds for ``ChatOpenRouter`` (whose field maps directly to SDK
+    ``timeout_ms``).
+
     Reads ``OPENROUTER_API_KEY`` and ``OPENROUTER_CHAT_MODEL`` dynamically via
     :func:`agents.conf.get_agent_runtime_config` so ``@override_settings`` in
     tests works without reloading modules.
@@ -47,20 +54,26 @@ def build_chat_model(
     resolved_model = (cfg.chat_model if model is None else str(model)).strip()
 
     if not resolved_api_key:
-        raise AgentContextError(
-            "Configuração de IA incompleta: OPENROUTER_API_KEY não está definida."
-        )
+        logger.error("Agent LLM configuration incomplete: OPENROUTER_API_KEY is not set.")
+        raise AgentContextError(DEFAULT_UNAVAILABLE_MESSAGE)
     if not resolved_model:
-        raise AgentContextError(
-            "Configuração de IA incompleta: OPENROUTER_CHAT_MODEL não está definido."
-        )
+        logger.error("Agent LLM configuration incomplete: OPENROUTER_CHAT_MODEL is not set.")
+        raise AgentContextError(DEFAULT_UNAVAILABLE_MESSAGE)
+
+    # Why: langchain-openrouter maps request_timeout straight to SDK timeout_ms;
+    # passing seconds unscaled turned 60s into 60ms TLS timeouts + retry loops.
+    timeout_ms = (
+        max(1000, int(round(float(request_timeout) * 1000)))
+        if request_timeout is not None
+        else None
+    )
 
     kwargs: dict[str, Any] = {
         "openrouter_api_key": resolved_api_key,
         "model_name": resolved_model,
         "temperature": temperature,
         "max_tokens": max_tokens,
-        "request_timeout": request_timeout,
+        "request_timeout": timeout_ms,
         "max_retries": max(0, int(max_retries)),
         "streaming": bool(streaming),
         "stream_usage": bool(stream_usage),
@@ -91,19 +104,16 @@ def build_postgres_conninfo(db_alias: str = "default") -> str:
 
     db_cfg = settings.DATABASES.get(db_alias)
     if not isinstance(db_cfg, dict):
-        raise AgentContextError(
-            f"Configuração de banco '{db_alias}' não encontrada para o checkpointer."
-        )
+        logger.error("Checkpointer database alias '%s' not found in DATABASES.", db_alias)
+        raise AgentContextError(DEFAULT_UNAVAILABLE_MESSAGE)
     if not is_postgres_configured(db_alias):
-        raise AgentContextError(
-            "PostgresSaver requer banco PostgreSQL; use backend='memory' fora do PostgreSQL."
-        )
+        logger.error("PostgresSaver requires PostgreSQL engine for alias '%s'.", db_alias)
+        raise AgentContextError(DEFAULT_UNAVAILABLE_MESSAGE)
 
     name = str(db_cfg.get("NAME") or "").strip()
     if not name:
-        raise AgentContextError(
-            f"Banco '{db_alias}' sem NAME definido para o checkpointer."
-        )
+        logger.error("Checkpointer database alias '%s' has empty NAME.", db_alias)
+        raise AgentContextError(DEFAULT_UNAVAILABLE_MESSAGE)
 
     user = str(db_cfg.get("USER") or "").strip()
     password = str(db_cfg.get("PASSWORD") or "")
@@ -201,7 +211,8 @@ def open_checkpointer(
         conninfo.strip() if conninfo is not None else build_postgres_conninfo(db_alias)
     )
     if not resolved_conninfo:
-        raise AgentContextError("String de conexão PostgreSQL vazia para checkpointer.")
+        logger.error("Empty PostgreSQL connection string for checkpointer.")
+        raise AgentContextError(DEFAULT_UNAVAILABLE_MESSAGE)
 
     with PostgresSaver.from_conn_string(
         resolved_conninfo, pipeline=pipeline

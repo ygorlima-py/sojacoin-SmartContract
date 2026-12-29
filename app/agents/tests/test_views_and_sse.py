@@ -344,3 +344,114 @@ class AgentViewsAndSSETests(TestCase):
         finally:
             redis_client.delete(stream_key)
             redis_client.close()
+
+    def test_chat_ui_template_focus_drawer_sidebar_link_and_xss_safe_static_assets(self) -> None:
+        from pathlib import Path
+        from django.contrib.staticfiles import finders
+
+        self.client.force_login(self.user_a)
+
+        # Dashboard renders the AI Copilot sidebar link while preserving fixed desktop sidebar
+        dash_url = reverse("dashboard:home", kwargs={"company_id": self.company_1.pk})
+        dash_resp = self.client.get(dash_url)
+        self.assertEqual(dash_resp.status_code, 200)
+        chat_url = reverse("agents:chat", kwargs={"company_id": self.company_1.pk})
+        self.assertContains(dash_resp, chat_url)
+        self.assertContains(dash_resp, "AI Copilot")
+        self.assertContains(dash_resp, "lg:sticky lg:top-0 lg:flex")
+
+        # Chat page uses Focus Mode drawer, single-composer safe centering, and zero "ERP" or provider leaks
+        chat_resp = self.client.get(chat_url)
+        self.assertEqual(chat_resp.status_code, 200)
+        html = chat_resp.content.decode("utf-8")
+        self.assertIn('id="agents-initial-state"', html)
+        self.assertIn('id="open-app-drawer-btn"', html)
+        self.assertIn('id="close-app-drawer-btn"', html)
+        self.assertIn('id="app-sidebar-backdrop"', html)
+        self.assertIn('data-mode="empty"', html)
+        self.assertIn("Como posso ajudar hoje?", html)
+        self.assertIn("min-h-0 min-w-0 flex-1 flex-col", html)
+        self.assertIn("data-starter-prompt=", html)
+        self.assertIn("agents/js/chat.js", html)
+        self.assertIn("agents/css/chat.css", html)
+        self.assertNotIn("Menu ERP", html)
+        self.assertNotIn("Voltar ao ERP", html)
+        self.assertNotIn("OPENROUTER", html.upper())
+
+        # Active run is serialized cleanly into initial_state for page-reload SSE reconnect
+        submit_url = reverse("agents:chat_submit", kwargs={"company_id": self.company_1.pk})
+        with patch.object(execute_chat_run_task, "apply_async"):
+            submit_resp = self.client.post(
+                submit_url,
+                data='{"content": "Resumo das CPRs pendentes"}',
+                content_type="application/json",
+            )
+        self.assertEqual(submit_resp.status_code, 202)
+        run_id = submit_resp.json()["run"]["id"]
+        thread_id = submit_resp.json()["thread"]["id"]
+
+        reload_resp = self.client.get(
+            reverse(
+                "agents:thread_page",
+                kwargs={"company_id": self.company_1.pk, "thread_id": thread_id},
+            )
+        )
+        self.assertEqual(reload_resp.status_code, 200)
+        self.assertIn('data-mode="chat"', reload_resp.content.decode("utf-8"))
+        self.assertEqual(reload_resp.context["initial_state"]["active_run"]["id"], run_id)
+        self.assertTrue(reload_resp.context["initial_state"]["active_run"]["is_active"])
+        self.assertContains(reload_resp, "Resumo das CPRs pendentes")
+
+        # Static assets exist and JS client enforces strict zero-innerHTML rendering
+        js_path = finders.find("agents/js/chat.js")
+        css_path = finders.find("agents/css/chat.css")
+        self.assertIsNotNone(js_path)
+        self.assertIsNotNone(css_path)
+        js_source = Path(str(js_path)).read_text(encoding="utf-8")
+        self.assertNotIn("innerHTML", js_source)
+        self.assertNotIn("outerHTML", js_source)
+        self.assertNotIn("insertAdjacentHTML", js_source)
+        self.assertNotIn("document.write", js_source)
+        self.assertIn("new EventSource", js_source)
+        self.assertIn("last_event_id", js_source)
+        self.assertIn("http:", js_source)
+
+    def test_internal_provider_errors_never_leak_to_users(self) -> None:
+        from django.test import override_settings
+
+        from agents.exceptions import AgentContextError, sanitize_user_error_message
+        from agents.runtime.llm import build_chat_model
+        from agents.views import _terminal_fallback_for_run
+
+        with override_settings(OPENROUTER_API_KEY="", OPENROUTER_CHAT_MODEL=""):
+            with self.assertRaises(AgentContextError) as ctx_err:
+                build_chat_model()
+        self.assertNotIn("openrouter", str(ctx_err.exception).lower())
+        self.assertNotIn("api_key", str(ctx_err.exception).lower())
+
+        sanitized = sanitize_user_error_message(
+            "Configuração de IA incompleta: OPENROUTER_API_KEY não está definida."
+        )
+        self.assertNotIn("openrouter", sanitized.lower())
+        self.assertNotIn("api_key", sanitized.lower())
+
+        # Even a pre-existing DB row holding a leaked provider string is sanitized on read
+        self.client.force_login(self.user_a)
+        submit_url = reverse("agents:chat_submit", kwargs={"company_id": self.company_1.pk})
+        with patch.object(execute_chat_run_task, "apply_async"):
+            resp = self.client.post(
+                submit_url,
+                data='{"content": "Oi"}',
+                content_type="application/json",
+            )
+        run_id = resp.json()["run"]["id"]
+        AgentRun.objects.filter(pk=run_id).update(
+            status=AgentRun.Status.FAILED,
+            error_code="context_error",
+            error_message="Configuração de IA incompleta: OPENROUTER_API_KEY não está definida.",
+        )
+        run_obj = AgentRun.objects.get(pk=run_id)
+        fallback = _terminal_fallback_for_run(run_obj)
+        self.assertIsNotNone(fallback)
+        self.assertNotIn("openrouter", str(fallback["message"]).lower())
+        self.assertNotIn("api_key", str(fallback["message"]).lower())

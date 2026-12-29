@@ -14,14 +14,16 @@
     <script src="{% url 'javascript-catalog' %}"></script>
     {% block extra_head %}{% endblock %}
 </head>
-<body class="min-h-screen bg-[#F6F7F4] font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A] antialiased">
+<body class="{% block body_classes %}min-h-screen bg-[#F6F7F4]{% endblock %} font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A] antialiased">
     {% firstof company.pk selected_company_membership.company_id as nav_company_id %}
-    <div class="min-h-screen lg:flex">
-        <aside class="hidden w-[256px] shrink-0 flex-col border-r border-[#E2E5DE] bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:min-h-0 lg:overflow-hidden">
-            <div class="flex items-center p-4">
+    <div class="{% block outer_shell_classes %}min-h-screen lg:flex{% endblock %}">
+        {% block app_sidebar_backdrop %}{% endblock %}
+        <aside id="app-sidebar" class="w-[256px] shrink-0 flex-col border-r border-[#E2E5DE] bg-white {% block sidebar_visibility_classes %}hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:min-h-0 lg:overflow-hidden{% endblock %}" {% block sidebar_attrs %}{% endblock %}>
+            <div class="flex items-center justify-between gap-2 p-4">
                 <a href="{% url 'accounts:profile' %}" class="inline-flex items-center" aria-label="SojaCoin">
                     {% include "includes/brand_logo.html" with logo_class="h-[40px] w-auto object-contain" only %}
                 </a>
+                {% block sidebar_drawer_close %}{% endblock %}
             </div>
 
             {% include "includes/company_switcher.html" %}
@@ -33,8 +35,16 @@
                             <i class="fa-solid fa-house w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
                             <span>{% translate "Início" %}</span>
                         </a>
+                        <a href="{% url 'agents:chat' company_id=nav_company_id %}" class="flex h-[34px] items-center justify-between gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'agents' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
+                            <span class="flex min-w-0 items-center gap-[9px]">
+                                <i class="fa-solid fa-wand-magic-sparkles w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
+                                <span class="truncate">{% translate "AI Copilot" %}</span>
+                            </span>
+                            <span class="shrink-0 rounded-[4px] border border-[#CFE2D4] bg-[#F5F9F6] px-1.5 py-0.5 text-[9.5px] font-semibold leading-none tracking-[0.4px] text-[#1E6B3C]">IA</span>
+                        </a>
                     {% else %}
                         {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-house w-[15px] shrink-0 text-center text-[12px]" label="Início" %}
+                        {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-wand-magic-sparkles w-[15px] shrink-0 text-center text-[12px]" label="AI Copilot" %}
                     {% endif %}
 
                     {% if nav_company_id and company_has_warehouses and can_browse_receipts_nav %}
@@ -155,14 +165,17 @@
             </div>
         </aside>
 
-        <div class="flex min-w-0 flex-1 flex-col">
-            <header class="sticky top-0 z-20 flex min-h-[64px] shrink-0 items-center justify-between gap-4 border-b border-[#E2E5DE] bg-white px-4 sm:px-7">
-                <div class="min-w-0">
-                    <h1 class="flex min-w-0 items-center gap-2 text-[17px] font-semibold tracking-[-0.2px] text-[#17211A]">
-                        {% block page_title_icon %}{% include "includes/page_category_icon.html" with icon_width="w-[15px]" icon_size="text-[14px]" %}{% endblock %}
-                        <span class="truncate">{% block page_title %}SojaCoin{% endblock %}</span>
-                    </h1>
-                    {% block page_subtitle %}{% endblock %}
+        <div class="flex {% block content_shell_classes %}min-w-0 flex-1 flex-col{% endblock %}">
+            <header class="{% block header_classes %}sticky top-0 z-20 flex min-h-[64px] shrink-0 items-center justify-between gap-4 border-b border-[#E2E5DE] bg-white px-4 sm:px-7{% endblock %}">
+                <div class="flex min-w-0 items-center gap-3">
+                    {% block header_leading %}{% endblock %}
+                    <div class="min-w-0">
+                        <h1 class="flex min-w-0 items-center gap-2 text-[17px] font-semibold tracking-[-0.2px] text-[#17211A]">
+                            {% block page_title_icon %}{% include "includes/page_category_icon.html" with icon_width="w-[15px]" icon_size="text-[14px]" %}{% endblock %}
+                            <span class="truncate">{% block page_title %}SojaCoin{% endblock %}</span>
+                        </h1>
+                        {% block page_subtitle %}{% endblock %}
+                    </div>
                 </div>
                 <div class="flex shrink-0 items-center gap-3">
                     {% include "includes/language_switcher.html" %}
@@ -181,7 +194,7 @@
                 </div>
             </header>
 
-            <main class="flex-1 px-4 py-6 sm:px-7">
+            <main class="{% block main_classes %}flex-1 px-4 py-6 sm:px-7{% endblock %}">
                 {% if messages %}
                     <div class="mb-[18px] space-y-3 empty:hidden" aria-live="polite">
                         {% for message in messages %}

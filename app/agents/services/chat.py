@@ -277,7 +277,7 @@ def submit_user_message(
         except (KombuError, OSError, RuntimeError) as exc:
             run.mark_failed(
                 error_code="queue_dispatch_failed",
-                error_message="Não foi possível enviar a solicitação para a fila de IA.",
+                error_message="Não foi possível iniciar sua solicitação no momento. Tente novamente em instantes.",
             )
             logger.exception(
                 "Failed to dispatch agent run %s to queue '%s'.",

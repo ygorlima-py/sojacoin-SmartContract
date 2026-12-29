@@ -28,6 +28,7 @@ from agents.exceptions import (
     AgentNotFoundError,
     AgentQueueError,
     AgentValidationError,
+    sanitize_user_error_message,
 )
 from agents.models import AgentMessage, AgentRun, AgentThread
 from agents.runtime.context import ExecutionContext, load_execution_context
@@ -90,7 +91,9 @@ def _serialize_run(run: AgentRun, *, company_id: int) -> dict[str, Any]:
         "is_active": run.is_active,
         "cancel_requested": run.cancel_requested,
         "error_code": run.error_code,
-        "error_message": run.error_message,
+        "error_message": (
+            sanitize_user_error_message(run.error_message) if run.error_message else ""
+        ),
         "stream_url": reverse(
             "agents:run_stream",
             kwargs={"company_id": company_id, "run_id": str(run.pk)},
@@ -462,7 +465,10 @@ def _terminal_fallback_for_run(run: AgentRun) -> dict[str, Any] | None:
         return {
             "type": "error",
             "error_code": run.error_code or "execution_error",
-            "message": run.error_message or "A execução falhou.",
+            "message": sanitize_user_error_message(
+                run.error_message,
+                default="Não foi possível concluir a solicitação.",
+            ),
         }
     last_assistant = (
         AgentMessage.objects.filter(run=run, role=AgentMessage.Role.ASSISTANT)

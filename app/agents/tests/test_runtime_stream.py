@@ -266,6 +266,44 @@ class RedisStreamUnitTests(SimpleTestCase):
         self.assertTrue(is_cancel_signaled(run_id, client=backend))
         self.assertEqual(backend.kv[build_run_cancel_key(run_id)], ("1", 600))
 
+    def test_async_client_sets_socket_timeout_above_block_ms(self) -> None:
+        from agents.runtime.stream import create_async_redis_client
+
+        client = create_async_redis_client("redis://localhost:6379/2", block_ms=10000)
+        kwargs = client.connection_pool.connection_kwargs
+        self.assertGreater(kwargs["socket_timeout"], 10.0)
+        self.assertEqual(kwargs["socket_connect_timeout"], 5.0)
+        asyncio.run(client.aclose())
+
+    def test_async_sse_handles_transient_redis_timeout_without_crashing(self) -> None:
+        import redis
+
+        class _TimeoutOnceClient:
+            def __init__(self) -> None:
+                self.calls = 0
+
+            async def xread(self, *, streams, count, block):  # noqa: ARG002
+                self.calls += 1
+                raise redis.exceptions.TimeoutError("Timeout reading from redis:6379")
+
+        run_id = uuid4()
+        client = _TimeoutOnceClient()
+
+        async def _collect() -> list[str]:
+            return [
+                frame
+                async for frame in async_stream_sse_events(
+                    run_id,
+                    client=client,
+                    block_ms=50,
+                    max_idle_polls=2,
+                )
+            ]
+
+        frames = asyncio.run(_collect())
+        self.assertEqual(frames, [": keepalive\n\n"])
+        self.assertEqual(client.calls, 2)
+
 
 class LiveRedisStreamsIntegrationTests(SimpleTestCase):
     """Verify real Redis Streams MAXLEN/EXPIRE enforcement and async Last-Event-ID replay."""
