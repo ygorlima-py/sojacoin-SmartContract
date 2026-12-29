@@ -8,6 +8,8 @@ from typing import Any
 from celery import shared_task
 from celery.exceptions import SoftTimeLimitExceeded
 from django.db import transaction
+import httpcore
+import httpx
 from kombu.exceptions import KombuError
 from langchain_core.language_models import BaseChatModel
 from langgraph.checkpoint.base import BaseCheckpointSaver
@@ -267,13 +269,36 @@ def run_chat_execution(
                 },
             )
             return {"status": AgentRun.Status.FAILED}
-        except SoftTimeLimitExceeded:
-            safe_msg = "A solicitação demorou mais do que o esperado. Tente novamente."
-            logger.warning("AgentRun %s exceeded Celery soft_time_limit.", run.pk)
-            run.mark_failed(error_code="timeout", error_message=safe_msg)
+        except (SoftTimeLimitExceeded, httpx.TimeoutException, httpcore.TimeoutException, TimeoutError):
+            safe_msg = "A resposta demorou mais do que o esperado. Tente novamente."
+            logger.warning("AgentRun %s timed out during execution.", run.pk)
+            partial_text = "".join(streamed_chunks).strip()
+            with transaction.atomic():
+                locked_run = AgentRun.objects.select_for_update().get(pk=run.pk)
+                if partial_text:
+                    _persist_assistant_message(
+                        run=locked_run,
+                        content=partial_text,
+                        metadata={
+                            "status": "timeout",
+                            "tools": tools_used,
+                            "compacted": compacted,
+                            "has_thinking": has_thinking,
+                        },
+                    )
+                locked_run.mark_failed(error_code="timeout", error_message=safe_msg)
             _emit_safe(
                 publisher,
                 {"type": "error", "error_code": "timeout", "message": safe_msg},
+            )
+            return {"status": AgentRun.Status.FAILED}
+        except (httpx.HTTPError, httpcore.NetworkError):
+            safe_msg = "O AI Copilot está temporariamente indisponível. Tente novamente em alguns instantes."
+            logger.warning("AgentRun %s failed due to upstream HTTP error.", run.pk, exc_info=True)
+            run.mark_failed(error_code="service_unavailable", error_message=safe_msg)
+            _emit_safe(
+                publisher,
+                {"type": "error", "error_code": "service_unavailable", "message": safe_msg},
             )
             return {"status": AgentRun.Status.FAILED}
         except Exception:

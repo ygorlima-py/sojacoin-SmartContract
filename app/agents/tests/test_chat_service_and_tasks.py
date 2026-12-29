@@ -485,6 +485,32 @@ class ChatServiceAndTasksTests(TestCase):
         sub_rec.run.refresh_from_db()
         self.assertEqual(sub_rec.run.error_code, "recursion_limit")
 
+        # Upstream httpx.ReadTimeout maps cleanly to error_code='timeout' (no generic internal error)
+        import httpx
+
+        sub_to = submit_user_message(
+            ctx=ctx_a1,
+            thread_id=sub_cancel.thread.pk,
+            content="Disparar timeout",
+            dispatch_async=False,
+            stream_client=backend,
+        )
+        timeout_model = _StreamingScriptedModel(
+            responses=[],
+            raise_on_call=httpx.ReadTimeout("The read operation timed out"),
+        )
+        with open_checkpointer(backend="memory") as checkpointer:
+            to_outcome = run_chat_execution(
+                run_id=str(sub_to.run.pk),
+                checkpointer=checkpointer,
+                model=timeout_model,
+                stream_client=backend,
+            )
+        self.assertEqual(to_outcome["status"], AgentRun.Status.FAILED)
+        sub_to.run.refresh_from_db()
+        self.assertEqual(sub_to.run.error_code, "timeout")
+        self.assertIn("demorou", sub_to.run.error_message.lower())
+
     @staticmethod
     async def _collect_stream_events(run_id: Any, backend: _FakeRedisBackend) -> list[Any]:
         return [

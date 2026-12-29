@@ -227,18 +227,34 @@ class BaseAgent(ABC):
         *,
         tools: Sequence[BaseTool] | None = None,
     ) -> list[str]:
-        """Return safe, human-readable labels for the caller's allowed capabilities."""
+        """Return labels describing only capabilities backed by actually bound tools.
+
+        Why:
+            Listing raw web-account module flags (e.g. "Cadastrar e editar produtores")
+            when no write tools are bound confuses the LLM into promising mutations
+            it cannot execute inside chat.
+        """
 
         ctx.validate_active()
         active_tools = list(tools) if tools is not None else self.resolve_tools(ctx)
-        capabilities: list[str] = [
-            f"Ferramentas de leitura disponíveis ({len(active_tools)})"
+        active_names = {tool.name for tool in active_tools}
+        active_specs = [
+            spec for spec in self.get_tool_specs() if spec.tool.name in active_names
         ]
+        read_count = sum(1 for spec in active_specs if not spec.is_write_action)
+        write_specs = [spec for spec in active_specs if spec.is_write_action]
 
-        if ctx.is_business_workspace:
-            for flag_name, label in MODULE_PERMISSION_SPECS:
-                if has_module_permission(ctx.membership, flag_name):
-                    capabilities.append(str(label))
+        if not write_specs:
+            return [f"Somente leitura ({read_count} ferramentas de consulta)"]
+
+        capabilities: list[str] = [f"Ferramentas de leitura disponíveis ({read_count})"]
+        permission_labels = dict(MODULE_PERMISSION_SPECS)
+        seen_perms: set[str] = set()
+        for spec in write_specs:
+            perm = spec.required_permission
+            if perm and perm not in seen_perms and perm in permission_labels:
+                seen_perms.add(perm)
+                capabilities.append(str(permission_labels[perm]))
         return capabilities
 
     def build_system_prompt(
@@ -271,7 +287,7 @@ class BaseAgent(ABC):
             f"- Current date: {today_str}",
             f"- Workspace mode: {workspace_label}",
             f"- Visibility scope: {scope_label}",
-            f"- Active capabilities: {', '.join(capabilities)}",
+            f"- Session tool access: {', '.join(capabilities)}",
         ]
 
         sections = [global_safety, agent_prompt, "\n".join(session_lines)]
