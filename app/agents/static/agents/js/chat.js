@@ -1290,6 +1290,10 @@
                     });
                 })
                 .then(function (data) {
+                    if (data.thread && data.thread.is_archived) {
+                        switchToEmptyDraft();
+                        return;
+                    }
                     state.activeThread = data.thread;
                     state.messages = Array.isArray(data.messages) ? data.messages : [];
                     state.activeRun = data.active_run || null;

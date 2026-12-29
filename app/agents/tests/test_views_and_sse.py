@@ -455,3 +455,39 @@ class AgentViewsAndSSETests(TestCase):
         self.assertIsNotNone(fallback)
         self.assertNotIn("openrouter", str(fallback["message"]).lower())
         self.assertNotIn("api_key", str(fallback["message"]).lower())
+
+    def test_archived_thread_page_redirects_to_new_chat(self) -> None:
+        self.client.force_login(self.user_a)
+        submit_url = reverse("agents:chat_submit", kwargs={"company_id": self.company_1.pk})
+        with patch.object(execute_chat_run_task, "apply_async"):
+            resp = self.client.post(
+                submit_url,
+                data='{"content": "Conversa para arquivar"}',
+                content_type="application/json",
+            )
+        self.assertEqual(resp.status_code, 202)
+        thread_id = resp.json()["thread"]["id"]
+        run_id = resp.json()["run"]["id"]
+
+        cancel_url = reverse(
+            "agents:run_cancel",
+            kwargs={"company_id": self.company_1.pk, "run_id": run_id},
+        )
+        self.assertEqual(self.client.post(cancel_url).status_code, 200)
+
+        archive_url = reverse(
+            "agents:thread_archive",
+            kwargs={"company_id": self.company_1.pk, "thread_id": thread_id},
+        )
+        self.assertEqual(self.client.post(archive_url).status_code, 200)
+
+        thread_page_url = reverse(
+            "agents:thread_page",
+            kwargs={"company_id": self.company_1.pk, "thread_id": thread_id},
+        )
+        chat_url = reverse("agents:chat", kwargs={"company_id": self.company_1.pk})
+        self.assertRedirects(self.client.get(thread_page_url), chat_url)
+
+        # Cross-actor access to an archived thread still returns 404 (anti-IDOR)
+        self.client.force_login(self.user_b)
+        self.assertEqual(self.client.get(thread_page_url).status_code, 404)

@@ -253,6 +253,10 @@ class AgentChatPageView(ActiveCompanyRequiredMixin, ContextMixin, View):
                 )
             except AgentNotFoundError as exc:
                 raise Http404(str(exc)) from exc
+            if active_thread.is_archived:
+                # Why: Archived threads are kept in PostgreSQL for audit, but the UI
+                # has no archived view; redirecting prevents F5/bookmarks from reopening them.
+                return redirect("agents:chat", company_id=self.company.pk)
         elif threads:
             active_thread, messages = list_thread_messages(
                 ctx=ctx,
