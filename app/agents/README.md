@@ -26,7 +26,8 @@ agents/
 │   ├── geomonitoring.py    # GeomonitoringToolkit (summary, list_farms/plots, farm/temporal/season/compliance)
 │   └── producers.py        # ProducerToolkit (list, get -> participants + visible_participants_for_membership)
 ├── docs/
-│   └── toolkit.md          # Toolkit architecture, security guardrails & method return schemas
+│   ├── toolkit.md          # Toolkit architecture, security guardrails & method return schemas
+│   └── tools.md            # LangGraph @tool wrappers, Pydantic input types & error contracts
 ├── tools/
 │   ├── __init__.py
 │   ├── base.py             # StrictToolInput, RunnableConfig extraction, safe errors

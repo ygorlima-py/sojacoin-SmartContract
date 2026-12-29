@@ -37,7 +37,7 @@ documents are separate from these static files.
 
 Optional settings read from `app/.env` during local development:
 
-- `OPENROUTER_API_KEY` and `OPENROUTER_OCR_MODEL`: enable structured PDF OCR extraction for NF-e invoices and weighing tickets via `integrations.ocr`.
+- `OPENROUTER_API_KEY`, `OPENROUTER_OCR_MODEL`, and `OPENROUTER_CHAT_MODEL`: enable structured PDF OCR extraction for NF-e invoices and weighing tickets via `integrations.ocr`, and configure the LLM chat model in `agents.conf` (alongside `AGENTS_*` runtime settings documented in [`agents/README.md`](agents/README.md)).
 - `GEE_SERVICE_ACCOUNT_EMAIL` and `GEE_PRIVATE_KEY_PATH`: enable Google Earth Engine satellite ingestion and vigor tile maps via `integrations.satellite`.
 - `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_HOST`, `POSTGRES_PORT`: enable PostGIS persistence (`geomonitoring` spatial layers); when `POSTGRES_HOST` is unset, Django falls back to local `db.sqlite3`.
 - `CELERY_BROKER_URL`, `CELERY_RESULT_BACKEND`, `REDIS_CACHE_URL`: configure Redis for Celery workers, OCR Claim-Check tracking, and Beat schedules.
@@ -70,6 +70,7 @@ be installed for `makemessages` and `compilemessages`.
 ## Django apps
 
 - `accounts`: authentication, self-service signup (`/accounts/signup/`), user profile, and password workflows. See [`accounts/README.md`](accounts/README.md).
+- `agents`: AI agent runtime configuration, fresh PostgreSQL `ExecutionContext`, 6 read-only domain toolkits, and 19 strict Pydantic LangGraph `@tool` wrappers (`READ_TOOLS`). See [`agents/README.md`](agents/README.md), [`agents/docs/toolkit.md`](agents/docs/toolkit.md), and [`agents/docs/tools.md`](agents/docs/tools.md).
 - `barter`: barter orders, multi-NF-e invoices, CPR guarantees, Trading contracts, deliveries, settlements, and overdue Beat jobs. See [`barter/README.md`](barter/README.md).
 - `blockchain`: contract registry and transaction reconciliation metadata. See [`blockchain/README.md`](blockchain/README.md).
 - `companies`: Personal & Business workspaces, units/warehouses, invitations, 2-axis permissions, portfolio ownership & transfers, member activation controls, and immutable access history. See [`companies/docs/overview.md`](companies/docs/overview.md).

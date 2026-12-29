@@ -28,6 +28,9 @@ O SojaCoin é uma plataforma SaaS para o agronegócio brasileiro voltada a reven
    - Recálculo diário de vencimentos e inadimplência via Celery Beat.
 6. **Recebimento em Armazém Próprio (`receipts`):**
    - Recebimento físico em empresas com armazém próprio, com registro de pesagem, descontos de classificação, PDFs privados de NF-e e romaneio (com extração opcional via OCR), confirmação e baixa direta em pedidos Barter e CPRs.
+7. **Camada de Ferramentas para Agente de IA (`agents`):**
+   - Camada multi-tenant somente leitura validada a cada execução no PostgreSQL por um `ExecutionContext` em três portas (usuário/perfil ativo, empresa ativa e vínculo ativo), espelhando isolamento entre Conta Pessoal e Empresarial, visibilidade (`ALL_UNITS`, `SELECTED_UNITS`, `OWN_RECORDS`) e permissões de módulo.
+   - Reúne 6 toolkits de domínio (`Dashboard`, `Producers`, `TradingContracts`, `BarterOrders`, `CPRs` e `Geomonitoring` com análises espectrais/SAR/fenológicas/EUDR) e 19 adaptadores LangGraph `@tool` (`READ_TOOLS`) com schemas Pydantic estritos.
 
 Os documentos privados enviados pelos usuários ficam armazenados fora de diretórios públicos em `app/private_media/`.
 
@@ -41,7 +44,7 @@ Os documentos privados enviados pelos usuários ficam armazenados fora de diret�
   - Node.js e npm para o build do Tailwind CSS v4 (`app/package.json`).
   - PostgreSQL + PostGIS e Redis (sem `POSTGRES_HOST`, o Django usa SQLite local sem camadas espaciais PostGIS).
 - **Variáveis opcionais (`app/.env`):**
-  - `OPENROUTER_API_KEY` e `OPENROUTER_OCR_MODEL`: habilitam extração estruturada via OCR para NF-e e romaneios em PDF.
+  - `OPENROUTER_API_KEY`, `OPENROUTER_OCR_MODEL` e `OPENROUTER_CHAT_MODEL`: habilitam extração estruturada via OCR para NF-e/romaneios em PDF e configuram o modelo OpenRouter em `agents.conf` (junto às variáveis `AGENTS_*` de runtime).
   - `GEE_SERVICE_ACCOUNT_EMAIL` e `GEE_PRIVATE_KEY_PATH`: habilitam ingestão de imagens de satélite e mapas de vigor no Google Earth Engine.
 
 ---
@@ -94,6 +97,7 @@ Configuradas em [`app/config/settings.py`](app/config/settings.py):
 
 - [`app/`](app/) — aplicação Django 6.1, build Tailwind CSS v4 e traduções EN/PT-BR ([`app/README.md`](app/README.md)).
 - [`app/accounts/`](app/accounts/README.md) — autenticação, cadastro self-service, recuperação de senha e perfil.
+- [`app/agents/`](app/agents/README.md) — configuração de runtime de agentes, `ExecutionContext` no PostgreSQL, 6 toolkits de domínio somente leitura e 19 wrappers LangGraph `@tool` estritos ([`toolkit.md`](app/agents/docs/toolkit.md), [`tools.md`](app/agents/docs/tools.md)).
 - [`app/companies/`](app/companies/docs/overview.md) — workspaces, unidades/armazéns, convites, permissões e histórico de acessos ([`docs/`](app/companies/docs/overview.md)).
 - [`app/participants/`](app/participants/README.md) — cadastro de produtores e contrapartes por empresa.
 - [`app/geomonitoring/`](app/geomonitoring/README.md) — fazendas/talhões em PostGIS, conformidade socioambiental, Sentinel-2/SAR, MapBiomas/EUDR e mapas de vigor GEE.
