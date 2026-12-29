@@ -90,11 +90,24 @@ See [`docs/agent.md`](docs/agent.md) for full details on `runtime/llm.py`, `prom
   - `chat_agent.md` defines `ChatAgent` ERP and geomonitoring behavior.
   - `BaseAgent.build_system_prompt(ctx)` composes both files dynamically with minimal safe session metadata (date, workspace mode, visibility scope label, allowed capabilities) — never exposing raw tenant IDs, secrets, or cached permissions.
 - **Context Compaction (`runtime/summarization.py`):**
-  - `compact_state_if_needed()` triggers at `AGENTS_SUMMARY_TRIGGER_TOKENS` (`300000`) and compacts older turns into `AgentState["summary"]` via `RemoveMessage`, reducing active context to `<= AGENTS_SUMMARY_TARGET_TOKENS` (`25000`).
+  - `should_compact_state()` and `compact_state_if_needed()` trigger at `AGENTS_SUMMARY_TRIGGER_TOKENS` (`300000`) and compact older turns into `AgentState["summary"]` via `RemoveMessage`, reducing active context to `<= AGENTS_SUMMARY_TARGET_TOKENS` (`25000`).
   - `group_atomic_message_blocks()` guarantees `AIMessage(tool_calls)` and their corresponding `ToolMessage` responses are never split across compaction boundaries.
   - `sanitize_summary_text()` strips accidental API tokens or internal permission/identity metadata before persisting summaries. Compaction affects only LangGraph checkpoints, never durable `AgentMessage` history.
 - **Base Contract & Concrete Agent (`base.py`, `chat.py`):**
   - `BaseAgent.resolve_tools(ctx)` filters `ToolSpec` declarations against live `ExecutionContext` permissions (`has_module_permission`, workspace mode, ownership admin) before `model.bind_tools(...)`.
-  - `BaseAgent.build_graph()` compiles `START -> summarize -> model <-> tools` (`ToolNode(..., handle_tool_errors=True)`), capped by `AGENTS_MAX_STEPS` (`recursion_limit`).
+  - `BaseAgent.build_graph()` compiles a conditional compaction + ReAct loop (`START -> should_compact -> summarize/model <-> _InThreadToolNode -> should_compact`) with `handle_tool_errors=True`, capped by `AGENTS_MAX_STEPS` (`recursion_limit`).
   - `ChatAgent` binds all 19 Phase 1 read-only tools (`READ_TOOLS`).
+
+```mermaid
+flowchart TD
+    Start(["START"]) --> check_in{">= 300k tokens?"}
+    check_in -- "Yes" --> summarize["Summarize"]
+    check_in -- "No" --> llm["LLM"]
+    summarize --> llm
+    llm -- "Tool calls" --> tools["Tools"]
+    llm -- "Done" --> End(["END"])
+    tools --> check_out{">= 300k tokens?"}
+    check_out -- "Yes" --> summarize
+    check_out -- "No" --> llm
+```
 

@@ -68,23 +68,13 @@ Prompts are stored as version-controlled Markdown under `app/agents/prompts/`:
 
 ### Compaction Mechanics
 
-```text
-Incoming AgentState (messages + existing summary)
-  │
-  ├─ total_tokens < trigger_tokens (300,000) ──► return {} (no-op, zero LLM cost)
-  │
-  └─ total_tokens >= trigger_tokens
-       1. group_atomic_message_blocks(messages)
-          └─ Keeps [AIMessage(tool_calls), ToolMessage, ...] together as 1 unbreakable unit
-       2. select_compaction_split(...)
-          ├─ Reserves summary_budget = min(4000, max(256, target_tokens // 5))  (4,000 for 25k)
-          ├─ Retained window = target_tokens - summary_budget                    (21,000 for 25k)
-          └─ Walks newest -> oldest atomic blocks, keeping recent turns inside 21,000 tokens
-       3. summarize_messages_with_model(model, evicted, existing_summary)
-          └─ Generates updated PT-BR factual summary (capped at summary_budget chars)
-       4. sanitize_summary_text(summary)
-          └─ Redacts API keys / Bearer tokens and internal metadata (user_id, company_id, etc.)
-       5. Returns {"summary": sanitized_summary, "messages": [RemoveMessage(id=...) for m in evicted]}
+```mermaid
+flowchart TD
+    A["Active Conversation"] --> B{"Total >= 300k tokens?"}
+    B -- "No" --> C["Keep Everything (No LLM Call)"]
+    B -- "Yes" --> D["Keep Recent Turns (<= 21k, Never Split Tool Calls)"]
+    D --> E["Summarize Older Turns (<= 4k, Safe & Sanitized)"]
+    E --> F["Save Updated Context (<= 25k Total)"]
 ```
 
 ### Key Safety & Structural Invariants
@@ -104,15 +94,17 @@ Incoming AgentState (messages + existing summary)
 
 ### Graph Topology (`BaseAgent.build_graph`)
 
-```text
-  [START] ──(should_compact)──┬──(>= trigger)──► [summarize] ──┐
-                              │                               ▼
-                              └──────(< trigger)───────────► [model] ◄──┐
-                                                                │       │
-  [_InThreadToolNode] ──(should_compact)──┬──(< trigger)────────┘       │
-          ▲                               └──(>= trigger)──► [summarize]┘
-          │                                                             
-          └────(tools_condition)────────────────────────────────────────
+```mermaid
+flowchart TD
+    Start(["START"]) --> check_in{">= 300k tokens?"}
+    check_in -- "Yes" --> summarize["Summarize"]
+    check_in -- "No" --> llm["LLM"]
+    summarize --> llm
+    llm -- "Tool calls" --> tools["Tools"]
+    llm -- "Done" --> End(["END"])
+    tools --> check_out{">= 300k tokens?"}
+    check_out -- "Yes" --> summarize
+    check_out -- "No" --> llm
 ```
 *(When `resolve_tools(ctx)` returns an empty list, the `tools` node is omitted and `model` routes directly to `END`. Below `trigger_tokens`, `should_compact` skips `summarize` completely, avoiding extra steps and keeping observation traces clean on normal turns.)*
 
@@ -136,10 +128,10 @@ Runtime behavior, security invariants, and compaction boundaries are covered acr
 | :--- | :--- |
 | `agents/tests/test_runtime_llm.py` | `build_chat_model()` settings/overrides/errors, `InMemorySaver` cross-turn persistence, `"auto"` fallback outside PostgreSQL, credential-encoded `build_postgres_conninfo()`, and real `PostgresSaver` round-trip. |
 | `agents/tests/test_summarization.py` | Threshold behavior (`< 300k` no-op vs. `300k -> <= 25k` compaction), atomic `tool_calls`/`ToolMessage` grouping, `RemoveMessage` checkpoint updates in `StateGraph`, and secret/metadata sanitization. |
-| `agents/tests/test_base_and_chat_agent.py` | 19-tool binding on `ChatAgent`, dynamic `ToolSpec` permission & Personal/Business filtering, prompt non-leakage checks, end-to-end tool calls + `handle_tool_errors=True` recovery against PostgreSQL, `GraphRecursionError` step limits, and `PostgresSaver` turn-to-turn permission revocation reload. |
+| `agents/tests/test_base_and_chat_agent.py` | 19-tool binding on `ChatAgent`, dynamic `ToolSpec` permission & Personal/Business filtering, prompt non-leakage checks, end-to-end tool calls + `handle_tool_errors=True` recovery against PostgreSQL, `GraphRecursionError` step limits, `should_compact` entry skip vs. post-tool compaction, and `PostgresSaver` turn-to-turn permission revocation reload. |
 
 Verified with:
 ```bash
-docker compose exec -T web python manage.py check && docker compose exec -T web python manage.py test agents -v 2
+docker compose exec -T web python manage.py check && docker compose exec -T web python manage.py test --noinput agents -v 2
 ```
-*(66 tests passing cleanly.)*
+*(67 tests passing cleanly.)*
