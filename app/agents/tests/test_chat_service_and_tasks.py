@@ -580,6 +580,251 @@ class ChatServiceAndTasksTests(TestCase):
         self.assertEqual(mid_msg.metadata["status"], "timeout")
         self.assertNotIn("Texto colado proibido", mid_msg.content)
 
+    def test_sse_hardening_prompt_prefix_and_internal_telemetry(self) -> None:
+        from datetime import date
+
+        from agents.chat import ChatAgent
+        from agents.views import _serialize_run
+
+        ctx_a1 = load_execution_context(user_id=self.user_a.pk, company_id=self.company_1.pk)
+        backend = _FakeRedisBackend()
+
+        # 1. Static prefix stays byte-identical before dynamic session context & summary.
+        agent = ChatAgent()
+        tools = agent.resolve_tools(ctx_a1)
+        with patch("agents.base.timezone.localdate", return_value=date(2026, 12, 29)):
+            p1 = agent.build_system_prompt(ctx_a1, summary="", tools=tools)
+        with patch("agents.base.timezone.localdate", return_value=date(2026, 12, 30)):
+            p2 = agent.build_system_prompt(ctx_a1, summary="Resumo anterior", tools=tools)
+        prefix_1 = p1.split("## Session Context", 1)[0]
+        prefix_2 = p2.split("## Session Context", 1)[0]
+        self.assertEqual(prefix_1, prefix_2)
+        self.assertIn("2026-12-29", p1.split("## Session Context", 1)[1])
+        self.assertIn("<conversation_summary>", p2.split("## Session Context", 1)[1])
+
+        # 2. Telemetry captured on AgentRun (never exposed in _serialize_run).
+        class _TelemetryModel(_StreamingScriptedModel):
+            def _stream(
+                self,
+                messages: list[AnyMessage],
+                stop: list[str] | None = None,
+                run_manager: Any = None,
+                **kwargs: Any,
+            ) -> Iterator[ChatGenerationChunk]:
+                yield ChatGenerationChunk(
+                    message=AIMessageChunk(
+                        content="Resposta com telemetria.",
+                        response_metadata={
+                            "model_name": "deepseek/deepseek-v4.1-flash",
+                            "provider": "DeepInfra",
+                            "finish_reason": "stop",
+                            "id": "gen-test-123",
+                        },
+                    )
+                )
+                yield ChatGenerationChunk(
+                    message=AIMessageChunk(
+                        content="",
+                        usage_metadata={
+                            "input_tokens": 2400,
+                            "output_tokens": 80,
+                            "total_tokens": 2480,
+                            "input_token_details": {"cache_read": 2100},
+                            "output_token_details": {"reasoning": 20},
+                        },
+                        response_metadata={"cost": 0.000042},
+                    )
+                )
+
+        sub_ok = submit_user_message(
+            ctx=ctx_a1,
+            content="Testar telemetria",
+            create_if_missing=True,
+            dispatch_async=False,
+            stream_client=backend,
+        )
+        with open_checkpointer(backend="memory") as checkpointer:
+            ok_out = run_chat_execution(
+                run_id=str(sub_ok.run.pk),
+                checkpointer=checkpointer,
+                model=_TelemetryModel(responses=[]),
+                stream_client=backend,
+            )
+        self.assertEqual(ok_out["status"], AgentRun.Status.SUCCEEDED)
+        sub_ok.run.refresh_from_db()
+        tel = sub_ok.run.telemetry
+        self.assertEqual(tel["model_served"], "deepseek/deepseek-v4.1-flash")
+        self.assertEqual(tel["provider_served"], "DeepInfra")
+        self.assertEqual(tel["prompt_tokens"], 2400)
+        self.assertEqual(tel["cached_tokens"], 2100)
+        self.assertEqual(tel["completion_tokens"], 80)
+        self.assertEqual(tel["reasoning_tokens"], 20)
+        self.assertAlmostEqual(tel["estimated_cost_usd"], 0.000042)
+        self.assertEqual(tel["generation_ids"], ["gen-test-123"])
+        self.assertEqual(tel["finish_reason"], "stop")
+        self.assertIsNotNone(tel["ttft_ms"])
+        self.assertIsNotNone(tel["duration_ms"])
+        self.assertFalse(tel["used_fallback"])
+
+        serialized = _serialize_run(sub_ok.run, company_id=self.company_1.pk)
+        for hidden_key in (
+            "telemetry",
+            "model_served",
+            "provider_served",
+            "cached_tokens",
+            "estimated_cost_usd",
+        ):
+            self.assertNotIn(hidden_key, serialized)
+
+        # 3. finish_reason='error' before text triggers fallback cleanly.
+        class _FinishReasonErrorModel(_StreamingScriptedModel):
+            partial_text: str = ""
+
+            def _stream(
+                self,
+                messages: list[AnyMessage],
+                stop: list[str] | None = None,
+                run_manager: Any = None,
+                **kwargs: Any,
+            ) -> Iterator[ChatGenerationChunk]:
+                if self.partial_text:
+                    yield ChatGenerationChunk(message=AIMessageChunk(content=self.partial_text))
+                yield ChatGenerationChunk(
+                    message=AIMessageChunk(
+                        content="",
+                        response_metadata={"finish_reason": "error"},
+                    )
+                )
+
+        sub_fr_fb = submit_user_message(
+            ctx=ctx_a1,
+            thread_id=sub_ok.thread.pk,
+            content="Fallback em finish_reason error",
+            dispatch_async=False,
+            stream_client=backend,
+        )
+        with open_checkpointer(backend="memory") as checkpointer:
+            fr_fb_out = run_chat_execution(
+                run_id=str(sub_fr_fb.run.pk),
+                checkpointer=checkpointer,
+                model=_FinishReasonErrorModel(responses=[]),
+                fallback_model=_StreamingScriptedModel(
+                    responses=[AIMessage(content="Recuperado após erro do stream.")]
+                ),
+                stream_client=backend,
+            )
+        self.assertEqual(fr_fb_out["status"], AgentRun.Status.SUCCEEDED)
+        sub_fr_fb.run.refresh_from_db()
+        self.assertTrue(sub_fr_fb.run.telemetry["used_fallback"])
+
+        # 4. finish_reason='error' AFTER partial text preserves partial text & does NOT call fallback.
+        sub_fr_mid = submit_user_message(
+            ctx=ctx_a1,
+            thread_id=sub_ok.thread.pk,
+            content="Erro após texto parcial",
+            dispatch_async=False,
+            stream_client=backend,
+        )
+        unused_fb = _StreamingScriptedModel(responses=[AIMessage(content="Proibido")])
+        with open_checkpointer(backend="memory") as checkpointer:
+            fr_mid_out = run_chat_execution(
+                run_id=str(sub_fr_mid.run.pk),
+                checkpointer=checkpointer,
+                model=_FinishReasonErrorModel(responses=[], partial_text="Começo válido"),
+                fallback_model=unused_fb,
+                stream_client=backend,
+            )
+        self.assertEqual(fr_mid_out["status"], AgentRun.Status.FAILED)
+        self.assertEqual(unused_fb.call_index, 0)
+        sub_fr_mid.run.refresh_from_db()
+        self.assertEqual(sub_fr_mid.run.error_code, "service_unavailable")
+        mid_err_msg = AgentMessage.objects.get(
+            run=sub_fr_mid.run, role=AgentMessage.Role.ASSISTANT
+        )
+        self.assertEqual(mid_err_msg.content, "Começo válido")
+        self.assertEqual(mid_err_msg.metadata["status"], "error")
+
+        # 5. OpenRouter chunk-level ValueError maps to service_unavailable (not internal_error).
+        sub_chunk_err = submit_user_message(
+            ctx=ctx_a1,
+            thread_id=sub_ok.thread.pk,
+            content="Erro de chunk OpenRouter",
+            dispatch_async=False,
+            stream_client=backend,
+        )
+        chunk_err_model = _StreamingScriptedModel(
+            responses=[],
+            raise_on_call=ValueError("OpenRouter API returned an error during streaming: upstream stalled"),
+        )
+        with open_checkpointer(backend="memory") as checkpointer:
+            chunk_err_out = run_chat_execution(
+                run_id=str(sub_chunk_err.run.pk),
+                checkpointer=checkpointer,
+                model=chunk_err_model,
+                stream_client=backend,
+            )
+        self.assertEqual(chunk_err_out["status"], AgentRun.Status.FAILED)
+        sub_chunk_err.run.refresh_from_db()
+        self.assertEqual(sub_chunk_err.run.error_code, "service_unavailable")
+        self.assertNotIn("openrouter", sub_chunk_err.run.error_message.lower())
+
+        # 6. finish_reason='length' appends truncation note & flags metadata.
+        class _TruncatedModel(_StreamingScriptedModel):
+            def _stream(
+                self,
+                messages: list[AnyMessage],
+                stop: list[str] | None = None,
+                run_manager: Any = None,
+                **kwargs: Any,
+            ) -> Iterator[ChatGenerationChunk]:
+                yield ChatGenerationChunk(
+                    message=AIMessageChunk(
+                        content="Texto cortado",
+                        response_metadata={"finish_reason": "length"},
+                    )
+                )
+
+        sub_len = submit_user_message(
+            ctx=ctx_a1,
+            thread_id=sub_ok.thread.pk,
+            content="Resposta longa",
+            dispatch_async=False,
+            stream_client=backend,
+        )
+        with open_checkpointer(backend="memory") as checkpointer:
+            len_out = run_chat_execution(
+                run_id=str(sub_len.run.pk),
+                checkpointer=checkpointer,
+                model=_TruncatedModel(responses=[]),
+                stream_client=backend,
+            )
+        self.assertEqual(len_out["status"], AgentRun.Status.SUCCEEDED)
+        len_msg = AgentMessage.objects.get(pk=len_out["message_id"])
+        self.assertTrue(len_msg.metadata.get("truncated"))
+        self.assertIn("interrompida por limite de tamanho", len_msg.content)
+
+        # 7. Empty final output persists clear PT-BR fallback instead of blank bubble.
+        sub_empty = submit_user_message(
+            ctx=ctx_a1,
+            thread_id=sub_ok.thread.pk,
+            content="Resposta vazia",
+            dispatch_async=False,
+            stream_client=backend,
+        )
+        with open_checkpointer(backend="memory") as checkpointer:
+            empty_out = run_chat_execution(
+                run_id=str(sub_empty.run.pk),
+                checkpointer=checkpointer,
+                model=_StreamingScriptedModel(responses=[AIMessage(content="")]),
+                stream_client=backend,
+            )
+        self.assertEqual(empty_out["status"], AgentRun.Status.SUCCEEDED)
+        empty_msg = AgentMessage.objects.get(pk=empty_out["message_id"])
+        self.assertEqual(empty_msg.metadata["status"], "empty")
+        self.assertTrue(empty_msg.content)
+        sub_empty.run.refresh_from_db()
+        self.assertEqual(sub_empty.run.telemetry["error_code"], "empty_response")
+
     @staticmethod
     async def _collect_stream_events(run_id: Any, backend: _FakeRedisBackend) -> list[Any]:
         return [

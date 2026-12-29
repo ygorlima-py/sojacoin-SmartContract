@@ -14,7 +14,8 @@ _INTERNAL_ERROR_LEAK_RE = re.compile(
     r"(openrouter|api[_ ]?key|chat[_ ]?model|postgressaver|postgresql|postgres|"
     r"psycopg|sqlite|checkpointer|conninfo|celery|redis|langgraph|langchain|"
     r"pydantic|traceback|database|fila de ia|settings\.|deepseek|openai|anthropic|"
-    r"exception|environ|sk-or-)",
+    r"deepinfra|alibaba|inference-net|wafer|relace|fireworks|together|siliconflow|"
+    r"reka|exception|environ|sk-or-)",
     re.IGNORECASE,
 )
 
@@ -98,3 +99,12 @@ class AgentQueueError(AgentError):
     """Raised when dispatching or tracking an asynchronous agent job fails."""
 
     error_code = "queue_error"
+
+
+class AgentUpstreamStreamError(AgentError):
+    """Raised when an upstream LLM stream terminates with an error payload."""
+
+    error_code = "service_unavailable"
+
+    def __init__(self, message: str | None = None) -> None:
+        super().__init__(message or DEFAULT_UNAVAILABLE_MESSAGE)

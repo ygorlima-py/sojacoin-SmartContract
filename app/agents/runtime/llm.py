@@ -9,6 +9,7 @@ from typing import Any, Literal
 from urllib.parse import quote, urlencode
 
 from django.conf import settings
+import httpx
 from langchain_openrouter import ChatOpenRouter
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.checkpoint.memory import InMemorySaver
@@ -26,6 +27,87 @@ _VALID_BACKENDS = {"postgres", "memory", "auto"}
 _VALID_REASONING_EFFORTS = {"minimal", "low", "medium", "high"}
 _DISABLED_REASONING_TOKENS = {"none", "off", "false", "0", "disabled"}
 _VALID_PROVIDER_SORTS = {"latency", "throughput", "price"}
+
+
+class _GranularTimeoutHTTPClient(httpx.Client):
+    """HTTP client enforcing separate connect vs idle-read timeouts per request.
+
+    Why:
+        The ``openrouter`` SDK accepts only a single scalar ``timeout_ms`` and
+        forwards it on every request, overriding ``httpx.Client(timeout=...)``.
+        Separating ``connect`` (fast fail on dead sockets/DNS) from ``read``
+        (idle gap between SSE chunks) lets stalled streams abort quickly while
+        healthy long-running tool calls keep streaming cleanly.
+    """
+
+    def __init__(self, *, granular_timeout: httpx.Timeout, **kwargs: Any) -> None:
+        self._granular_timeout = granular_timeout
+        kwargs.setdefault("timeout", granular_timeout)
+        super().__init__(**kwargs)
+
+    def send(
+        self,
+        request: httpx.Request,
+        *,
+        stream: bool = False,
+        auth: Any = httpx.USE_CLIENT_DEFAULT,
+        follow_redirects: bool | httpx._client.UseClientDefault = httpx.USE_CLIENT_DEFAULT,
+    ) -> httpx.Response:
+        request.extensions["timeout"] = self._granular_timeout.as_dict()
+        return super().send(
+            request,
+            stream=stream,
+            auth=auth,
+            follow_redirects=follow_redirects,
+        )
+
+
+def _build_openrouter_sdk_client(
+    *,
+    api_key: str,
+    timeout_ms: int | None,
+    connect_timeout: float,
+    read_timeout: float,
+    max_retries: int,
+    app_title: str,
+) -> Any:
+    """Build an ``openrouter.OpenRouter`` SDK client with granular HTTP timeouts."""
+
+    import openrouter  # noqa: PLC0415
+    from openrouter.utils import BackoffStrategy, RetryConfig  # noqa: PLC0415
+
+    effective_connect = max(1.0, float(connect_timeout))
+    effective_read = max(3.0, float(read_timeout))
+    granular_timeout = httpx.Timeout(
+        connect=effective_connect,
+        read=effective_read,
+        write=effective_connect,
+        pool=effective_connect,
+    )
+    extra_headers = {"X-Title": app_title} if app_title else {}
+    http_client = _GranularTimeoutHTTPClient(
+        granular_timeout=granular_timeout,
+        headers=extra_headers,
+        follow_redirects=True,
+    )
+    client_kwargs: dict[str, Any] = {
+        "api_key": api_key,
+        "client": http_client,
+    }
+    if timeout_ms is not None:
+        client_kwargs["timeout_ms"] = timeout_ms
+    if max_retries > 0:
+        client_kwargs["retry_config"] = RetryConfig(
+            strategy="backoff",
+            backoff=BackoffStrategy(
+                initial_interval=500,
+                max_interval=60000,
+                exponent=1.5,
+                max_elapsed_time=max_retries * 150_000,
+            ),
+            retry_connection_errors=True,
+        )
+    return openrouter.OpenRouter(**client_kwargs)
 
 
 def build_provider_config(
@@ -146,6 +228,8 @@ def build_chat_model(
     temperature: float | None = 0.2,
     max_tokens: int | None = None,
     request_timeout: float | None = None,
+    connect_timeout: float | None = None,
+    read_timeout: float | None = None,
     # Why: ChatOpenRouter maps max_retries >= 1 to SDK max_elapsed_time =
     # max_retries * 150_000ms (2.5 min of hidden retries on connection errors),
     # stalling Celery workers and delaying our explicit fallback/timeout handling.
@@ -212,6 +296,26 @@ def build_chat_model(
         if resolved_timeout is not None
         else None
     )
+    resolved_connect = (
+        cfg.connect_timeout_seconds if connect_timeout is None else float(connect_timeout)
+    )
+    if read_timeout is not None:
+        resolved_read = float(read_timeout)
+    elif request_timeout is not None:
+        resolved_read = float(request_timeout)
+    else:
+        resolved_read = cfg.read_timeout_seconds
+    resolved_connect = min(resolved_connect, resolved_read)
+
+    resolved_max_retries = max(0, int(max_retries))
+    sdk_client = _build_openrouter_sdk_client(
+        api_key=resolved_api_key,
+        timeout_ms=timeout_ms,
+        connect_timeout=resolved_connect,
+        read_timeout=resolved_read,
+        max_retries=resolved_max_retries,
+        app_title=app_title,
+    )
 
     kwargs: dict[str, Any] = {
         "openrouter_api_key": resolved_api_key,
@@ -219,10 +323,11 @@ def build_chat_model(
         "temperature": temperature,
         "max_tokens": max_tokens,
         "request_timeout": timeout_ms,
-        "max_retries": max(0, int(max_retries)),
+        "max_retries": resolved_max_retries,
         "streaming": bool(streaming),
         "stream_usage": bool(stream_usage),
         "app_title": app_title,
+        "client": sdk_client,
     }
     if resolved_reasoning is not None:
         kwargs["reasoning"] = resolved_reasoning

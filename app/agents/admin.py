@@ -85,6 +85,7 @@ class AgentRunAdmin(admin.ModelAdmin):
         "cancel_requested_at",
         "started_at",
         "finished_at",
+        "telemetry",
         "created_at",
         "updated_at",
     )

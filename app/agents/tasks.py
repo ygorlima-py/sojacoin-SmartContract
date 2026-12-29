@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from celery import shared_task
@@ -29,6 +30,51 @@ from agents.runtime.stream import RunStreamPublisher
 from agents.services.chat import is_run_cancellation_requested
 
 logger = logging.getLogger(__name__)
+
+_TRUNCATED_NOTICE = (
+    "\n\n_(Resposta interrompida por limite de tamanho. "
+    "Peça para continuar se precisar do restante.)_"
+)
+_EMPTY_RESPONSE_MESSAGE = (
+    "Não foi possível gerar uma resposta completa para esta solicitação. "
+    "Tente reformular ou dividir a pergunta."
+)
+
+
+def _finalize_telemetry(
+    sink: dict[str, Any],
+    *,
+    started_at: float,
+    error_code: str = "",
+) -> dict[str, Any]:
+    sink["duration_ms"] = round((time.monotonic() - started_at) * 1000, 1)
+    sink["error_code"] = error_code
+    return dict(sink)
+
+
+def _log_run_telemetry(run_id: Any, *, status: str, telemetry: dict[str, Any]) -> None:
+    logger.info(
+        "agent_run_telemetry run_id=%s status=%s model_req=%s model_served=%s "
+        "provider=%s fallback=%s calls=%s prompt_tok=%s cached_tok=%s "
+        "comp_tok=%s reason_tok=%s cost_usd=%s ttft_ms=%s duration_ms=%s "
+        "finish=%s err=%s",
+        run_id,
+        status,
+        telemetry.get("model_requested", ""),
+        telemetry.get("model_served", ""),
+        telemetry.get("provider_served", ""),
+        telemetry.get("used_fallback", False),
+        telemetry.get("model_calls", 0),
+        telemetry.get("prompt_tokens", 0),
+        telemetry.get("cached_tokens", 0),
+        telemetry.get("completion_tokens", 0),
+        telemetry.get("reasoning_tokens", 0),
+        telemetry.get("estimated_cost_usd", 0.0),
+        telemetry.get("ttft_ms"),
+        telemetry.get("duration_ms"),
+        telemetry.get("finish_reason", ""),
+        telemetry.get("error_code", ""),
+    )
 
 
 def _emit_safe(publisher: RunStreamPublisher, event: dict[str, Any]) -> None:
@@ -138,6 +184,8 @@ def run_chat_execution(
         compacted = False
         has_thinking = False
         cancel_checks = 0
+        telemetry_sink: dict[str, Any] = {}
+        run_started_at = time.monotonic()
 
         def _should_cancel() -> bool:
             nonlocal cancel_checks
@@ -197,6 +245,7 @@ def run_chat_execution(
                     stream_tokens=True,
                     should_cancel=_should_cancel,
                     emit_done=False,
+                    telemetry=telemetry_sink,
                 )
             else:
                 with open_checkpointer(backend="postgres") as pg_checkpointer:
@@ -213,8 +262,14 @@ def run_chat_execution(
                         stream_tokens=True,
                         should_cancel=_should_cancel,
                         emit_done=False,
+                        telemetry=telemetry_sink,
                     )
         except AgentCancelledError:
+            telemetry = _finalize_telemetry(
+                telemetry_sink,
+                started_at=run_started_at,
+                error_code="cancelled",
+            )
             partial_text = "".join(streamed_chunks).strip()
             with transaction.atomic():
                 locked_run = AgentRun.objects.select_for_update().get(pk=run.pk)
@@ -229,7 +284,8 @@ def run_chat_execution(
                             "has_thinking": has_thinking,
                         },
                     )
-                locked_run.mark_cancelled()
+                locked_run.mark_cancelled(telemetry=telemetry)
+            _log_run_telemetry(run.pk, status=AgentRun.Status.CANCELLED, telemetry=telemetry)
             _emit_safe(publisher, {"type": "status", "stage": "cancelled"})
             return {"status": AgentRun.Status.CANCELLED}
         except GraphRecursionError:
@@ -237,8 +293,18 @@ def run_chat_execution(
                 "A solicitação exigiu muitas etapas para ser concluída. "
                 "Tente dividir em perguntas menores."
             )
+            telemetry = _finalize_telemetry(
+                telemetry_sink,
+                started_at=run_started_at,
+                error_code="recursion_limit",
+            )
             logger.warning("AgentRun %s hit LangGraph recursion limit.", run.pk)
-            run.mark_failed(error_code="recursion_limit", error_message=safe_msg)
+            run.mark_failed(
+                error_code="recursion_limit",
+                error_message=safe_msg,
+                telemetry=telemetry,
+            )
+            _log_run_telemetry(run.pk, status=AgentRun.Status.FAILED, telemetry=telemetry)
             _emit_safe(
                 publisher,
                 {
@@ -256,13 +322,37 @@ def run_chat_execution(
                 if safe_msg != raw_error.strip() and raw_error.strip()
                 else exc.error_code
             )
+            telemetry = _finalize_telemetry(
+                telemetry_sink,
+                started_at=run_started_at,
+                error_code=error_code,
+            )
             logger.warning(
                 "AgentRun %s failed with domain error (%s): %s",
                 run.pk,
                 exc.error_code,
                 raw_error,
             )
-            run.mark_failed(error_code=error_code, error_message=safe_msg)
+            partial_text = "".join(streamed_chunks).strip()
+            with transaction.atomic():
+                locked_run = AgentRun.objects.select_for_update().get(pk=run.pk)
+                if partial_text:
+                    _persist_assistant_message(
+                        run=locked_run,
+                        content=partial_text,
+                        metadata={
+                            "status": "error",
+                            "tools": tools_used,
+                            "compacted": compacted,
+                            "has_thinking": has_thinking,
+                        },
+                    )
+                locked_run.mark_failed(
+                    error_code=error_code,
+                    error_message=safe_msg,
+                    telemetry=telemetry,
+                )
+            _log_run_telemetry(run.pk, status=AgentRun.Status.FAILED, telemetry=telemetry)
             _emit_safe(
                 publisher,
                 {
@@ -274,6 +364,11 @@ def run_chat_execution(
             return {"status": AgentRun.Status.FAILED}
         except (SoftTimeLimitExceeded, httpx.TimeoutException, httpcore.TimeoutException, TimeoutError):
             safe_msg = "A resposta demorou mais do que o esperado. Tente novamente."
+            telemetry = _finalize_telemetry(
+                telemetry_sink,
+                started_at=run_started_at,
+                error_code="timeout",
+            )
             logger.warning("AgentRun %s timed out during execution.", run.pk)
             partial_text = "".join(streamed_chunks).strip()
             with transaction.atomic():
@@ -289,7 +384,12 @@ def run_chat_execution(
                             "has_thinking": has_thinking,
                         },
                     )
-                locked_run.mark_failed(error_code="timeout", error_message=safe_msg)
+                locked_run.mark_failed(
+                    error_code="timeout",
+                    error_message=safe_msg,
+                    telemetry=telemetry,
+                )
+            _log_run_telemetry(run.pk, status=AgentRun.Status.FAILED, telemetry=telemetry)
             _emit_safe(
                 publisher,
                 {"type": "error", "error_code": "timeout", "message": safe_msg},
@@ -297,8 +397,18 @@ def run_chat_execution(
             return {"status": AgentRun.Status.FAILED}
         except (httpx.HTTPError, httpcore.NetworkError):
             safe_msg = "O AI Copilot está temporariamente indisponível. Tente novamente em alguns instantes."
+            telemetry = _finalize_telemetry(
+                telemetry_sink,
+                started_at=run_started_at,
+                error_code="service_unavailable",
+            )
             logger.warning("AgentRun %s failed due to upstream HTTP error.", run.pk, exc_info=True)
-            run.mark_failed(error_code="service_unavailable", error_message=safe_msg)
+            run.mark_failed(
+                error_code="service_unavailable",
+                error_message=safe_msg,
+                telemetry=telemetry,
+            )
+            _log_run_telemetry(run.pk, status=AgentRun.Status.FAILED, telemetry=telemetry)
             _emit_safe(
                 publisher,
                 {"type": "error", "error_code": "service_unavailable", "message": safe_msg},
@@ -306,8 +416,18 @@ def run_chat_execution(
             return {"status": AgentRun.Status.FAILED}
         except Exception:
             safe_msg = "Ocorreu um erro interno ao processar sua solicitação."
+            telemetry = _finalize_telemetry(
+                telemetry_sink,
+                started_at=run_started_at,
+                error_code="internal_error",
+            )
             logger.exception("Unexpected failure executing AgentRun %s.", run.pk)
-            run.mark_failed(error_code="internal_error", error_message=safe_msg)
+            run.mark_failed(
+                error_code="internal_error",
+                error_message=safe_msg,
+                telemetry=telemetry,
+            )
+            _log_run_telemetry(run.pk, status=AgentRun.Status.FAILED, telemetry=telemetry)
             _emit_safe(
                 publisher,
                 {
@@ -318,15 +438,40 @@ def run_chat_execution(
             )
             return {"status": AgentRun.Status.FAILED}
 
-        final_content = str(result.get("content") or "").strip() or "".join(
+        raw_final_content = str(result.get("content") or "").strip() or "".join(
             streamed_chunks
         ).strip()
-        assistant_metadata = {
-            "status": "completed",
+        is_truncated = bool(result.get("truncated"))
+        is_empty = not raw_final_content
+        if is_empty:
+            logger.warning(
+                "AgentRun %s finished without visible assistant content (finish_reason=%s).",
+                run.pk,
+                result.get("finish_reason", ""),
+            )
+            final_content = _EMPTY_RESPONSE_MESSAGE
+            assistant_status = "empty"
+        elif is_truncated:
+            final_content = f"{raw_final_content}{_TRUNCATED_NOTICE}"
+            assistant_status = "completed"
+        else:
+            final_content = raw_final_content
+            assistant_status = "completed"
+
+        assistant_metadata: dict[str, Any] = {
+            "status": assistant_status,
             "tools": tools_used,
             "compacted": compacted,
             "has_thinking": has_thinking,
         }
+        if is_truncated:
+            assistant_metadata["truncated"] = True
+
+        telemetry = _finalize_telemetry(
+            telemetry_sink,
+            started_at=run_started_at,
+            error_code="empty_response" if is_empty else "",
+        )
 
         with transaction.atomic():
             locked_run = AgentRun.objects.select_for_update().get(pk=run.pk)
@@ -335,13 +480,13 @@ def run_chat_execution(
                 stream_client=stream_client,
                 check_db=False,
             ):
-                if final_content:
+                if raw_final_content:
                     _persist_assistant_message(
                         run=locked_run,
-                        content=final_content,
+                        content=raw_final_content,
                         metadata={**assistant_metadata, "status": "cancelled"},
                     )
-                locked_run.mark_cancelled()
+                locked_run.mark_cancelled(telemetry=telemetry)
                 cancelled_final = True
                 assistant_msg = None
             else:
@@ -350,13 +495,15 @@ def run_chat_execution(
                     content=final_content,
                     metadata=assistant_metadata,
                 )
-                locked_run.mark_succeeded()
+                locked_run.mark_succeeded(telemetry=telemetry)
                 cancelled_final = False
 
         if cancelled_final:
+            _log_run_telemetry(run.pk, status=AgentRun.Status.CANCELLED, telemetry=telemetry)
             _emit_safe(publisher, {"type": "status", "stage": "cancelled"})
             return {"status": AgentRun.Status.CANCELLED}
 
+        _log_run_telemetry(run.pk, status=AgentRun.Status.SUCCEEDED, telemetry=telemetry)
         _emit_safe(
             publisher,
             {

@@ -13,8 +13,9 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
 
-from agents.exceptions import AgentContextError
+from agents.exceptions import AgentContextError, sanitize_user_error_message
 from agents.runtime.llm import (
+    _GranularTimeoutHTTPClient,
     build_chat_model,
     build_fallback_chat_model,
     build_model_fallback_list,
@@ -222,6 +223,40 @@ class OpenRouterClientTests(SimpleTestCase):
             custom.model_kwargs,
             {"models": ["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite"]},
         )
+
+    @override_settings(
+        OPENROUTER_API_KEY="sk-or-test-key",
+        OPENROUTER_CHAT_MODEL="deepseek/deepseek-v4.1-flash",
+        AGENTS_CONNECT_TIMEOUT_SECONDS=6.0,
+        AGENTS_READ_TIMEOUT_SECONDS=14.0,
+    )
+    def test_build_chat_model_attaches_granular_connect_and_read_timeouts(self) -> None:
+        llm = build_chat_model()
+        http_client = llm.client.sdk_configuration.client
+        self.assertIsInstance(http_client, _GranularTimeoutHTTPClient)
+        self.assertEqual(http_client._granular_timeout.connect, 6.0)
+        self.assertEqual(http_client._granular_timeout.read, 14.0)
+        self.assertEqual(http_client._granular_timeout.write, 6.0)
+        self.assertEqual(http_client._granular_timeout.pool, 6.0)
+
+        custom_llm = build_chat_model(request_timeout=60.0)
+        custom_http = custom_llm.client.sdk_configuration.client
+        self.assertIsInstance(custom_http, _GranularTimeoutHTTPClient)
+        self.assertEqual(custom_http._granular_timeout.connect, 6.0)
+        self.assertEqual(custom_http._granular_timeout.read, 60.0)
+
+    def test_sanitize_user_error_message_hides_provider_hosts(self) -> None:
+        for leak in (
+            "Timeout on DeepInfra upstream",
+            "Alibaba returned 502",
+            "inference-net connection reset",
+            "Wafer stream stalled",
+        ):
+            sanitized = sanitize_user_error_message(leak)
+            self.assertNotIn("deepinfra", sanitized.lower())
+            self.assertNotIn("alibaba", sanitized.lower())
+            self.assertNotIn("inference-net", sanitized.lower())
+            self.assertNotIn("wafer", sanitized.lower())
 
     @override_settings(
         OPENROUTER_API_KEY="sk-or-default",

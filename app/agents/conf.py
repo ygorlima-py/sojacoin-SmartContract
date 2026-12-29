@@ -53,6 +53,8 @@ class AgentRuntimeConfig:
     max_active_runs_per_user: int
     fallback_chat_model: str = ""
     request_timeout_seconds: float = 25.0
+    connect_timeout_seconds: float = 8.0
+    read_timeout_seconds: float = 15.0
     reasoning_effort: str = "low"
     reasoning_exclude: bool = True
     provider_order: tuple[str, ...] = ()
@@ -115,6 +117,12 @@ def get_agent_runtime_config() -> AgentRuntimeConfig:
         ).strip(),
         request_timeout_seconds=max(
             5.0, float(getattr(settings, "AGENTS_REQUEST_TIMEOUT_SECONDS", 25.0))
+        ),
+        connect_timeout_seconds=max(
+            1.0, float(getattr(settings, "AGENTS_CONNECT_TIMEOUT_SECONDS", 8.0))
+        ),
+        read_timeout_seconds=max(
+            3.0, float(getattr(settings, "AGENTS_READ_TIMEOUT_SECONDS", 15.0))
         ),
         reasoning_effort=str(
             getattr(settings, "AGENTS_REASONING_EFFORT", "low")

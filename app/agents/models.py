@@ -283,6 +283,15 @@ class AgentRun(models.Model):
         default=dict,
         blank=True,
     )
+    telemetry = models.JSONField(
+        _("Telemetria interna"),
+        default=dict,
+        blank=True,
+        help_text=_(
+            "Métricas internas de execução (modelo/provedor servido, fallback, "
+            "tokens, cache, custo estimado, TTFT e duração). Nunca exposto na UI."
+        ),
+    )
     created_at = models.DateTimeField(_("Criada em"), auto_now_add=True)
     updated_at = models.DateTimeField(_("Atualizada em"), auto_now=True)
 
@@ -447,6 +456,12 @@ class AgentRun(models.Model):
             raise ValidationError(
                 {"error_metadata": "Os metadados de erro devem ser um objeto JSON."}
             )
+        if self.telemetry is None:
+            self.telemetry = {}
+        if not isinstance(self.telemetry, dict):
+            raise ValidationError(
+                {"telemetry": "A telemetria interna deve ser um objeto JSON."}
+            )
 
         if self.cancel_requested and self.cancel_requested_at is None:
             self.cancel_requested_at = timezone.now()
@@ -482,8 +497,8 @@ class AgentRun(models.Model):
         self.status = self.Status.WAITING_APPROVAL
         self.save(update_fields=["status", "updated_at"])
 
-    def mark_succeeded(self) -> None:
-        """Mark the run as completed successfully."""
+    def mark_succeeded(self, *, telemetry: dict[str, Any] | None = None) -> None:
+        """Mark the run as completed successfully while preserving internal telemetry."""
 
         now = timezone.now()
         self.status = self.Status.SUCCEEDED
@@ -493,17 +508,19 @@ class AgentRun(models.Model):
         self.error_code = ""
         self.error_message = ""
         self.error_metadata = {}
-        self.save(
-            update_fields=[
-                "status",
-                "started_at",
-                "finished_at",
-                "error_code",
-                "error_message",
-                "error_metadata",
-                "updated_at",
-            ]
-        )
+        update_fields = [
+            "status",
+            "started_at",
+            "finished_at",
+            "error_code",
+            "error_message",
+            "error_metadata",
+            "updated_at",
+        ]
+        if telemetry is not None:
+            self.telemetry = dict(telemetry)
+            update_fields.append("telemetry")
+        self.save(update_fields=update_fields)
 
     def mark_failed(
         self,
@@ -511,6 +528,7 @@ class AgentRun(models.Model):
         error_code: str = "execution_error",
         error_message: str = "",
         error_metadata: dict[str, Any] | None = None,
+        telemetry: dict[str, Any] | None = None,
     ) -> None:
         """Mark the run as failed with sanitized structured error metadata."""
 
@@ -522,17 +540,19 @@ class AgentRun(models.Model):
         self.error_code = (error_code or "execution_error").strip()[:64]
         self.error_message = (error_message or "").strip()
         self.error_metadata = dict(error_metadata or {})
-        self.save(
-            update_fields=[
-                "status",
-                "started_at",
-                "finished_at",
-                "error_code",
-                "error_message",
-                "error_metadata",
-                "updated_at",
-            ]
-        )
+        update_fields = [
+            "status",
+            "started_at",
+            "finished_at",
+            "error_code",
+            "error_message",
+            "error_metadata",
+            "updated_at",
+        ]
+        if telemetry is not None:
+            self.telemetry = dict(telemetry)
+            update_fields.append("telemetry")
+        self.save(update_fields=update_fields)
 
     def request_cancel(self) -> None:
         """Record a cooperative cancellation request for an active run."""
@@ -546,7 +566,7 @@ class AgentRun(models.Model):
                 update_fields=["cancel_requested", "cancel_requested_at", "updated_at"]
             )
 
-    def mark_cancelled(self) -> None:
+    def mark_cancelled(self, *, telemetry: dict[str, Any] | None = None) -> None:
         """Mark the run as cancelled cleanly."""
 
         now = timezone.now()
@@ -555,15 +575,17 @@ class AgentRun(models.Model):
         if self.cancel_requested_at is None:
             self.cancel_requested_at = now
         self.finished_at = now
-        self.save(
-            update_fields=[
-                "status",
-                "cancel_requested",
-                "cancel_requested_at",
-                "finished_at",
-                "updated_at",
-            ]
-        )
+        update_fields = [
+            "status",
+            "cancel_requested",
+            "cancel_requested_at",
+            "finished_at",
+            "updated_at",
+        ]
+        if telemetry is not None:
+            self.telemetry = dict(telemetry)
+            update_fields.append("telemetry")
+        self.save(update_fields=update_fields)
 
     def __str__(self) -> str:
         return f"Run {self.pk} [{self.status}]"
