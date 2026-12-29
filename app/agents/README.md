@@ -7,14 +7,14 @@ Conversational AI agent application for the SojaCoin multi-tenant ERP.
 ```text
 agents/
 ├── __init__.py
-├── admin.py
+├── admin.py                # AgentThreadAdmin, AgentRunAdmin, AgentMessageAdmin
 ├── apps.py                 # AgentsConfig ("Agentes")
-├── base.py                 # BaseAgent (ABC), AgentSpec, ToolSpec, AgentState
+├── base.py                 # BaseAgent (ABC), AgentSpec, ToolSpec, AgentState, token streaming
 ├── chat.py                 # ChatAgent(BaseAgent) binding READ_TOOLS
 ├── conf.py                 # AgentRuntimeConfig & get_agent_runtime_config()
-├── exceptions.py           # Safe domain/IDOR/permission/unsupported-op errors
+├── exceptions.py           # Safe domain/IDOR/concurrency/cancellation/queue errors
 ├── migrations/
-├── models.py
+├── models.py               # AgentThread, AgentRun (concurrency-capped), AgentMessage
 ├── prompts/
 │   ├── _global_safety.md   # Shared PT-BR safety, anti-leak & anti-IDOR instructions
 │   └── chat_agent.md       # ChatAgent domain role & tool guidelines
@@ -22,7 +22,15 @@ agents/
 │   ├── __init__.py
 │   ├── context.py          # Fresh PostgreSQL ExecutionContext (three-gate validation)
 │   ├── llm.py              # OpenRouter client (ChatOpenRouter) & Postgres/InMemory checkpointers
+│   ├── stream.py           # Bounded Redis Streams publisher (MAXLEN/EXPIRE) & async SSE reader
 │   └── summarization.py    # Checkpoint compaction (300k -> <= 25k tokens, tool-pair safe)
+├── services/
+│   ├── __init__.py
+│   └── chat.py             # Thread CRUD, submit_user_message(), cooperative cancel orchestration
+├── tasks.py                # Celery -Q ai task (execute_chat_run_task -> run_chat_execution)
+├── templates/
+│   └── agents/
+│       └── chat.html       # Tenant-scoped chat page template
 ├── toolkits/
 │   ├── __init__.py
 │   ├── barter_orders.py    # BarterOrderToolkit (summary, list, get -> BarterOrder + invoices + links)
@@ -33,9 +41,10 @@ agents/
 │   ├── geomonitoring.py    # GeomonitoringToolkit (summary, list_farms/plots, farm/temporal/season/compliance)
 │   └── producers.py        # ProducerToolkit (list, get -> participants + visible_participants_for_membership)
 ├── docs/
-│   ├── agent.md            # BaseAgent, ChatAgent, prompts, checkpointers & 300k -> 25k compaction
-│   ├── toolkit.md          # Toolkit architecture, security guardrails & method return schemas
-│   └── tools.md            # LangGraph @tool wrappers, Pydantic input types & error contracts
+│   ├── agent.md                      # BaseAgent, ChatAgent, prompts, checkpointers & 300k -> 25k compaction
+│   ├── persistence_and_streaming.md  # Models, Celery -Q ai, Redis Streams, ASGI SSE & endpoints
+│   ├── toolkit.md                    # Toolkit architecture, security guardrails & method return schemas
+│   └── tools.md                      # LangGraph @tool wrappers, Pydantic input types & error contracts
 ├── tools/
 │   ├── __init__.py
 │   ├── base.py             # StrictToolInput, RunnableConfig extraction, safe errors
@@ -45,19 +54,23 @@ agents/
 │   ├── __init__.py
 │   ├── test_barter_order_toolkit.py
 │   ├── test_base_and_chat_agent.py
+│   ├── test_chat_service_and_tasks.py
 │   ├── test_contract_toolkit.py
 │   ├── test_cpr_toolkit.py
 │   ├── test_dashboard_toolkit.py
 │   ├── test_geomonitoring_toolkit.py
 │   ├── test_initial_config.py
+│   ├── test_models_and_admin.py
 │   ├── test_producer_toolkit.py
 │   ├── test_read_tools.py
 │   ├── test_runtime_llm.py
+│   ├── test_runtime_stream.py
 │   ├── test_summarization.py
 │   ├── test_tool_foundation.py
-│   └── test_tool_types.py
+│   ├── test_tool_types.py
+│   └── test_views_and_sse.py
 ├── urls.py                 # Mounted at /agents/ (app_name="agents")
-└── views.py
+└── views.py                # Page views, JSON APIs & async run_stream_view (SSE)
 ```
 
 ## Runtime Configuration (`config.settings` / `.env`)
@@ -76,6 +89,8 @@ All settings are read via `agents.conf.get_agent_runtime_config()`:
 | `AGENTS_SUMMARY_TARGET_TOKENS` | `25000` | Target token budget retained after summarization |
 | `AGENTS_STREAM_MAXLEN` | `1000` | Max Redis Stream entries retained per run |
 | `AGENTS_STREAM_TTL_SECONDS` | `1800` | Redis Stream TTL protecting `noeviction` memory limits |
+| `AGENTS_MAX_ACTIVE_RUNS_PER_THREAD` | `1` | Active run concurrency cap per conversation thread |
+| `AGENTS_MAX_ACTIVE_RUNS_PER_USER` | `2` | Active run concurrency cap per user across threads |
 | `AGENTS_CHECKPOINTER_BACKEND` | `"postgres"` | Optional checkpointer backend (`"postgres"`, `"memory"`, or `"auto"`) |
 
 ## Agent Runtime, Prompts & Compaction (`[15.2]`)
@@ -110,4 +125,13 @@ flowchart TD
     check_out -- "Yes" --> summarize
     check_out -- "No" --> llm
 ```
+
+## Persistence, Celery `-Q ai`, Redis Streams & ASGI SSE (`[15.3]`)
+
+See [`docs/persistence_and_streaming.md`](docs/persistence_and_streaming.md) for the complete architecture, concurrency invariants, stream payload contract, and endpoint reference.
+
+- **PostgreSQL Models (`models.py`, `admin.py`):** `AgentThread` (strictly `(company, user)` scoped with `checkpoint_thread_id`), `AgentRun` (atomic `acquire_queued()` + partial unique constraint `agents_one_active_run_per_thread`), and durable `AgentMessage` transcript preserved independently of LangGraph checkpoint compaction.
+- **Bounded Redis Streams (`runtime/stream.py`):** `RunStreamPublisher` caps `agent:run:{run_id}` with `MAXLEN ~ AGENTS_STREAM_MAXLEN` + `EXPIRE AGENTS_STREAM_TTL_SECONDS`, while `async_stream_sse_events()` supports `Last-Event-ID` replay, keepalives, and PostgreSQL terminal fallbacks.
+- **Async Worker & Cancellation (`services/chat.py`, `tasks.py`, `base.py`):** `submit_user_message()` dispatches `execute_chat_run_task` to `-Q ai`; `run_chat_execution()` reloads fresh PostgreSQL permissions, streams tokens/thinking/tool events via `bound_model.stream()` on the caller thread, and supports cooperative cancellation via PostgreSQL + Redis (`agent:cancel:{run_id}`).
+- **ASGI & HTTP/SSE Endpoints (`config/asgi.py`, `views.py`, `urls.py`):** Served with `uvicorn` (`celery-ai` worker in Docker Compose), exposing multi-tenant page routes, JSON APIs (`/api/threads/`, `/api/chat/submit/`, `/api/runs/<run_id>/cancel/`), and async `run_stream_view` (`/api/runs/<run_id>/stream/`).
 

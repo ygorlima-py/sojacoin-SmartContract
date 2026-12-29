@@ -28,9 +28,9 @@ SojaCoin is an agribusiness SaaS platform designed for agricultural dealers (*re
    - Daily overdue status recalculation via Celery Beat.
 6. **Warehouse Soybean Receiving (`receipts`):**
    - Load receiving for Business Accounts with warehouse units, recording weighing data, quality deductions, private NF-e and weighing ticket PDFs (with optional OCR extraction), confirmation, and Barter abatement.
-7. **AI Agent Tooling & Security Layer (`agents`):**
-   - Multi-tenant read-only tool layer built on fresh PostgreSQL three-gate `ExecutionContext` checks (active user/profile, active company, active membership), mirroring Personal vs. Business Account isolation, `ALL_UNITS`/`SELECTED_UNITS`/`OWN_RECORDS` visibility, and module permissions.
-   - Provides 6 domain toolkits (`Dashboard`, `Producers`, `TradingContracts`, `BarterOrders`, `CPRs`, `Geomonitoring` with spectral/SAR/phenology/EUDR analytics) and 19 strict Pydantic-validated LangGraph `@tool` adapters (`READ_TOOLS`).
+7. **Conversational AI Agent & Multi-Tenant Runtime (`agents`):**
+   - Multi-tenant read-only tool and LangGraph runtime built on fresh PostgreSQL three-gate `ExecutionContext` checks (active user/profile, active company, active membership), mirroring Personal vs. Business Account isolation, `ALL_UNITS`/`SELECTED_UNITS`/`OWN_RECORDS` visibility, and module permissions.
+   - Provides 6 domain toolkits (`Dashboard`, `Producers`, `TradingContracts`, `BarterOrders`, `CPRs`, `Geomonitoring` with spectral/SAR/phenology/EUDR analytics), 19 strict Pydantic-validated LangGraph `@tool` adapters (`READ_TOOLS`), `ChatAgent` with `PostgresSaver`/`InMemorySaver` checkpointers, `300k -> <= 25k` context compaction, durable PostgreSQL transcripts (`AgentThread`, `AgentRun`, `AgentMessage`), Celery `-Q ai` execution, and bounded Redis Streams delivered over ASGI `uvicorn` SSE.
 
 Private user documents (invoices, CPRs, weighing tickets, and geospatial files) are stored outside public static directories in `app/private_media/`.
 
@@ -62,9 +62,9 @@ docker compose exec web python manage.py createsuperuser
 ```
 
 Services exposed by Docker Compose:
-- **Web application:** `http://127.0.0.1:8001/` (login at `/accounts/login/`, signup at `/accounts/signup/`, admin at `/admin/`)
+- **Web application (ASGI):** `http://127.0.0.1:8001/` via `uvicorn` (login at `/accounts/login/`, signup at `/accounts/signup/`, admin at `/admin/`)
 - **PostgreSQL / PostGIS:** `127.0.0.1:5433` (configurable via `POSTGRES_HOST_PORT`)
-- **Workers & scheduler:** `redis`, `celery-worker`, `celery-ocr` (`-Q ocr`), and `celery-beat` (`DatabaseScheduler`)
+- **Workers & scheduler:** `redis`, `celery-worker`, `celery-ocr` (`-Q ocr`), `celery-ai` (`-Q ai`), and `celery-beat` (`DatabaseScheduler`)
 
 ### Local Python Setup (Without Docker)
 
@@ -97,7 +97,12 @@ Configured in [`app/config/settings.py`](app/config/settings.py):
 
 - [`app/`](app/) — Django 6.1 application, Tailwind CSS v4 build, and EN / PT-BR i18n catalogs ([`app/README.md`](app/README.md)).
 - [`app/accounts/`](app/accounts/README.md) — Authentication, self-service signup, password workflows, and user profile.
-- [`app/agents/`](app/agents/README.md) — AI agent runtime config, PostgreSQL `ExecutionContext`, 6 read-only domain toolkits, and 19 strict LangGraph `@tool` wrappers ([`toolkit.md`](app/agents/docs/toolkit.md), [`tools.md`](app/agents/docs/tools.md)).
+- **AI Agents (`app/agents/`)** — Conversational LangGraph assistant, multi-tenant tooling, persistence, and real-time streaming:
+  - [`app/agents/README.md`](app/agents/README.md) — Module overview, directory layout, runtime configuration (`AGENTS_*`), and execution graph.
+  - [`app/agents/docs/toolkit.md`](app/agents/docs/toolkit.md) — 6 domain toolkits, PostgreSQL `ExecutionContext`, visibility guardrails, and output schemas.
+  - [`app/agents/docs/tools.md`](app/agents/docs/tools.md) — 19 strict Pydantic LangGraph `@tool` schemas (`READ_TOOLS`) and error contracts.
+  - [`app/agents/docs/agent.md`](app/agents/docs/agent.md) — `BaseAgent`/`ChatAgent`, OpenRouter LLM client, `PostgresSaver`/`InMemorySaver` checkpointers, versioned prompts, and `300k -> <= 25k` context compaction.
+  - [`app/agents/docs/persistence_and_streaming.md`](app/agents/docs/persistence_and_streaming.md) — PostgreSQL thread/run/message models, concurrency limits, Celery `-Q ai` orchestration, bounded Redis Streams, ASGI `uvicorn` SSE endpoints, and cooperative cancellation.
 - [`app/companies/`](app/companies/docs/overview.md) — Workspaces, units/warehouses, invitations, permissions, and access history ([`docs/`](app/companies/docs/overview.md)).
 - [`app/participants/`](app/participants/README.md) — Rural producer and counterparty registry.
 - [`app/geomonitoring/`](app/geomonitoring/README.md) — PostGIS farm/plot mapping, socioenvironmental compliance, Sentinel-2/SAR, MapBiomas/EUDR, and GEE vigor maps.
