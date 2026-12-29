@@ -23,6 +23,37 @@ CheckpointerBackend = Literal["postgres", "memory", "auto"]
 
 _POSTGRES_ENGINE_TOKENS = ("postgresql", "postgis", "psycopg")
 _VALID_BACKENDS = {"postgres", "memory", "auto"}
+_VALID_REASONING_EFFORTS = {"minimal", "low", "medium", "high"}
+_DISABLED_REASONING_TOKENS = {"none", "off", "false", "0", "disabled"}
+
+
+def build_reasoning_config(
+    effort: str | None = None,
+    *,
+    exclude: bool | None = None,
+) -> dict[str, Any] | None:
+    """Resolve OpenRouter ``reasoning`` options from runtime settings or overrides.
+
+    Defaults to adaptive low reasoning with ``exclude=True`` so complex queries
+    keep accurate multi-tool planning while internal scratchpad text stays hidden
+    from end users.
+    """
+
+    cfg = get_agent_runtime_config()
+    raw_effort = (cfg.reasoning_effort if effort is None else str(effort)).strip().lower()
+    should_exclude = cfg.reasoning_exclude if exclude is None else bool(exclude)
+
+    if not raw_effort or raw_effort == "default":
+        return None
+    if raw_effort in _DISABLED_REASONING_TOKENS:
+        return {"enabled": False, "exclude": should_exclude}
+    if raw_effort not in _VALID_REASONING_EFFORTS:
+        logger.warning(
+            "Invalid AGENTS_REASONING_EFFORT='%s'; defaulting to 'low'.",
+            raw_effort,
+        )
+        raw_effort = "low"
+    return {"effort": raw_effort, "exclude": should_exclude}
 
 
 def build_chat_model(
@@ -31,8 +62,11 @@ def build_chat_model(
     api_key: str | None = None,
     temperature: float | None = 0.2,
     max_tokens: int | None = None,
-    request_timeout: float | None = 60.0,
-    max_retries: int = 2,
+    request_timeout: float | None = None,
+    # Why: ChatOpenRouter maps max_retries >= 1 to SDK max_elapsed_time =
+    # max_retries * 150_000ms (2.5 min of hidden retries on connection errors),
+    # stalling Celery workers and delaying our explicit fallback/timeout handling.
+    max_retries: int = 0,
     streaming: bool = True,
     stream_usage: bool = True,
     reasoning: dict[str, Any] | None = None,
@@ -40,9 +74,9 @@ def build_chat_model(
 ) -> ChatOpenRouter:
     """Build a configured :class:`ChatOpenRouter` client from Django settings.
 
-    ``request_timeout`` is specified in **seconds** and converted to integer
-    milliseconds for ``ChatOpenRouter`` (whose field maps directly to SDK
-    ``timeout_ms``).
+    ``request_timeout`` is specified in **seconds** (defaulting to
+    ``AGENTS_REQUEST_TIMEOUT_SECONDS``) and converted to integer milliseconds
+    for ``ChatOpenRouter`` (whose field maps directly to SDK ``timeout_ms``).
 
     Reads ``OPENROUTER_API_KEY`` and ``OPENROUTER_CHAT_MODEL`` dynamically via
     :func:`agents.conf.get_agent_runtime_config` so ``@override_settings`` in
@@ -52,6 +86,12 @@ def build_chat_model(
     cfg = get_agent_runtime_config()
     resolved_api_key = (cfg.api_key if api_key is None else str(api_key)).strip()
     resolved_model = (cfg.chat_model if model is None else str(model)).strip()
+    resolved_timeout = (
+        cfg.request_timeout_seconds if request_timeout is None else request_timeout
+    )
+    resolved_reasoning = (
+        build_reasoning_config() if reasoning is None else reasoning
+    )
 
     if not resolved_api_key:
         logger.error("Agent LLM configuration incomplete: OPENROUTER_API_KEY is not set.")
@@ -63,8 +103,8 @@ def build_chat_model(
     # Why: langchain-openrouter maps request_timeout straight to SDK timeout_ms;
     # passing seconds unscaled turned 60s into 60ms TLS timeouts + retry loops.
     timeout_ms = (
-        max(1000, int(round(float(request_timeout) * 1000)))
-        if request_timeout is not None
+        max(1000, int(round(float(resolved_timeout) * 1000)))
+        if resolved_timeout is not None
         else None
     )
 
@@ -79,10 +119,41 @@ def build_chat_model(
         "stream_usage": bool(stream_usage),
         "app_title": app_title,
     }
-    if reasoning is not None:
-        kwargs["reasoning"] = reasoning
+    if resolved_reasoning is not None:
+        kwargs["reasoning"] = resolved_reasoning
 
     return ChatOpenRouter(**kwargs)
+
+
+def build_fallback_chat_model(
+    *,
+    temperature: float | None = 0.2,
+    max_tokens: int | None = None,
+    request_timeout: float | None = None,
+    max_retries: int = 0,
+    streaming: bool = True,
+    stream_usage: bool = True,
+    reasoning: dict[str, Any] | None = None,
+    app_title: str = "SojaCoin",
+) -> ChatOpenRouter | None:
+    """Build the configured fallback :class:`ChatOpenRouter` client, if distinct."""
+
+    cfg = get_agent_runtime_config()
+    fallback_slug = cfg.fallback_chat_model
+    if not fallback_slug or fallback_slug == cfg.chat_model or not cfg.api_key:
+        return None
+    return build_chat_model(
+        model=fallback_slug,
+        api_key=cfg.api_key,
+        temperature=temperature,
+        max_tokens=max_tokens,
+        request_timeout=request_timeout,
+        max_retries=max_retries,
+        streaming=streaming,
+        stream_usage=stream_usage,
+        reasoning=reasoning,
+        app_title=app_title,
+    )
 
 
 def is_postgres_configured(db_alias: str = "default") -> bool:

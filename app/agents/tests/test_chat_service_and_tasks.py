@@ -511,6 +511,75 @@ class ChatServiceAndTasksTests(TestCase):
         self.assertEqual(sub_to.run.error_code, "timeout")
         self.assertIn("demorou", sub_to.run.error_message.lower())
 
+        # When fallback_model is configured and primary times out before text tokens, recover transparently
+        sub_fb = submit_user_message(
+            ctx=ctx_a1,
+            thread_id=sub_cancel.thread.pk,
+            content="Acionar fallback",
+            dispatch_async=False,
+            stream_client=backend,
+        )
+        fallback_llm = _StreamingScriptedModel(
+            responses=[AIMessage(content="Resposta via fallback.")]
+        )
+        with open_checkpointer(backend="memory") as checkpointer:
+            fb_outcome = run_chat_execution(
+                run_id=str(sub_fb.run.pk),
+                checkpointer=checkpointer,
+                model=timeout_model,
+                fallback_model=fallback_llm,
+                stream_client=backend,
+            )
+        self.assertEqual(fb_outcome["status"], AgentRun.Status.SUCCEEDED)
+        sub_fb.run.refresh_from_db()
+        self.assertEqual(sub_fb.run.status, AgentRun.Status.SUCCEEDED)
+        fb_msg = AgentMessage.objects.get(pk=fb_outcome["message_id"])
+        self.assertEqual(fb_msg.content, "Resposta via fallback.")
+
+        # When primary times out AFTER emitting text tokens, fallback must NOT run
+        # (prevents gluing two separate model responses into the same message).
+        class _MidStreamTimeoutModel(_StreamingScriptedModel):
+            def _stream(
+                self,
+                messages: list[AnyMessage],
+                stop: list[str] | None = None,
+                run_manager: Any = None,
+                **kwargs: Any,
+            ) -> Iterator[ChatGenerationChunk]:
+                yield ChatGenerationChunk(message=AIMessageChunk(content="Parcial inicial "))
+                raise httpx.ReadTimeout("Mid-stream read timeout")
+
+        sub_mid = submit_user_message(
+            ctx=ctx_a1,
+            thread_id=sub_cancel.thread.pk,
+            content="Timeout no meio do texto",
+            dispatch_async=False,
+            stream_client=backend,
+        )
+        unused_fallback = _StreamingScriptedModel(
+            responses=[AIMessage(content="Texto colado proibido.")]
+        )
+        with open_checkpointer(backend="memory") as checkpointer:
+            mid_outcome = run_chat_execution(
+                run_id=str(sub_mid.run.pk),
+                checkpointer=checkpointer,
+                model=_MidStreamTimeoutModel(responses=[]),
+                fallback_model=unused_fallback,
+                stream_client=backend,
+            )
+        self.assertEqual(mid_outcome["status"], AgentRun.Status.FAILED)
+        self.assertEqual(unused_fallback.call_index, 0)
+        sub_mid.run.refresh_from_db()
+        self.assertEqual(sub_mid.run.error_code, "timeout")
+        mid_msgs = AgentMessage.objects.filter(
+            run=sub_mid.run, role=AgentMessage.Role.ASSISTANT
+        )
+        self.assertEqual(mid_msgs.count(), 1)
+        mid_msg = mid_msgs.first()
+        self.assertEqual(mid_msg.content, "Parcial inicial")
+        self.assertEqual(mid_msg.metadata["status"], "timeout")
+        self.assertNotIn("Texto colado proibido", mid_msg.content)
+
     @staticmethod
     async def _collect_stream_events(run_id: Any, backend: _FakeRedisBackend) -> list[Any]:
         return [

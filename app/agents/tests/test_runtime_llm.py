@@ -16,7 +16,9 @@ from langgraph.graph import END, START, StateGraph
 from agents.exceptions import AgentContextError
 from agents.runtime.llm import (
     build_chat_model,
+    build_fallback_chat_model,
     build_postgres_conninfo,
+    build_reasoning_config,
     create_memory_checkpointer,
     is_postgres_configured,
     open_checkpointer,
@@ -60,8 +62,44 @@ class OpenRouterClientTests(SimpleTestCase):
         self.assertEqual(llm.max_tokens, 1024)
         self.assertTrue(llm.streaming)
         self.assertEqual(llm.reasoning, {"effort": "low"})
-        # langchain-openrouter expects milliseconds (60.0s -> 60000ms)
-        self.assertEqual(llm.request_timeout, 60000)
+        # Default AGENTS_REQUEST_TIMEOUT_SECONDS (25.0s -> 25000ms) and max_retries=0
+        self.assertEqual(llm.request_timeout, 25000)
+        self.assertEqual(llm.max_retries, 0)
+
+        llm_custom = build_chat_model(request_timeout=60.0)
+        self.assertEqual(llm_custom.request_timeout, 60000)
+        self.assertEqual(llm_custom.reasoning, {"effort": "low", "exclude": True})
+
+    @override_settings(
+        AGENTS_REASONING_EFFORT="none",
+        AGENTS_REASONING_EXCLUDE=True,
+    )
+    def test_build_reasoning_config_supports_disabled_and_fallback_guard(self) -> None:
+        self.assertEqual(
+            build_reasoning_config(),
+            {"enabled": False, "exclude": True},
+        )
+        self.assertEqual(
+            build_reasoning_config("invalid-tier", exclude=False),
+            {"effort": "low", "exclude": False},
+        )
+
+    @override_settings(
+        OPENROUTER_API_KEY="sk-or-test-key",
+        OPENROUTER_CHAT_MODEL="deepseek/deepseek-v4.1-flash",
+        OPENROUTER_CHAT_FALLBACK_MODEL="google/gemini-2.5-flash-lite",
+    )
+    def test_build_fallback_chat_model_only_when_distinct_and_configured(self) -> None:
+        fb = build_fallback_chat_model()
+        self.assertIsInstance(fb, ChatOpenRouter)
+        self.assertEqual(fb.model_name, "google/gemini-2.5-flash-lite")
+        self.assertEqual(fb.max_retries, 0)
+
+        with override_settings(OPENROUTER_CHAT_FALLBACK_MODEL="deepseek/deepseek-v4.1-flash"):
+            self.assertIsNone(build_fallback_chat_model())
+
+        with override_settings(OPENROUTER_CHAT_FALLBACK_MODEL=""):
+            self.assertIsNone(build_fallback_chat_model())
 
     @override_settings(
         OPENROUTER_API_KEY="sk-or-default",

@@ -66,6 +66,7 @@ def run_chat_execution(
     celery_task_id: str = "",
     checkpointer: BaseCheckpointSaver | None = None,
     model: BaseChatModel | None = None,
+    fallback_model: BaseChatModel | None = None,
     summary_model: BaseChatModel | None = None,
     stream_client: Any | None = None,
 ) -> dict[str, Any]:
@@ -190,6 +191,7 @@ def run_chat_execution(
                     emitter=_emitter,
                     checkpointer=checkpointer,
                     model=model,
+                    fallback_model=fallback_model,
                     summary_model=summary_model,
                     reload_context=False,
                     stream_tokens=True,
@@ -205,6 +207,7 @@ def run_chat_execution(
                         emitter=_emitter,
                         checkpointer=pg_checkpointer,
                         model=model,
+                        fallback_model=fallback_model,
                         summary_model=summary_model,
                         reload_context=False,
                         stream_tokens=True,

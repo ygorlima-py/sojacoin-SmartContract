@@ -5,10 +5,13 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 from typing import Annotated, Any, Literal, TypedDict
 
 from django.utils import timezone
+import httpcore
+import httpx
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
@@ -23,7 +26,7 @@ from langgraph.runtime import Runtime
 
 from agents.exceptions import AgentCancelledError, AgentValidationError
 from agents.runtime.context import ExecutionContext
-from agents.runtime.llm import build_chat_model
+from agents.runtime.llm import build_chat_model, build_fallback_chat_model
 from agents.runtime.summarization import (
     TokenCounter,
     compact_state_if_needed,
@@ -40,6 +43,16 @@ from companies.rules.permissions import MODULE_PERMISSION_SPECS, has_module_perm
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
 GLOBAL_SAFETY_PROMPT_FILENAME = "_global_safety.md"
+
+logger = logging.getLogger(__name__)
+
+_FALLBACK_RETRY_EXCEPTIONS = (
+    httpx.TimeoutException,
+    httpcore.TimeoutException,
+    TimeoutError,
+    httpx.HTTPError,
+    httpcore.NetworkError,
+)
 
 AgentEmitter = Callable[[dict[str, Any]], None]
 
@@ -337,6 +350,7 @@ class BaseAgent(ABC):
         ctx: ExecutionContext,
         checkpointer: BaseCheckpointSaver | None = None,
         model: BaseChatModel | None = None,
+        fallback_model: BaseChatModel | None = None,
         summary_model: BaseChatModel | None = None,
         tools: Sequence[BaseTool] | None = None,
         token_counter: TokenCounter | None = None,
@@ -356,9 +370,30 @@ class BaseAgent(ABC):
                 streaming=self.spec.streaming,
             )
         )
+        effective_fallback = (
+            fallback_model
+            if fallback_model is not None
+            else (
+                build_fallback_chat_model(
+                    temperature=self.spec.temperature,
+                    streaming=self.spec.streaming,
+                )
+                if model is None
+                else None
+            )
+        )
         compaction_model = summary_model if summary_model is not None else base_model
         bound_model = (
             base_model.bind_tools(active_tools) if active_tools else base_model
+        )
+        bound_fallback = (
+            (
+                effective_fallback.bind_tools(active_tools)
+                if active_tools
+                else effective_fallback
+            )
+            if effective_fallback is not None
+            else None
         )
 
         def should_compact(
@@ -407,41 +442,74 @@ class BaseAgent(ABC):
             ]
 
             if not stream_tokens:
-                response = bound_model.invoke(prompt_messages, config=config)
+                try:
+                    response = bound_model.invoke(prompt_messages, config=config)
+                except _FALLBACK_RETRY_EXCEPTIONS as exc:
+                    if bound_fallback is None:
+                        raise
+                    if should_cancel is not None and should_cancel():
+                        raise AgentCancelledError("Execução cancelada pelo usuário.") from exc
+                    logger.warning(
+                        "Primary model failed (%s); retrying with fallback model.",
+                        type(exc).__name__,
+                    )
+                    response = bound_fallback.invoke(prompt_messages, config=config)
                 return {"messages": [response]}
+
+            emitted_any_text = False
+
+            def _stream_once(candidate_model: Any) -> Any:
+                nonlocal emitted_any_text
+                merged: Any = None
+                for chunk in candidate_model.stream(prompt_messages, config=config):
+                    if should_cancel is not None and should_cancel():
+                        raise AgentCancelledError("Execução cancelada pelo usuário.")
+
+                    reasoning_delta = ""
+                    if hasattr(chunk, "additional_kwargs") and isinstance(
+                        chunk.additional_kwargs, Mapping
+                    ):
+                        reasoning_delta = str(
+                            chunk.additional_kwargs.get("reasoning_content") or ""
+                        )
+                    if not reasoning_delta:
+                        reasoning_delta = str(getattr(chunk, "reasoning_content", "") or "")
+                    if reasoning_delta:
+                        self._emit(
+                            emitter,
+                            {"type": "thinking", "content": reasoning_delta},
+                        )
+
+                    has_tool_chunks = bool(
+                        getattr(chunk, "tool_call_chunks", None)
+                        or getattr(chunk, "tool_calls", None)
+                    )
+                    delta_text = _extract_text_content(getattr(chunk, "content", ""))
+                    if delta_text and not has_tool_chunks:
+                        emitted_any_text = True
+                        self._emit(emitter, {"type": "token", "content": delta_text})
+
+                    merged = chunk if merged is None else merged + chunk
+                return merged
 
             # Stream directly on the caller thread instead of LangGraph's
             # stream_mode="messages", which spawns a background ThreadPoolExecutor
             # that creates isolated thread-local Django DB connections.
-            merged_chunk: Any = None
-            for chunk in bound_model.stream(prompt_messages, config=config):
+            try:
+                merged_chunk = _stream_once(bound_model)
+            except _FALLBACK_RETRY_EXCEPTIONS as exc:
+                # Why: OpenRouter fallback routing cannot recover after HTTP 200
+                # stalls mid-stream. Retry transparently on the fallback model
+                # ONLY when no visible text tokens have reached the user yet.
+                if bound_fallback is None or emitted_any_text:
+                    raise
                 if should_cancel is not None and should_cancel():
-                    raise AgentCancelledError("Execução cancelada pelo usuário.")
-
-                reasoning_delta = ""
-                if hasattr(chunk, "additional_kwargs") and isinstance(
-                    chunk.additional_kwargs, Mapping
-                ):
-                    reasoning_delta = str(
-                        chunk.additional_kwargs.get("reasoning_content") or ""
-                    )
-                if not reasoning_delta:
-                    reasoning_delta = str(getattr(chunk, "reasoning_content", "") or "")
-                if reasoning_delta:
-                    self._emit(
-                        emitter,
-                        {"type": "thinking", "content": reasoning_delta},
-                    )
-
-                has_tool_chunks = bool(
-                    getattr(chunk, "tool_call_chunks", None)
-                    or getattr(chunk, "tool_calls", None)
+                    raise AgentCancelledError("Execução cancelada pelo usuário.") from exc
+                logger.warning(
+                    "Primary model stream failed (%s) before text output; switching to fallback model.",
+                    type(exc).__name__,
                 )
-                delta_text = _extract_text_content(getattr(chunk, "content", ""))
-                if delta_text and not has_tool_chunks:
-                    self._emit(emitter, {"type": "token", "content": delta_text})
-
-                merged_chunk = chunk if merged_chunk is None else merged_chunk + chunk
+                merged_chunk = _stream_once(bound_fallback)
 
             if merged_chunk is None:
                 return {"messages": [AIMessage(content="")]}
@@ -500,6 +568,7 @@ class BaseAgent(ABC):
         *,
         checkpointer: BaseCheckpointSaver | None = None,
         model: BaseChatModel | None = None,
+        fallback_model: BaseChatModel | None = None,
         summary_model: BaseChatModel | None = None,
         reload_context: bool = True,
         token_counter: TokenCounter | None = None,
@@ -521,6 +590,7 @@ class BaseAgent(ABC):
             ctx=active_ctx,
             checkpointer=checkpointer,
             model=model,
+            fallback_model=fallback_model,
             summary_model=summary_model,
             tools=active_tools,
             token_counter=token_counter,

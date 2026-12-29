@@ -27,6 +27,10 @@ class AgentRuntimeConfig:
     stream_ttl_seconds: int
     max_active_runs_per_thread: int
     max_active_runs_per_user: int
+    fallback_chat_model: str = ""
+    request_timeout_seconds: float = 25.0
+    reasoning_effort: str = "low"
+    reasoning_exclude: bool = True
 
     @property
     def is_llm_configured(self) -> bool:
@@ -77,4 +81,16 @@ def get_agent_runtime_config() -> AgentRuntimeConfig:
         max_active_runs_per_user=max(
             1, int(getattr(settings, "AGENTS_MAX_ACTIVE_RUNS_PER_USER", 2))
         ),
+        fallback_chat_model=str(
+            getattr(settings, "OPENROUTER_CHAT_FALLBACK_MODEL", "")
+        ).strip(),
+        request_timeout_seconds=max(
+            5.0, float(getattr(settings, "AGENTS_REQUEST_TIMEOUT_SECONDS", 25.0))
+        ),
+        reasoning_effort=str(
+            getattr(settings, "AGENTS_REASONING_EFFORT", "low")
+        )
+        .strip()
+        .lower(),
+        reasoning_exclude=bool(getattr(settings, "AGENTS_REASONING_EXCLUDE", True)),
     )

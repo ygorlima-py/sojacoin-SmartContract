@@ -48,6 +48,9 @@ PARTICIPANT_PUBLIC_BASE_URL = os.environ.get(
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
 OPENROUTER_OCR_MODEL = os.environ.get("OPENROUTER_OCR_MODEL", "").strip()
 OPENROUTER_CHAT_MODEL = os.environ.get("OPENROUTER_CHAT_MODEL", "").strip()
+OPENROUTER_CHAT_FALLBACK_MODEL = os.environ.get(
+    "OPENROUTER_CHAT_FALLBACK_MODEL", ""
+).strip()
 
 
 # Quick-start development settings - unsuitable for production
@@ -325,4 +328,14 @@ AGENTS_MAX_ACTIVE_RUNS_PER_THREAD = int(
 )
 AGENTS_MAX_ACTIVE_RUNS_PER_USER = int(
     os.environ.get("AGENTS_MAX_ACTIVE_RUNS_PER_USER", "2")
+)
+AGENTS_REQUEST_TIMEOUT_SECONDS = float(
+    os.environ.get("AGENTS_REQUEST_TIMEOUT_SECONDS", "25")
+)
+AGENTS_REASONING_EFFORT = (
+    os.environ.get("AGENTS_REASONING_EFFORT", "low").strip().lower()
+)
+AGENTS_REASONING_EXCLUDE = (
+    os.environ.get("AGENTS_REASONING_EXCLUDE", "1").strip().lower()
+    in {"1", "true", "yes", "on"}
 )
