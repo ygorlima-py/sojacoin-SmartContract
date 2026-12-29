@@ -825,32 +825,73 @@
             article.appendChild(body);
 
             // Single calm inline notice for cancelled or error outcomes
+            const noticeWrap = document.createElement("div");
+            noticeWrap.className = "mt-2 flex flex-wrap items-center gap-2";
+            noticeWrap.hidden = true;
             const notice = document.createElement("div");
             notice.hidden = true;
-            article.appendChild(notice);
+            noticeWrap.appendChild(notice);
 
-            function renderNotice(kind, text) {
+            let currentRetryPrompt = String(opts.retryPrompt || "").trim();
+
+            function buildRetryButton(prominent) {
+                const btn = document.createElement("button");
+                btn.type = "button";
+                btn.setAttribute("aria-label", "Tentar novamente");
+                btn.title = "Tentar novamente";
+                btn.className = prominent
+                    ? "inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E5DE] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#1D2720] transition hover:bg-[#F4F5F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]"
+                    : "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 transition hover:bg-[#F4F5F4] hover:text-[#17211A] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
+                const icon = document.createElement("i");
+                icon.className = "fa-solid fa-rotate-right text-[11px]";
+                icon.setAttribute("aria-hidden", "true");
+                const label = document.createElement("span");
+                label.textContent = "Tentar novamente";
+                btn.appendChild(icon);
+                btn.appendChild(label);
+                btn.addEventListener("click", function () {
+                    if (!currentRetryPrompt || state.isSubmitting) {
+                        return;
+                    }
+                    if (state.activeRun && state.activeRun.is_active) {
+                        return;
+                    }
+                    submitPrompt(currentRetryPrompt);
+                });
+                return btn;
+            }
+
+            const inlineRetryBtn = buildRetryButton(true);
+            inlineRetryBtn.hidden = true;
+            noticeWrap.appendChild(inlineRetryBtn);
+            article.appendChild(noticeWrap);
+
+            function syncRetryVisibility(forceProminent) {
+                inlineRetryBtn.hidden = !(forceProminent && currentRetryPrompt);
+                retryBtn.hidden = !currentRetryPrompt;
+            }
+
+            function renderNotice(kind, text, showRetry) {
+                noticeWrap.hidden = false;
                 notice.hidden = false;
                 if (kind === "error") {
                     notice.className =
-                        "mt-2 inline-flex max-w-full items-start gap-2 rounded-xl border border-[#F0CFCB] bg-[#FDF4F3] px-3.5 py-2.5 text-[13px] leading-snug text-[#8F2E24]";
+                        "inline-flex max-w-full items-start gap-2 rounded-xl border border-[#F0CFCB] bg-[#FDF4F3] px-3.5 py-2.5 text-[13px] leading-snug text-[#8F2E24]";
                     const icon = document.createElement("i");
                     icon.className = "fa-solid fa-circle-exclamation mt-0.5 shrink-0 text-[12px]";
                     icon.setAttribute("aria-hidden", "true");
                     const msgSpan = document.createElement("span");
                     msgSpan.textContent = safeErrorText(text);
                     notice.replaceChildren(icon, msgSpan);
+                    syncRetryVisibility(Boolean(showRetry));
                     return;
                 }
-                notice.className = "mt-2 text-[12.5px] text-[#6E7871]";
+                notice.className = "text-[12.5px] text-[#6E7871]";
                 notice.textContent = text;
+                syncRetryVisibility(Boolean(showRetry));
             }
 
-            if (opts.status === "cancelled") {
-                renderNotice("muted", "Resposta interrompida.");
-            }
-
-            // Quiet action row under completed responses
+            // Quiet action row under completed responses (ChatGPT / Claude / Perplexity style)
             const actionsRow = document.createElement("div");
             actionsRow.className =
                 "copilot-msg-actions mt-2.5 flex items-center gap-3 text-[11.5px] text-[#7A857D] opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100";
@@ -870,6 +911,30 @@
             copyBtn.appendChild(copyIcon);
             copyBtn.appendChild(copyLabel);
             actionsRow.appendChild(copyBtn);
+
+            const retryBtn = buildRetryButton(false);
+            retryBtn.hidden = !currentRetryPrompt;
+            actionsRow.appendChild(retryBtn);
+
+            if (opts.status === "cancelled") {
+                renderNotice("muted", "Resposta interrompida.", Boolean(currentRetryPrompt));
+            } else if (opts.status === "timeout") {
+                renderNotice(
+                    "error",
+                    "A resposta demorou mais do que o esperado. Tente novamente.",
+                    true
+                );
+            } else if (opts.status === "error") {
+                renderNotice(
+                    "error",
+                    "Não foi possível concluir a resposta.",
+                    true
+                );
+            } else if (opts.status === "empty") {
+                syncRetryVisibility(true);
+                noticeWrap.hidden = !currentRetryPrompt;
+                notice.hidden = true;
+            }
 
             const timeSpan = document.createElement("span");
             timeSpan.className = "tabular-nums";
@@ -988,9 +1053,12 @@
                         renderSafeMarkdown(body, rawMarkdown);
                         actionsRow.hidden = false;
                     }
-                    renderNotice("muted", "Resposta interrompida.");
+                    renderNotice("muted", "Resposta interrompida.", Boolean(currentRetryPrompt));
                 },
-                finalizeError: function (errorMsg) {
+                finalizeError: function (errorMsg, retryPromptOverride) {
+                    if (retryPromptOverride) {
+                        currentRetryPrompt = String(retryPromptOverride).trim();
+                    }
                     statusRow.hidden = true;
                     if (rawMarkdown) {
                         renderSafeMarkdown(body, rawMarkdown);
@@ -998,7 +1066,7 @@
                     } else {
                         body.replaceChildren();
                     }
-                    renderNotice("error", errorMsg);
+                    renderNotice("error", errorMsg, true);
                 },
             };
         }
@@ -1008,8 +1076,10 @@
                 return;
             }
             const fragment = document.createDocumentFragment();
+            let lastUserPrompt = "";
             state.messages.forEach(function (msg) {
                 if (msg.role === "user") {
+                    lastUserPrompt = String(msg.content || "").trim();
                     fragment.appendChild(buildUserBubble(msg));
                 } else {
                     const meta = msg.metadata || {};
@@ -1020,6 +1090,7 @@
                         tools: meta.tools || [],
                         compacted: Boolean(meta.compacted),
                         status: meta.status || "completed",
+                        retryPrompt: lastUserPrompt,
                     });
                     fragment.appendChild(turn.element);
                 }
@@ -1100,12 +1171,24 @@
                 });
         }
 
+        function getLastUserPrompt() {
+            for (let i = state.messages.length - 1; i >= 0; i -= 1) {
+                if (state.messages[i] && state.messages[i].role === "user") {
+                    return String(state.messages[i].content || "").trim();
+                }
+            }
+            return "";
+        }
+
         function ensureLiveTurn() {
             if (state.liveCard) {
                 return state.liveCard;
             }
             setMode("chat");
-            const turn = createAssistantTurn({ streaming: true });
+            const turn = createAssistantTurn({
+                streaming: true,
+                retryPrompt: getLastUserPrompt(),
+            });
             state.liveCard = turn;
             if (els.messagesList) {
                 els.messagesList.appendChild(turn.element);
@@ -1394,7 +1477,10 @@
             if (els.messagesList) {
                 els.messagesList.appendChild(buildUserBubble(optimisticMsg));
             }
-            const pendingTurn = createAssistantTurn({ streaming: true });
+            const pendingTurn = createAssistantTurn({
+                streaming: true,
+                retryPrompt: content,
+            });
             state.liveCard = pendingTurn;
             if (els.messagesList) {
                 els.messagesList.appendChild(pendingTurn.element);
@@ -1453,7 +1539,7 @@
                 })
                 .catch(function (err) {
                     state.isSubmitting = false;
-                    pendingTurn.finalizeError(err.message);
+                    pendingTurn.finalizeError(err.message, content);
                     state.liveCard = null;
                     if (els.promptInput) {
                         els.promptInput.value = content;

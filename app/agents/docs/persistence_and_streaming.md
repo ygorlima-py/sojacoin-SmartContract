@@ -181,3 +181,49 @@ All deliverables for Issue `#31` (`[15.3]`) have dedicated test suites:
 | `agents/tests/test_chat_service_and_tasks.py` | `submit_user_message()` transaction + `-Q ai` dispatch, queue failure marking, `run_chat_execution()` streaming/tool metadata/compaction persistence, pre-start and mid-stream cooperative cancellation. |
 | `agents/tests/test_initial_config.py` | Runtime config defaults, `AGENTS_MAX_ACTIVE_RUNS_*`, `build_asgi_application()` debug vs non-debug `ASGIStaticFilesHandler` wrapping. |
 | `agents/tests/test_views_and_sse.py` | HTML page context/`initial_state`, Focus Mode drawer & sidebar navigation links, XSS-safe JS/CSS static asset checks, multi-tenant IDOR `404` isolation, `409` concurrency cap response, `202` submit, cancellation endpoint, async `run_stream_view` SSE replay & terminal DB fallback. |
+
+---
+
+## 9. OpenRouter Provider Routing, Timeouts, SSE Hardening & Telemetry (`[15.3.1]`)
+
+Follow-up hardening under Issue `#34` (`6eccdd4`, `ff7a2e3`) addresses intermittent upstream OpenRouter `ReadTimeout` stalls, suboptimal default host routing, mid-stream error handling, and backend-only cost/cache observability.
+
+### Configuration (`config.settings`, `agents/conf.py`, `app/.env.example`)
+
+| Setting / Env Var | Default | Purpose |
+| :--- | :--- | :--- |
+| `OPENROUTER_CHAT_FALLBACK_MODEL` | `""` | Secondary model slug used for both native `models` fallback and pre-text client failover |
+| `AGENTS_REQUEST_TIMEOUT_SECONDS` | `25` | Scalar fallback timeout mapped to SDK `timeout_ms` |
+| `AGENTS_CONNECT_TIMEOUT_SECONDS` | `8` | TCP/TLS/DNS connect timeout enforced by `_GranularTimeoutHTTPClient` |
+| `AGENTS_READ_TIMEOUT_SECONDS` | `15` | Idle gap timeout between SSE chunks (aborts dead streams faster without capping healthy runs) |
+| `AGENTS_REASONING_EFFORT` | `"low"` | Reasoning budget (`minimal`, `low`, `medium`, `high`, or `none`/`off` to disable) |
+| `AGENTS_REASONING_EXCLUDE` | `1` | Keeps internal scratchpad reasoning hidden from user-facing output |
+| `AGENTS_OPENROUTER_PROVIDER_ORDER` | `""` | Optional CSV of OpenRouter endpoint tags (e.g. `deepinfra/fp8,inference-net/fp8,alibaba`) |
+| `AGENTS_OPENROUTER_PROVIDER_IGNORE` | `""` | Optional CSV of endpoint tags to exclude (e.g. `relace/fp8,wafer/us`) |
+| `AGENTS_OPENROUTER_PROVIDER_SORT` | `""` | Optional sort strategy: `latency`, `throughput`, or `price` |
+| `AGENTS_OPENROUTER_ALLOW_FALLBACKS` | `1` | Allows OpenRouter to fall back to another host if preferred tags fail |
+| `AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK` | `1` | Sends `model_kwargs={"models": [primary, fallback]}` on the primary client |
+
+### Live Benchmark Summary (`deepseek/deepseek-v4.1-flash`, 3 streaming runs/provider)
+Using exact tags from `GET /api/v1/models/deepseek/deepseek-v4.1-flash/endpoints` (~2,480-token static prefix):
+- **Automatic prefix caching works on all 6 tested providers** without explicit `cache_control` markers (`98.2%` cache hits on `deepinfra/fp8`, `alibaba`, and `inference-net/fp8`, reducing tool-turn cost by up to ~10×).
+- Recommended balanced `.env` order: `AGENTS_OPENROUTER_PROVIDER_ORDER=deepinfra/fp8,inference-net/fp8,alibaba` (pinning `deepinfra/fp8` explicitly avoids `deepinfra/fp8/flex`) with `AGENTS_OPENROUTER_PROVIDER_IGNORE=relace/fp8,wafer/us`.
+- `build_fallback_chat_model()` intentionally disables `openrouter_provider` and `models` inheritance so secondary model families (e.g. `google/gemini-2.5-flash-lite`) never receive incompatible primary provider tags.
+
+### Two-Layer Fallback & SSE Hardening (`runtime/llm.py`, `base.py`, `tasks.py`, `exceptions.py`)
+- **`max_retries=0` default:** Prevents `ChatOpenRouter` from silently converting `max_retries >= 1` into a `150_000ms` retry loop inside Celery `-Q ai` workers.
+- **Granular HTTP timeouts:** `_GranularTimeoutHTTPClient(httpx.Client)` applies `httpx.Timeout(connect, read, write, pool)` per request so the SDK's single `timeout_ms` parameter does not overwrite separate connect vs idle-read budgets.
+- **Layer 1 (OpenRouter native):** Optional `models: [primary, fallback]` handles pre-HTTP-200 router failover in a single round-trip.
+- **Layer 2 (client-side in `base.py`):** Handles timeouts, network errors, chunk-level OpenRouter `ValueError` payloads, and `finish_reason == "error"` **strictly when no visible text tokens have been emitted yet** (`nonlocal emitted_any_text`), preventing glued duplicate responses.
+- **Mid-stream & edge outcomes (`tasks.py`):**
+  - Partial text emitted before timeout or `AgentUpstreamStreamError` is preserved with `metadata.status` (`"timeout"` or `"error"`).
+  - `finish_reason == "length"` appends a concise PT-BR truncation notice and sets `metadata.truncated = True`.
+  - Empty final output persists a clear PT-BR message with `metadata.status = "empty"` instead of an empty bubble.
+- **Leak protection:** `_INTERNAL_ERROR_LEAK_RE` masks provider hostnames (`deepinfra`, `alibaba`, `inference-net`, `wafer`, `relace`, `fireworks`, `together`, `siliconflow`, `reka`) alongside infrastructure/env tokens.
+
+### Prompt Prefix Caching Invariant & Internal Telemetry (`models.py`, `0002_agentrun_telemetry.py`, `admin.py`)
+- **`BaseAgent.build_system_prompt()`** keeps static markdown rules (`_global_safety.md` + `chat_agent.md`) strictly before dynamic per-turn/session metadata (`Session Context`, `<conversation_summary>`), and `resolve_tools()` preserves deterministic tuple ordering so provider prefix caches stay warm.
+- **`AgentRun.telemetry` (`JSONField`, read-only in Django Admin):** Persisted across `mark_succeeded()`, `mark_failed()`, and `mark_cancelled()` with: `model_requested`, `model_served`, `provider_served`, `generation_ids`, `used_fallback`, `model_calls`, `prompt_tokens`, `cached_tokens`, `completion_tokens`, `reasoning_tokens`, `estimated_cost_usd`, `ttft_ms`, `duration_ms`, `finish_reason`, `native_finish_reason`, `truncated`, and `error_code`. Also emitted as structured worker log `agent_run_telemetry`.
+- **Never exposed to end users:** `views._serialize_run()` and SSE payloads exclude `telemetry` and all internal metrics.
+- **SDK caveat (`openrouter==1.3.253`):** `ChatStreamChunk` drops the `provider` field from streamed chunks, so `generation_ids` (`gen-...`) are recorded to enable exact upstream lookup whenever `provider_served` is empty.
+- **Decoupling:** All OpenRouter-specific client wiring remains isolated in `agents/runtime/llm.py` so migrating to direct official APIs later requires changing only that module and settings.

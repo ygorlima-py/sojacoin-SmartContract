@@ -85,6 +85,17 @@ All settings are read via `agents.conf.get_agent_runtime_config()`:
 | :--- | :--- | :--- |
 | `OPENROUTER_API_KEY` | `""` | API key read into `AgentRuntimeConfig.api_key` |
 | `OPENROUTER_CHAT_MODEL` | `""` | Default model identifier read into `AgentRuntimeConfig.chat_model` |
+| `OPENROUTER_CHAT_FALLBACK_MODEL` | `""` | Optional secondary model for native OpenRouter `models` & pre-text failover |
+| `AGENTS_REQUEST_TIMEOUT_SECONDS` | `25` | Scalar fallback timeout mapped to SDK `timeout_ms` |
+| `AGENTS_CONNECT_TIMEOUT_SECONDS` | `8` | TCP/TLS/DNS connect timeout enforced per request |
+| `AGENTS_READ_TIMEOUT_SECONDS` | `15` | Idle gap timeout between SSE chunks |
+| `AGENTS_REASONING_EFFORT` | `"low"` | Reasoning tier (`minimal`/`low`/`medium`/`high` or `none` to disable) |
+| `AGENTS_REASONING_EXCLUDE` | `1` | Hides internal reasoning scratchpad from user-facing answers |
+| `AGENTS_OPENROUTER_PROVIDER_ORDER` | `""` | Optional CSV of OpenRouter endpoint tags (e.g. `deepinfra/fp8,inference-net/fp8,alibaba`) |
+| `AGENTS_OPENROUTER_PROVIDER_IGNORE` | `""` | Optional CSV of OpenRouter endpoint tags to exclude |
+| `AGENTS_OPENROUTER_PROVIDER_SORT` | `""` | Optional sort (`latency`, `throughput`, or `price`) |
+| `AGENTS_OPENROUTER_ALLOW_FALLBACKS` | `1` | Allows OpenRouter host fallback when preferred tags fail |
+| `AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK` | `1` | Enables native `models: [primary, fallback]` chain on primary client |
 | `AGENTS_CELERY_QUEUE` | `"ai"` | Dedicated Celery queue for AI agent execution |
 | `AGENTS_MAX_STEPS` | `12` | Recursion/step cap per agent run |
 | `AGENTS_TOOL_DEFAULT_LIMIT` | `10` | Default list-tool page size |

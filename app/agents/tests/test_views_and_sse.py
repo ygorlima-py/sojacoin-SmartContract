@@ -415,6 +415,8 @@ class AgentViewsAndSSETests(TestCase):
         self.assertIn("new EventSource", js_source)
         self.assertIn("last_event_id", js_source)
         self.assertIn("http:", js_source)
+        self.assertIn("Tentar novamente", js_source)
+        self.assertIn("fa-rotate-right", js_source)
 
     def test_internal_provider_errors_never_leak_to_users(self) -> None:
         from django.test import override_settings
