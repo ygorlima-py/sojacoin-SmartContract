@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 import logging
 from typing import Any, Literal
@@ -25,6 +25,89 @@ _POSTGRES_ENGINE_TOKENS = ("postgresql", "postgis", "psycopg")
 _VALID_BACKENDS = {"postgres", "memory", "auto"}
 _VALID_REASONING_EFFORTS = {"minimal", "low", "medium", "high"}
 _DISABLED_REASONING_TOKENS = {"none", "off", "false", "0", "disabled"}
+_VALID_PROVIDER_SORTS = {"latency", "throughput", "price"}
+
+
+def build_provider_config(
+    *,
+    order: Sequence[str] | None = None,
+    ignore: Sequence[str] | None = None,
+    sort: str | None = None,
+    allow_fallbacks: bool | None = None,
+) -> dict[str, Any] | None:
+    """Resolve OpenRouter ``provider`` routing preferences from settings or overrides.
+
+    Returns ``None`` when no routing constraints are configured so OpenRouter
+    keeps its default behavior until the operator pins/ignores providers or
+    selects a sort order.
+    """
+
+    cfg = get_agent_runtime_config()
+    resolved_order = [
+        item.strip()
+        for item in (cfg.provider_order if order is None else order)
+        if str(item).strip()
+    ]
+    resolved_ignore = [
+        item.strip()
+        for item in (cfg.provider_ignore if ignore is None else ignore)
+        if str(item).strip()
+    ]
+    resolved_sort = (
+        cfg.provider_sort if sort is None else str(sort)
+    ).strip().lower()
+    resolved_allow_fallbacks = (
+        cfg.provider_allow_fallbacks
+        if allow_fallbacks is None
+        else bool(allow_fallbacks)
+    )
+
+    if resolved_sort and resolved_sort not in _VALID_PROVIDER_SORTS:
+        logger.warning(
+            "Invalid AGENTS_OPENROUTER_PROVIDER_SORT='%s'; ignoring sort preference.",
+            resolved_sort,
+        )
+        resolved_sort = ""
+
+    if (
+        not resolved_order
+        and not resolved_ignore
+        and not resolved_sort
+        and resolved_allow_fallbacks
+    ):
+        return None
+
+    provider: dict[str, Any] = {}
+    if resolved_order:
+        provider["order"] = resolved_order
+    if resolved_ignore:
+        provider["ignore"] = resolved_ignore
+    if resolved_sort:
+        provider["sort"] = resolved_sort
+    provider["allow_fallbacks"] = resolved_allow_fallbacks
+    return provider
+
+
+def build_model_fallback_list(
+    primary_model: str,
+    *,
+    fallback_model: str | None = None,
+    enabled: bool | None = None,
+) -> list[str] | None:
+    """Build OpenRouter's native ``models`` fallback chain when distinct and enabled."""
+
+    cfg = get_agent_runtime_config()
+    is_enabled = cfg.native_model_fallback if enabled is None else bool(enabled)
+    if not is_enabled:
+        return None
+
+    primary = str(primary_model or "").strip()
+    fallback = (
+        cfg.fallback_chat_model if fallback_model is None else str(fallback_model)
+    ).strip()
+    if not primary or not fallback or fallback == primary:
+        return None
+    return [primary, fallback]
 
 
 def build_reasoning_config(
@@ -70,6 +153,10 @@ def build_chat_model(
     streaming: bool = True,
     stream_usage: bool = True,
     reasoning: dict[str, Any] | None = None,
+    provider: dict[str, Any] | None = None,
+    fallback_models: Sequence[str] | None = None,
+    enable_provider_routing: bool = True,
+    enable_native_fallback: bool = True,
     app_title: str = "SojaCoin",
 ) -> ChatOpenRouter:
     """Build a configured :class:`ChatOpenRouter` client from Django settings.
@@ -78,7 +165,8 @@ def build_chat_model(
     ``AGENTS_REQUEST_TIMEOUT_SECONDS``) and converted to integer milliseconds
     for ``ChatOpenRouter`` (whose field maps directly to SDK ``timeout_ms``).
 
-    Reads ``OPENROUTER_API_KEY`` and ``OPENROUTER_CHAT_MODEL`` dynamically via
+    Reads ``OPENROUTER_API_KEY``, ``OPENROUTER_CHAT_MODEL``, and optional
+    provider/fallback routing settings dynamically via
     :func:`agents.conf.get_agent_runtime_config` so ``@override_settings`` in
     tests works without reloading modules.
     """
@@ -86,12 +174,29 @@ def build_chat_model(
     cfg = get_agent_runtime_config()
     resolved_api_key = (cfg.api_key if api_key is None else str(api_key)).strip()
     resolved_model = (cfg.chat_model if model is None else str(model)).strip()
+    is_primary_model = resolved_model == cfg.chat_model
     resolved_timeout = (
         cfg.request_timeout_seconds if request_timeout is None else request_timeout
     )
     resolved_reasoning = (
         build_reasoning_config() if reasoning is None else reasoning
     )
+    # Why: primary provider tags (e.g. deepinfra/fp8, alibaba) are specific to
+    # OPENROUTER_CHAT_MODEL and should not be implicitly applied to override or
+    # fallback model families unless explicitly passed by the caller.
+    if provider is not None:
+        resolved_provider = provider
+    elif enable_provider_routing and is_primary_model:
+        resolved_provider = build_provider_config()
+    else:
+        resolved_provider = None
+
+    if fallback_models is not None:
+        resolved_models = [str(m).strip() for m in fallback_models if str(m).strip()] or None
+    elif enable_native_fallback and is_primary_model:
+        resolved_models = build_model_fallback_list(resolved_model)
+    else:
+        resolved_models = None
 
     if not resolved_api_key:
         logger.error("Agent LLM configuration incomplete: OPENROUTER_API_KEY is not set.")
@@ -121,6 +226,10 @@ def build_chat_model(
     }
     if resolved_reasoning is not None:
         kwargs["reasoning"] = resolved_reasoning
+    if resolved_provider is not None:
+        kwargs["openrouter_provider"] = resolved_provider
+    if resolved_models is not None:
+        kwargs["model_kwargs"] = {"models": resolved_models}
 
     return ChatOpenRouter(**kwargs)
 
@@ -152,6 +261,8 @@ def build_fallback_chat_model(
         streaming=streaming,
         stream_usage=stream_usage,
         reasoning=reasoning,
+        enable_provider_routing=False,
+        enable_native_fallback=False,
         app_title=app_title,
     )
 

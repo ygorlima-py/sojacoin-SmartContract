@@ -6,9 +6,33 @@ and agent runtime components read from a single validated source of truth.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from django.conf import settings
+
+
+def _parse_csv_setting(value: object) -> tuple[str, ...]:
+    """Normalize a CSV string or iterable of strings into a deduplicated tuple."""
+
+    if not value:
+        return ()
+    if isinstance(value, str):
+        raw_items: Iterable[object] = value.split(",")
+    elif isinstance(value, Iterable):
+        raw_items = value
+    else:
+        return ()
+
+    items: list[str] = []
+    seen: set[str] = set()
+    for raw in raw_items:
+        token = str(raw).strip()
+        if not token or token in seen:
+            continue
+        seen.add(token)
+        items.append(token)
+    return tuple(items)
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +55,11 @@ class AgentRuntimeConfig:
     request_timeout_seconds: float = 25.0
     reasoning_effort: str = "low"
     reasoning_exclude: bool = True
+    provider_order: tuple[str, ...] = ()
+    provider_ignore: tuple[str, ...] = ()
+    provider_sort: str = ""
+    provider_allow_fallbacks: bool = True
+    native_model_fallback: bool = True
 
     @property
     def is_llm_configured(self) -> bool:
@@ -93,4 +122,21 @@ def get_agent_runtime_config() -> AgentRuntimeConfig:
         .strip()
         .lower(),
         reasoning_exclude=bool(getattr(settings, "AGENTS_REASONING_EXCLUDE", True)),
+        provider_order=_parse_csv_setting(
+            getattr(settings, "AGENTS_OPENROUTER_PROVIDER_ORDER", "")
+        ),
+        provider_ignore=_parse_csv_setting(
+            getattr(settings, "AGENTS_OPENROUTER_PROVIDER_IGNORE", "")
+        ),
+        provider_sort=str(
+            getattr(settings, "AGENTS_OPENROUTER_PROVIDER_SORT", "")
+        )
+        .strip()
+        .lower(),
+        provider_allow_fallbacks=bool(
+            getattr(settings, "AGENTS_OPENROUTER_ALLOW_FALLBACKS", True)
+        ),
+        native_model_fallback=bool(
+            getattr(settings, "AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK", True)
+        ),
     )

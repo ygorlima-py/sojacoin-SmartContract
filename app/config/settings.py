@@ -339,3 +339,20 @@ AGENTS_REASONING_EXCLUDE = (
     os.environ.get("AGENTS_REASONING_EXCLUDE", "1").strip().lower()
     in {"1", "true", "yes", "on"}
 )
+AGENTS_OPENROUTER_PROVIDER_ORDER = os.environ.get(
+    "AGENTS_OPENROUTER_PROVIDER_ORDER", ""
+).strip()
+AGENTS_OPENROUTER_PROVIDER_IGNORE = os.environ.get(
+    "AGENTS_OPENROUTER_PROVIDER_IGNORE", ""
+).strip()
+AGENTS_OPENROUTER_PROVIDER_SORT = (
+    os.environ.get("AGENTS_OPENROUTER_PROVIDER_SORT", "").strip().lower()
+)
+AGENTS_OPENROUTER_ALLOW_FALLBACKS = (
+    os.environ.get("AGENTS_OPENROUTER_ALLOW_FALLBACKS", "1").strip().lower()
+    in {"1", "true", "yes", "on"}
+)
+AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK = (
+    os.environ.get("AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK", "1").strip().lower()
+    in {"1", "true", "yes", "on"}
+)

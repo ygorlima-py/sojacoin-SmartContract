@@ -17,7 +17,9 @@ from agents.exceptions import AgentContextError
 from agents.runtime.llm import (
     build_chat_model,
     build_fallback_chat_model,
+    build_model_fallback_list,
     build_postgres_conninfo,
+    build_provider_config,
     build_reasoning_config,
     create_memory_checkpointer,
     is_postgres_configured,
@@ -100,6 +102,126 @@ class OpenRouterClientTests(SimpleTestCase):
 
         with override_settings(OPENROUTER_CHAT_FALLBACK_MODEL=""):
             self.assertIsNone(build_fallback_chat_model())
+
+    @override_settings(
+        AGENTS_OPENROUTER_PROVIDER_ORDER="",
+        AGENTS_OPENROUTER_PROVIDER_IGNORE="",
+        AGENTS_OPENROUTER_PROVIDER_SORT="",
+        AGENTS_OPENROUTER_ALLOW_FALLBACKS=True,
+    )
+    def test_build_provider_config_defaults_and_csv_parsing(self) -> None:
+        self.assertIsNone(build_provider_config())
+
+        with override_settings(
+            AGENTS_OPENROUTER_PROVIDER_ORDER=" deepinfra/fp8, inference-net/fp8 , deepinfra/fp8, alibaba ",
+            AGENTS_OPENROUTER_PROVIDER_IGNORE="relace/fp8, wafer/us",
+            AGENTS_OPENROUTER_PROVIDER_SORT="latency",
+            AGENTS_OPENROUTER_ALLOW_FALLBACKS=True,
+        ):
+            self.assertEqual(
+                build_provider_config(),
+                {
+                    "order": ["deepinfra/fp8", "inference-net/fp8", "alibaba"],
+                    "ignore": ["relace/fp8", "wafer/us"],
+                    "sort": "latency",
+                    "allow_fallbacks": True,
+                },
+            )
+
+        with override_settings(
+            AGENTS_OPENROUTER_PROVIDER_SORT="invalid-sort",
+            AGENTS_OPENROUTER_ALLOW_FALLBACKS=False,
+        ):
+            self.assertEqual(
+                build_provider_config(),
+                {"allow_fallbacks": False},
+            )
+
+        with override_settings(
+            AGENTS_OPENROUTER_PROVIDER_ORDER=["alibaba", "deepinfra/fp8"],
+            AGENTS_OPENROUTER_ALLOW_FALLBACKS=True,
+        ):
+            self.assertEqual(
+                build_provider_config(),
+                {
+                    "order": ["alibaba", "deepinfra/fp8"],
+                    "allow_fallbacks": True,
+                },
+            )
+
+    @override_settings(
+        OPENROUTER_API_KEY="sk-or-test-key",
+        OPENROUTER_CHAT_MODEL="deepseek/deepseek-v4.1-flash",
+        OPENROUTER_CHAT_FALLBACK_MODEL="google/gemini-2.5-flash-lite",
+        AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK=True,
+    )
+    def test_build_model_fallback_list(self) -> None:
+        self.assertEqual(
+            build_model_fallback_list("deepseek/deepseek-v4.1-flash"),
+            ["deepseek/deepseek-v4.1-flash", "google/gemini-2.5-flash-lite"],
+        )
+        self.assertIsNone(build_model_fallback_list("google/gemini-2.5-flash-lite"))
+        self.assertIsNone(
+            build_model_fallback_list("deepseek/deepseek-v4.1-flash", enabled=False)
+        )
+        with override_settings(AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK=False):
+            self.assertIsNone(build_model_fallback_list("deepseek/deepseek-v4.1-flash"))
+
+    @override_settings(
+        OPENROUTER_API_KEY="sk-or-test-key",
+        OPENROUTER_CHAT_MODEL="deepseek/deepseek-v4.1-flash",
+        OPENROUTER_CHAT_FALLBACK_MODEL="google/gemini-2.5-flash-lite",
+        AGENTS_OPENROUTER_PROVIDER_ORDER="deepinfra/fp8,inference-net/fp8,alibaba",
+        AGENTS_OPENROUTER_PROVIDER_IGNORE="relace/fp8",
+        AGENTS_OPENROUTER_PROVIDER_SORT="",
+        AGENTS_OPENROUTER_ALLOW_FALLBACKS=True,
+        AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK=True,
+    )
+    def test_provider_routing_and_native_fallback_scoped_to_primary_model(self) -> None:
+        primary = build_chat_model()
+        expected_provider = {
+            "order": ["deepinfra/fp8", "inference-net/fp8", "alibaba"],
+            "ignore": ["relace/fp8"],
+            "allow_fallbacks": True,
+        }
+        self.assertEqual(primary.openrouter_provider, expected_provider)
+        self.assertEqual(
+            primary.model_kwargs,
+            {"models": ["deepseek/deepseek-v4.1-flash", "google/gemini-2.5-flash-lite"]},
+        )
+        params = primary._default_params
+        self.assertEqual(params["provider"], expected_provider)
+        self.assertEqual(
+            params["models"],
+            ["deepseek/deepseek-v4.1-flash", "google/gemini-2.5-flash-lite"],
+        )
+
+        # Fallback model belongs to a different family and must not inherit primary routing.
+        fb = build_fallback_chat_model()
+        self.assertIsNotNone(fb)
+        assert fb is not None
+        self.assertIsNone(fb.openrouter_provider)
+        self.assertEqual(fb.model_kwargs, {})
+
+        # Explicit model override also avoids inheriting primary provider routing.
+        other = build_chat_model(model="openai/gpt-4o-mini")
+        self.assertIsNone(other.openrouter_provider)
+        self.assertEqual(other.model_kwargs, {})
+
+        # Explicit override arguments work for any model.
+        custom = build_chat_model(
+            model="openai/gpt-4o-mini",
+            provider={"order": ["openai"], "allow_fallbacks": False},
+            fallback_models=["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite"],
+        )
+        self.assertEqual(
+            custom.openrouter_provider,
+            {"order": ["openai"], "allow_fallbacks": False},
+        )
+        self.assertEqual(
+            custom.model_kwargs,
+            {"models": ["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite"]},
+        )
 
     @override_settings(
         OPENROUTER_API_KEY="sk-or-default",
