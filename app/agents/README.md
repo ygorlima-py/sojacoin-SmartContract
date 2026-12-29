@@ -26,10 +26,13 @@ agents/
 │   ├── geomonitoring.py    # GeomonitoringToolkit (summary, list_farms/plots, farm/temporal/season/compliance)
 │   └── producers.py        # ProducerToolkit (list, get -> participants + visible_participants_for_membership)
 ├── docs/
-│   └── toolkit.md          # Toolkit architecture, security guardrails & method return schemas
+│   ├── toolkit.md          # Toolkit architecture, security guardrails & method return schemas
+│   └── tools.md            # LangGraph @tool wrappers, Pydantic input types & error contracts
 ├── tools/
 │   ├── __init__.py
-│   └── base.py             # StrictToolInput, RunnableConfig extraction, safe errors
+│   ├── base.py             # StrictToolInput, RunnableConfig extraction, safe errors
+│   ├── read_tools.py       # 19 thin read-only LangGraph @tool wrappers + READ_TOOLS
+│   └── types.py            # Strict Pydantic input schemas (extra="forbid")
 ├── tests/
 │   ├── __init__.py
 │   ├── test_barter_order_toolkit.py
@@ -39,7 +42,9 @@ agents/
 │   ├── test_geomonitoring_toolkit.py
 │   ├── test_initial_config.py
 │   ├── test_producer_toolkit.py
-│   └── test_tool_foundation.py
+│   ├── test_read_tools.py
+│   ├── test_tool_foundation.py
+│   └── test_tool_types.py
 ├── urls.py                 # Mounted at /agents/ (app_name="agents")
 └── views.py
 ```

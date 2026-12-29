@@ -28,6 +28,9 @@ SojaCoin is an agribusiness SaaS platform designed for agricultural dealers (*re
    - Daily overdue status recalculation via Celery Beat.
 6. **Warehouse Soybean Receiving (`receipts`):**
    - Load receiving for Business Accounts with warehouse units, recording weighing data, quality deductions, private NF-e and weighing ticket PDFs (with optional OCR extraction), confirmation, and Barter abatement.
+7. **AI Agent Tooling & Security Layer (`agents`):**
+   - Multi-tenant read-only tool layer built on fresh PostgreSQL three-gate `ExecutionContext` checks (active user/profile, active company, active membership), mirroring Personal vs. Business Account isolation, `ALL_UNITS`/`SELECTED_UNITS`/`OWN_RECORDS` visibility, and module permissions.
+   - Provides 6 domain toolkits (`Dashboard`, `Producers`, `TradingContracts`, `BarterOrders`, `CPRs`, `Geomonitoring` with spectral/SAR/phenology/EUDR analytics) and 19 strict Pydantic-validated LangGraph `@tool` adapters (`READ_TOOLS`).
 
 Private user documents (invoices, CPRs, weighing tickets, and geospatial files) are stored outside public static directories in `app/private_media/`.
 
@@ -41,7 +44,7 @@ Private user documents (invoices, CPRs, weighing tickets, and geospatial files) 
   - Node.js and npm for the Tailwind CSS v4 build (`app/package.json`).
   - PostgreSQL + PostGIS and Redis (SQLite fallback works when `POSTGRES_HOST` is unset, without PostGIS spatial layers).
 - **Optional environment variables (`app/.env`):**
-  - `OPENROUTER_API_KEY` and `OPENROUTER_OCR_MODEL`: enables structured PDF OCR extraction for NF-e invoices and weighing tickets.
+  - `OPENROUTER_API_KEY`, `OPENROUTER_OCR_MODEL`, and `OPENROUTER_CHAT_MODEL`: enable structured PDF OCR extraction for NF-e invoices/weighing tickets and configure the OpenRouter chat model in `agents.conf` (alongside `AGENTS_*` runtime settings).
   - `GEE_SERVICE_ACCOUNT_EMAIL` and `GEE_PRIVATE_KEY_PATH`: enables Google Earth Engine satellite ingestion and vigor tile maps.
 
 ---
@@ -94,6 +97,7 @@ Configured in [`app/config/settings.py`](app/config/settings.py):
 
 - [`app/`](app/) — Django 6.1 application, Tailwind CSS v4 build, and EN / PT-BR i18n catalogs ([`app/README.md`](app/README.md)).
 - [`app/accounts/`](app/accounts/README.md) — Authentication, self-service signup, password workflows, and user profile.
+- [`app/agents/`](app/agents/README.md) — AI agent runtime config, PostgreSQL `ExecutionContext`, 6 read-only domain toolkits, and 19 strict LangGraph `@tool` wrappers ([`toolkit.md`](app/agents/docs/toolkit.md), [`tools.md`](app/agents/docs/tools.md)).
 - [`app/companies/`](app/companies/docs/overview.md) — Workspaces, units/warehouses, invitations, permissions, and access history ([`docs/`](app/companies/docs/overview.md)).
 - [`app/participants/`](app/participants/README.md) — Rural producer and counterparty registry.
 - [`app/geomonitoring/`](app/geomonitoring/README.md) — PostGIS farm/plot mapping, socioenvironmental compliance, Sentinel-2/SAR, MapBiomas/EUDR, and GEE vigor maps.
