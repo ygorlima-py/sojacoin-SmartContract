@@ -42,3 +42,30 @@ class AgentValidationError(AgentError):
     """Raised when validated tool input or business constraints are invalid."""
 
     error_code = "validation_error"
+
+
+class AgentConcurrencyError(AgentError):
+    """Raised when per-thread or per-user active run concurrency caps are reached."""
+
+    error_code = "concurrency_limit"
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        error_code: str = "concurrency_limit",
+    ) -> None:
+        self.error_code = error_code
+        super().__init__(message)
+
+
+class AgentCancelledError(AgentError):
+    """Raised when an active agent execution is cooperatively cancelled."""
+
+    error_code = "cancelled"
+
+
+class AgentQueueError(AgentError):
+    """Raised when dispatching or tracking an asynchronous agent job fails."""
+
+    error_code = "queue_error"

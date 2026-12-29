@@ -21,7 +21,7 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.prebuilt.tool_node import ToolRuntime
 from langgraph.runtime import Runtime
 
-from agents.exceptions import AgentValidationError
+from agents.exceptions import AgentCancelledError, AgentValidationError
 from agents.runtime.context import ExecutionContext
 from agents.runtime.llm import build_chat_model
 from agents.runtime.summarization import (
@@ -324,6 +324,9 @@ class BaseAgent(ABC):
         summary_model: BaseChatModel | None = None,
         tools: Sequence[BaseTool] | None = None,
         token_counter: TokenCounter | None = None,
+        emitter: AgentEmitter | None = None,
+        stream_tokens: bool = False,
+        should_cancel: Callable[[], bool] | None = None,
     ):
         """Compile conditional compaction + ReAct ``model <-> tools`` LangGraph state machine."""
 
@@ -345,6 +348,8 @@ class BaseAgent(ABC):
         def should_compact(
             state: AgentState, config: RunnableConfig
         ) -> Literal["summarize", "model"]:
+            if should_cancel is not None and should_cancel():
+                raise AgentCancelledError("Execução cancelada pelo usuário.")
             active_ctx = get_execution_context_from_config(config)
             active_ctx.validate_active()
             needs_compaction = should_compact_state(
@@ -356,8 +361,12 @@ class BaseAgent(ABC):
             return "summarize" if needs_compaction else "model"
 
         def summarize_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+            if should_cancel is not None and should_cancel():
+                raise AgentCancelledError("Execução cancelada pelo usuário.")
             active_ctx = get_execution_context_from_config(config)
             active_ctx.validate_active()
+            if stream_tokens:
+                self._emit(emitter, {"type": "status", "stage": "compacting"})
             return compact_state_if_needed(
                 dict(state),
                 model=compaction_model,
@@ -367,6 +376,8 @@ class BaseAgent(ABC):
             )
 
         def model_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+            if should_cancel is not None and should_cancel():
+                raise AgentCancelledError("Execução cancelada pelo usuário.")
             active_ctx = get_execution_context_from_config(config)
             active_ctx.validate_active()
             system_content = self.build_system_prompt(
@@ -378,8 +389,56 @@ class BaseAgent(ABC):
                 SystemMessage(content=system_content),
                 *(state.get("messages") or ()),
             ]
-            response = bound_model.invoke(prompt_messages, config=config)
-            return {"messages": [response]}
+
+            if not stream_tokens:
+                response = bound_model.invoke(prompt_messages, config=config)
+                return {"messages": [response]}
+
+            # Stream directly on the caller thread instead of LangGraph's
+            # stream_mode="messages", which spawns a background ThreadPoolExecutor
+            # that creates isolated thread-local Django DB connections.
+            merged_chunk: Any = None
+            for chunk in bound_model.stream(prompt_messages, config=config):
+                if should_cancel is not None and should_cancel():
+                    raise AgentCancelledError("Execução cancelada pelo usuário.")
+
+                reasoning_delta = ""
+                if hasattr(chunk, "additional_kwargs") and isinstance(
+                    chunk.additional_kwargs, Mapping
+                ):
+                    reasoning_delta = str(
+                        chunk.additional_kwargs.get("reasoning_content") or ""
+                    )
+                if not reasoning_delta:
+                    reasoning_delta = str(getattr(chunk, "reasoning_content", "") or "")
+                if reasoning_delta:
+                    self._emit(
+                        emitter,
+                        {"type": "thinking", "content": reasoning_delta},
+                    )
+
+                has_tool_chunks = bool(
+                    getattr(chunk, "tool_call_chunks", None)
+                    or getattr(chunk, "tool_calls", None)
+                )
+                delta_text = _extract_text_content(getattr(chunk, "content", ""))
+                if delta_text and not has_tool_chunks:
+                    self._emit(emitter, {"type": "token", "content": delta_text})
+
+                merged_chunk = chunk if merged_chunk is None else merged_chunk + chunk
+
+            if merged_chunk is None:
+                return {"messages": [AIMessage(content="")]}
+
+            final_response = AIMessage(
+                content=merged_chunk.content,
+                additional_kwargs=dict(getattr(merged_chunk, "additional_kwargs", None) or {}),
+                response_metadata=dict(getattr(merged_chunk, "response_metadata", None) or {}),
+                tool_calls=list(getattr(merged_chunk, "tool_calls", None) or ()),
+                id=getattr(merged_chunk, "id", None),
+                usage_metadata=getattr(merged_chunk, "usage_metadata", None),
+            )
+            return {"messages": [final_response]}
 
         builder = StateGraph(AgentState)
         builder.add_node("summarize", summarize_node)
@@ -428,11 +487,17 @@ class BaseAgent(ABC):
         summary_model: BaseChatModel | None = None,
         reload_context: bool = True,
         token_counter: TokenCounter | None = None,
+        stream_tokens: bool = False,
+        should_cancel: Callable[[], bool] | None = None,
+        emit_done: bool = True,
     ) -> dict[str, Any]:
         """Execute one conversational turn and emit structured lifecycle events."""
 
         active_ctx = ctx.reload() if reload_context else ctx
         active_ctx.validate_active()
+
+        if should_cancel is not None and should_cancel():
+            raise AgentCancelledError("Execução cancelada pelo usuário.")
 
         user_text = _extract_user_message(payload)
         active_tools = self.resolve_tools(active_ctx)
@@ -443,6 +508,9 @@ class BaseAgent(ABC):
             summary_model=summary_model,
             tools=active_tools,
             token_counter=token_counter,
+            emitter=emitter,
+            stream_tokens=stream_tokens,
+            should_cancel=should_cancel,
         )
         run_config = self.build_run_config(active_ctx, thread_id=str(thread_id))
 
@@ -456,6 +524,9 @@ class BaseAgent(ABC):
             config=run_config,
             stream_mode=["updates", "values"],
         ):
+            if should_cancel is not None and should_cancel():
+                raise AgentCancelledError("Execução cancelada pelo usuário.")
+
             if mode == "values":
                 if isinstance(chunk, dict):
                     latest_state = chunk
@@ -483,7 +554,8 @@ class BaseAgent(ABC):
                         text = _extract_text_content(msg.content)
                         if text and not msg.tool_calls:
                             final_text = text
-                            self._emit(emitter, {"type": "token", "content": text})
+                            if not stream_tokens:
+                                self._emit(emitter, {"type": "token", "content": text})
 
             if "tools" in chunk and isinstance(chunk["tools"], dict):
                 for msg in chunk["tools"].get("messages") or ():
@@ -504,7 +576,8 @@ class BaseAgent(ABC):
                     if final_text:
                         break
 
-        self._emit(emitter, {"type": "done", "content": final_text})
+        if emit_done:
+            self._emit(emitter, {"type": "done", "content": final_text})
 
         return {
             "thread_id": str(thread_id),
