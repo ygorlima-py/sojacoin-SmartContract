@@ -604,6 +604,8 @@ class ChatServiceAndTasksTests(TestCase):
 
         # 2. Telemetry captured on AgentRun (never exposed in _serialize_run).
         class _TelemetryModel(_StreamingScriptedModel):
+            model_name: str = "deepseek/deepseek-v4.1-flash"
+
             def _stream(
                 self,
                 messages: list[AnyMessage],
@@ -653,6 +655,7 @@ class ChatServiceAndTasksTests(TestCase):
         self.assertEqual(ok_out["status"], AgentRun.Status.SUCCEEDED)
         sub_ok.run.refresh_from_db()
         tel = sub_ok.run.telemetry
+        self.assertEqual(tel["model_requested"], "deepseek/deepseek-v4.1-flash")
         self.assertEqual(tel["model_served"], "deepseek/deepseek-v4.1-flash")
         self.assertEqual(tel["provider_served"], "DeepInfra")
         self.assertEqual(tel["prompt_tokens"], 2400)

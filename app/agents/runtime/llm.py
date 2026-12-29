@@ -350,12 +350,21 @@ def build_fallback_chat_model(
     reasoning: dict[str, Any] | None = None,
     app_title: str = "SojaCoin",
 ) -> ChatOpenRouter | None:
-    """Build the configured fallback :class:`ChatOpenRouter` client, if distinct."""
+    """Build the configured fallback :class:`ChatOpenRouter` client, if distinct.
+
+    Defaults to ``reasoning={"enabled": False, ...}`` so emergency failover on
+    a cold cache responds quickly without burning silent hidden thinking time.
+    """
 
     cfg = get_agent_runtime_config()
     fallback_slug = cfg.fallback_chat_model
     if not fallback_slug or fallback_slug == cfg.chat_model or not cfg.api_key:
         return None
+    resolved_reasoning = (
+        {"enabled": False, "exclude": cfg.reasoning_exclude}
+        if reasoning is None
+        else reasoning
+    )
     return build_chat_model(
         model=fallback_slug,
         api_key=cfg.api_key,
@@ -365,7 +374,7 @@ def build_fallback_chat_model(
         max_retries=max_retries,
         streaming=streaming,
         stream_usage=stream_usage,
-        reasoning=reasoning,
+        reasoning=resolved_reasoning,
         enable_provider_routing=False,
         enable_native_fallback=False,
         app_title=app_title,

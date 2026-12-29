@@ -69,7 +69,9 @@ def _is_openrouter_stream_error(exc: BaseException) -> bool:
 
 def _init_telemetry(telemetry: dict[str, Any] | None, *, requested_model: str = "") -> dict[str, Any]:
     sink = telemetry if telemetry is not None else {}
-    sink.setdefault("model_requested", requested_model)
+    if requested_model and not sink.get("model_requested"):
+        sink["model_requested"] = requested_model
+    sink.setdefault("model_requested", "")
     sink.setdefault("model_served", "")
     sink.setdefault("provider_served", "")
     sink.setdefault("generation_ids", [])

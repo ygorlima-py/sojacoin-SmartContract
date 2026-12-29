@@ -50,6 +50,9 @@ class OpenRouterClientTests(SimpleTestCase):
     @override_settings(
         OPENROUTER_API_KEY="sk-or-test-key",
         OPENROUTER_CHAT_MODEL="deepseek/deepseek-chat",
+        AGENTS_REQUEST_TIMEOUT_SECONDS=25.0,
+        AGENTS_REASONING_EFFORT="low",
+        AGENTS_REASONING_EXCLUDE=True,
     )
     def test_build_chat_model_reads_django_settings(self) -> None:
         llm = build_chat_model(
@@ -97,6 +100,12 @@ class OpenRouterClientTests(SimpleTestCase):
         self.assertIsInstance(fb, ChatOpenRouter)
         self.assertEqual(fb.model_name, "google/gemini-2.5-flash-lite")
         self.assertEqual(fb.max_retries, 0)
+        self.assertEqual(fb.reasoning, {"enabled": False, "exclude": True})
+
+        fb_custom = build_fallback_chat_model(reasoning={"effort": "low", "exclude": True})
+        self.assertIsNotNone(fb_custom)
+        assert fb_custom is not None
+        self.assertEqual(fb_custom.reasoning, {"effort": "low", "exclude": True})
 
         with override_settings(OPENROUTER_CHAT_FALLBACK_MODEL="deepseek/deepseek-v4.1-flash"):
             self.assertIsNone(build_fallback_chat_model())
