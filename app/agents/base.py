@@ -6,7 +6,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
 from django.utils import timezone
 from langchain_core.language_models import BaseChatModel
@@ -24,7 +24,11 @@ from langgraph.runtime import Runtime
 from agents.exceptions import AgentValidationError
 from agents.runtime.context import ExecutionContext
 from agents.runtime.llm import build_chat_model
-from agents.runtime.summarization import TokenCounter, compact_state_if_needed
+from agents.runtime.summarization import (
+    TokenCounter,
+    compact_state_if_needed,
+    should_compact_state,
+)
 from agents.tools.base import (
     COMPANY_ID_CONFIG_KEY,
     EXECUTION_CONTEXT_CONFIG_KEY,
@@ -321,7 +325,7 @@ class BaseAgent(ABC):
         tools: Sequence[BaseTool] | None = None,
         token_counter: TokenCounter | None = None,
     ):
-        """Compile ``summarize -> model <-> tools`` LangGraph state machine."""
+        """Compile conditional compaction + ReAct ``model <-> tools`` LangGraph state machine."""
 
         ctx.validate_active()
         active_tools = list(tools) if tools is not None else self.resolve_tools(ctx)
@@ -337,6 +341,19 @@ class BaseAgent(ABC):
         bound_model = (
             base_model.bind_tools(active_tools) if active_tools else base_model
         )
+
+        def should_compact(
+            state: AgentState, config: RunnableConfig
+        ) -> Literal["summarize", "model"]:
+            active_ctx = get_execution_context_from_config(config)
+            active_ctx.validate_active()
+            needs_compaction = should_compact_state(
+                dict(state),
+                trigger_tokens=active_ctx.runtime_config.summary_trigger_tokens,
+                target_tokens=active_ctx.runtime_config.summary_target_tokens,
+                token_counter=token_counter,
+            )
+            return "summarize" if needs_compaction else "model"
 
         def summarize_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
             active_ctx = get_execution_context_from_config(config)
@@ -367,7 +384,11 @@ class BaseAgent(ABC):
         builder = StateGraph(AgentState)
         builder.add_node("summarize", summarize_node)
         builder.add_node("model", model_node)
-        builder.add_edge(START, "summarize")
+        builder.add_conditional_edges(
+            START,
+            should_compact,
+            {"summarize": "summarize", "model": "model"},
+        )
         builder.add_edge("summarize", "model")
 
         if active_tools:
@@ -380,7 +401,11 @@ class BaseAgent(ABC):
                 tools_condition,
                 {"tools": "tools", END: END},
             )
-            builder.add_edge("tools", "model")
+            builder.add_conditional_edges(
+                "tools",
+                should_compact,
+                {"summarize": "summarize", "model": "model"},
+            )
         else:
             builder.add_edge("model", END)
 

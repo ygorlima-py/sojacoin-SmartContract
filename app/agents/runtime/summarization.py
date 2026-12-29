@@ -289,6 +289,29 @@ def summarize_messages_with_model(
     return sanitized
 
 
+def should_compact_state(
+    state: dict[str, Any],
+    *,
+    trigger_tokens: int | None = None,
+    target_tokens: int | None = None,
+    token_counter: TokenCounter | None = None,
+) -> bool:
+    """Return True only when active checkpoint state exceeds threshold and can split."""
+
+    messages: Sequence[AnyMessage] = state.get("messages") or ()
+    existing_summary = str(state.get("summary") or "")
+    return (
+        select_compaction_split(
+            messages,
+            summary_text=existing_summary,
+            trigger_tokens=trigger_tokens,
+            target_tokens=target_tokens,
+            token_counter=token_counter,
+        )
+        is not None
+    )
+
+
 def compact_state_if_needed(
     state: dict[str, Any],
     *,

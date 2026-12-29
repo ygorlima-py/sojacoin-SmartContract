@@ -105,19 +105,16 @@ Incoming AgentState (messages + existing summary)
 ### Graph Topology (`BaseAgent.build_graph`)
 
 ```text
-  [START]
-     │
-     ▼
- [summarize]   ──► compact_state_if_needed(...)
-     │
-     ▼
-  [model] ◄────────────────────────────┐
-     │                                 │
-     ├─(tools_condition -> "tools")────┴──► [_InThreadToolNode(handle_tool_errors=True)]
-     │
-     └─(tools_condition -> END)───────────► [END]
+  [START] ──(should_compact)──┬──(>= trigger)──► [summarize] ──┐
+                              │                               ▼
+                              └──────(< trigger)───────────► [model] ◄──┐
+                                                                │       │
+  [_InThreadToolNode] ──(should_compact)──┬──(< trigger)────────┘       │
+          ▲                               └──(>= trigger)──► [summarize]┘
+          │                                                             
+          └────(tools_condition)────────────────────────────────────────
 ```
-*(When `resolve_tools(ctx)` returns an empty list, the `tools` node is omitted and `model` routes directly to `END`.)*
+*(When `resolve_tools(ctx)` returns an empty list, the `tools` node is omitted and `model` routes directly to `END`. Below `trigger_tokens`, `should_compact` skips `summarize` completely, avoiding extra steps and keeping observation traces clean on normal turns.)*
 
 ### Architectural Decisions in `base.py`
 1. **Pre-binding permission filtering (`resolve_tools`):** Unauthorized tools are excluded before `model.bind_tools(...)`, so restricted operations are never exposed to the LLM schema at all.

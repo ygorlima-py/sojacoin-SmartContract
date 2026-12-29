@@ -19,6 +19,7 @@ from agents.runtime.summarization import (
     group_atomic_message_blocks,
     sanitize_summary_text,
     select_compaction_split,
+    should_compact_state,
     summarize_messages_with_model,
 )
 
@@ -40,5 +41,6 @@ __all__ = [
     "resolve_checkpointer_backend",
     "sanitize_summary_text",
     "select_compaction_split",
+    "should_compact_state",
     "summarize_messages_with_model",
 ]

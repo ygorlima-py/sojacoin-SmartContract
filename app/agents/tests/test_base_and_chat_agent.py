@@ -7,7 +7,7 @@ from typing import Any
 import uuid
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AnyMessage, SystemMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
@@ -404,3 +404,90 @@ class BaseAndChatAgentTests(TestCase):
                 self.readonly_membership.active = True
                 self.readonly_membership.save(update_fields=["active"])
                 checkpointer.delete_thread(thread_id)
+
+    @override_settings(
+        AGENTS_SUMMARY_TRIGGER_TOKENS=260,
+        AGENTS_SUMMARY_TARGET_TOKENS=150,
+    )
+    def test_compaction_router_skips_under_threshold_and_triggers_after_tool_return(self) -> None:
+        agent = ChatAgent()
+        ctx = load_execution_context(
+            user_id=self.readonly_user.pk,
+            company_id=self.business_company.pk,
+        )
+        thread_id = f"router-compact-{uuid.uuid4().hex}"
+
+        summary_model = _ScriptedChatModel(
+            scripted_responses=[
+                AIMessage(content="Histórico anterior resumido com segurança.")
+            ]
+        )
+
+        with open_checkpointer(backend="memory") as checkpointer:
+            # Turn 1 (~180 tokens): stays below trigger (260), so summarize node is skipped.
+            turn1_events: list[dict[str, Any]] = []
+            turn1 = agent.stream(
+                ctx,
+                thread_id=thread_id,
+                payload="X" * 600,
+                emitter=turn1_events.append,
+                checkpointer=checkpointer,
+                model=_ScriptedChatModel(
+                    scripted_responses=[AIMessage(content="OK inicial.")]
+                ),
+                summary_model=summary_model,
+            )
+            self.assertEqual(turn1["summary"], "")
+            self.assertEqual(summary_model.call_index, 0)
+            self.assertNotIn(
+                ("status", "compacted"),
+                [(e.get("type"), e.get("stage")) for e in turn1_events],
+            )
+
+            # Turn 2 starts below 260 tokens, but list_producers ToolMessage pushes it over 260,
+            # triggering tools -> should_compact -> summarize -> model!
+            turn2_events: list[dict[str, Any]] = []
+            turn2_model = _ScriptedChatModel(
+                scripted_responses=[
+                    AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": "list_producers",
+                                "args": {"search": "Cerrado Sul", "limit": 5},
+                                "id": "call_compact_after_tool",
+                                "type": "tool_call",
+                            }
+                        ],
+                    ),
+                    AIMessage(content="Resumo final pós-compactação."),
+                ]
+            )
+            turn2 = agent.stream(
+                ctx,
+                thread_id=thread_id,
+                payload="Liste produtores",
+                emitter=turn2_events.append,
+                checkpointer=checkpointer,
+                model=turn2_model,
+                summary_model=summary_model,
+            )
+
+            self.assertEqual(turn2["content"], "Resumo final pós-compactação.")
+            self.assertEqual(turn2["summary"], "Histórico anterior resumido com segurança.")
+            self.assertEqual(summary_model.call_index, 1)
+            self.assertIn(
+                ("status", "compacted"),
+                [(e.get("type"), e.get("stage")) for e in turn2_events],
+            )
+            # Final model call received the newly compacted <conversation_summary> plus the intact ToolMessage.
+            last_system = turn2_model.seen_messages[-1][0]
+            self.assertIsInstance(last_system, SystemMessage)
+            self.assertIn("<conversation_summary>", str(last_system.content))
+            self.assertIn("Histórico anterior resumido com segurança.", str(last_system.content))
+            self.assertTrue(
+                any(
+                    isinstance(m, ToolMessage) and "Produtor Cerrado Sul" in str(m.content)
+                    for m in turn2["messages"]
+                )
+            )
