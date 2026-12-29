@@ -1,0 +1,532 @@
+"""Base agent contract, specification dataclasses, and LangGraph builder."""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated, Any, TypedDict
+
+from django.utils import timezone
+from langchain_core.language_models import BaseChatModel
+from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
+from langchain_core.runnables.config import get_config_list
+from langchain_core.tools import BaseTool
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.message import add_messages
+from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.prebuilt.tool_node import ToolRuntime
+from langgraph.runtime import Runtime
+
+from agents.exceptions import AgentValidationError
+from agents.runtime.context import ExecutionContext
+from agents.runtime.llm import build_chat_model
+from agents.runtime.summarization import TokenCounter, compact_state_if_needed
+from agents.tools.base import (
+    COMPANY_ID_CONFIG_KEY,
+    EXECUTION_CONTEXT_CONFIG_KEY,
+    USER_ID_CONFIG_KEY,
+    get_execution_context_from_config,
+)
+from agents.tools.read_tools import READ_TOOLS
+from companies.rules.permissions import MODULE_PERMISSION_SPECS, has_module_permission
+
+PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
+GLOBAL_SAFETY_PROMPT_FILENAME = "_global_safety.md"
+
+AgentEmitter = Callable[[dict[str, Any]], None]
+
+_VISIBILITY_LABELS: dict[str, str] = {
+    "all_units": "Todas as unidades da empresa",
+    "selected_units": "Unidades atribuídas ao membro",
+    "own_records": "Somente carteira e registros próprios",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class ToolSpec:
+    """Security and routing metadata attached to a LangChain ``BaseTool``."""
+
+    tool: BaseTool
+    required_permission: str | None = None
+    is_write_action: bool = False
+    requires_business_workspace: bool = False
+    requires_ownership_admin: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class AgentSpec:
+    """Declarative specification for an agent implementation."""
+
+    key: str
+    name: str
+    description: str
+    prompt_filename: str
+    max_steps: int | None = None
+    temperature: float | None = 0.2
+    streaming: bool = True
+
+
+class AgentState(TypedDict):
+    """Minimal LangGraph state.
+
+    Security invariant: never store cached permission flags, unit IDs, or
+    tenant credentials in state/checkpoints; permissions are always reloaded
+    from PostgreSQL on each run via ``ExecutionContext``.
+    """
+
+    messages: Annotated[list[AnyMessage], add_messages]
+    summary: str
+
+
+def _extract_text_content(content: Any) -> str:
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict) and item.get("type") == "text":
+                text_val = item.get("text")
+                if isinstance(text_val, str):
+                    parts.append(text_val)
+        return "".join(parts)
+    return str(content)
+
+
+def _extract_user_message(payload: str | Mapping[str, Any]) -> str:
+    if isinstance(payload, str):
+        text = payload.strip()
+    elif isinstance(payload, Mapping):
+        raw = payload.get("message")
+        if raw is None:
+            raw = payload.get("content")
+        text = str(raw).strip() if raw is not None else ""
+    else:
+        raise AgentValidationError("Payload de entrada do agente inválido.")
+
+    if not text:
+        raise AgentValidationError("A mensagem do usuário não pode ser vazia.")
+    return text
+
+
+class _InThreadToolNode(ToolNode):
+    """Execute tool calls on the caller thread instead of a ThreadPoolExecutor.
+
+    Why:
+        LangGraph's default ``ToolNode._func`` uses ``get_executor_for_config``
+        (``ContextThreadPoolExecutor``). Each spawned worker thread opens its
+        own thread-local Django PostgreSQL connection, which cannot see
+        uncommitted rows inside Django ``TestCase`` transactions and can leave
+        lingering DB sessions open. Executing tools on the caller thread keeps
+        single-connection hygiene in tests and Celery ``-Q ai`` workers while
+        preserving ``handle_tool_errors=True`` and ``ToolRuntime``.
+    """
+
+    def _func(
+        self,
+        input: list[AnyMessage] | dict[str, Any] | Any,
+        config: RunnableConfig,
+        runtime: Runtime,
+    ) -> Any:
+        tool_calls, input_type = self._parse_input(input)
+        config_list: list[RunnableConfig] = [
+            {
+                **cfg,
+                "metadata": {**(cfg.get("metadata") or {}), "lc_tool_call_id": call["id"]},
+            }
+            for call, cfg in zip(
+                tool_calls, get_config_list(config, len(tool_calls)), strict=False
+            )
+        ]
+
+        tool_runtimes: list[ToolRuntime] = []
+        for call, cfg in zip(tool_calls, config_list, strict=False):
+            state = self._extract_state(input, cfg)
+            tool_runtimes.append(
+                ToolRuntime(
+                    state=state,
+                    tool_call_id=call["id"],
+                    config=cfg,
+                    context=runtime.context,
+                    store=runtime.store,
+                    stream_writer=runtime.stream_writer,
+                    tools=list(self.tools_by_name.values()),
+                    execution_info=runtime.execution_info,
+                    server_info=runtime.server_info,
+                )
+            )
+
+        outputs = [
+            self._run_one(call, input_type, tool_runtime)
+            for call, tool_runtime in zip(tool_calls, tool_runtimes, strict=False)
+        ]
+        return self._combine_tool_outputs(outputs, input_type)
+
+
+class BaseAgent(ABC):
+    """Abstract base class defining permission-filtered tools, prompts, and graph runtime."""
+
+    spec: AgentSpec
+
+    @abstractmethod
+    def get_tool_specs(self) -> tuple[ToolSpec, ...]:
+        """Return all tool specifications eligible for this agent before filtering."""
+
+    def resolve_tools(
+        self,
+        ctx: ExecutionContext,
+        *,
+        include_write_tools: bool = True,
+    ) -> list[BaseTool]:
+        """Return only the tools permitted for the caller's live ``ExecutionContext``.
+
+        Unauthorized tools are excluded before ``model.bind_tools(...)`` so the
+        LLM never sees or attempts to call restricted operations.
+        """
+
+        ctx.validate_active()
+        allowed: list[BaseTool] = []
+
+        for tool_spec in self.get_tool_specs():
+            if tool_spec.is_write_action and not include_write_tools:
+                continue
+            if tool_spec.requires_business_workspace and ctx.is_personal_workspace:
+                continue
+            if tool_spec.requires_ownership_admin and not ctx.can_manage_ownership:
+                continue
+            if tool_spec.required_permission and not has_module_permission(
+                ctx.membership,
+                tool_spec.required_permission,
+            ):
+                continue
+            allowed.append(tool_spec.tool)
+
+        return allowed
+
+    @staticmethod
+    def _load_prompt_markdown(filename: str) -> str:
+        prompt_path = (PROMPTS_DIR / filename).resolve()
+        if prompt_path.parent != PROMPTS_DIR.resolve() or not prompt_path.is_file():
+            raise FileNotFoundError(f"Arquivo de prompt não encontrado: {filename}")
+        return prompt_path.read_text(encoding="utf-8").strip()
+
+    def get_allowed_capabilities(
+        self,
+        ctx: ExecutionContext,
+        *,
+        tools: Sequence[BaseTool] | None = None,
+    ) -> list[str]:
+        """Return safe, human-readable labels for the caller's allowed capabilities."""
+
+        ctx.validate_active()
+        active_tools = list(tools) if tools is not None else self.resolve_tools(ctx)
+        capabilities: list[str] = [
+            f"Ferramentas de leitura disponíveis ({len(active_tools)})"
+        ]
+
+        if ctx.is_business_workspace:
+            for flag_name, label in MODULE_PERMISSION_SPECS:
+                if has_module_permission(ctx.membership, flag_name):
+                    capabilities.append(str(label))
+        return capabilities
+
+    def build_system_prompt(
+        self,
+        ctx: ExecutionContext,
+        *,
+        summary: str = "",
+        tools: Sequence[BaseTool] | None = None,
+    ) -> str:
+        """Assemble global safety rules, agent instructions, and minimal safe context."""
+
+        ctx.validate_active()
+        global_safety = self._load_prompt_markdown(GLOBAL_SAFETY_PROMPT_FILENAME)
+        agent_prompt = self._load_prompt_markdown(self.spec.prompt_filename)
+
+        workspace_label = (
+            "Conta Pessoal (Individual)"
+            if ctx.is_personal_workspace
+            else "Conta Empresarial (Multiusuário)"
+        )
+        scope_label = _VISIBILITY_LABELS.get(
+            ctx.visibility_scope,
+            "Escopo restrito ao membro",
+        )
+        today_str = timezone.localdate().isoformat()
+        capabilities = self.get_allowed_capabilities(ctx, tools=tools)
+
+        session_lines = [
+            "## Session Context (Server-Verified)",
+            f"- Current date: {today_str}",
+            f"- Workspace mode: {workspace_label}",
+            f"- Visibility scope: {scope_label}",
+            f"- Active capabilities: {', '.join(capabilities)}",
+        ]
+
+        sections = [global_safety, agent_prompt, "\n".join(session_lines)]
+
+        cleaned_summary = summary.strip()
+        if cleaned_summary:
+            sections.append(
+                "<conversation_summary>\n"
+                f"{cleaned_summary}\n"
+                "</conversation_summary>"
+            )
+
+        return "\n\n---\n\n".join(sections)
+
+    def get_max_steps(self, ctx: ExecutionContext) -> int:
+        """Return the effective LangGraph ``recursion_limit`` for a run."""
+
+        configured = (
+            self.spec.max_steps
+            if self.spec.max_steps is not None
+            else ctx.runtime_config.max_steps
+        )
+        return max(3, int(configured))
+
+    def build_run_config(
+        self,
+        ctx: ExecutionContext,
+        *,
+        thread_id: str,
+    ) -> RunnableConfig:
+        """Build ``RunnableConfig`` injecting server-side identity and step caps."""
+
+        ctx.validate_active()
+        return {
+            "configurable": {
+                "thread_id": str(thread_id),
+                EXECUTION_CONTEXT_CONFIG_KEY: ctx,
+                USER_ID_CONFIG_KEY: ctx.user_id,
+                COMPANY_ID_CONFIG_KEY: ctx.company_id,
+            },
+            "recursion_limit": self.get_max_steps(ctx),
+        }
+
+    def build_graph(
+        self,
+        *,
+        ctx: ExecutionContext,
+        checkpointer: BaseCheckpointSaver | None = None,
+        model: BaseChatModel | None = None,
+        summary_model: BaseChatModel | None = None,
+        tools: Sequence[BaseTool] | None = None,
+        token_counter: TokenCounter | None = None,
+    ):
+        """Compile ``summarize -> model <-> tools`` LangGraph state machine."""
+
+        ctx.validate_active()
+        active_tools = list(tools) if tools is not None else self.resolve_tools(ctx)
+        base_model = (
+            model
+            if model is not None
+            else build_chat_model(
+                temperature=self.spec.temperature,
+                streaming=self.spec.streaming,
+            )
+        )
+        compaction_model = summary_model if summary_model is not None else base_model
+        bound_model = (
+            base_model.bind_tools(active_tools) if active_tools else base_model
+        )
+
+        def summarize_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+            active_ctx = get_execution_context_from_config(config)
+            active_ctx.validate_active()
+            return compact_state_if_needed(
+                dict(state),
+                model=compaction_model,
+                trigger_tokens=active_ctx.runtime_config.summary_trigger_tokens,
+                target_tokens=active_ctx.runtime_config.summary_target_tokens,
+                token_counter=token_counter,
+            )
+
+        def model_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+            active_ctx = get_execution_context_from_config(config)
+            active_ctx.validate_active()
+            system_content = self.build_system_prompt(
+                active_ctx,
+                summary=str(state.get("summary") or ""),
+                tools=active_tools,
+            )
+            prompt_messages = [
+                SystemMessage(content=system_content),
+                *(state.get("messages") or ()),
+            ]
+            response = bound_model.invoke(prompt_messages, config=config)
+            return {"messages": [response]}
+
+        builder = StateGraph(AgentState)
+        builder.add_node("summarize", summarize_node)
+        builder.add_node("model", model_node)
+        builder.add_edge(START, "summarize")
+        builder.add_edge("summarize", "model")
+
+        if active_tools:
+            builder.add_node(
+                "tools",
+                _InThreadToolNode(active_tools, handle_tool_errors=True),
+            )
+            builder.add_conditional_edges(
+                "model",
+                tools_condition,
+                {"tools": "tools", END: END},
+            )
+            builder.add_edge("tools", "model")
+        else:
+            builder.add_edge("model", END)
+
+        return builder.compile(checkpointer=checkpointer)
+
+    @staticmethod
+    def _emit(emitter: AgentEmitter | None, event: dict[str, Any]) -> None:
+        if emitter is not None:
+            emitter(event)
+
+    def stream(
+        self,
+        ctx: ExecutionContext,
+        thread_id: str,
+        payload: str | Mapping[str, Any],
+        emitter: AgentEmitter | None = None,
+        *,
+        checkpointer: BaseCheckpointSaver | None = None,
+        model: BaseChatModel | None = None,
+        summary_model: BaseChatModel | None = None,
+        reload_context: bool = True,
+        token_counter: TokenCounter | None = None,
+    ) -> dict[str, Any]:
+        """Execute one conversational turn and emit structured lifecycle events."""
+
+        active_ctx = ctx.reload() if reload_context else ctx
+        active_ctx.validate_active()
+
+        user_text = _extract_user_message(payload)
+        active_tools = self.resolve_tools(active_ctx)
+        graph = self.build_graph(
+            ctx=active_ctx,
+            checkpointer=checkpointer,
+            model=model,
+            summary_model=summary_model,
+            tools=active_tools,
+            token_counter=token_counter,
+        )
+        run_config = self.build_run_config(active_ctx, thread_id=str(thread_id))
+
+        self._emit(emitter, {"type": "status", "stage": "running"})
+
+        latest_state: dict[str, Any] = {}
+        final_text = ""
+
+        for mode, chunk in graph.stream(
+            {"messages": [HumanMessage(content=user_text)]},
+            config=run_config,
+            stream_mode=["updates", "values"],
+        ):
+            if mode == "values":
+                if isinstance(chunk, dict):
+                    latest_state = chunk
+                continue
+
+            if not isinstance(chunk, dict):
+                continue
+
+            if "summarize" in chunk and isinstance(chunk["summarize"], dict):
+                if "summary" in chunk["summarize"]:
+                    self._emit(emitter, {"type": "status", "stage": "compacted"})
+
+            if "model" in chunk and isinstance(chunk["model"], dict):
+                for msg in chunk["model"].get("messages") or ():
+                    if isinstance(msg, AIMessage):
+                        for tc in msg.tool_calls or ():
+                            self._emit(
+                                emitter,
+                                {
+                                    "type": "tool_start",
+                                    "tool": tc.get("name", ""),
+                                    "call_id": tc.get("id", ""),
+                                },
+                            )
+                        text = _extract_text_content(msg.content)
+                        if text and not msg.tool_calls:
+                            final_text = text
+                            self._emit(emitter, {"type": "token", "content": text})
+
+            if "tools" in chunk and isinstance(chunk["tools"], dict):
+                for msg in chunk["tools"].get("messages") or ():
+                    if isinstance(msg, ToolMessage):
+                        self._emit(
+                            emitter,
+                            {
+                                "type": "tool_end",
+                                "tool": getattr(msg, "name", "") or "",
+                                "call_id": getattr(msg, "tool_call_id", "") or "",
+                            },
+                        )
+
+        if not final_text:
+            for msg in reversed(latest_state.get("messages") or ()):
+                if isinstance(msg, AIMessage) and not msg.tool_calls:
+                    final_text = _extract_text_content(msg.content)
+                    if final_text:
+                        break
+
+        self._emit(emitter, {"type": "done", "content": final_text})
+
+        return {
+            "thread_id": str(thread_id),
+            "content": final_text,
+            "summary": str(latest_state.get("summary") or ""),
+            "messages": list(latest_state.get("messages") or ()),
+        }
+
+    def invoke(
+        self,
+        ctx: ExecutionContext,
+        thread_id: str,
+        payload: str | Mapping[str, Any],
+        *,
+        checkpointer: BaseCheckpointSaver | None = None,
+        model: BaseChatModel | None = None,
+        summary_model: BaseChatModel | None = None,
+        reload_context: bool = True,
+        token_counter: TokenCounter | None = None,
+    ) -> dict[str, Any]:
+        """Convenience synchronous execution wrapper without an event emitter."""
+
+        return self.stream(
+            ctx,
+            thread_id,
+            payload,
+            emitter=None,
+            checkpointer=checkpointer,
+            model=model,
+            summary_model=summary_model,
+            reload_context=reload_context,
+            token_counter=token_counter,
+        )
+
+
+def list_read_tool_specs() -> tuple[ToolSpec, ...]:
+    """Build default read-only :class:`ToolSpec` entries for ``READ_TOOLS``.
+
+    Why ``required_permission=None`` on read tools:
+        In SojaCoin's ERP permission model, module flags (``can_manage_*``)
+        govern write mutations, while read access is governed uniformly inside
+        each domain toolkit via ``ExecutionContext`` three-gate checks and
+        Axis 1 visibility scoping (``ALL_UNITS``, ``SELECTED_UNITS``,
+        ``OWN_RECORDS``). Phase 2 write tools will declare explicit flags.
+    """
+
+    return tuple(
+        ToolSpec(tool=tool_obj, required_permission=None, is_write_action=False)
+        for tool_obj in READ_TOOLS
+    )
