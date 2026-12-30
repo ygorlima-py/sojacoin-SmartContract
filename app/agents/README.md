@@ -10,7 +10,7 @@ agents/
 ├── admin.py                # AgentThreadAdmin, AgentRunAdmin, AgentMessageAdmin
 ├── apps.py                 # AgentsConfig ("Agentes")
 ├── base.py                 # BaseAgent (ABC), AgentSpec, ToolSpec, AgentState, token streaming
-├── chat.py                 # ChatAgent(BaseAgent) binding READ_TOOLS + HITL WRITE_TOOLS (26 total)
+├── chat.py                 # ChatAgent(BaseAgent) binding READ_TOOLS + WRITE_TOOLS + SKILL_TOOLS (27 total)
 ├── conf.py                 # AgentRuntimeConfig & get_agent_runtime_config()
 ├── exceptions.py           # Safe domain/IDOR/concurrency/cancellation/queue errors
 ├── migrations/             # 0001_initial .. 0003_agentrun_pending_approval
@@ -53,11 +53,20 @@ agents/
 │   ├── persistence_and_streaming.md  # Models, Celery -Q ai, Redis Streams, ASGI SSE & endpoints
 │   ├── toolkit.md                    # Toolkit architecture, security guardrails & method return schemas
 │   └── tools.md                      # LangGraph @tool wrappers, Pydantic input types & error contracts
+├── skills/
+│   ├── __init__.py
+│   ├── loader.py           # Strict stdlib SKILL.md parser, allowlist, cache & <available_skills> index
+│   ├── agronomy-crop-risk/SKILL.md
+│   ├── barter-cpr-ccv-reconciliation/SKILL.md
+│   ├── eudr-compliance-review/SKILL.md
+│   ├── portfolio-triage/SKILL.md
+│   └── producer-credit-dossier/SKILL.md
 ├── tools/
 │   ├── __init__.py
 │   ├── base.py             # StrictToolInput, RunnableConfig extraction, safe errors
 │   ├── read_tools.py       # 19 thin read-only LangGraph @tool wrappers + READ_TOOLS
-│   ├── types.py            # 26 strict Pydantic input schemas (extra="forbid")
+│   ├── skill_tools.py      # Read-only load_skill @tool wrapper + SKILL_TOOLS
+│   ├── types.py            # 27 strict Pydantic input schemas (extra="forbid")
 │   └── write_tools.py      # 7 HITL write @tool wrappers (interrupt()) + WRITE_TOOLS
 ├── tests/
 │   ├── __init__.py
@@ -75,6 +84,7 @@ agents/
 │   ├── test_read_tools.py
 │   ├── test_runtime_llm.py
 │   ├── test_runtime_stream.py
+│   ├── test_skills.py
 │   ├── test_summarization.py
 │   ├── test_tool_foundation.py
 │   ├── test_tool_types.py
@@ -134,7 +144,8 @@ See [`docs/agent.md`](docs/agent.md) for full details on `runtime/llm.py`, `prom
 - **Base Contract & Concrete Agent (`base.py`, `chat.py`):**
   - `BaseAgent.resolve_tools(ctx)` filters `ToolSpec` declarations against live `ExecutionContext` permissions (`has_module_permission`, workspace mode, ownership admin) before `model.bind_tools(...)`.
   - `BaseAgent.build_graph()` compiles a conditional compaction + ReAct loop (`START -> should_compact -> summarize/model <-> _InThreadToolNode -> should_compact`) with `handle_tool_errors=True`, capped by `AGENTS_MAX_STEPS` (`recursion_limit`).
-  - `ChatAgent` binds 19 read-only tools (`READ_TOOLS`) plus 7 HITL write tools (`WRITE_TOOLS`) — **26 tools total** — filtered dynamically per `ExecutionContext` so read-only members never receive write tools.
+  - `ChatAgent` binds 19 read-only tools (`READ_TOOLS`), 7 HITL write tools (`WRITE_TOOLS`), and 1 progressive-disclosure skill loader tool (`SKILL_TOOLS` — `load_skill`) — **27 tools total** — filtered dynamically per `ExecutionContext` so read-only members never receive write tools.
+  - **Agent Skills (`skills/`, `#37`):** `skills/loader.py` parses allowlisted `SKILL.md` playbooks (`name` + `description` frontmatter only, strict stdlib parser, symlink/path-traversal guards) and injects the compact, deterministically sorted `<available_skills>` index into the static prefix of `BaseAgent.build_system_prompt()` before `## Session Context` to preserve provider prefix caching. Full playbooks (`producer-credit-dossier`, `barter-cpr-ccv-reconciliation`, `agronomy-crop-risk`, `eudr-compliance-review`, `portfolio-triage`) are loaded on demand via `load_skill(skill_name)`.
 
 ```mermaid
 flowchart TD

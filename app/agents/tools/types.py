@@ -679,3 +679,14 @@ class ContractCancelInput(StrictToolInput):
         ...,
         description="Positive integer ID of the trading contract to cancel.",
     )
+
+
+class LoadSkillInput(StrictToolInput):
+    """Input schema for loading a task-specific analysis playbook on demand."""
+
+    skill_name: str = Field(
+        ...,
+        min_length=1,
+        max_length=64,
+        description="Exact lowercase kebab-case skill name listed in <available_skills>.",
+    )

@@ -159,9 +159,18 @@
                 {% endblock %}
             </nav>
 
-            <div class="border-t border-[#E2E5DE] px-4 py-3.5">
-                <div class="text-[11px] font-medium text-[#5C685E]">{% translate "Conta autenticada" %}</div>
-                <div class="text-[10.5px] text-[#8A948B]">SojaCoin</div>
+            <div class="border-t border-[#E2E5DE] p-2.5">
+                {% if request.user.is_authenticated %}
+                    <a href="{% url 'accounts:profile' %}"
+                       title="{% translate 'Meu perfil' %}"
+                       class="flex items-center gap-2.5 rounded-lg px-2 py-2 transition hover:bg-[#F4F5F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                        <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E2E5DE] bg-white text-[11px] font-semibold text-[#17211A]" aria-hidden="true">{{ request.user.username|slice:":2"|upper }}</div>
+                        <div class="min-w-0 flex-1 leading-tight">
+                            <div class="truncate text-[12.5px] font-semibold text-[#17211A]">{{ request.user.profile.full_name|default:request.user.username }}</div>
+                            <div class="truncate text-[11px] text-[#6E7871]">{{ primary_role_label|default:"Conta" }}</div>
+                        </div>
+                    </a>
+                {% endif %}
             </div>
         </aside>
 
@@ -179,17 +188,6 @@
                 </div>
                 <div class="flex shrink-0 items-center gap-3">
                     {% include "includes/language_switcher.html" %}
-                    {% if request.user.is_authenticated %}
-                    <div class="hidden items-center gap-2 sm:flex">
-                        <a href="{% url 'accounts:profile' %}" class="flex items-center gap-2 rounded-[6px] px-1 py-0.5 transition hover:bg-[#F9FAF7]" title="{% translate 'Meu perfil' %}">
-                            <div class="flex h-7 w-7 items-center justify-center rounded-full bg-[#E9F2EC] text-[10.5px] font-semibold text-[#1E6B3C]" aria-hidden="true">{{ request.user.username|slice:":2"|upper }}</div>
-                            <div class="hidden flex-col gap-0 md:flex">
-                                <div class="text-[12.5px] font-semibold text-[#17211A]">{{ request.user.profile.full_name|default:request.user.username }}</div>
-                                <div class="text-[10.5px] text-[#8A948B]">{{ primary_role_label|default:"Conta" }}</div>
-                            </div>
-                        </a>
-                    </div>
-                    {% endif %}
                     {% block header_actions %}{% endblock %}
                 </div>
             </header>
