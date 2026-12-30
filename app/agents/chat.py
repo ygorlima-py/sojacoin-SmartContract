@@ -2,7 +2,13 @@
 
 from __future__ import annotations
 
-from agents.base import AgentSpec, BaseAgent, ToolSpec, list_read_tool_specs
+from agents.base import (
+    AgentSpec,
+    BaseAgent,
+    ToolSpec,
+    list_read_tool_specs,
+    list_write_tool_specs,
+)
 
 
 class ChatAgent(BaseAgent):
@@ -21,6 +27,6 @@ class ChatAgent(BaseAgent):
     )
 
     def get_tool_specs(self) -> tuple[ToolSpec, ...]:
-        """Expose all Phase 1 read-only tools; Phase 2 write tools add permission gates."""
+        """Expose all read tools plus permission-gated HITL write tools."""
 
-        return list_read_tool_specs()
+        return (*list_read_tool_specs(), *list_write_tool_specs())

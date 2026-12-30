@@ -44,6 +44,15 @@ from agents.tools.base import (
     get_execution_context_from_config,
 )
 from agents.tools.read_tools import READ_TOOLS
+from agents.tools.write_tools import (
+    cancel_barter_order,
+    cancel_cpr,
+    cancel_trading_contract,
+    create_farm,
+    create_producer,
+    update_farm,
+    update_producer,
+)
 from companies.rules.permissions import MODULE_PERMISSION_SPECS, has_module_permission
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
@@ -867,4 +876,46 @@ def list_read_tool_specs() -> tuple[ToolSpec, ...]:
     return tuple(
         ToolSpec(tool=tool_obj, required_permission=None, is_write_action=False)
         for tool_obj in READ_TOOLS
+    )
+
+
+def list_write_tool_specs() -> tuple[ToolSpec, ...]:
+    """Build permission-gated Phase 2 HITL :class:`ToolSpec` entries."""
+
+    return (
+        ToolSpec(
+            tool=create_producer,
+            required_permission="can_manage_producers",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=update_producer,
+            required_permission="can_manage_producers",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=create_farm,
+            required_permission="can_manage_producers",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=update_farm,
+            required_permission="can_manage_producers",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=cancel_barter_order,
+            required_permission="can_manage_orders",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=cancel_cpr,
+            required_permission="can_manage_cprs",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=cancel_trading_contract,
+            required_permission="can_manage_contracts",
+            is_write_action=True,
+        ),
     )
