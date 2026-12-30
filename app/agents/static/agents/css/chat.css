@@ -362,6 +362,30 @@
     text-decoration: line-through;
 }
 
+.copilot-approval-arrow {
+    margin: 0 0.45rem;
+    color: #7A857D;
+}
+
+.copilot-approval-actions {
+    margin-top: 0.95rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.copilot-approval-status {
+    margin-top: 0.65rem;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #5C685E;
+}
+
+.copilot-approval-status--error {
+    color: #9C352A;
+}
+
 .copilot-btn-approve,
 .copilot-btn-danger,
 .copilot-btn-reject {

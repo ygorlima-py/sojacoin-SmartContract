@@ -87,7 +87,7 @@
                     beforeSpan.className = "copilot-approval-before";
                     beforeSpan.textContent = String(field.before || "—");
                     const arrow = document.createElement("span");
-                    arrow.className = "mx-1.5 text-[#7A857D]";
+                    arrow.className = "copilot-approval-arrow";
                     arrow.setAttribute("aria-hidden", "true");
                     arrow.textContent = "→";
                     const afterSpan = document.createElement("strong");
@@ -108,11 +108,11 @@
         }
 
         const statusMsg = document.createElement("p");
-        statusMsg.className = "mt-2.5 text-[12.5px] font-medium text-[#5C685E]";
+        statusMsg.className = "copilot-approval-status";
         statusMsg.hidden = true;
 
         const btnRow = document.createElement("div");
-        btnRow.className = "mt-3.5 flex flex-wrap items-center gap-2";
+        btnRow.className = "copilot-approval-actions";
 
         const approveBtn = document.createElement("button");
         approveBtn.type = "button";
@@ -179,8 +179,7 @@
                 .then(function (data) {
                     btnRow.hidden = true;
                     statusMsg.hidden = false;
-                    statusMsg.className =
-                        "mt-2.5 text-[12.5px] font-medium text-[#5C685E]";
+                    statusMsg.className = "copilot-approval-status";
                     statusMsg.textContent = approved
                         ? "Confirmado — processando alteração."
                         : "Cancelado — nenhuma alteração foi feita.";
@@ -190,7 +189,7 @@
                     resetButtons();
                     statusMsg.hidden = false;
                     statusMsg.className =
-                        "mt-2.5 text-[12.5px] font-medium text-[#9C352A]";
+                        "copilot-approval-status copilot-approval-status--error";
                     statusMsg.textContent = ns.safeErrorText(err.message);
                 });
         }

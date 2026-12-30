@@ -14,16 +14,17 @@ Technical documentation for the LangGraph `@tool` adapters, strict Pydantic inpu
 | **Tool Schemas (`types`)** | `app/agents/tools/types.py` | Strict LLM-facing Pydantic input contracts (`StrictToolInput`), enum normalization, bounds validation, concise English descriptions | Database access, tenant/user ID fields |
 | **Execution Bridge (`base`)** | `app/agents/tools/base.py` | `RunnableConfig` extraction, fresh DB context loading, standardized `execute_toolkit_action`, safe exception mapping | Domain-specific queries |
 | **Read Tools (`@tool`)** | `app/agents/tools/read_tools.py` | Thin `5–10` line LangGraph wrappers delegating 1:1 to read-only toolkit methods and exporting `READ_TOOLS` | Raw ORM queries, permission bypasses, write mutations |
-| **Write Tools (Phase 2)** | `app/agents/tools/write_tools.py` *(planned)* | Future mutating tools (`create`, `update`, `cancel`) isolated for human-in-the-loop (`interrupt()`) confirmation | Unconfirmed side effects |
+| **Write Tools (Phase 2)** | `app/agents/tools/write_tools.py` | Thin HITL LangGraph wrappers (`create`, `update`, `cancel`) with pre-checks, masked previews, and `interrupt()` before mutation | Unconfirmed side effects, calling `interrupt()` inside `try/except` |
 
 ### Package Layout
 
 ```text
 app/agents/tools/
-├── __init__.py      # Exports READ_TOOLS, all 19 @tool functions, all 19 schemas, and base helpers
+├── __init__.py      # Exports READ_TOOLS, WRITE_TOOLS, all 26 @tool functions, all 26 schemas, and helpers
 ├── base.py          # StrictToolInput, get_execution_context_from_config, execute_toolkit_action, format_tool_error
-├── types.py         # 19 StrictToolInput Pydantic schemas and normalized Literal / bounded int aliases
-└── read_tools.py    # 19 thin read-only LangGraph @tool wrappers + READ_TOOLS tuple
+├── types.py         # 26 StrictToolInput Pydantic schemas and normalized Literal / bounded int aliases
+├── read_tools.py    # 19 thin read-only LangGraph @tool wrappers + READ_TOOLS tuple
+└── write_tools.py   # 7 HITL write LangGraph @tool wrappers + WRITE_TOOLS tuple + is_approval_granted()
 ```
 
 ---
@@ -419,15 +420,46 @@ All Geomonitoring tools enforce tenant isolation (`company_id == ctx.company_id`
 
 ---
 
-## 6. Automated Test Coverage & Verification
+## 6. Human-in-the-Loop Write Tools (`WRITE_TOOLS`)
 
-Tool-layer tests live alongside toolkit tests inside `app/agents/tests/`:
+`agents.tools.write_tools.WRITE_TOOLS` exports **7 write tools** gated by explicit module permissions (`BaseAgent.list_write_tool_specs()` with `is_write_action=True`) and LangGraph `interrupt()` confirmation:
+
+| # | `@tool` Name | Input Schema (`types.py`) | Required Permission | Delegates To (`toolkits/`) |
+| :-: | :--- | :--- | :--- | :--- |
+| 1 | `create_producer` | `ProducerCreateInput` | `can_manage_producers` | `ProducerToolkit.create(...)` |
+| 2 | `update_producer` | `ProducerUpdateInput` | `can_manage_producers` | `ProducerToolkit.update(...)` |
+| 3 | `create_farm` | `FarmCreateInput` | `can_manage_producers` | `GeomonitoringToolkit.create(...)` |
+| 4 | `update_farm` | `FarmUpdateInput` | `can_manage_producers` | `GeomonitoringToolkit.update(...)` |
+| 5 | `cancel_barter_order` | `BarterOrderCancelInput` | `can_manage_orders` | `BarterOrderToolkit.cancel(...)` |
+| 6 | `cancel_cpr` | `CPRCancelInput` | `can_manage_cprs` | `CPRToolkit.cancel(...)` |
+| 7 | `cancel_trading_contract` | `ContractCancelInput` | `can_manage_contracts` | `TradingContractToolkit.cancel(...)` |
+
+### Additional Shared Aliases (`types.py`)
+- `OptionalShortText`: optional `str` (`max_length=200`), strips whitespace and coerces `""` -> `None`.
+- `OptionalNotesText`: optional `str` (`max_length=2000`), strips whitespace and coerces `""` -> `None`.
+- `CarStatusFilter`: lowercase `Literal["not_informed", "active", "pending", "suspended", "canceled"]`.
+
+### Mandatory Security & LangGraph Invariants
+1. **First-parameter `config: RunnableConfig` (never `| None = None`):** All `@tool` wrappers declare `config: RunnableConfig` as their first parameter without a default or `None` union so `langchain-core` reliably injects server-side execution context (especially with `from __future__ import annotations`).
+2. **Pre-check before `interrupt()`:** Each wrapper checks live module permission, record visibility scope (returning neutral `not_found` for IDOR targets), diff non-emptiness (for updates), and domain cancel block reasons (`get_barter_order_cancel_block_reason`, `get_cpr_cancel_block_reason`, `get_trading_contract_cancel_block_reason`) inside `try/except Exception` *before* pausing.
+3. **`interrupt(preview)` outside `try/except Exception`:** Calling `interrupt(preview)` outside exception handling ensures LangGraph's `GraphInterrupt` is never swallowed. Previews mask CPF/CNPJ digits and render `Antes → Depois` diffs on updates.
+4. **Strict resume interpretation (`is_approval_granted`):** Only `True` or `{"approved": True}` authorizes execution; any other payload returns `{"ok": False, "cancelled": True, "error_code": "approval_rejected", "error": "Ação cancelada pelo usuário. Nenhuma alteração foi realizada."}` with zero DB mutation.
+5. **Fresh permission revalidation on resume:** After `interrupt()` resumes, mutations always run through `execute_toolkit_action(...)` against a fresh PostgreSQL `ExecutionContext` (and `run_chat_resume()` verifies `_ACTION_REQUIRED_PERMISSIONS` before resuming the graph), blocking execution with `error_code="permission_revoked"` if access was removed while awaiting approval.
+
+---
+
+## 7. Automated Test Coverage & Verification
+
+Tool-layer and HITL tests live alongside toolkit tests inside `app/agents/tests/`:
 
 | Test Module | Coverage |
 | :--- | :--- |
 | `test_tool_foundation.py` | Three-gate `ExecutionContext` enforcement, `RunnableConfig` extraction, safe error formatting, permissive base hooks, and scope helpers. |
-| `test_tool_types.py` | Field-by-field signature parity with every toolkit method, `extra="forbid"` rejection across all 19 schemas, zero identity/tenant properties in JSON schemas, enum normalization, strict integer/bool typing, and length/range bounds. |
+| `test_tool_types.py` | Field-by-field signature parity with every toolkit method, `extra="forbid"` rejection across schemas, zero identity/tenant properties in JSON schemas, enum normalization, strict integer/bool typing, and length/range bounds. |
 | `test_read_tools.py` | `READ_TOOLS` catalog completeness (19 tools), end-to-end `tool.invoke(...)` execution with JSON-serializability checks, missing/deactivated context error envelopes, Personal vs. Business isolation, neutral IDOR (`not_found`), and `@override_settings(AGENTS_TOOL_MAX_LIMIT=1)` clamping. |
+| `test_toolkit_writes.py` | Permission gating, cross-tenant/out-of-scope neutral `AgentNotFoundError`, patch merge + `changes` diff, farm coordinate/sentinel updates (`farms._UNSET`), and cancel delegation on all 5 writable toolkits. |
+| `test_write_tools.py` | `WRITE_TOOLS` catalog (7 tools), `extra="forbid"` + zero identity fields, `RunnableConfig` injection, pre-check blocking (IDOR/ineligible cancels) before `interrupt()`, masked CPF/CNPJ previews, `is_approval_granted`, rejection without mutation, and approved execution. |
+| `test_hitl_flow.py` | End-to-end `interrupt()` -> `WAITING_APPROVAL` persistence -> `approval_required` SSE -> `decide_run_approval()` idempotency/400/404/409 checks -> reject vs. approve resume cursor + fresh permission revocation blocking (`permission_revoked`). |
 
 Run the full validation suite with:
 
