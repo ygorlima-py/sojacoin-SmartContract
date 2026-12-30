@@ -5,8 +5,8 @@
     width: 100%;
     min-height: 360px;
     border-radius: 10px;
-    border: 1px solid #d8ded6;
-    background-color: #eef2ec;
+    border: 1px solid var(--sc-border);
+    background-color: var(--sc-surface-hover);
     overflow: hidden;
     z-index: 1;
 }
@@ -28,16 +28,16 @@
 
 /* Refined, non-generic Leaflet controls */
 .geo-map-frame .leaflet-bar {
-    border: 1px solid rgba(23, 33, 26, 0.14) !important;
+    border: 1px solid var(--sc-border-strong) !important;
     border-radius: 7px !important;
     box-shadow: 0 1px 3px rgba(23, 33, 26, 0.08) !important;
     overflow: hidden;
 }
 
 .geo-map-frame .leaflet-bar a {
-    color: #17211a;
-    background-color: rgba(255, 255, 255, 0.96);
-    border-bottom-color: #ecefea;
+    color: var(--sc-ink);
+    background-color: var(--sc-surface);
+    border-bottom-color: var(--sc-border);
     width: 30px;
     height: 30px;
     line-height: 30px;
@@ -45,39 +45,46 @@
 }
 
 .geo-map-frame .leaflet-bar a:hover {
-    background-color: #f6f7f4;
-    color: #1e6b3c;
+    background-color: var(--sc-surface-hover);
+    color: var(--sc-brand-text);
 }
 
 .geo-map-frame .leaflet-control-layers {
-    border: 1px solid rgba(23, 33, 26, 0.14) !important;
+    border: 1px solid var(--sc-border-strong) !important;
     border-radius: 7px !important;
     box-shadow: 0 1px 3px rgba(23, 33, 26, 0.08) !important;
-    background: rgba(255, 255, 255, 0.96);
-    color: #17211a;
+    background: var(--sc-surface);
+    color: var(--sc-ink);
     font-family: "Hanken Grotesk", system-ui, sans-serif;
     font-size: 12px;
 }
 
 .geo-map-frame .leaflet-control-attribution {
     font-size: 10px;
-    color: #5c685e;
-    background: rgba(255, 255, 255, 0.86);
+    color: var(--sc-ink-muted);
+    background: color-mix(in srgb, var(--sc-surface) 88%, transparent);
     backdrop-filter: blur(4px);
     padding: 1px 6px;
 }
 
+.geo-map-frame .leaflet-popup-content-wrapper,
+.geo-map-frame .leaflet-popup-tip {
+    background-color: var(--sc-surface);
+    color: var(--sc-ink);
+    border: 1px solid var(--sc-border);
+}
+
 .geo-dropzone {
-    border: 1.5px dashed #b9c5b6;
+    border: 1.5px dashed var(--sc-border-strong);
     border-radius: 10px;
-    background-color: #f9faf7;
+    background-color: var(--sc-surface-subtle);
     transition: border-color 160ms ease, background-color 160ms ease;
 }
 
 .geo-dropzone:hover,
 .geo-dropzone.is-dragover {
-    border-color: #1e6b3c;
-    background-color: #eff6f1;
+    border-color: var(--sc-brand);
+    background-color: var(--sc-surface-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {

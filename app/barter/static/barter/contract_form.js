@@ -117,11 +117,11 @@
 
             const syncStyle = function () {
                 if (cb.checked) {
-                    pill.classList.add("border-[#1E6B3C]", "bg-[#E9F2EC]", "text-[#17211A]");
-                    pill.classList.remove("border-[#D4DDD6]", "bg-white", "text-[#5C685E]");
+                    pill.classList.add("border-brand", "bg-elevated", "text-ink");
+                    pill.classList.remove("border-line-strong", "bg-surface", "text-ink-muted");
                 } else {
-                    pill.classList.remove("border-[#1E6B3C]", "bg-[#E9F2EC]", "text-[#17211A]");
-                    pill.classList.add("border-[#D4DDD6]", "bg-white", "text-[#5C685E]");
+                    pill.classList.remove("border-brand", "bg-elevated", "text-ink");
+                    pill.classList.add("border-line-strong", "bg-surface", "text-ink-muted");
                 }
             };
 
@@ -194,7 +194,7 @@
 
         checked.forEach(function (cb) {
             const tag = document.createElement("span");
-            tag.className = "inline-flex items-center gap-1.5 rounded-lg border border-[#CFE3D6] bg-[#E9F2EC] px-2.5 py-1 text-xs font-medium text-[#17211A]";
+            tag.className = "inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-elevated px-2.5 py-1 text-xs font-medium text-ink";
 
             const farmName = cb.getAttribute("data-farm-name") || "";
             const prodName = cb.getAttribute("data-participant-name") || "";
@@ -454,7 +454,7 @@
         preview: document.getElementById("ccv-file-preview"),
         fileNameEl: document.getElementById("ccv-file-name"),
         clearBtn: document.getElementById("ccv-file-clear"),
-        dragClasses: ["border-[#1E6B3C]", "bg-[#F9FAF7]"],
+        dragClasses: ["border-brand", "bg-elevated"],
     });
 
     window.BarterUI.initDropzone({
@@ -463,7 +463,7 @@
         preview: document.getElementById("contract-file-preview"),
         fileNameEl: document.getElementById("contract-file-name"),
         clearBtn: document.getElementById("contract-file-clear"),
-        dragClasses: ["border-[#1E6B3C]", "bg-[#F9FAF7]"],
+        dragClasses: ["border-brand", "bg-elevated"],
     });
 
     function getTradingMeta(tradingId) {
@@ -546,14 +546,14 @@
             if (selectedCnpjDisplay) {
                 selectedCnpjDisplay.textContent = meta.cnpj;
                 selectedCnpjDisplay.classList.remove("text-[#5C685E]");
-                selectedCnpjDisplay.classList.add("text-[#17211A]", "font-semibold");
+                selectedCnpjDisplay.classList.add("text-ink", "font-semibold");
             }
             if (tradingNameInput) tradingNameInput.value = meta.name;
             if (tradingCnpjInput) tradingCnpjInput.value = meta.cnpj;
         } else if (selectedCnpjDisplay) {
             selectedCnpjDisplay.textContent = "Selecione uma trading...";
             selectedCnpjDisplay.classList.add("text-[#5C685E]");
-            selectedCnpjDisplay.classList.remove("text-[#17211A]", "font-semibold");
+            selectedCnpjDisplay.classList.remove("text-ink", "font-semibold");
         }
         filterWarehousesByTrading(autoSelectSingleWarehouse);
     }

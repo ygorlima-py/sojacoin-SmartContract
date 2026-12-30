@@ -3,7 +3,7 @@
 {% block title %}{% if form.instance.pk %}Editar Trading{% else %}Nova Trading{% endif %} — SojaCoin{% endblock %}
 {% block page_title %}{% if form.instance.pk %}Editar Trading{% else %}Nova Trading{% endif %}{% endblock %}
 {% block page_subtitle %}
-    <p class="text-xs text-[#5C685E]">Cadastre os dados da trading compradora para vinculá-la aos contratos e armazéns de entrega.</p>
+    <p class="text-xs text-ink-muted">Cadastre os dados da trading compradora para vinculá-la aos contratos e armazéns de entrega.</p>
 {% endblock %}
 
 {% block content %}
@@ -11,28 +11,28 @@
     {% include "barter/_form_errors.html" %}
     <form method="post" class="space-y-5">
         {% csrf_token %}
-        <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
-            <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
-                <i class="fa-solid fa-building-wheat text-sm text-[#3B473E]" aria-hidden="true"></i>
-                <h2 class="text-sm font-semibold text-[#17211A]">Dados da Trading</h2>
+        <section class="rounded-xl border border-line bg-surface p-5 shadow-xs">
+            <div class="mb-3.5 flex items-center gap-2 border-b border-line pb-2.5">
+                <i class="fa-solid fa-building-wheat text-sm text-ink-muted" aria-hidden="true"></i>
+                <h2 class="text-sm font-semibold text-ink">Dados da Trading</h2>
             </div>
             <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div class="sm:col-span-2">
-                    <label for="{{ form.name.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                        {{ form.name.label }} <span class="text-red-600">*</span>
+                    <label for="{{ form.name.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">
+                        {{ form.name.label }} <span class="text-danger">*</span>
                     </label>
                     {{ form.name }}
-                    {% if form.name.errors %}<p class="mt-1 text-xs text-red-600">{{ form.name.errors|join:", " }}</p>{% endif %}
+                    {% if form.name.errors %}<p class="mt-1 text-xs text-danger">{{ form.name.errors|join:", " }}</p>{% endif %}
                 </div>
                 <div>
-                    <label for="{{ form.cnpj.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                        {{ form.cnpj.label }} <span class="text-red-600">*</span>
+                    <label for="{{ form.cnpj.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">
+                        {{ form.cnpj.label }} <span class="text-danger">*</span>
                     </label>
                     {{ form.cnpj }}
-                    {% if form.cnpj.errors %}<p class="mt-1 text-xs text-red-600">{{ form.cnpj.errors|join:", " }}</p>{% endif %}
+                    {% if form.cnpj.errors %}<p class="mt-1 text-xs text-danger">{{ form.cnpj.errors|join:", " }}</p>{% endif %}
                 </div>
                 <div class="flex items-end pb-2">
-                    <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#17211A]">
+                    <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink">
                         {{ form.is_active }}
                         <span>Trading ativa para novos contratos</span>
                     </label>
@@ -42,11 +42,11 @@
 
         <div class="flex items-center justify-end gap-3">
             {% if form.instance.pk %}
-                <a href="{% url 'barter:trading_detail' company_id=company.pk trading_id=form.instance.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5C685E] transition hover:bg-[#F9FAF7]">Cancelar</a>
+                <a href="{% url 'barter:trading_detail' company_id=company.pk trading_id=form.instance.pk %}" class="rounded-lg border border-line-strong bg-surface px-4 py-2.5 text-xs font-semibold text-ink-muted transition hover:bg-elevated">Cancelar</a>
             {% else %}
-                <a href="{% url 'barter:tradings_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-4 py-2.5 text-xs font-semibold text-[#5C685E] transition hover:bg-[#F9FAF7]">Cancelar</a>
+                <a href="{% url 'barter:tradings_list' company_id=company.pk %}" class="rounded-lg border border-line-strong bg-surface px-4 py-2.5 text-xs font-semibold text-ink-muted transition hover:bg-elevated">Cancelar</a>
             {% endif %}
-            <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
+            <button type="submit" class="cursor-pointer rounded-lg bg-brand px-5 py-2.5 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand/40">
                 {% if form.instance.pk %}Salvar alterações{% else %}Salvar e cadastrar armazéns{% endif %}
             </button>
         </div>

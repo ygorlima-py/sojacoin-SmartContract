@@ -3,15 +3,15 @@
      role="dialog"
      aria-modal="true"
      aria-labelledby="settlement-detail-modal-title">
-    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xl">
-        <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-[#E2E5DE] pb-2.5">
+    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-xl">
+        <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-line pb-2.5">
             <div class="flex items-center gap-2">
-                <i class="fa-solid {% if is_editing %}fa-pen-to-square{% else %}fa-money-bill-transfer{% endif %} text-sm text-[#1E6B3C]" aria-hidden="true"></i>
-                <h2 id="settlement-detail-modal-title" class="text-sm font-semibold text-[#17211A]">
+                <i class="fa-solid {% if is_editing %}fa-pen-to-square{% else %}fa-money-bill-transfer{% endif %} text-sm text-brand-text" aria-hidden="true"></i>
+                <h2 id="settlement-detail-modal-title" class="text-sm font-semibold text-ink">
                     {% if is_editing %}Editar liquidação TED/PIX{% else %}Detalhes da liquidação TED/PIX{% endif %} · {{ settlement.settled_at|date:"d/m/Y" }}
                 </h2>
             </div>
-            <button type="button" data-close-settlement-detail-modal class="cursor-pointer rounded-md p-1 text-[#5C685E] transition hover:bg-[#F9FAF7] hover:text-[#17211A]" aria-label="Fechar">
+            <button type="button" data-close-settlement-detail-modal class="cursor-pointer rounded-md p-1 text-ink-muted transition hover:bg-elevated hover:text-ink" aria-label="Fechar">
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
             </button>
         </div>
@@ -34,21 +34,21 @@
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                    <label for="{{ settlement_form.settled_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.settled_at.label }}</label>
+                    <label for="{{ settlement_form.settled_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.settled_at.label }}</label>
                     {{ settlement_form.settled_at }}
                 </div>
                 <div>
-                    <label for="{{ settlement_form.settled_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.settled_bags.label }}</label>
+                    <label for="{{ settlement_form.settled_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.settled_bags.label }}</label>
                     {{ settlement_form.settled_bags }}
-                    <p class="mt-1 text-[11px] tabular-nums text-[#5C685E]">Equivalente: <strong {% if is_editing %}id="settlement-edit-kg-output"{% endif %} class="text-[#17211A]">{{ settlement.settled_kg }} kg</strong></p>
+                    <p class="mt-1 text-[11px] tabular-nums text-ink-muted">Equivalente: <strong {% if is_editing %}id="settlement-edit-kg-output"{% endif %} class="text-ink">{{ settlement.settled_kg }} kg</strong></p>
                 </div>
                 <div>
-                    <label for="{{ settlement_form.net_received_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.net_received_brl.label }}</label>
+                    <label for="{{ settlement_form.net_received_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.net_received_brl.label }}</label>
                     {{ settlement_form.net_received_brl }}
                 </div>
                 {% if settlement_form.ptax_rate %}
                 <div>
-                    <label for="{{ settlement_form.ptax_rate.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.ptax_rate.label }}</label>
+                    <label for="{{ settlement_form.ptax_rate.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.ptax_rate.label }}</label>
                     {{ settlement_form.ptax_rate }}
                 </div>
                 {% endif %}
@@ -56,30 +56,30 @@
 
             {% if is_editing %}
                 {% if settlement.payment_proof %}
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] px-3 py-2 text-xs">
-                    <span class="inline-flex items-center gap-2 text-[#5C685E]">
-                        <i class="fa-solid fa-file-circle-check text-[#1E6B3C]" aria-hidden="true"></i>
-                        <span>Comprovante atual: <strong class="text-[#17211A]">{{ proof_filename }}</strong></span>
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-subtle px-3 py-2 text-xs">
+                    <span class="inline-flex items-center gap-2 text-ink-muted">
+                        <i class="fa-solid fa-file-circle-check text-brand-text" aria-hidden="true"></i>
+                        <span>Comprovante atual: <strong class="text-ink">{{ proof_filename }}</strong></span>
                     </span>
-                    <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=settlement.pk %}" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#1E6B3C] hover:underline">Abrir comprovante</a>
+                    <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=settlement.pk %}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-text hover:underline">Abrir comprovante</a>
                 </div>
                 {% endif %}
                 {% include "barter/_dropzone_field.html" with field=settlement_form.payment_proof prefix="settlement-edit-proof" title="Arraste um novo comprovante TED/PIX para substituir" hint="(PDF, JPG, PNG — opcional)" aria_label="Anexar comprovante de pagamento" %}
             {% else %}
             <div>
-                <span class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.payment_proof.label }}</span>
-                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[#D4DDD6] bg-[#F9FAF7] px-4 py-3 text-xs">
+                <span class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.payment_proof.label }}</span>
+                <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line-strong bg-subtle px-4 py-3 text-xs">
                     {% if settlement.payment_proof %}
-                        <span class="inline-flex items-center gap-2 font-medium text-[#17211A]">
-                            <i class="fa-solid fa-file-circle-check text-[#1E6B3C]" aria-hidden="true"></i>
+                        <span class="inline-flex items-center gap-2 font-medium text-ink">
+                            <i class="fa-solid fa-file-circle-check text-brand-text" aria-hidden="true"></i>
                             <span>{{ proof_filename }}</span>
                         </span>
-                        <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=settlement.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
+                        <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=settlement.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-brand-text hover:underline">
                             <i class="fa-solid fa-arrow-up-right-from-square text-[11px]" aria-hidden="true"></i>
                             <span>Abrir comprovante</span>
                         </a>
                     {% else %}
-                        <span class="text-[#8A948B]">Nenhum comprovante anexado.</span>
+                        <span class="text-ink-subtle">Nenhum comprovante anexado.</span>
                     {% endif %}
                 </div>
             </div>
@@ -87,10 +87,10 @@
 
             {% if settlement_form.deliveries.field.queryset.exists %}
             <div>
-                <label class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.deliveries.label }}</label>
-                <div class="flex max-h-32 flex-col gap-1 overflow-y-auto rounded-lg border border-[#D4DDD6] bg-[#F9FAF7] p-2.5 text-xs text-[#17211A]">
+                <label class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.deliveries.label }}</label>
+                <div class="flex max-h-32 flex-col gap-1 overflow-y-auto rounded-lg border border-line-strong bg-subtle p-2.5 text-xs text-ink">
                     {% for checkbox in settlement_form.deliveries %}
-                    <label for="{{ checkbox.id_for_label }}" class="flex {% if is_editing %}cursor-pointer hover:bg-white {% endif %}items-center gap-2 rounded px-1.5 py-1">
+                    <label for="{{ checkbox.id_for_label }}" class="flex {% if is_editing %}cursor-pointer hover:bg-elevated {% endif %}items-center gap-2 rounded px-1.5 py-1">
                         {{ checkbox.tag }}
                         <span class="leading-snug">{{ checkbox.choice_label }}</span>
                     </label>
@@ -100,20 +100,20 @@
             {% endif %}
 
             <div>
-                <label for="{{ settlement_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.notes.label }}</label>
+                <label for="{{ settlement_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.notes.label }}</label>
                 {{ settlement_form.notes }}
             </div>
 
-            <div class="flex items-center {% if is_editing or contract.status == 'canceled' %}justify-end gap-2{% else %}justify-between gap-2{% endif %} border-t border-[#E2E5DE] pt-3">
+            <div class="flex items-center {% if is_editing or contract.status == 'canceled' %}justify-end gap-2{% else %}justify-between gap-2{% endif %} border-t border-line pt-3">
                 {% if is_editing %}
                 <button type="button"
                         hx-get="{% url 'barter:contract_settlement_detail' company_id=company.pk contract_id=contract.pk settlement_id=settlement.pk %}"
                         hx-target="#settlement-detail-modal-container"
                         hx-swap="innerHTML"
-                        class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">
+                        class="cursor-pointer rounded-lg border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink-muted hover:bg-elevated">
                     Cancelar
                 </button>
-                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">
+                <button type="submit" class="cursor-pointer rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover">
                     Salvar alterações
                 </button>
                 {% else %}
@@ -129,14 +129,14 @@
                 </button>
                 {% endif %}
                 <div class="flex items-center gap-2">
-                    <button type="button" data-close-settlement-detail-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Fechar</button>
+                    <button type="button" data-close-settlement-detail-modal class="cursor-pointer rounded-lg border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink-muted hover:bg-elevated">Fechar</button>
                     {% if contract.status != "canceled" %}
                     <button type="button"
                             id="edit-settlement-modal-btn"
                             hx-get="{% url 'barter:contract_settlement_edit' company_id=company.pk contract_id=contract.pk settlement_id=settlement.pk %}"
                             hx-target="#settlement-detail-modal-container"
                             hx-swap="innerHTML"
-                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">
+                            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover">
                         <i class="fa-solid fa-pen-to-square text-[11px]" aria-hidden="true"></i>
                         <span>Editar</span>
                     </button>

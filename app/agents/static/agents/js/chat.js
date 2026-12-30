@@ -247,7 +247,7 @@
             if (state.threads.length === 0) {
                 const empty = document.createElement("p");
                 empty.id = "copilot-no-threads";
-                empty.className = "px-3 py-3 text-[12px] text-[#7A857D]";
+                empty.className = "px-3 py-3 text-[12px] text-ink-subtle";
                 empty.textContent = gettext("Suas conversas aparecerão aqui.");
                 fragment.appendChild(empty);
                 els.threadList.replaceChildren(fragment);
@@ -259,7 +259,7 @@
                 const row = document.createElement("div");
                 row.className =
                     "group relative flex items-center rounded-lg transition " +
-                    (isActive ? "bg-[#ECEEEB]" : "hover:bg-[#F4F5F4]");
+                    (isActive ? "bg-elevated" : "hover:bg-elevated/70");
                 row.setAttribute("data-thread-item", thread.id);
                 row.setAttribute("role", "listitem");
 
@@ -270,12 +270,12 @@
                     link.setAttribute("aria-current", "page");
                 }
                 link.className =
-                    "min-w-0 flex-1 rounded-lg px-2.5 py-2 text-[13px] leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
+                    "min-w-0 flex-1 rounded-lg px-2.5 py-2 text-[13px] leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand";
 
                 const titleEl = document.createElement("span");
                 titleEl.className =
                     "block truncate " +
-                    (isActive ? "font-medium text-[#17211A]" : "text-[#3F4C42]");
+                    (isActive ? "font-medium text-ink" : "text-ink-muted");
                 titleEl.textContent = thread.title || gettext("Nova conversa");
                 link.appendChild(titleEl);
 
@@ -288,7 +288,7 @@
                 );
                 archiveBtn.title = gettext("Arquivar");
                 archiveBtn.className =
-                    "copilot-thread-archive mr-1 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#7A857D] opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-white/80 hover:text-[#9C352A] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
+                    "copilot-thread-archive mr-1 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-ink-subtle opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-surface hover:text-danger focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand";
 
                 const icon = document.createElement("i");
                 icon.className = "fa-solid fa-box-archive text-[10.5px]";
@@ -325,7 +325,7 @@
 
             const bubble = document.createElement("div");
             bubble.className =
-                "max-w-[82%] rounded-[20px] rounded-br-[6px] border border-[#E2E5DE] bg-[#F4F5F4] px-4 py-2.5 text-[14.5px] leading-[1.55] text-[#17211A] sm:max-w-[72%]";
+                "max-w-[82%] rounded-[20px] rounded-br-[6px] border border-line bg-elevated px-4 py-2.5 text-[14.5px] leading-[1.55] text-ink sm:max-w-[72%]";
 
             const body = document.createElement("div");
             body.className = "whitespace-pre-wrap break-words";
@@ -346,7 +346,7 @@
 
             const statusRow = document.createElement("div");
             statusRow.className =
-                "mb-2 flex items-center gap-2 text-[12.5px] font-medium text-[#5C685E]";
+                "mb-2 flex items-center gap-2 text-[12.5px] font-medium text-ink-muted";
             statusRow.hidden = !opts.streaming;
             const liveDot = document.createElement("span");
             liveDot.className = "copilot-live-dot";
@@ -361,7 +361,7 @@
             stepsDetails.className = "copilot-steps mb-2.5";
             const stepsSummary = document.createElement("summary");
             stepsSummary.className =
-                "inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md py-0.5 text-[12px] font-medium text-[#6B766E] transition hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
+                "inline-flex cursor-pointer select-none items-center gap-1.5 rounded-md py-0.5 text-[12px] font-medium text-ink-subtle transition hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand";
             const summaryText = document.createElement("span");
             const chevron = document.createElement("i");
             chevron.className =
@@ -372,12 +372,12 @@
 
             const stepsBody = document.createElement("div");
             stepsBody.className =
-                "mt-1.5 space-y-1.5 border-l border-[#E2E5DE] pl-3 text-[12px] text-[#5C685E]";
+                "mt-1.5 space-y-1.5 border-l border-line pl-3 text-[12px] text-ink-muted";
             const toolsList = document.createElement("ul");
             toolsList.className = "space-y-1";
             const thinkingBox = document.createElement("div");
             thinkingBox.className =
-                "whitespace-pre-wrap pt-1 text-[12px] leading-relaxed text-[#6E7871]";
+                "whitespace-pre-wrap pt-1 text-[12px] leading-relaxed text-ink-subtle";
             thinkingBox.hidden = true;
             stepsBody.appendChild(toolsList);
             stepsBody.appendChild(thinkingBox);
@@ -419,8 +419,8 @@
                     const icon = document.createElement("i");
                     icon.className =
                         item.status === "completed"
-                            ? "fa-solid fa-check text-[10px] text-[#1E6B3C]"
-                            : "fa-solid fa-circle-notch fa-spin text-[10px] text-[#1E6B3C]";
+                            ? "fa-solid fa-check text-[10px] text-brand-text"
+                            : "fa-solid fa-circle-notch fa-spin text-[10px] text-brand-text";
                     icon.setAttribute("aria-hidden", "true");
                     const label = document.createElement("span");
                     label.textContent = toolDisplayName(item.tool);
@@ -461,8 +461,8 @@
                 btn.setAttribute("aria-label", gettext("Tentar novamente"));
                 btn.title = gettext("Tentar novamente");
                 btn.className = prominent
-                    ? "inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E5DE] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#1D2720] transition hover:bg-[#F4F5F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]"
-                    : "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 transition hover:bg-[#F4F5F4] hover:text-[#17211A] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
+                    ? "inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-line bg-surface px-3 py-1.5 text-[12.5px] font-medium text-ink transition hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    : "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 transition hover:bg-elevated hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand";
                 const icon = document.createElement("i");
                 icon.className = "fa-solid fa-rotate-right text-[11px]";
                 icon.setAttribute("aria-hidden", "true");
@@ -490,7 +490,7 @@
 
             const actionsRow = document.createElement("div");
             actionsRow.className =
-                "copilot-msg-actions mt-2.5 flex items-center gap-3 text-[11.5px] text-[#7A857D] opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100";
+                "copilot-msg-actions mt-2.5 flex items-center gap-3 text-[11.5px] text-ink-subtle opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100";
             actionsRow.hidden = !rawMarkdown;
 
             const copyBtn = document.createElement("button");
@@ -498,7 +498,7 @@
             copyBtn.setAttribute("aria-label", gettext("Copiar resposta"));
             copyBtn.title = gettext("Copiar");
             copyBtn.className =
-                "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 transition hover:bg-[#F4F5F4] hover:text-[#17211A] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
+                "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 transition hover:bg-elevated hover:text-ink focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand";
             const copyIcon = document.createElement("i");
             copyIcon.className = "fa-regular fa-copy text-[11.5px]";
             copyIcon.setAttribute("aria-hidden", "true");
@@ -522,7 +522,7 @@
                 notice.hidden = false;
                 if (kind === "error") {
                     notice.className =
-                        "inline-flex max-w-full items-start gap-2 rounded-xl border border-[#F0CFCB] bg-[#FDF4F3] px-3.5 py-2.5 text-[13px] leading-snug text-[#8F2E24]";
+                        "inline-flex max-w-full items-start gap-2 rounded-xl border border-danger-border bg-danger-bg px-3.5 py-2.5 text-[13px] leading-snug text-danger";
                     const icon = document.createElement("i");
                     icon.className =
                         "fa-solid fa-circle-exclamation mt-0.5 shrink-0 text-[12px]";
@@ -533,7 +533,7 @@
                     syncRetryVisibility(Boolean(showRetry));
                     return;
                 }
-                notice.className = "text-[12.5px] text-[#6E7871]";
+                notice.className = "text-[12.5px] text-ink-subtle";
                 notice.textContent = text;
                 syncRetryVisibility(Boolean(showRetry));
             }
@@ -560,7 +560,7 @@
             actionsRow.appendChild(timeSpan);
 
             const compactNote = document.createElement("span");
-            compactNote.className = "text-[11px] text-[#8B958D]";
+            compactNote.className = "text-[11px] text-ink-subtle";
             compactNote.textContent = "· " + gettext("Conversa organizada");
             compactNote.hidden = !isCompacted;
             actionsRow.appendChild(compactNote);

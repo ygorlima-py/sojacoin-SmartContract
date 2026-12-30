@@ -1,1 +1,121 @@
 @import "tailwindcss" source("../..");
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+    color-scheme: light;
+    --sc-bg: #F6F7F4;
+    --sc-chrome: #FFFFFF;
+    --sc-surface: #FFFFFF;
+    --sc-surface-hover: #F4F5F4;
+    --sc-surface-subtle: #F9FAF7;
+    --sc-border: #E2E5DE;
+    --sc-border-strong: #CCD3C9;
+    --sc-ink: #17211A;
+    --sc-ink-muted: #5C685E;
+    --sc-ink-subtle: #8A948B;
+    --sc-brand: #1E6B3C;
+    --sc-brand-hover: #17552F;
+    --sc-brand-text: #1E6B3C;
+    --sc-danger: #9C352A;
+    --sc-danger-bg: #FDF4F3;
+    --sc-danger-border: #F0CFCB;
+    --sc-warning: #8A6116;
+    --sc-warning-bg: #FEF9EC;
+    --sc-warning-border: #F2DCA6;
+}
+
+.dark {
+    color-scheme: dark;
+    --sc-bg: #0D1110;
+    --sc-chrome: #121614;
+    --sc-surface: #181D1B;
+    --sc-surface-hover: #202624;
+    --sc-surface-subtle: #141917;
+    --sc-border: #2A322E;
+    --sc-border-strong: #39443E;
+    --sc-ink: #ECEFED;
+    --sc-ink-muted: #9AA49E;
+    --sc-ink-subtle: #6F7A74;
+    --sc-brand: #25824A;
+    --sc-brand-hover: #2E9657;
+    --sc-brand-text: #4CC37A;
+    --sc-danger: #E06C60;
+    --sc-danger-bg: #2A1918;
+    --sc-danger-border: #4D2B29;
+    --sc-warning: #E3B341;
+    --sc-warning-bg: #2A2312;
+    --sc-warning-border: #4B3D1B;
+}
+
+@theme inline {
+    --color-canvas: var(--sc-bg);
+    --color-chrome: var(--sc-chrome);
+    --color-surface: var(--sc-surface);
+    --color-elevated: var(--sc-surface-hover);
+    --color-subtle: var(--sc-surface-subtle);
+    --color-line: var(--sc-border);
+    --color-line-strong: var(--sc-border-strong);
+    --color-ink: var(--sc-ink);
+    --color-ink-muted: var(--sc-ink-muted);
+    --color-ink-subtle: var(--sc-ink-subtle);
+    --color-brand: var(--sc-brand);
+    --color-brand-hover: var(--sc-brand-hover);
+    --color-brand-text: var(--sc-brand-text);
+    --color-danger: var(--sc-danger);
+    --color-danger-bg: var(--sc-danger-bg);
+    --color-danger-border: var(--sc-danger-border);
+    --color-warning: var(--sc-warning);
+    --color-warning-bg: var(--sc-warning-bg);
+    --color-warning-border: var(--sc-warning-border);
+}
+
+.dark .sc-brand-logo {
+    filter: brightness(0) invert(0.93) sepia(0.05) saturate(0.2);
+}
+
+.dark * {
+    scrollbar-color: #2E3733 transparent;
+}
+
+.sc-theme-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 9px;
+    border: 1px solid var(--sc-border);
+    background-color: var(--sc-surface-subtle);
+}
+
+.sc-theme-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--sc-ink-muted);
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.sc-theme-btn:hover {
+    color: var(--sc-ink);
+}
+
+.sc-theme-btn[aria-pressed="true"] {
+    color: var(--sc-ink);
+    font-weight: 600;
+    background-color: var(--sc-surface);
+    box-shadow: 0 0 0 1px var(--sc-border);
+}
+
+.sc-theme-btn:focus-visible {
+    outline: 2px solid var(--sc-brand);
+    outline-offset: 1px;
+}

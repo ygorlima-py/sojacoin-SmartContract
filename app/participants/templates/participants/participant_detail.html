@@ -5,7 +5,7 @@
 {% block title %}{{ participant.name }} — SojaCoin{% endblock %}
 {% block page_title %}{{ participant.name }}{% endblock %}
 {% block page_subtitle %}
-    <p class="text-xs text-[#5C685E]">
+    <p class="text-xs text-ink-muted">
         {{ participant.get_person_type_display }}
         {% if participant.formatted_document %} · <span class="font-mono">{{ participant.formatted_document }}</span>{% endif %}
         {% if participant.city or participant.state_uf %} · {{ participant.city }}{% if participant.city and participant.state_uf %}/{{ participant.state_uf }}{% endif %}{% endif %}
@@ -13,7 +13,7 @@
 {% endblock %}
 
 {% block header_actions %}
-    <a href="{% url 'participants:list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">{% translate "Voltar" %}</a>
+    <a href="{% url 'participants:list' company_id=company.pk %}" class="rounded-lg border border-line-strong bg-surface px-3 py-2 text-xs font-semibold text-ink transition hover:bg-elevated">{% translate "Voltar" %}</a>
 {% endblock %}
 
 {% block content %}
@@ -22,27 +22,27 @@
         <!-- Coluna Esquerda: Identificação e Endereço -->
         <div class="space-y-5 lg:col-span-7">
             <!-- 1. Identificação -->
-            <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
-                <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-[#E2E5DE] pb-2.5">
+            <section class="rounded-xl border border-line bg-surface p-5 shadow-xs">
+                <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-line pb-2.5">
                     <div class="flex items-center gap-2">
-                        <i class="fa-solid fa-id-card text-sm text-[#3B473E]" aria-hidden="true"></i>
-                        <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Identificação" %}</h2>
+                        <i class="fa-solid fa-id-card text-sm text-ink-muted" aria-hidden="true"></i>
+                        <h2 class="text-sm font-semibold text-ink">{% translate "Identificação" %}</h2>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
-                        <span class="rounded border border-[#D4DDD6] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#5C685E]">{{ participant.person_type }}</span>
+                        <span class="rounded border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-semibold text-ink-muted">{{ participant.person_type }}</span>
                         {% if participant.active %}
-                            <span class="inline-flex items-center gap-1 rounded-full border border-[#A9DFBA] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#1E6B3C]">
+                            <span class="inline-flex items-center gap-1 rounded-full border border-[#A9DFBA] bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-brand-text">
                                 <i class="fa-solid fa-circle-check text-[10px]" aria-hidden="true"></i>
                                 <span>{% translate "Ativo" %}</span>
                             </span>
                         {% else %}
-                            <span class="inline-flex items-center gap-1 rounded-full border border-red-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
+                            <span class="inline-flex items-center gap-1 rounded-full border border-danger-border bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-danger">
                                 <i class="fa-solid fa-ban text-[10px]" aria-hidden="true"></i>
                                 <span>{% translate "Inativo" %}</span>
                             </span>
                         {% endif %}
                         {% if can_prepare_participant %}
-                            <a href="{% url 'participants:update' company_id=company.pk participant_id=participant.pk %}" class="inline-flex items-center gap-1.5 rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+                            <a href="{% url 'participants:update' company_id=company.pk participant_id=participant.pk %}" class="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-xs font-semibold text-ink transition hover:bg-elevated">
                                 <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
                                 <span>{% translate "Editar agricultor" %}</span>
                             </a>
@@ -51,61 +51,61 @@
                 </div>
 
                 <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-2">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% if participant.person_type == "PJ" %}{% translate "Razão social" %}{% else %}{% translate "Nome completo" %}{% endif %}</dt>
-                        <dd class="mt-1 text-sm font-semibold text-[#17211A]">{{ participant.name }}</dd>
+                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5 sm:col-span-2">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% if participant.person_type == "PJ" %}{% translate "Razão social" %}{% else %}{% translate "Nome completo" %}{% endif %}</dt>
+                        <dd class="mt-1 text-sm font-semibold text-ink">{{ participant.name }}</dd>
                     </div>
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                        <dt class="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">
+                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                        <dt class="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">
                             <span>{% if participant.person_type == "PJ" %}{% translate "CNPJ" %}{% else %}{% translate "CPF" %}{% endif %}</span>
                             {% if participant.formatted_document %}
-                                <button type="button" data-copy-value="{{ participant.formatted_document }}" class="inline-flex cursor-pointer items-center gap-1 rounded border border-[#E2E5DE] bg-white px-1.5 py-0.5 text-[10px] font-semibold normal-case text-[#5C685E] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
+                                <button type="button" data-copy-value="{{ participant.formatted_document }}" class="inline-flex cursor-pointer items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold normal-case text-ink-muted transition hover:border-brand hover:text-brand-text">
                                     <i class="fa-regular fa-copy text-[9px]" aria-hidden="true"></i>
                                     <span>{% translate "Copiar" %}</span>
                                 </button>
                             {% endif %}
                         </dt>
-                        <dd class="mt-1 font-mono text-xs font-semibold {% if participant.formatted_document %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.formatted_document|default:_("Não informado") }}</dd>
+                        <dd class="mt-1 font-mono text-xs font-semibold {% if participant.formatted_document %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.formatted_document|default:_("Não informado") }}</dd>
                     </div>
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Nome fantasia / Apelido" %}</dt>
-                        <dd class="mt-1 text-xs font-semibold {% if participant.trade_name %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.trade_name|default:_("Não informado") }}</dd>
+                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% translate "Nome fantasia / Apelido" %}</dt>
+                        <dd class="mt-1 text-xs font-semibold {% if participant.trade_name %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.trade_name|default:_("Não informado") }}</dd>
                     </div>
                 </dl>
             </section>
 
             <!-- 2. Endereço -->
-            <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
-                <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
-                    <i class="fa-solid fa-location-dot text-sm text-[#3B473E]" aria-hidden="true"></i>
-                    <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Endereço principal" %}</h2>
+            <section class="rounded-xl border border-line bg-surface p-5 shadow-xs">
+                <div class="mb-3.5 flex items-center gap-2 border-b border-line pb-2.5">
+                    <i class="fa-solid fa-location-dot text-sm text-ink-muted" aria-hidden="true"></i>
+                    <h2 class="text-sm font-semibold text-ink">{% translate "Endereço principal" %}</h2>
                 </div>
 
                 <dl class="grid grid-cols-1 gap-3 sm:grid-cols-12">
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-3">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "CEP" %}</dt>
-                        <dd class="mt-1 font-mono text-xs font-semibold {% if participant.formatted_postal_code %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.formatted_postal_code|default:_("Não informado") }}</dd>
+                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5 sm:col-span-3">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% translate "CEP" %}</dt>
+                        <dd class="mt-1 font-mono text-xs font-semibold {% if participant.formatted_postal_code %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.formatted_postal_code|default:_("Não informado") }}</dd>
                     </div>
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-9">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Endereço" %}</dt>
-                        <dd class="mt-1 text-xs font-semibold {% if participant.street_address %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.street_address|default:_("Não informado") }}</dd>
+                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5 sm:col-span-9">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% translate "Endereço" %}</dt>
+                        <dd class="mt-1 text-xs font-semibold {% if participant.street_address %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.street_address|default:_("Não informado") }}</dd>
                     </div>
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-3">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Número" %}</dt>
-                        <dd class="mt-1 text-xs font-semibold {% if participant.address_number %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.address_number|default:"—" }}</dd>
+                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5 sm:col-span-3">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% translate "Número" %}</dt>
+                        <dd class="mt-1 text-xs font-semibold {% if participant.address_number %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.address_number|default:"—" }}</dd>
                     </div>
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-9">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Bairro" %}</dt>
-                        <dd class="mt-1 text-xs font-semibold {% if participant.neighborhood %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.neighborhood|default:_("Não informado") }}</dd>
+                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5 sm:col-span-9">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% translate "Bairro" %}</dt>
+                        <dd class="mt-1 text-xs font-semibold {% if participant.neighborhood %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.neighborhood|default:_("Não informado") }}</dd>
                     </div>
                     <div class="grid grid-cols-1 gap-3 sm:col-span-12 sm:grid-cols-5">
-                        <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-3">
-                            <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Município" %}</dt>
-                            <dd class="mt-1 text-xs font-semibold {% if participant.city %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.city|default:_("Não informado") }}</dd>
+                        <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5 sm:col-span-3">
+                            <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% translate "Município" %}</dt>
+                            <dd class="mt-1 text-xs font-semibold {% if participant.city %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.city|default:_("Não informado") }}</dd>
                         </div>
-                        <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 sm:col-span-2">
-                            <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "UF" %}</dt>
-                            <dd class="mt-1 text-xs font-semibold {% if participant.state_uf %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.state_uf|default:"—" }}</dd>
+                        <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5 sm:col-span-2">
+                            <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% translate "UF" %}</dt>
+                            <dd class="mt-1 text-xs font-semibold {% if participant.state_uf %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.state_uf|default:"—" }}</dd>
                         </div>
                     </div>
                 </dl>
@@ -115,44 +115,44 @@
         <!-- Coluna Direita: Contato e Observações -->
         <div class="space-y-5 lg:col-span-5">
             <!-- 3. Contato -->
-            <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
-                <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
-                    <i class="fa-solid fa-address-book text-sm text-[#3B473E]" aria-hidden="true"></i>
-                    <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Contato" %}</h2>
+            <section class="rounded-xl border border-line bg-surface p-5 shadow-xs">
+                <div class="mb-3.5 flex items-center gap-2 border-b border-line pb-2.5">
+                    <i class="fa-solid fa-address-book text-sm text-ink-muted" aria-hidden="true"></i>
+                    <h2 class="text-sm font-semibold text-ink">{% translate "Contato" %}</h2>
                 </div>
 
                 <dl class="space-y-3">
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "Telefone / WhatsApp" %}</dt>
-                        <dd class="mt-1 text-xs font-semibold {% if participant.phone %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.phone|default:_("Não informado") }}</dd>
+                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% translate "Telefone / WhatsApp" %}</dt>
+                        <dd class="mt-1 text-xs font-semibold {% if participant.phone %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.phone|default:_("Não informado") }}</dd>
                     </div>
-                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "E-mail" %}</dt>
-                        <dd class="mt-1 break-all text-xs font-semibold {% if participant.email %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.email|default:_("Não informado") }}</dd>
+                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">{% translate "E-mail" %}</dt>
+                        <dd class="mt-1 break-all text-xs font-semibold {% if participant.email %}text-ink{% else %}text-ink-subtle{% endif %}">{{ participant.email|default:_("Não informado") }}</dd>
                     </div>
                 </dl>
             </section>
 
             <!-- 4. Observações e Registro -->
-            <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
-                <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
-                    <i class="fa-solid fa-note-sticky text-sm text-[#3B473E]" aria-hidden="true"></i>
-                    <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Observações e Registro" %}</h2>
+            <section class="rounded-xl border border-line bg-surface p-5 shadow-xs">
+                <div class="mb-3.5 flex items-center gap-2 border-b border-line pb-2.5">
+                    <i class="fa-solid fa-note-sticky text-sm text-ink-muted" aria-hidden="true"></i>
+                    <h2 class="text-sm font-semibold text-ink">{% translate "Observações e Registro" %}</h2>
                 </div>
 
                 {% if participant.notes %}
-                    <div class="rounded-lg border border-[#E2E5DE] bg-[#F9FAF7] px-3.5 py-2.5">
-                        <p class="whitespace-pre-line text-xs leading-relaxed text-[#17211A]">{{ participant.notes }}</p>
+                    <div class="rounded-lg border border-line bg-subtle px-3.5 py-2.5">
+                        <p class="whitespace-pre-line text-xs leading-relaxed text-ink">{{ participant.notes }}</p>
                     </div>
                 {% else %}
-                    <p class="text-xs text-[#8A948B]">{% translate "Nenhuma observação operacional registrada." %}</p>
+                    <p class="text-xs text-ink-subtle">{% translate "Nenhuma observação operacional registrada." %}</p>
                 {% endif %}
 
-                <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E5DE] pt-3 text-[11px] text-[#5C685E]">
+                <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-[11px] text-ink-muted">
                     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span>{% translate "Cadastrado por" %} <strong class="text-[#17211A]">{{ participant.created_by }}</strong></span>
+                        <span>{% translate "Cadastrado por" %} <strong class="text-ink">{{ participant.created_by }}</strong></span>
                         {% if not is_personal_workspace %}
-                            <span>{% translate "Responsável:" %} <strong class="text-[#17211A]">{{ participant.responsible_user.profile.full_name|default:participant.responsible_user.username }}</strong></span>
+                            <span>{% translate "Responsável:" %} <strong class="text-ink">{{ participant.responsible_user.profile.full_name|default:participant.responsible_user.username }}</strong></span>
                         {% endif %}
                     </div>
                     <span class="tabular-nums">{{ participant.created_at|date:"d/m/Y" }} · {% translate "Atualizado em" %} {{ participant.updated_at|date:"d/m/Y" }}</span>
@@ -162,19 +162,19 @@
     </div>
 
     <!-- Fazendas e talhões vinculados -->
-    <div class="overflow-hidden rounded-xl border border-[#E2E5DE] bg-white shadow-xs">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-3.5">
+    <div class="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
             <div class="flex items-center gap-2.5">
-                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted">
                     <i class="fa-solid fa-tractor text-sm" aria-hidden="true"></i>
                 </span>
                 <div>
-                    <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Fazendas e talhões vinculados" %}</h2>
-                    <p class="text-xs text-[#5C685E]">{% translate "Propriedades rurais deste produtor monitoradas pela empresa" %} ({{ participant_farms_area_ha|floatformat:2 }} ha).</p>
+                    <h2 class="text-sm font-semibold text-ink">{% translate "Fazendas e talhões vinculados" %}</h2>
+                    <p class="text-xs text-ink-muted">{% translate "Propriedades rurais deste produtor monitoradas pela empresa" %} ({{ participant_farms_area_ha|floatformat:2 }} ha).</p>
                 </div>
             </div>
             {% if can_prepare_participant %}
-                <a href="{% url 'geomonitoring:erp_farm_create' company_id=company.pk %}?participant={{ participant.pk }}" class="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F]">
+                <a href="{% url 'geomonitoring:erp_farm_create' company_id=company.pk %}?participant={{ participant.pk }}" class="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-[8px] bg-brand px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-hover">
                     <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
                     <span>{% translate "Adicionar fazenda" %}</span>
                 </a>
@@ -182,8 +182,8 @@
         </div>
 
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-sm">
-                <thead class="bg-white text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">
+            <table class="min-w-full divide-y divide-line text-left text-sm">
+                <thead class="bg-surface text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                     <tr>
                         <th class="px-5 py-3">{% translate "Propriedade" %}</th>
                         <th class="px-5 py-3">{% translate "Município / UF" %}</th>
@@ -192,17 +192,17 @@
                         <th class="px-5 py-3 text-right">{% translate "Ações" %}</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-[#E2E5DE]">
+                <tbody class="divide-y divide-line">
                     {% for row in participant_farms %}
-                    <tr class="transition hover:bg-[#F9FAF7]">
-                        <td class="px-5 py-3.5 font-semibold text-[#17211A]">{{ row.farm.name }}</td>
-                        <td class="px-5 py-3.5 text-xs text-[#5C685E]">
+                    <tr class="transition hover:bg-elevated">
+                        <td class="px-5 py-3.5 font-semibold text-ink">{{ row.farm.name }}</td>
+                        <td class="px-5 py-3.5 text-xs text-ink-muted">
                             {% if row.farm.municipality or row.farm.state_uf %}{{ row.farm.municipality }}{% if row.farm.municipality and row.farm.state_uf %} / {% endif %}{{ row.farm.state_uf }}{% else %}{% translate "Não informado" %}{% endif %}
                         </td>
-                        <td class="px-5 py-3.5 text-right text-xs tabular-nums text-[#5C685E]">{{ row.plot_count }}</td>
-                        <td class="px-5 py-3.5 text-right text-xs font-semibold tabular-nums text-[#17211A]">{{ row.total_area_ha|floatformat:2 }} ha</td>
+                        <td class="px-5 py-3.5 text-right text-xs tabular-nums text-ink-muted">{{ row.plot_count }}</td>
+                        <td class="px-5 py-3.5 text-right text-xs font-semibold tabular-nums text-ink">{{ row.total_area_ha|floatformat:2 }} ha</td>
                         <td class="px-5 py-3.5 text-right">
-                            <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=row.farm.pk %}" class="inline-flex items-center gap-1 rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+                            <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=row.farm.pk %}" class="inline-flex items-center gap-1 rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink transition hover:bg-elevated">
                                 {% translate "Abrir" %}
                                 <i class="fa-solid fa-chevron-right text-[10px]" aria-hidden="true"></i>
                             </a>
@@ -210,7 +210,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="5" class="px-5 py-8 text-center text-xs text-[#8A948B]">
+                        <td colspan="5" class="px-5 py-8 text-center text-xs text-ink-subtle">
                             {% translate "Nenhuma fazenda vinculada a este agricultor ainda." %}
                         </td>
                     </tr>

@@ -4,7 +4,7 @@
 {% block title %}{% translate "Acesso à unidade | SojaCoin" %}{% endblock %}
 {% block page_title %}{% translate "Acesso à unidade" %}{% endblock %}
 {% block page_subtitle %}
-    <p class="mt-0.5 text-[11.5px] text-[#657268]">
+    <p class="mt-0.5 text-[11.5px] text-ink-muted">
         {{ member.user.profile.full_name|default:member.user.username }} · {{ unit.name }}
     </p>
 {% endblock %}
@@ -12,22 +12,22 @@
 {% block content %}
 <div class="mx-auto w-full max-w-[780px] space-y-5">
     <div class="flex items-center justify-between gap-3">
-        <a href="{% url 'companies:member_detail' company_id=company.pk membership_id=member.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition duration-200 hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
+        <a href="{% url 'companies:member_detail' company_id=company.pk membership_id=member.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-ink-muted transition duration-200 hover:border-line hover:bg-elevated hover:text-brand-text">
             <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
             <span>{% translate "Voltar ao membro" %}</span>
         </a>
     </div>
 
-    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
+    <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
             <div class="flex items-center gap-3">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-[14px] text-brand-text" aria-hidden="true">
                     <i class="fa-solid fa-sliders"></i>
                 </span>
                 <div>
-                    <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Permissões na unidade" %}</h2>
-                    <p class="text-[11.5px] text-[#657268]">
-                        {% translate "Selecione o que" %} <span class="font-medium text-[#17211A]">{{ member.user.profile.full_name|default:member.user.username }}</span> {% translate "pode operar em" %} <span class="font-medium text-[#17211A]">{{ unit.name }}</span>.
+                    <h2 class="text-[15px] font-semibold text-ink">{% translate "Permissões na unidade" %}</h2>
+                    <p class="text-[11.5px] text-ink-muted">
+                        {% translate "Selecione o que" %} <span class="font-medium text-ink">{{ member.user.profile.full_name|default:member.user.username }}</span> {% translate "pode operar em" %} <span class="font-medium text-ink">{{ unit.name }}</span>.
                     </p>
                 </div>
             </div>
@@ -37,7 +37,7 @@
             {% csrf_token %}
 
             {% if form.non_field_errors or form.errors %}
-                <div role="alert" tabindex="-1" class="rounded-[8px] border border-[#EED2CE] bg-[#FFF5F4] px-4 py-3 text-[12px] text-[#A33C2E]">
+                <div role="alert" tabindex="-1" class="rounded-[8px] border border-danger-border bg-danger-bg px-4 py-3 text-[12px] text-danger">
                     <p class="font-semibold">{% translate "Revise as permissões selecionadas:" %}</p>
                     {% for error in form.non_field_errors %}
                         <p class="mt-1">{% translate error %}</p>
@@ -52,40 +52,40 @@
 
             {% for group in permission_groups %}
                 <fieldset class="space-y-2.5">
-                    <legend class="text-[12px] font-semibold uppercase tracking-wide text-[#536057]">
+                    <legend class="text-[12px] font-semibold uppercase tracking-wide text-ink-muted">
                         {{ group.title }}
                     </legend>
                     <div class="grid gap-2.5 sm:grid-cols-2">
                         {% for item in group.rows %}
                             <label
                                 for="{{ item.field.id_for_label }}"
-                                class="flex cursor-pointer items-start gap-3 rounded-[10px] border border-[#E2E5DE] bg-white p-3.5 transition duration-150 hover:border-[#CBD6CC] has-[:checked]:border-[#1E6B3C] has-[:checked]:bg-[#F7FAF7]"
+                                class="flex cursor-pointer items-start gap-3 rounded-[10px] border border-line bg-surface p-3.5 transition duration-150 hover:border-line-strong has-[:checked]:border-brand has-[:checked]:bg-elevated"
                             >
                                 <span class="mt-0.5 shrink-0">
                                     {{ item.field }}
                                 </span>
                                 <span class="min-w-0 flex-1">
-                                    <span class="block text-[13px] font-semibold text-[#17211A]">
+                                    <span class="block text-[13px] font-semibold text-ink">
                                         {% translate item.field.label %}
                                     </span>
-                                    <span class="mt-0.5 block text-[11.5px] leading-4 text-[#657268]">
+                                    <span class="mt-0.5 block text-[11.5px] leading-4 text-ink-muted">
                                         {{ item.description }}
                                     </span>
                                     {% if item.requires_role %}
                                         {% if item.has_matching_role %}
-                                            <span class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#1E6B3C]">
+                                            <span class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-brand-text">
                                                 <i class="fa-solid fa-check text-[10px]" aria-hidden="true"></i>
                                                 {% translate "Função na empresa ativa" %}
                                             </span>
                                         {% else %}
-                                            <span class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[#8A5311]">
+                                            <span class="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-warning">
                                                 <i class="fa-regular fa-clock text-[10px]" aria-hidden="true"></i>
                                                 {% translate "Requer função:" %} {{ item.required_role_label }}
                                             </span>
                                         {% endif %}
                                     {% endif %}
                                     {% for error in item.field.errors %}
-                                        <span class="mt-1 block text-[11px] font-medium text-[#A33C2E]">{% translate error %}</span>
+                                        <span class="mt-1 block text-[11px] font-medium text-danger">{% translate error %}</span>
                                     {% endfor %}
                                 </span>
                             </label>
@@ -94,12 +94,12 @@
                 </fieldset>
             {% endfor %}
 
-            <div class="flex flex-wrap items-center justify-end gap-3 border-t border-[#ECEFEA] pt-4">
+            <div class="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-4">
                 <div class="flex items-center gap-2.5">
-                    <a href="{% url 'companies:member_detail' company_id=company.pk membership_id=member.pk %}" class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] border border-[#CBD6CC] bg-white px-4 text-[12.5px] font-semibold text-[#465349] transition duration-200 hover:bg-[#F8FAF8]">
+                    <a href="{% url 'companies:member_detail' company_id=company.pk membership_id=member.pk %}" class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] border border-line-strong bg-surface px-4 text-[12.5px] font-semibold text-ink-muted transition duration-200 hover:bg-elevated">
                         {% translate "Cancelar" %}
                     </a>
-                    <button type="submit" class="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition duration-200 hover:bg-[#175530]">
+                    <button type="submit" class="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12.5px] font-semibold text-white transition duration-200 hover:bg-brand-hover">
                         <i class="fa-solid fa-check text-[11px]" aria-hidden="true"></i>
                         <span>{% translate "Salvar permissões" %}</span>
                     </button>

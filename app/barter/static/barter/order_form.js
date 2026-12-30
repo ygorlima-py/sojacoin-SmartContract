@@ -137,6 +137,6 @@
         preview: document.getElementById("order-file-preview"),
         fileNameEl: document.getElementById("order-file-name"),
         clearBtn: document.getElementById("order-file-clear"),
-        dragClasses: ["border-[#5C685E]", "bg-[#F9FAF7]"],
+        dragClasses: ["border-line-strong", "bg-elevated"],
     });
 })();

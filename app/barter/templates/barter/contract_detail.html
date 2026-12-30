@@ -4,26 +4,26 @@
 {% block page_title %}Contrato {{ contract.contract_number }} — {{ contract.trading_name }}{% endblock %}
 {% block page_subtitle %}
     {% if not is_personal_workspace %}
-        <p class="text-xs text-[#5C685E]">
-            Cadastrado por {{ contract.created_by }} · Responsável: <strong class="font-semibold text-[#17211A]">{{ contract.responsible_user.profile.full_name|default:contract.responsible_user.username }}</strong>
+        <p class="text-xs text-ink-muted">
+            Cadastrado por {{ contract.created_by }} · Responsável: <strong class="font-semibold text-ink">{{ contract.responsible_user.profile.full_name|default:contract.responsible_user.username }}</strong>
         </p>
     {% endif %}
 {% endblock %}
 
 {% block header_actions %}
     {% if contract.status == 'settled' %}
-        <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E9F2EC] px-2.5 py-1 text-xs font-semibold text-[#1E6B3C]">
+        <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E9F2EC] dark:bg-elevated px-2.5 py-1 text-xs font-semibold text-brand-text">
             <i class="fa-solid fa-circle-check text-[11px]" aria-hidden="true"></i>
             <span>Contrato liquidado</span>
         </span>
     {% endif %}
-    <a href="{% url 'barter:contracts_list' company_id=company.pk %}" class="rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-xs font-semibold text-[#17211A] hover:bg-[#F9FAF7]">Voltar</a>
+    <a href="{% url 'barter:contracts_list' company_id=company.pk %}" class="rounded-lg border border-line-strong bg-surface px-3 py-2 text-xs font-semibold text-ink hover:bg-elevated">Voltar</a>
 {% endblock %}
 
 {% block content %}
 <div class="space-y-6">
     {% if currency_mismatch_orders %}
-    <div class="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+    <div class="flex items-start gap-3 rounded-xl border border-warning-border bg-warning-bg px-4 py-3 text-xs text-warning">
         <i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-600" aria-hidden="true"></i>
         <div>
             <span class="font-semibold">Atenção — descasamento de moeda (exposição cambial):</span>
@@ -34,22 +34,22 @@
     {% endif %}
 
     <!-- Resumo do Contrato -->
-    <div class="rounded-xl border border-[#E2E5DE] bg-white p-5">
+    <div class="rounded-xl border border-line bg-surface p-5">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
-                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted">
                     <i class="fa-solid fa-file-contract text-sm" aria-hidden="true"></i>
                 </span>
                 <div>
-                    <h2 class="text-sm font-semibold text-[#17211A]">Resumo do Contrato</h2>
-                    <p class="text-xs text-[#5C685E]">Dados comerciais, entrega e vigência do CCV {{ contract.contract_number }}.</p>
+                    <h2 class="text-sm font-semibold text-ink">Resumo do Contrato</h2>
+                    <p class="text-xs text-ink-muted">Dados comerciais, entrega e vigência do CCV {{ contract.contract_number }}.</p>
                 </div>
             </div>
             {% if can_edit_contract or can_manage_contracts and not cancel_block_reason %}
             <div class="flex flex-wrap items-center gap-2">
                 {% if can_edit_contract %}
                 <a href="{% url 'barter:contract_edit' company_id=company.pk contract_id=contract.pk %}"
-                   class="inline-flex items-center gap-1.5 rounded-lg border border-[#D4DDD6] bg-white px-3 py-1.5 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+                   class="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-elevated">
                     <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
                     <span>Editar contrato</span>
                 </a>
@@ -57,7 +57,7 @@
                 {% if can_manage_contracts and not cancel_block_reason %}
                 <button type="button"
                         id="open-cancel-contract-modal-btn"
-                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50">
+                        class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-danger-border bg-surface px-3 py-1.5 text-xs font-semibold text-danger transition hover:bg-danger-bg">
                     <i class="fa-solid fa-ban" aria-hidden="true"></i>
                     <span>Cancelar contrato</span>
                 </button>
@@ -66,65 +66,65 @@
             {% endif %}
         </div>
         <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Titular</dt>
-                <dd class="mt-1 text-xs font-semibold text-[#17211A]">
+            <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Titular</dt>
+                <dd class="mt-1 text-xs font-semibold text-ink">
                     {% if contract.holder_display and contract.holder_display != "-" %}
                         {{ contract.holder_display }}
                     {% else %}
-                        <span class="font-normal italic text-[#8A948B]">Não informado</span>
+                        <span class="font-normal italic text-ink-subtle">Não informado</span>
                     {% endif %}
                 </dd>
             </div>
-            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Local de entrega</dt>
-                <dd class="mt-1 text-xs font-semibold text-[#17211A]">
-                    {% if contract.delivery_location %}{{ contract.delivery_location }}{% else %}<span class="font-normal italic text-[#8A948B]">Não informado</span>{% endif %}
+            <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Local de entrega</dt>
+                <dd class="mt-1 text-xs font-semibold text-ink">
+                    {% if contract.delivery_location %}{{ contract.delivery_location }}{% else %}<span class="font-normal italic text-ink-subtle">Não informado</span>{% endif %}
                 </dd>
             </div>
-            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Modalidade de frete</dt>
-                <dd class="mt-1 text-xs font-semibold text-[#17211A]">{{ contract.get_freight_mode_display }}</dd>
+            <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Modalidade de frete</dt>
+                <dd class="mt-1 text-xs font-semibold text-ink">{{ contract.get_freight_mode_display }}</dd>
             </div>
-            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Safra</dt>
-                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">{{ contract.crop_year }}</dd>
+            <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Safra</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-ink">{{ contract.crop_year }}</dd>
             </div>
-            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Volume total</dt>
-                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
+            <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Volume total</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-ink">
                     {{ contract.total_contract_bags|floatformat:"g" }} sc
-                    <span class="font-normal text-[#5C685E]">({{ contract.total_contract_kg|floatformat:"0g" }} kg)</span>
+                    <span class="font-normal text-ink-muted">({{ contract.total_contract_kg|floatformat:"0g" }} kg)</span>
                 </dd>
             </div>
-            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Preço / Moeda</dt>
-                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
+            <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Preço / Moeda</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-ink">
                     {% if contract.price_per_bag %}{{ contract.currency_symbol }} {{ contract.price_per_bag|floatformat:"2g" }}/sc{% else %}Preço a fixar{% endif %}
-                    <span class="font-normal text-[#5C685E]">({{ contract.currency }})</span>
+                    <span class="font-normal text-ink-muted">({{ contract.currency }})</span>
                     {% if contract.ptax_rule %}
-                        <div class="mt-0.5 text-[11px] font-normal text-[#5C685E]">Regra PTAX: {{ contract.ptax_rule }}</div>
+                        <div class="mt-0.5 text-[11px] font-normal text-ink-muted">Regra PTAX: {{ contract.ptax_rule }}</div>
                     {% endif %}
                 </dd>
             </div>
-            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Valor total do contrato</dt>
-                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
+            <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Valor total do contrato</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-ink">
                     {% if contract.total_contract_value is not None %}
                         {{ contract.currency_symbol }} {{ contract.total_contract_value|floatformat:"2g" }}
-                        <span class="font-normal text-[#5C685E]">({{ contract.currency }})</span>
+                        <span class="font-normal text-ink-muted">({{ contract.currency }})</span>
                     {% else %}
-                        <span class="font-normal italic text-[#8A948B]">A fixar</span>
+                        <span class="font-normal italic text-ink-subtle">A fixar</span>
                     {% endif %}
                 </dd>
             </div>
-            <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Janela de entrega</dt>
-                <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
+            <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Janela de entrega</dt>
+                <dd class="mt-1 text-xs font-semibold tabular-nums text-ink">
                     {% if contract.delivery_start_date or contract.delivery_end_date %}
                         {{ contract.delivery_start_date|date:"d/m/Y"|default:"?" }} a {{ contract.delivery_end_date|date:"d/m/Y"|default:"?" }}
                     {% else %}
-                        <span class="font-normal italic text-[#8A948B]">Não informada</span>
+                        <span class="font-normal italic text-ink-subtle">Não informada</span>
                     {% endif %}
                 </dd>
             </div>
@@ -132,63 +132,63 @@
     </div>
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
-        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Cedido à {{contract.company.legal_name}}</div>
-            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ contract.assigned_to_revenda_bags }} sc</div>
-            <div class="text-xs tabular-nums text-[#8A948B]">{{ contract.assigned_to_revenda_kg }} kg de {{ contract.total_contract_kg }} kg</div>
+        <div class="rounded-xl border border-line bg-surface p-4">
+            <div class="text-xs font-medium text-ink-muted">Cedido à {{contract.company.legal_name}}</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-ink">{{ contract.assigned_to_revenda_bags }} sc</div>
+            <div class="text-xs tabular-nums text-ink-subtle">{{ contract.assigned_to_revenda_kg }} kg de {{ contract.total_contract_kg }} kg</div>
         </div>
-        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Entregue na balança</div>
-            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ contract.delivered_physical_kg }} kg</div>
-            <div class="text-xs tabular-nums text-[#8A948B]">{{ contract.delivered_physical_bags|floatformat:"2g" }} sc</div>
-            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
+        <div class="rounded-xl border border-line bg-surface p-4">
+            <div class="text-xs font-medium text-ink-muted">Entregue na balança</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-ink">{{ contract.delivered_physical_kg }} kg</div>
+            <div class="text-xs tabular-nums text-ink-subtle">{{ contract.delivered_physical_bags|floatformat:"2g" }} sc</div>
+            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
                 <div class="h-full rounded-full bg-sky-600" style="width: {{ physical_pct }}%"></div>
             </div>
             {% if contract.producer_surplus_kg %}
-                <div class="mt-1 text-[11px] font-medium text-emerald-700">Excedente livre do produtor: {{ contract.producer_surplus_kg }} kg</div>
+                <div class="mt-1 text-[11px] font-medium text-emerald-700 dark:text-brand-text">Excedente livre do produtor: {{ contract.producer_surplus_kg }} kg</div>
             {% endif %}
         </div>
-        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Liquidado (TED/PIX)</div>
-            <div class="mt-1 text-xl font-bold tabular-nums text-[#17211A]">{{ contract.settled_financial_kg }} kg</div>
-            <div class="text-xs tabular-nums text-[#8A948B]">{{ contract.settled_financial_bags|floatformat:"2g" }} sc</div>
-            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#E9ECE6]">
-                <div class="h-full rounded-full bg-[#1E6B3C]" style="width: {{ financial_pct }}%"></div>
+        <div class="rounded-xl border border-line bg-surface p-4">
+            <div class="text-xs font-medium text-ink-muted">Liquidado (TED/PIX)</div>
+            <div class="mt-1 text-xl font-bold tabular-nums text-ink">{{ contract.settled_financial_kg }} kg</div>
+            <div class="text-xs tabular-nums text-ink-subtle">{{ contract.settled_financial_bags|floatformat:"2g" }} sc</div>
+            <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-elevated">
+                <div class="h-full rounded-full bg-brand" style="width: {{ financial_pct }}%"></div>
             </div>
-            <div class="mt-1 text-[11px] tabular-nums text-[#8A948B]">Falta receber: {{ contract.pending_financial_kg }} kg</div>
-            <div class="mt-0.5 text-[11px] tabular-nums text-[#8A948B]">Falta receber: {{ contract.pending_financial_bags|floatformat:"2g" }} sc</div>
+            <div class="mt-1 text-[11px] tabular-nums text-ink-subtle">Falta receber: {{ contract.pending_financial_kg }} kg</div>
+            <div class="mt-0.5 text-[11px] tabular-nums text-ink-subtle">Falta receber: {{ contract.pending_financial_bags|floatformat:"2g" }} sc</div>
         </div>
-        <div class="rounded-xl border border-[#E2E5DE] bg-white p-4">
-            <div class="text-xs font-medium text-[#5C685E]">Modalidade, preço e retenções</div>
+        <div class="rounded-xl border border-line bg-surface p-4">
+            <div class="text-xs font-medium text-ink-muted">Modalidade, preço e retenções</div>
             {% if contract.contract_holder == "revenda" %}
-                <div class="mt-1 text-xs font-semibold text-[#17211A]">Contrato próprio da Revenda (100%)</div>
+                <div class="mt-1 text-xs font-semibold text-ink">Contrato próprio da Revenda (100%)</div>
             {% else %}
-                <div class="mt-1 text-xs font-semibold text-[#17211A]">{{ contract.get_assignment_type_display }}</div>
+                <div class="mt-1 text-xs font-semibold text-ink">{{ contract.get_assignment_type_display }}</div>
             {% endif %}
             {% if contract.pricing_type == "formula" %}
-                <div class="mt-1 text-xs text-amber-800">
+                <div class="mt-1 text-xs text-warning">
                     <strong>A fixar</strong>{% if contract.fixing_deadline %} · Prazo: {{ contract.fixing_deadline|date:"d/m/Y" }}{% endif %}
                 </div>
-                <div class="mt-0.5 text-xs text-[#5C685E]">{{ contract.pricing_formula_notes }}</div>
+                <div class="mt-0.5 text-xs text-ink-muted">{{ contract.pricing_formula_notes }}</div>
             {% endif %}
             {% if contract.contract_holder != "revenda" %}
-                <div class="mt-1 text-xs text-[#5C685E]">{{ contract.withholding_notes|default:"Sem retenções informadas" }}</div>
+                <div class="mt-1 text-xs text-ink-muted">{{ contract.withholding_notes|default:"Sem retenções informadas" }}</div>
             {% endif %}
         </div>
     </div>
 
 
     <!-- Origem, Fazendas, CAR & Compliance dos Talhões -->
-    <div class="rounded-xl border border-[#E2E5DE] bg-white p-5 space-y-3">
+    <div class="rounded-xl border border-line bg-surface p-5 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2.5">
-                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted">
                     <i class="fa-solid fa-map-location-dot text-sm" aria-hidden="true"></i>
                 </span>
                 <div>
-                    <h2 class="text-sm font-semibold text-[#17211A]">Origem, Fazendas (CAR) & Compliance Socioambiental</h2>
+                    <h2 class="text-sm font-semibold text-ink">Origem, Fazendas (CAR) & Compliance Socioambiental</h2>
                     {% if contract.contract_holder == "revenda" %}
-                        <p class="text-xs text-[#5C685E]">
+                        <p class="text-xs text-ink-muted">
                             Contrato no CNPJ da Revenda ({{ contract.holder_display }}): rastreabilidade consolidada das fazendas declaradas, pedidos alocados e romaneios.
                         </p>
                     {% endif %}
@@ -198,31 +198,31 @@
         {% if origin_farms_summary %}
             <div class="grid grid-cols-1 gap-4">
                 {% for item in origin_farms_summary %}
-                    <div class="overflow-hidden rounded-xl border border-[#E2E5DE] bg-white">
+                    <div class="overflow-hidden rounded-xl border border-line bg-surface">
                         <!-- Cabeçalho da propriedade -->
-                        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E5DE] bg-white px-5 py-3.5">
+                        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-surface px-5 py-3.5">
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <h3 class="text-sm font-semibold text-[#17211A]">{{ item.farm.name }}</h3>
+                                    <h3 class="text-sm font-semibold text-ink">{{ item.farm.name }}</h3>
                                     {% if item.last_checked_at %}
-                                        <span class="text-[11px] text-[#8A948B]">· Última análise: {{ item.last_checked_at|date:"d/m/Y H:i" }}</span>
+                                        <span class="text-[11px] text-ink-subtle">· Última análise: {{ item.last_checked_at|date:"d/m/Y H:i" }}</span>
                                     {% endif %}
                                 </div>
                                 {% if item.farm.participant %}
-                                    <p class="mt-0.5 flex items-center gap-1.5 text-xs text-[#5C685E]">
-                                        <i class="fa-regular fa-user text-[11px] text-[#8A948B]" aria-hidden="true"></i>
+                                    <p class="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
+                                        <i class="fa-regular fa-user text-[11px] text-ink-subtle" aria-hidden="true"></i>
                                         <span>{{ item.farm.participant.name }}</span>
                                     </p>
                                 {% endif %}
                             </div>
                             <div class="flex items-center gap-2">
                                 <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold
-                                    {% if item.worst_status == 'clean' %}bg-[#E9F2EC] text-[#1E6B3C]
-                                    {% elif item.worst_status == 'warning' %}bg-amber-50 text-amber-800
-                                    {% elif item.worst_status == 'blocked' %}bg-red-50 text-red-700
-                                    {% else %}bg-slate-100 text-slate-600{% endif %}">
+                                    {% if item.worst_status == 'clean' %}bg-[#E9F2EC] dark:bg-elevated text-brand-text
+                                    {% elif item.worst_status == 'warning' %}bg-warning-bg text-warning
+                                    {% elif item.worst_status == 'blocked' %}bg-danger-bg text-danger
+                                    {% else %}bg-elevated text-ink-muted{% endif %}">
                                     <span class="h-1.5 w-1.5 rounded-full
-                                        {% if item.worst_status == 'clean' %}bg-[#1E6B3C]
+                                        {% if item.worst_status == 'clean' %}bg-brand
                                         {% elif item.worst_status == 'warning' %}bg-amber-500
                                         {% elif item.worst_status == 'blocked' %}bg-red-500
                                         {% else %}bg-slate-400{% endif %}"></span>
@@ -230,9 +230,9 @@
                                 </span>
                                 {% if item.farm.company_id == company.pk %}
                                     <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=item.farm.pk %}"
-                                       class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#17211A] hover:bg-[#F9FAF7]">
+                                       class="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-elevated">
                                         <span>Ver propriedade</span>
-                                        <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-[#5C685E]" aria-hidden="true"></i>
+                                        <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-ink-muted" aria-hidden="true"></i>
                                     </a>
                                 {% endif %}
                             </div>
@@ -242,42 +242,42 @@
                         <div class="space-y-4 p-5">
                             <!-- Dados cadastrais da propriedade -->
                             <div class="grid grid-cols-1 gap-3 lg:grid-cols-12">
-                                <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5 lg:col-span-5">
+                                <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5 lg:col-span-5">
                                     <div class="flex items-center justify-between gap-2">
-                                        <span class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">CAR oficial</span>
+                                        <span class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">CAR oficial</span>
                                         {% if item.farm.car_code %}
                                             <span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold
-                                                {% if item.farm.car_status == 'active' %}bg-[#E9F2EC] text-[#1E6B3C]
-                                                {% elif item.farm.car_status == 'pending' %}bg-amber-50 text-amber-800
-                                                {% elif item.farm.car_status == 'suspended' or item.farm.car_status == 'cancelled' %}bg-red-50 text-red-700
-                                                {% else %}bg-slate-100 text-slate-700{% endif %}">
+                                                {% if item.farm.car_status == 'active' %}bg-[#E9F2EC] dark:bg-elevated text-brand-text
+                                                {% elif item.farm.car_status == 'pending' %}bg-warning-bg text-warning
+                                                {% elif item.farm.car_status == 'suspended' or item.farm.car_status == 'cancelled' %}bg-danger-bg text-danger
+                                                {% else %}bg-elevated text-ink-muted{% endif %}">
                                                 {{ item.farm.get_car_status_display }}
                                             </span>
                                         {% endif %}
                                     </div>
                                     {% if item.farm.car_code %}
-                                        <div class="mt-1 break-all font-mono text-[11px] font-medium text-[#17211A] select-all">{{ item.farm.car_code }}</div>
+                                        <div class="mt-1 break-all font-mono text-[11px] font-medium text-ink select-all">{{ item.farm.car_code }}</div>
                                     {% else %}
-                                        <div class="mt-1 text-xs italic text-[#8A948B]">Não informado</div>
+                                        <div class="mt-1 text-xs italic text-ink-subtle">Não informado</div>
                                     {% endif %}
                                 </div>
                                 <dl class="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:col-span-7">
-                                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Inscrição Estadual</dt>
-                                        <dd class="mt-1 font-mono text-xs font-medium text-[#17211A]">{{ item.farm.state_registration|default:"Não informada" }}</dd>
+                                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Inscrição Estadual</dt>
+                                        <dd class="mt-1 font-mono text-xs font-medium text-ink">{{ item.farm.state_registration|default:"Não informada" }}</dd>
                                     </div>
-                                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Município / UF</dt>
-                                        <dd class="mt-1 text-xs font-medium text-[#17211A]">
-                                            {% if item.farm.municipality %}{{ item.farm.municipality }}/{{ item.farm.state_uf }}{% else %}<span class="font-normal italic text-[#8A948B]">Não informado</span>{% endif %}
+                                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Município / UF</dt>
+                                        <dd class="mt-1 text-xs font-medium text-ink">
+                                            {% if item.farm.municipality %}{{ item.farm.municipality }}/{{ item.farm.state_uf }}{% else %}<span class="font-normal italic text-ink-subtle">Não informado</span>{% endif %}
                                         </dd>
                                     </div>
-                                    <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
-                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Talhões / Área</dt>
-                                        <dd class="mt-1 text-xs font-semibold tabular-nums text-[#17211A]">
-                                            {{ item.plots_count }} <span class="font-normal text-[#5C685E]">talh{{ item.plots_count|pluralize:"ão,ões" }}</span>
+                                    <div class="rounded-lg border border-line bg-surface px-3.5 py-2.5">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Talhões / Área</dt>
+                                        <dd class="mt-1 text-xs font-semibold tabular-nums text-ink">
+                                            {{ item.plots_count }} <span class="font-normal text-ink-muted">talh{{ item.plots_count|pluralize:"ão,ões" }}</span>
                                             {% if item.total_area_ha %}
-                                                <span class="font-normal text-[#8A948B]">·</span> {{ item.total_area_ha|floatformat:2 }} ha
+                                                <span class="font-normal text-ink-subtle">·</span> {{ item.total_area_ha|floatformat:2 }} ha
                                             {% endif %}
                                         </dd>
                                     </div>
@@ -286,35 +286,35 @@
 
                             <!-- Resumo das bases públicas -->
                             <div class="space-y-2.5">
-                                <div class="mb-2 text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Verificação nas bases públicas</div>
+                                <div class="mb-2 text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Verificação nas bases públicas</div>
                                 <dl class="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
-                                    <div class="rounded-lg border {% if item.ibama_overlap_ha > 0 %}border-red-200 bg-red-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
-                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">IBAMA · Embargo</dt>
-                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.ibama_overlap_ha > 0 %}text-red-700{% elif item.last_checked_at %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                    <div class="rounded-lg border {% if item.ibama_overlap_ha > 0 %}border-danger-border bg-danger-bg{% else %}border-line bg-surface{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">IBAMA · Embargo</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.ibama_overlap_ha > 0 %}text-danger{% elif item.last_checked_at %}text-brand-text{% else %}text-ink-subtle font-normal{% endif %}">
                                             {% if item.ibama_overlap_ha > 0 %}{{ item.ibama_overlap_ha|floatformat:2 }} ha{% elif item.last_checked_at %}Nada consta{% else %}Sem análise{% endif %}
                                         </dd>
                                     </div>
-                                    <div class="rounded-lg border {% if item.prodes_overlap_ha > 0 %}border-amber-200 bg-amber-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
-                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">PRODES · Desmat.</dt>
-                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.prodes_overlap_ha > 0 %}text-amber-800{% elif item.last_checked_at %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                    <div class="rounded-lg border {% if item.prodes_overlap_ha > 0 %}border-warning-border bg-warning-bg{% else %}border-line bg-surface{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">PRODES · Desmat.</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.prodes_overlap_ha > 0 %}text-warning{% elif item.last_checked_at %}text-brand-text{% else %}text-ink-subtle font-normal{% endif %}">
                                             {% if item.prodes_overlap_ha > 0 %}{{ item.prodes_overlap_ha|floatformat:2 }} ha{% elif item.last_checked_at %}Nada consta{% else %}Sem análise{% endif %}
                                         </dd>
                                     </div>
-                                    <div class="rounded-lg border {% if item.indigenous_overlap_ha > 0 %}border-red-200 bg-red-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
-                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">FUNAI · Terra Indíg.</dt>
-                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.indigenous_overlap_ha > 0 %}text-red-700{% elif item.last_checked_at %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                    <div class="rounded-lg border {% if item.indigenous_overlap_ha > 0 %}border-danger-border bg-danger-bg{% else %}border-line bg-surface{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">FUNAI · Terra Indíg.</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.indigenous_overlap_ha > 0 %}text-danger{% elif item.last_checked_at %}text-brand-text{% else %}text-ink-subtle font-normal{% endif %}">
                                             {% if item.indigenous_overlap_ha > 0 %}{{ item.indigenous_overlap_ha|floatformat:2 }} ha{% elif item.last_checked_at %}Nada consta{% else %}Sem análise{% endif %}
                                         </dd>
                                     </div>
-                                    <div class="rounded-lg border {% if item.conservation_overlap_ha > 0 %}border-amber-200 bg-amber-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
-                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">ICMBio · Unid. Cons.</dt>
-                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.conservation_overlap_ha > 0 %}text-amber-800{% elif item.last_checked_at %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                    <div class="rounded-lg border {% if item.conservation_overlap_ha > 0 %}border-warning-border bg-warning-bg{% else %}border-line bg-surface{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">ICMBio · Unid. Cons.</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.conservation_overlap_ha > 0 %}text-warning{% elif item.last_checked_at %}text-brand-text{% else %}text-ink-subtle font-normal{% endif %}">
                                             {% if item.conservation_overlap_ha > 0 %}{{ item.conservation_overlap_ha|floatformat:2 }} ha{% elif item.last_checked_at %}Nada consta{% else %}Sem análise{% endif %}
                                         </dd>
                                     </div>
-                                    <div class="rounded-lg border {% if item.eudr_alert_plots > 0 %}border-amber-200 bg-amber-50{% else %}border-[#E2E5DE] bg-white{% endif %} px-3 py-2">
-                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">EUDR · Pós-2020</dt>
-                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.eudr_alert_plots > 0 %}text-amber-800{% elif item.has_eudr_history %}text-[#1E6B3C]{% else %}text-[#8A948B] font-normal{% endif %}">
+                                    <div class="rounded-lg border {% if item.eudr_alert_plots > 0 %}border-warning-border bg-warning-bg{% else %}border-line bg-surface{% endif %} px-3 py-2">
+                                        <dt class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">EUDR · Pós-2020</dt>
+                                        <dd class="mt-0.5 text-xs font-semibold tabular-nums {% if item.eudr_alert_plots > 0 %}text-warning{% elif item.has_eudr_history %}text-brand-text{% else %}text-ink-subtle font-normal{% endif %}">
                                             {% if item.eudr_alert_plots > 0 %}
                                                 {{ item.eudr_alert_plots }} talh{{ item.eudr_alert_plots|pluralize:"ão,ões" }}{% if item.max_post_2020_loss_pct is not None %} (-{{ item.max_post_2020_loss_pct|floatformat:1 }}%){% endif %}
                                             {% elif item.has_eudr_history %}
@@ -326,7 +326,7 @@
                                     </div>
                                 </dl>
                                 {% if item.eudr_alert_plots > 0 %}
-                                    <div class="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                                    <div class="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-bg px-3 py-2 text-xs text-warning">
                                         <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-amber-600" aria-hidden="true"></i>
                                         <span>
                                             <strong>Observação EUDR (MapBiomas pós-2020):</strong>
@@ -338,14 +338,14 @@
 
                             <!-- Talhões vinculados com compliance e link para o Geomonitoramento -->
                             {% if item.plots %}
-                                <div class="border-t border-[#E2E5DE] pt-4">
+                                <div class="border-t border-line pt-4">
                                     <div class="mb-2 flex items-center justify-between gap-2">
-                                        <span class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Talhões da propriedade</span>
-                                        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">{{ item.plots|length }}</span>
+                                        <span class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Talhões da propriedade</span>
+                                        <span class="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">{{ item.plots|length }}</span>
                                     </div>
-                                    <div class="overflow-x-auto rounded-lg border border-[#E2E5DE]">
-                                        <table class="w-full min-w-[900px] table-fixed divide-y divide-[#E2E5DE] text-xs">
-                                            <thead class="bg-slate-50 text-[11px] font-semibold text-[#5C685E]">
+                                    <div class="overflow-x-auto rounded-lg border border-line">
+                                        <table class="w-full min-w-[900px] table-fixed divide-y divide-line text-xs">
+                                            <thead class="bg-subtle text-[11px] font-semibold text-ink-muted">
                                                 <tr>
                                                     <th class="w-1/6 px-4 py-2.5 text-left">Talhão</th>
                                                     <th class="w-1/6 px-4 py-2.5 text-center">Área</th>
@@ -355,56 +355,56 @@
                                                     <th class="w-1/6 px-4 py-2.5 text-right">Ação</th>
                                                 </tr>
                                             </thead>
-                                            <tbody class="divide-y divide-[#E2E5DE] bg-white">
+                                            <tbody class="divide-y divide-line bg-surface">
                                                 {% for plot_row in item.plots %}
                                                     <tr>
-                                                        <td class="px-4 py-2.5 font-semibold text-[#17211A]">{{ plot_row.plot.name }}</td>
-                                                        <td class="px-4 py-2.5 text-center tabular-nums text-[#5C685E]">
+                                                        <td class="px-4 py-2.5 font-semibold text-ink">{{ plot_row.plot.name }}</td>
+                                                        <td class="px-4 py-2.5 text-center tabular-nums text-ink-muted">
                                                             {% if plot_row.plot.area_ha %}{{ plot_row.plot.area_ha|floatformat:2 }} ha{% else %}—{% endif %}
                                                         </td>
                                                         <td class="px-4 py-2.5 text-center">
                                                             <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold
-                                                                {% if plot_row.status == 'clean' %}bg-[#E9F2EC] text-[#1E6B3C]
-                                                                {% elif plot_row.status == 'warning' %}bg-amber-50 text-amber-800
-                                                                {% elif plot_row.status == 'blocked' %}bg-red-50 text-red-700
-                                                                {% else %}bg-slate-100 text-slate-600{% endif %}">
+                                                                {% if plot_row.status == 'clean' %}bg-[#E9F2EC] dark:bg-elevated text-brand-text
+                                                                {% elif plot_row.status == 'warning' %}bg-warning-bg text-warning
+                                                                {% elif plot_row.status == 'blocked' %}bg-danger-bg text-danger
+                                                                {% else %}bg-elevated text-ink-muted{% endif %}">
                                                                 {{ plot_row.status_label }}
                                                             </span>
                                                             {% if plot_row.checked_at %}
-                                                                <div class="mt-0.5 text-[10px] text-[#8A948B]">{{ plot_row.checked_at|date:"d/m/Y" }}</div>
+                                                                <div class="mt-0.5 text-[10px] text-ink-subtle">{{ plot_row.checked_at|date:"d/m/Y" }}</div>
                                                             {% endif %}
                                                         </td>
                                                         <td class="px-4 py-2.5 text-center text-[11px]">
                                                             {% if not plot_row.checked_at and not plot_row.eudr_alert %}
-                                                                <span class="text-[#8A948B]">Pendente</span>
+                                                                <span class="text-ink-subtle">Pendente</span>
                                                             {% elif not plot_row.has_public_overlap and not plot_row.eudr_alert %}
-                                                                <span class="font-medium text-[#1E6B3C]">Sem sobreposição</span>
+                                                                <span class="font-medium text-brand-text">Sem sobreposição</span>
                                                             {% else %}
                                                                 <div class="flex flex-wrap justify-center gap-1">
-                                                                    {% if plot_row.ibama_overlap_ha > 0 %}<span class="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-700">IBAMA {{ plot_row.ibama_overlap_ha|floatformat:2 }} ha</span>{% endif %}
-                                                                    {% if plot_row.prodes_overlap_ha > 0 %}<span class="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">PRODES {{ plot_row.prodes_overlap_ha|floatformat:2 }} ha</span>{% endif %}
-                                                                    {% if plot_row.indigenous_overlap_ha > 0 %}<span class="rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-700">TI {{ plot_row.indigenous_overlap_ha|floatformat:2 }} ha</span>{% endif %}
-                                                                    {% if plot_row.conservation_overlap_ha > 0 %}<span class="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">UC {{ plot_row.conservation_overlap_ha|floatformat:2 }} ha</span>{% endif %}
-                                                                    {% if plot_row.eudr_alert %}<span class="rounded bg-amber-50 px-1.5 py-0.5 font-semibold text-amber-800">EUDR{% if plot_row.post_2020_loss_pct is not None %} -{{ plot_row.post_2020_loss_pct|floatformat:1 }}%{% endif %}</span>{% endif %}
+                                                                    {% if plot_row.ibama_overlap_ha > 0 %}<span class="rounded bg-danger-bg px-1.5 py-0.5 font-semibold text-danger">IBAMA {{ plot_row.ibama_overlap_ha|floatformat:2 }} ha</span>{% endif %}
+                                                                    {% if plot_row.prodes_overlap_ha > 0 %}<span class="rounded bg-warning-bg px-1.5 py-0.5 font-semibold text-warning">PRODES {{ plot_row.prodes_overlap_ha|floatformat:2 }} ha</span>{% endif %}
+                                                                    {% if plot_row.indigenous_overlap_ha > 0 %}<span class="rounded bg-danger-bg px-1.5 py-0.5 font-semibold text-danger">TI {{ plot_row.indigenous_overlap_ha|floatformat:2 }} ha</span>{% endif %}
+                                                                    {% if plot_row.conservation_overlap_ha > 0 %}<span class="rounded bg-warning-bg px-1.5 py-0.5 font-semibold text-warning">UC {{ plot_row.conservation_overlap_ha|floatformat:2 }} ha</span>{% endif %}
+                                                                    {% if plot_row.eudr_alert %}<span class="rounded bg-warning-bg px-1.5 py-0.5 font-semibold text-warning">EUDR{% if plot_row.post_2020_loss_pct is not None %} -{{ plot_row.post_2020_loss_pct|floatformat:1 }}%{% endif %}</span>{% endif %}
                                                                 </div>
                                                             {% endif %}
                                                         </td>
-                                                        <td class="px-4 py-2.5 text-center text-[11px] tabular-nums text-[#5C685E]">
+                                                        <td class="px-4 py-2.5 text-center text-[11px] tabular-nums text-ink-muted">
                                                             {% if plot_row.car_hits %}
                                                                 {{ plot_row.car_hits|length }} CAR{{ plot_row.car_hits|pluralize:"s" }}
                                                             {% else %}
-                                                                <span class="text-[#8A948B]">—</span>
+                                                                <span class="text-ink-subtle">—</span>
                                                             {% endif %}
                                                         </td>
                                                         <td class="px-4 py-2.5 text-right">
                                                             {% if item.farm.company_id == company.pk %}
                                                                 <a href="{% url 'geomonitoring:erp_plot_detail' company_id=company.pk plot_id=plot_row.plot.pk %}"
-                                                                   class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#17211A] hover:bg-[#F9FAF7]">
+                                                                   class="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink hover:bg-elevated">
                                                                     <span>Ver detalhes do talhão</span>
-                                                                    <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-[#5C685E]" aria-hidden="true"></i>
+                                                                    <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-ink-muted" aria-hidden="true"></i>
                                                                 </a>
                                                             {% else %}
-                                                                <span class="text-[11px] text-[#8A948B]">—</span>
+                                                                <span class="text-[11px] text-ink-subtle">—</span>
                                                             {% endif %}
                                                         </td>
                                                     </tr>
@@ -417,16 +417,16 @@
 
                             <!-- CARs nos talhões (SICAR) -->
                             {% if item.car_hits %}
-                                <div class="border-t border-[#E2E5DE] pt-4">
+                                <div class="border-t border-line pt-4">
                                     <div class="mb-2 flex items-center justify-between gap-2">
-                                        <span class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">CARs nos talhões (SICAR)</span>
-                                        <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-700">{{ item.car_hits|length }}</span>
+                                        <span class="text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">CARs nos talhões (SICAR)</span>
+                                        <span class="rounded-full bg-elevated px-2 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">{{ item.car_hits|length }}</span>
                                     </div>
                                     <ul class="grid grid-cols-1 gap-1.5 lg:grid-cols-2">
                                         {% for hit in item.car_hits %}
-                                            <li class="flex items-center justify-between gap-2 rounded-md border border-[#E2E5DE] bg-white px-2.5 py-1.5">
-                                                <span class="break-all font-mono text-[11px] text-[#17211A] select-all">{{ hit.car_code }}</span>
-                                                <span class="shrink-0 text-[11px] font-semibold tabular-nums text-[#5C685E]">{{ hit.overlap_ha|floatformat:2 }} ha</span>
+                                            <li class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-2.5 py-1.5">
+                                                <span class="break-all font-mono text-[11px] text-ink select-all">{{ hit.car_code }}</span>
+                                                <span class="shrink-0 text-[11px] font-semibold tabular-nums text-ink-muted">{{ hit.overlap_ha|floatformat:2 }} ha</span>
                                             </li>
                                         {% endfor %}
                                     </ul>
@@ -434,10 +434,10 @@
                             {% endif %}
 
                             <!-- Vínculos -->
-                            <div class="flex flex-wrap items-center gap-1.5 border-t border-[#E2E5DE] pt-3">
-                                <span class="mr-1 text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">Vínculo</span>
+                            <div class="flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
+                                <span class="mr-1 text-[10px] font-semibold uppercase tracking-wide text-ink-subtle">Vínculo</span>
                                 {% for src in item.sources %}
-                                    <span class="inline-flex items-center rounded-md border border-[#D4DDD6] bg-white px-2 py-0.5 text-[11px] font-medium text-[#3B473E]">{{ src }}</span>
+                                    <span class="inline-flex items-center rounded-md border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-muted">{{ src }}</span>
                                 {% endfor %}
                             </div>
                         </div>
@@ -445,7 +445,7 @@
                 {% endfor %}
             </div>
         {% else %}
-            <p class="text-xs text-[#8A948B]">Nenhuma fazenda vinculada ainda. Vincule uma fazenda ao contrato, aloque um pedido com fazenda ou informe a fazenda no romaneio.</p>
+            <p class="text-xs text-ink-subtle">Nenhuma fazenda vinculada ainda. Vincule uma fazenda ao contrato, aloque um pedido com fazenda ou informe a fazenda no romaneio.</p>
         {% endif %}
     </div>
 
@@ -453,25 +453,25 @@
     {% include "barter/_contract_allocations_card.html" %}
 
     <!-- Entregas na Trading -->
-    <div class="rounded-xl border border-[#E2E5DE] bg-white p-5 space-y-5">
+    <div class="rounded-xl border border-line bg-surface p-5 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
-                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted">
                     <i class="fa-solid fa-truck-ramp-box text-sm" aria-hidden="true"></i>
                 </span>
                 <div>
-                    <h2 class="text-sm font-semibold text-[#17211A]">Entregas na Trading</h2>
-                    <p class="text-xs text-[#5C685E]">Controle do volume entregue e comprovantes do contrato.</p>
+                    <h2 class="text-sm font-semibold text-ink">Entregas na Trading</h2>
+                    <p class="text-xs text-ink-muted">Controle do volume entregue e comprovantes do contrato.</p>
                 </div>
             </div>
-            <button type="button" id="open-delivery-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F]">
+            <button type="button" id="open-delivery-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-hover">
                 <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
                 <span>Nova entrega</span>
             </button>
         </div>
 
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-xs">
+            <table class="min-w-full divide-y divide-line text-left text-xs">
                 <colgroup>
                     {% if contract.contract_holder == "revenda" %}
                     <col style="width: 24%;">
@@ -486,7 +486,7 @@
                     <col style="width: 20%;">
                     {% endif %}
                 </colgroup>
-                <thead class="bg-[#F9FAF7] text-[#5C685E]">
+                <thead class="bg-subtle text-ink-muted">
                     <tr>
                         <th class="px-5 py-3 text-left">Referência / Data</th>
                         <th class="px-5 py-3 text-left">Fazenda</th>
@@ -497,56 +497,56 @@
                         <th class="px-5 py-3 text-right">Comprovante</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-[#E2E5DE]">
+                <tbody class="divide-y divide-line">
                     {% for d in contract.deliveries.all %}
-                    <tr class="cursor-pointer transition hover:bg-[#F9FAF7]" data-delivery-row>
+                    <tr class="cursor-pointer transition hover:bg-elevated" data-delivery-row>
                         <td class="px-5 py-3.5">
                             <button type="button"
                                     hx-get="{% url 'barter:contract_delivery_detail' company_id=company.pk contract_id=contract.pk delivery_id=d.pk %}"
                                     hx-target="#delivery-detail-modal-container"
                                     hx-swap="innerHTML"
                                     data-delivery-detail-trigger
-                                    class="cursor-pointer text-left font-semibold text-[#1E6B3C] hover:underline">
+                                    class="cursor-pointer text-left font-semibold text-brand-text hover:underline">
                                 {{ d.romaneio_number|default:"Entrega consolidada" }}
                             </button>
-                            <div class="text-[#8A948B]">{{ d.delivered_at|date:"d/m/Y H:i" }}</div>
+                            <div class="text-ink-subtle">{{ d.delivered_at|date:"d/m/Y H:i" }}</div>
                         </td>
-                        <td class="px-5 py-3.5 text-[#5C685E]">
+                        <td class="px-5 py-3.5 text-ink-muted">
                             {% if d.farm_property %}
                                 {{ d.farm_property.name }}
                             {% else %}
-                                <span class="text-[#8A948B]">—</span>
+                                <span class="text-ink-subtle">—</span>
                             {% endif %}
                         </td>
-                        <td class="px-5 py-3.5 font-semibold tabular-nums text-[#17211A]">{{ d.net_weight_kg }} kg ({{ d.net_bags }} sc)</td>
+                        <td class="px-5 py-3.5 font-semibold tabular-nums text-ink">{{ d.net_weight_kg }} kg ({{ d.net_bags }} sc)</td>
                         {% if contract.contract_holder == "revenda" %}
                         <td class="px-5 py-3.5">
                             {% if d.nfe_number %}
-                                <span class="font-medium text-[#17211A]">NF {{ d.nfe_number }}</span>
+                                <span class="font-medium text-ink">NF {{ d.nfe_number }}</span>
                             {% endif %}
                             {% if d.nfe_document %}
-                                <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=d.pk doc_kind='nfe' %}" target="_blank" rel="noopener noreferrer" class="{% if d.nfe_number %}ml-1.5 {% endif %}inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
+                                <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=d.pk doc_kind='nfe' %}" target="_blank" rel="noopener noreferrer" class="{% if d.nfe_number %}ml-1.5 {% endif %}inline-flex items-center gap-1 font-semibold text-brand-text hover:underline">
                                     <i class="fa-solid fa-file-invoice text-[11px]" aria-hidden="true"></i>
                                     <span>Abrir NF-e</span>
                                 </a>
                             {% elif not d.nfe_number %}
-                                <span class="text-[#8A948B]">—</span>
+                                <span class="text-ink-subtle">—</span>
                             {% endif %}
                         </td>
                         {% endif %}
                         <td class="px-5 py-3.5 text-right whitespace-nowrap">
                             {% if d.romaneio_document %}
-                                <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=d.pk doc_kind='proof' %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
+                                <a href="{% url 'barter:contract_delivery_document' company_id=company.pk contract_id=contract.pk delivery_id=d.pk doc_kind='proof' %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-brand-text hover:underline">
                                     <i class="fa-solid fa-paperclip text-[11px]" aria-hidden="true"></i>
                                     <span>Abrir documento</span>
                                 </a>
                             {% else %}
-                                <span class="text-[#8A948B]">Sem anexo</span>
+                                <span class="text-ink-subtle">Sem anexo</span>
                             {% endif %}
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="{% if contract.contract_holder == 'revenda' %}5{% else %}4{% endif %}" class="px-5 py-4 text-center text-[#8A948B]">Nenhuma entrega registrada neste contrato.</td></tr>
+                    <tr><td colspan="{% if contract.contract_holder == 'revenda' %}5{% else %}4{% endif %}" class="px-5 py-4 text-center text-ink-subtle">Nenhuma entrega registrada neste contrato.</td></tr>
                     {% endfor %}
                 </tbody>
             </table>
@@ -554,32 +554,32 @@
     </div>
 
     <!-- Liquidações Financeiras TED/PIX -->
-    <div class="rounded-xl border border-[#E2E5DE] bg-white p-5 space-y-5">
+    <div class="rounded-xl border border-line bg-surface p-5 space-y-5">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
-                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E2E5DE] bg-white text-[#3B473E]">
+                <span class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-line bg-surface text-ink-muted">
                     <i class="fa-solid fa-money-bill-transfer text-sm" aria-hidden="true"></i>
                 </span>
                 <div>
-                    <h2 class="text-sm font-semibold text-[#17211A]">Liquidações Financeiras (TED/PIX da Trading → Revenda)</h2>
-                    <p class="text-xs text-[#5C685E]">Somente a liquidação financeira recebida pela revenda dá baixa definitiva nos pedidos e CPRs.</p>
+                    <h2 class="text-sm font-semibold text-ink">Liquidações Financeiras (TED/PIX da Trading → Revenda)</h2>
+                    <p class="text-xs text-ink-muted">Somente a liquidação financeira recebida pela revenda dá baixa definitiva nos pedidos e CPRs.</p>
                 </div>
             </div>
-            <button type="button" id="open-settlement-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#1E6B3C] px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F]">
+            <button type="button" id="open-settlement-modal-btn" class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-brand-hover">
                 <i class="fa-solid fa-plus text-[10px]" aria-hidden="true"></i>
                 <span>Registrar pagamento</span>
             </button>
         </div>
 
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-xs">
+            <table class="min-w-full divide-y divide-line text-left text-xs">
                 <colgroup>
                     <col style="width: 24%;">
                     <col style="width: 28%;">
                     <col style="width: 28%;">
                     <col style="width: 20%;">
                 </colgroup>
-                <thead class="bg-[#F9FAF7] text-[#5C685E]">
+                <thead class="bg-subtle text-ink-muted">
                     <tr>
                         <th class="px-5 py-3 text-left">Data</th>
                         <th class="px-5 py-3 text-left">Volume liquidado</th>
@@ -587,44 +587,44 @@
                         <th class="px-5 py-3 text-right">Comprovante</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-[#E2E5DE]">
+                <tbody class="divide-y divide-line">
                     {% for s in contract.settlements.all %}
-                    <tr class="cursor-pointer transition hover:bg-[#F9FAF7]" data-settlement-row>
+                    <tr class="cursor-pointer transition hover:bg-elevated" data-settlement-row>
                         <td class="px-5 py-3.5">
                             <button type="button"
                                     hx-get="{% url 'barter:contract_settlement_detail' company_id=company.pk contract_id=contract.pk settlement_id=s.pk %}"
                                     hx-target="#settlement-detail-modal-container"
                                     hx-swap="innerHTML"
                                     data-settlement-detail-trigger
-                                    class="cursor-pointer text-left font-medium text-[#1E6B3C] hover:underline">
+                                    class="cursor-pointer text-left font-medium text-brand-text hover:underline">
                                 {{ s.settled_at|date:"d/m/Y" }}
                             </button>
-                            {% if s.ptax_rate %}<div class="text-[11px] font-normal text-[#5C685E]">PTAX: {{ s.ptax_rate }}</div>{% endif %}
+                            {% if s.ptax_rate %}<div class="text-[11px] font-normal text-ink-muted">PTAX: {{ s.ptax_rate }}</div>{% endif %}
                         </td>
                         <td class="px-5 py-3.5 tabular-nums">{{ s.settled_kg }} kg ({{ s.settled_bags }} sc)</td>
-                        <td class="px-5 py-3.5 font-semibold tabular-nums text-[#1E6B3C]">R$ {{ s.net_received_brl|floatformat:"2g" }}</td>
+                        <td class="px-5 py-3.5 font-semibold tabular-nums text-brand-text">R$ {{ s.net_received_brl|floatformat:"2g" }}</td>
                         <td class="px-5 py-3.5 text-right whitespace-nowrap">
                             {% if s.payment_proof %}
-                                <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=s.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-[#1E6B3C] hover:underline">
+                                <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=s.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-brand-text hover:underline">
                                     <i class="fa-solid fa-paperclip text-[11px]" aria-hidden="true"></i>
                                     <span>Abrir comprovante</span>
                                 </a>
                             {% else %}
-                                <span class="text-[#8A948B]">Sem anexo</span>
+                                <span class="text-ink-subtle">Sem anexo</span>
                             {% endif %}
                         </td>
                     </tr>
                     {% empty %}
-                    <tr><td colspan="4" class="px-5 py-4 text-center text-[#8A948B]">Nenhuma liquidação financeira registrada ainda.</td></tr>
+                    <tr><td colspan="4" class="px-5 py-4 text-center text-ink-subtle">Nenhuma liquidação financeira registrada ainda.</td></tr>
                     {% endfor %}
                 </tbody>
                 {% if settlements_total_kg or settlements_total_brl %}
-                <tfoot class="border-t border-[#D4DDD6] bg-[#F9FAF7] font-semibold text-[#17211A]">
+                <tfoot class="border-t border-line-strong bg-subtle font-semibold text-ink">
                     <tr>
                         <td class="px-5 py-3">Total liquidado</td>
                         <td class="px-5 py-3 tabular-nums">{{ settlements_total_kg|floatformat:"0g" }} kg ({{ settlements_total_bags|floatformat:"2g" }} sc)</td>
-                        <td class="px-5 py-3 tabular-nums text-[#1E6B3C]">R$ {{ settlements_total_brl|floatformat:"2g" }}</td>
-                        <td class="px-5 py-3 text-right text-[#5C685E]">—</td>
+                        <td class="px-5 py-3 tabular-nums text-brand-text">R$ {{ settlements_total_brl|floatformat:"2g" }}</td>
+                        <td class="px-5 py-3 text-right text-ink-muted">—</td>
                     </tr>
                 </tfoot>
                 {% endif %}
@@ -640,13 +640,13 @@
      role="dialog"
      aria-modal="true"
      aria-labelledby="delivery-modal-title">
-    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xl">
-        <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-[#E2E5DE] pb-2.5">
+    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-xl">
+        <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-line pb-2.5">
             <div class="flex items-center gap-2">
-                <i class="fa-solid fa-scale-balanced text-sm text-[#1E6B3C]" aria-hidden="true"></i>
-                <h2 id="delivery-modal-title" class="text-sm font-semibold text-[#17211A]">Registrar entrega</h2>
+                <i class="fa-solid fa-scale-balanced text-sm text-brand-text" aria-hidden="true"></i>
+                <h2 id="delivery-modal-title" class="text-sm font-semibold text-ink">Registrar entrega</h2>
             </div>
-            <button type="button" data-close-delivery-modal class="cursor-pointer rounded-md p-1 text-[#5C685E] transition hover:bg-[#F9FAF7] hover:text-[#17211A]" aria-label="Fechar">
+            <button type="button" data-close-delivery-modal class="cursor-pointer rounded-md p-1 text-ink-muted transition hover:bg-elevated hover:text-ink" aria-label="Fechar">
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
             </button>
         </div>
@@ -663,20 +663,20 @@
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                    <label for="{{ delivery_form.delivered_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.delivered_at.label }}</label>
+                    <label for="{{ delivery_form.delivered_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ delivery_form.delivered_at.label }}</label>
                     {{ delivery_form.delivered_at }}
                 </div>
                 <div>
-                    <label for="{{ delivery_form.delivered_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.delivered_bags.label }}</label>
+                    <label for="{{ delivery_form.delivered_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ delivery_form.delivered_bags.label }}</label>
                     {{ delivery_form.delivered_bags }}
-                    <p class="mt-1 text-[11px] tabular-nums text-[#5C685E]">Equivalente: <strong id="delivery-kg-output" class="text-[#17211A]">0 kg</strong></p>
+                    <p class="mt-1 text-[11px] tabular-nums text-ink-muted">Equivalente: <strong id="delivery-kg-output" class="text-ink">0 kg</strong></p>
                 </div>
                 <div>
-                    <label for="{{ delivery_form.romaneio_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.romaneio_number.label }}</label>
+                    <label for="{{ delivery_form.romaneio_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ delivery_form.romaneio_number.label }}</label>
                     {{ delivery_form.romaneio_number }}
                 </div>
                 <div>
-                    <label for="{{ delivery_form.farm_property.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.farm_property.label }}</label>
+                    <label for="{{ delivery_form.farm_property.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ delivery_form.farm_property.label }}</label>
                     {{ delivery_form.farm_property }}
                 </div>
             </div>
@@ -684,16 +684,16 @@
             {% include "barter/_dropzone_field.html" with field=delivery_form.romaneio_document prefix="delivery-romaneio" title="Arraste o extrato da trading (PDF/Excel) ou foto do romaneio aqui" hint="(PDF, XLSX, XLS, CSV, JPG, PNG — opcional)" aria_label="Anexar documento comprobatório" %}
 
             <div>
-                <label for="{{ delivery_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.notes.label }}</label>
+                <label for="{{ delivery_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ delivery_form.notes.label }}</label>
                 {{ delivery_form.notes }}
             </div>
 
             {% if delivery_form.nfe_number or delivery_form.nfe_document %}
-            <div class="space-y-3 border-t border-[#E2E5DE] pt-3">
-                <p class="text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">Nota Fiscal (opcional — contrato da revenda)</p>
+            <div class="space-y-3 border-t border-line pt-3">
+                <p class="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">Nota Fiscal (opcional — contrato da revenda)</p>
                 {% if delivery_form.nfe_number %}
                 <div>
-                    <label for="{{ delivery_form.nfe_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ delivery_form.nfe_number.label }}</label>
+                    <label for="{{ delivery_form.nfe_number.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ delivery_form.nfe_number.label }}</label>
                     {{ delivery_form.nfe_number }}
                 </div>
                 {% endif %}
@@ -703,9 +703,9 @@
             </div>
             {% endif %}
 
-            <div class="flex items-center justify-end gap-2 border-t border-[#E2E5DE] pt-3">
-                <button type="button" data-close-delivery-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Cancelar</button>
-                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Salvar entrega</button>
+            <div class="flex items-center justify-end gap-2 border-t border-line pt-3">
+                <button type="button" data-close-delivery-modal class="cursor-pointer rounded-lg border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink-muted hover:bg-elevated">Cancelar</button>
+                <button type="submit" class="cursor-pointer rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover">Salvar entrega</button>
             </div>
         </form>
     </div>
@@ -721,17 +721,17 @@
      role="dialog"
      aria-modal="true"
      aria-labelledby="cancel-contract-modal-title">
-    <div class="w-full max-w-md rounded-[12px] border border-[#E2E5DE] bg-white p-6 shadow-xl">
+    <div class="w-full max-w-md rounded-[12px] border border-line bg-surface p-6 shadow-xl">
         <div class="flex items-start justify-between gap-3">
             <div class="flex items-center gap-3">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#E5C5C0] bg-white text-[15px] text-[#A33C2E]" aria-hidden="true">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] border border-[#E5C5C0] bg-surface text-[15px] text-danger" aria-hidden="true">
                     <i class="fa-solid fa-triangle-exclamation"></i>
                 </span>
                 <div>
-                    <h3 id="cancel-contract-modal-title" class="text-[15px] font-semibold text-[#17211A]">
+                    <h3 id="cancel-contract-modal-title" class="text-[15px] font-semibold text-ink">
                         Tem certeza que deseja cancelar este contrato?
                     </h3>
-                    <p class="mt-0.5 text-[12px] text-[#657268]">
+                    <p class="mt-0.5 text-[12px] text-ink-muted">
                         O histórico será preservado, mas esta ação não pode ser desfeita.
                     </p>
                 </div>
@@ -740,24 +740,24 @@
                 type="button"
                 data-close-cancel-contract-modal
                 aria-label="Fechar janela de confirmação"
-                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[#465349] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                class="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[8px] border border-line bg-surface text-ink-muted transition hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
             >
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
             </button>
         </div>
 
-        <dl class="mt-4 divide-y divide-[#ECEFEA] rounded-[10px] border border-[#E2E5DE] bg-white px-4 text-[12.5px]">
+        <dl class="mt-4 divide-y divide-line rounded-[10px] border border-line bg-surface px-4 text-[12.5px]">
             <div class="flex items-center justify-between gap-3 py-2.5">
-                <dt class="text-[#657268]">Contrato (CCV)</dt>
-                <dd class="truncate font-semibold text-[#17211A]">{{ contract.contract_number }}</dd>
+                <dt class="text-ink-muted">Contrato (CCV)</dt>
+                <dd class="truncate font-semibold text-ink">{{ contract.contract_number }}</dd>
             </div>
             <div class="flex items-center justify-between gap-3 py-2.5">
-                <dt class="text-[#657268]">Titular</dt>
-                <dd class="truncate font-semibold text-[#17211A]">{{ contract.holder_display }}</dd>
+                <dt class="text-ink-muted">Titular</dt>
+                <dd class="truncate font-semibold text-ink">{{ contract.holder_display }}</dd>
             </div>
             <div class="flex items-center justify-between gap-3 py-2.5">
-                <dt class="text-[#657268]">Volume cedido / Valor</dt>
-                <dd class="font-semibold tabular-nums text-[#17211A]">
+                <dt class="text-ink-muted">Volume cedido / Valor</dt>
+                <dd class="font-semibold tabular-nums text-ink">
                     {{ contract.assigned_to_revenda_bags|floatformat:"2g" }} sc
                     {% if contract.total_contract_value is not None %}· {{ contract.currency_symbol }} {{ contract.total_contract_value|floatformat:"2g" }}{% endif %}
                 </dd>
@@ -769,7 +769,7 @@
             <button
                 type="button"
                 data-close-cancel-contract-modal
-                class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D4DDD4] bg-white px-4 py-2 text-[13px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-line-strong bg-surface px-4 py-2 text-[13px] font-medium text-ink-muted transition hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
             >
                 Voltar
             </button>
@@ -792,13 +792,13 @@
      role="dialog"
      aria-modal="true"
      aria-labelledby="settlement-modal-title">
-    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xl">
-        <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-[#E2E5DE] pb-2.5">
+    <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-xl">
+        <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-line pb-2.5">
             <div class="flex items-center gap-2">
-                <i class="fa-solid fa-money-bill-transfer text-sm text-[#1E6B3C]" aria-hidden="true"></i>
-                <h2 id="settlement-modal-title" class="text-sm font-semibold text-[#17211A]">Registrar liquidação TED/PIX</h2>
+                <i class="fa-solid fa-money-bill-transfer text-sm text-brand-text" aria-hidden="true"></i>
+                <h2 id="settlement-modal-title" class="text-sm font-semibold text-ink">Registrar liquidação TED/PIX</h2>
             </div>
-            <button type="button" data-close-settlement-modal class="cursor-pointer rounded-md p-1 text-[#5C685E] transition hover:bg-[#F9FAF7] hover:text-[#17211A]" aria-label="Fechar">
+            <button type="button" data-close-settlement-modal class="cursor-pointer rounded-md p-1 text-ink-muted transition hover:bg-elevated hover:text-ink" aria-label="Fechar">
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
             </button>
         </div>
@@ -814,21 +814,21 @@
 
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                    <label for="{{ settlement_form.settled_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.settled_at.label }}</label>
+                    <label for="{{ settlement_form.settled_at.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.settled_at.label }}</label>
                     {{ settlement_form.settled_at }}
                 </div>
                 <div>
-                    <label for="{{ settlement_form.settled_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.settled_bags.label }}</label>
+                    <label for="{{ settlement_form.settled_bags.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.settled_bags.label }}</label>
                     {{ settlement_form.settled_bags }}
-                    <p class="mt-1 text-[11px] tabular-nums text-[#5C685E]">Equivalente: <strong id="settlement-kg-output" class="text-[#17211A]">0 kg</strong></p>
+                    <p class="mt-1 text-[11px] tabular-nums text-ink-muted">Equivalente: <strong id="settlement-kg-output" class="text-ink">0 kg</strong></p>
                 </div>
                 <div>
-                    <label for="{{ settlement_form.net_received_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.net_received_brl.label }}</label>
+                    <label for="{{ settlement_form.net_received_brl.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.net_received_brl.label }}</label>
                     {{ settlement_form.net_received_brl }}
                 </div>
                 {% if settlement_form.ptax_rate %}
                 <div>
-                    <label for="{{ settlement_form.ptax_rate.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.ptax_rate.label }}</label>
+                    <label for="{{ settlement_form.ptax_rate.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.ptax_rate.label }}</label>
                     {{ settlement_form.ptax_rate }}
                 </div>
                 {% endif %}
@@ -838,10 +838,10 @@
 
             {% if settlement_form.deliveries.field.queryset.exists %}
             <div>
-                <label class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.deliveries.label }}</label>
-                <div id="id_settlement_deliveries" class="flex max-h-32 flex-col gap-1 overflow-y-auto rounded-lg border border-[#D4DDD6] bg-[#F9FAF7] p-2.5 text-xs text-[#17211A]">
+                <label class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.deliveries.label }}</label>
+                <div id="id_settlement_deliveries" class="flex max-h-32 flex-col gap-1 overflow-y-auto rounded-lg border border-line-strong bg-subtle p-2.5 text-xs text-ink">
                     {% for checkbox in settlement_form.deliveries %}
-                    <label for="{{ checkbox.id_for_label }}" class="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-white">
+                    <label for="{{ checkbox.id_for_label }}" class="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 hover:bg-elevated">
                         {{ checkbox.tag }}
                         <span class="leading-snug">{{ checkbox.choice_label }}</span>
                     </label>
@@ -851,13 +851,13 @@
             {% endif %}
 
             <div>
-                <label for="{{ settlement_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">{{ settlement_form.notes.label }}</label>
+                <label for="{{ settlement_form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-ink">{{ settlement_form.notes.label }}</label>
                 {{ settlement_form.notes }}
             </div>
 
-            <div class="flex items-center justify-end gap-2 border-t border-[#E2E5DE] pt-3">
-                <button type="button" data-close-settlement-modal class="cursor-pointer rounded-lg border border-[#D4DDD6] bg-white px-4 py-2 text-xs font-semibold text-[#5C685E] hover:bg-[#F9FAF7]">Cancelar</button>
-                <button type="submit" class="cursor-pointer rounded-lg bg-[#1E6B3C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#17552F]">Confirmar liquidação e abater CPRs</button>
+            <div class="flex items-center justify-end gap-2 border-t border-line pt-3">
+                <button type="button" data-close-settlement-modal class="cursor-pointer rounded-lg border border-line-strong bg-surface px-4 py-2 text-xs font-semibold text-ink-muted hover:bg-elevated">Cancelar</button>
+                <button type="submit" class="cursor-pointer rounded-lg bg-brand px-4 py-2 text-xs font-semibold text-white hover:bg-brand-hover">Confirmar liquidação e abater CPRs</button>
             </div>
         </form>
     </div>

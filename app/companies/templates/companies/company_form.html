@@ -3,27 +3,27 @@
 
 {% block title %}{% translate "Editar empresa | SojaCoin" %}{% endblock %}
 {% block page_title %}{% translate "Editar empresa" %}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-ink-subtle">{{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
 
 {% block content %}
 <div class="mx-auto w-full max-w-4xl space-y-4">
     <div>
         <a href="{% url 'companies:detail' company_id=company.pk %}"
-           class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
+           class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-ink-muted transition hover:border-line hover:bg-elevated hover:text-brand-text">
             <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
             {% translate "Voltar" %}
         </a>
     </div>
 
-    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
+    <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
             <div class="flex min-w-0 items-center gap-3">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] border border-[#E2E5DE] bg-[#F9FAF7] text-[14px] text-[#1E6B3C]" aria-hidden="true">
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-[9px] border border-line bg-subtle text-[14px] text-brand-text" aria-hidden="true">
                     <i class="fa-solid fa-building"></i>
                 </span>
                 <div>
-                    <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Dados da empresa" %}</h2>
-                    <p class="mt-0.5 text-[12px] text-[#657268]">{% translate "Atualize os dados cadastrais da empresa" %}</p>
+                    <h2 class="text-[15px] font-semibold text-ink">{% translate "Dados da empresa" %}</h2>
+                    <p class="mt-0.5 text-[12px] text-ink-muted">{% translate "Atualize os dados cadastrais da empresa" %}</p>
                 </div>
             </div>
         </div>
@@ -32,7 +32,7 @@
             {% csrf_token %}
 
             {% if form.non_field_errors %}
-                <div class="rounded-[8px] border border-[#F0C8C4] bg-[#FFF7F6] px-3 py-2 text-[12px] text-[#AE3026]">
+                <div class="rounded-[8px] border border-danger-border bg-danger-bg px-3 py-2 text-[12px] text-danger">
                     {% for error in form.non_field_errors %}<div>{% translate error %}</div>{% endfor %}
                 </div>
             {% endif %}
@@ -40,22 +40,22 @@
             <div class="grid gap-4 sm:grid-cols-2">
                 {% for field in form %}
                     <div>
-                        <label for="{{ field.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#5C685E]">
-                            {% translate field.label %}{% if field.field.required %}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span>{% endif %}
+                        <label for="{{ field.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-ink-muted">
+                            {% translate field.label %}{% if field.field.required %}<span class="ml-0.5 text-danger" aria-hidden="true">*</span>{% endif %}
                         </label>
                         {{ field }}
                         {% for error in field.errors %}
-                            <p class="mt-1 text-[11px] text-[#AE3026]">{% translate error %}</p>
+                            <p class="mt-1 text-[11px] text-danger">{% translate error %}</p>
                         {% endfor %}
                     </div>
                 {% endfor %}
             </div>
 
-            <div class="flex items-center justify-end gap-2.5 border-t border-[#E2E5DE] pt-4">
-                <a href="{% url 'companies:detail' company_id=company.pk %}" class="inline-flex h-[38px] items-center rounded-[8px] border border-[#D7DDD4] bg-white px-4 text-[13px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+            <div class="flex items-center justify-end gap-2.5 border-t border-line pt-4">
+                <a href="{% url 'companies:detail' company_id=company.pk %}" class="inline-flex h-[38px] items-center rounded-[8px] border border-line-strong bg-surface px-4 text-[13px] font-semibold text-ink transition hover:bg-elevated">
                     {% translate "Cancelar" %}
                 </a>
-                <button type="submit" class="inline-flex h-[38px] items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[13px] font-semibold text-white transition hover:bg-[#17552F]">
+                <button type="submit" class="inline-flex h-[38px] items-center gap-2 rounded-[8px] bg-brand px-4 text-[13px] font-semibold text-white transition hover:bg-brand-hover">
                     <i class="fa-solid fa-check text-[12px]" aria-hidden="true"></i>
                     {% translate "Salvar alterações" %}
                 </button>

@@ -104,7 +104,7 @@
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
         copyBtn.className =
-            "cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium text-[#465349] transition hover:bg-white hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
+            "cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-muted transition hover:bg-surface hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand";
         copyBtn.textContent = gettext("Copiar");
         copyBtn.addEventListener("click", function () {
             if (navigator.clipboard && navigator.clipboard.writeText) {

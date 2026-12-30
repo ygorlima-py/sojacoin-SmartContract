@@ -3,16 +3,16 @@
 
 {% block title %}{{ plot.name }} | SojaCoin{% endblock %}
 {% block page_title %}{{ plot.name }}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#78837A]">{% translate "Fazenda:" %} <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=plot.farm_property.pk %}" class="font-medium text-[#1E6B3C] hover:underline">{{ plot.farm_property.name }}</a></p>{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-ink-subtle">{% translate "Fazenda:" %} <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=plot.farm_property.pk %}" class="font-medium text-brand-text hover:underline">{{ plot.farm_property.name }}</a></p>{% endblock %}
 
 {% block header_actions %}
     <div class="flex flex-wrap items-center gap-2">
-        <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=plot.farm_property.pk %}" class="inline-flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#D8DED6] bg-white px-3 text-[12px] font-medium text-[#344238] transition hover:bg-[#F7F9F6]">
-            <i class="fa-solid fa-arrow-left text-[10.5px] text-[#647166]" aria-hidden="true"></i>
+        <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=plot.farm_property.pk %}" class="inline-flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-line-strong bg-surface px-3 text-[12px] font-medium text-ink-muted transition hover:bg-elevated">
+            <i class="fa-solid fa-arrow-left text-[10.5px] text-ink-muted" aria-hidden="true"></i>
             {% translate "Voltar à fazenda" %}
         </a>
         {% if can_manage_geomonitoring %}
-            <a href="{% url 'geomonitoring:erp_plot_edit' company_id=company.pk plot_id=plot.pk %}" class="inline-flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[7px] bg-[#1E6B3C] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
+            <a href="{% url 'geomonitoring:erp_plot_edit' company_id=company.pk plot_id=plot.pk %}" class="inline-flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[7px] bg-brand px-3.5 text-[12px] font-semibold text-white transition hover:bg-brand-hover">
                 <i class="fa-solid fa-pen-to-square text-[10.5px]" aria-hidden="true"></i>
                 {% translate "Editar talhão" %}
             </a>
@@ -28,37 +28,37 @@
 <div class="mx-auto max-w-[1380px] space-y-6">
 
     {# ── 1. Unified Key Metrics Ribbon ──────────────────────────────────────── #}
-    <section aria-label="{% translate 'Indicadores principais do talhão' %}" class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-[#ECEFEA]">
+    <section aria-label="{% translate 'Indicadores principais do talhão' %}" class="overflow-hidden rounded-[10px] border border-line bg-elevated">
         <div class="grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-4">
-            <article class="flex flex-col justify-between bg-white px-5 py-4">
-                <p class="text-[11px] font-medium tracking-[0.01em] text-[#737E75]">{% translate "Área oficial (PostGIS)" %}</p>
-                <p class="mt-2.5 text-[24px] leading-none font-semibold tracking-[-0.025em] tabular-nums text-[#17211A]">
-                    {{ plot.area_ha|floatformat:2 }}<span class="ml-1 text-[13px] font-normal text-[#78837A]">ha</span>
+            <article class="flex flex-col justify-between bg-surface px-5 py-4">
+                <p class="text-[11px] font-medium tracking-[0.01em] text-ink-subtle">{% translate "Área oficial (PostGIS)" %}</p>
+                <p class="mt-2.5 text-[24px] leading-none font-semibold tracking-[-0.025em] tabular-nums text-ink">
+                    {{ plot.area_ha|floatformat:2 }}<span class="ml-1 text-[13px] font-normal text-ink-subtle">ha</span>
                 </p>
-                <p class="mt-2 text-[11.5px] text-[#78837A]">{{ plot.get_source_format_display }} · WGS84</p>
+                <p class="mt-2 text-[11.5px] text-ink-subtle">{{ plot.get_source_format_display }} · WGS84</p>
             </article>
 
-            <article class="flex flex-col justify-between bg-white px-5 py-4">
-                <p class="text-[11px] font-medium tracking-[0.01em] text-[#737E75]">{% translate "Vigor atual (Sentinel-2)" %}</p>
+            <article class="flex flex-col justify-between bg-surface px-5 py-4">
+                <p class="text-[11px] font-medium tracking-[0.01em] text-ink-subtle">{% translate "Vigor atual (Sentinel-2)" %}</p>
                 {% if detail.latest_optical and detail.latest_optical.ndvi_mean is not None %}
                     <div class="mt-2.5 flex items-baseline gap-2">
-                        <p class="text-[24px] leading-none font-semibold tracking-[-0.025em] tabular-nums text-[#17211A]">{{ detail.latest_optical.ndvi_mean|floatformat:2 }}</p>
-                        <span class="text-[11.5px] tabular-nums text-[#78837A]">NDVI · {{ detail.latest_optical.observed_at|date:"d/m/Y" }}</span>
+                        <p class="text-[24px] leading-none font-semibold tracking-[-0.025em] tabular-nums text-ink">{{ detail.latest_optical.ndvi_mean|floatformat:2 }}</p>
+                        <span class="text-[11.5px] tabular-nums text-ink-subtle">NDVI · {{ detail.latest_optical.observed_at|date:"d/m/Y" }}</span>
                     </div>
-                    <p class="mt-2 truncate text-[11.5px] font-medium text-[#465349]">{{ detail.vigor_stage_label }}</p>
+                    <p class="mt-2 truncate text-[11.5px] font-medium text-ink-muted">{{ detail.vigor_stage_label }}</p>
                 {% else %}
                     <p class="mt-2.5 text-[24px] leading-none font-semibold text-[#B4BDB6]">—</p>
-                    <p class="mt-2 text-[11.5px] text-[#78837A]">{% translate "Aguardando primeira coleta óptica" %}</p>
+                    <p class="mt-2 text-[11.5px] text-ink-subtle">{% translate "Aguardando primeira coleta óptica" %}</p>
                 {% endif %}
             </article>
 
-            <article class="flex flex-col justify-between bg-white px-5 py-4">
+            <article class="flex flex-col justify-between bg-surface px-5 py-4">
                 <div class="flex items-center justify-between gap-2">
-                    <p class="text-[11px] font-medium tracking-[0.01em] text-[#737E75]">{% translate "Monitoramento (7 dias)" %}</p>
+                    <p class="text-[11px] font-medium tracking-[0.01em] text-ink-subtle">{% translate "Monitoramento (7 dias)" %}</p>
                     {% if can_manage_geomonitoring %}
                         <form method="post" action="{% url 'geomonitoring:erp_plot_toggle_monitoring' company_id=company.pk plot_id=plot.pk %}">
                             {% csrf_token %}
-                            <button type="submit" class="cursor-pointer text-[11px] font-medium text-[#5C685E] underline-offset-2 transition hover:text-[#1E6B3C] hover:underline">
+                            <button type="submit" class="cursor-pointer text-[11px] font-medium text-ink-muted underline-offset-2 transition hover:text-brand-text hover:underline">
                                 {% if plot.is_monitoring_active %}{% translate "Pausar" %}{% else %}{% translate "Ativar" %}{% endif %}
                             </button>
                         </form>
@@ -66,14 +66,14 @@
                 </div>
                 <div class="mt-2.5 flex items-center gap-2">
                     {% if plot.is_monitoring_active %}
-                        <span class="h-2 w-2 shrink-0 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
-                        <span class="text-[17px] leading-none font-semibold tracking-[-0.015em] text-[#17211A]">{% translate "Ativo" %}</span>
+                        <span class="h-2 w-2 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
+                        <span class="text-[17px] leading-none font-semibold tracking-[-0.015em] text-ink">{% translate "Ativo" %}</span>
                     {% else %}
                         <span class="h-2 w-2 shrink-0 rounded-full bg-[#9AA39B]" aria-hidden="true"></span>
-                        <span class="text-[17px] leading-none font-semibold tracking-[-0.015em] text-[#647166]">{% translate "Pausado" %}</span>
+                        <span class="text-[17px] leading-none font-semibold tracking-[-0.015em] text-ink-muted">{% translate "Pausado" %}</span>
                     {% endif %}
                 </div>
-                <p class="mt-2 text-[11.5px] tabular-nums text-[#78837A]">
+                <p class="mt-2 text-[11.5px] tabular-nums text-ink-subtle">
                     {% if detail.latest_optical and detail.latest_optical.valid_pixel_pct is not None %}
                         {{ detail.latest_optical.valid_pixel_pct|floatformat:0 }}% {% translate "pixels limpos" %} · {{ detail.ndvi_observation_count }} {% translate "leituras" %}
                     {% else %}
@@ -82,15 +82,15 @@
                 </p>
             </article>
 
-            <article class="flex flex-col justify-between bg-white px-5 py-4">
+            <article class="flex flex-col justify-between bg-surface px-5 py-4">
                 <div class="flex items-center justify-between gap-2">
-                    <p class="text-[11px] font-medium tracking-[0.01em] text-[#737E75]">{% translate "Uso do solo & EUDR" %}</p>
+                    <p class="text-[11px] font-medium tracking-[0.01em] text-ink-subtle">{% translate "Uso do solo & EUDR" %}</p>
                     <button
                         type="button"
                         data-geo-open-modal="index-help-modal"
                         data-index-help="eudr"
                         aria-label="{% translate 'O que é EUDR e Alerta pós-2020' %}"
-                        class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[#95A097] transition hover:bg-[#F2F4F0] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                        class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-ink-subtle transition hover:bg-elevated hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
                     >
                         <i class="fa-regular fa-circle-question text-[12px]" aria-hidden="true"></i>
                     </button>
@@ -99,13 +99,13 @@
                     <div class="mt-2.5 flex items-center gap-2">
                         {% if detail.eudr_has_alert %}
                             <span class="h-2 w-2 shrink-0 rounded-full bg-[#C8372D]" aria-hidden="true"></span>
-                            <span class="text-[17px] leading-none font-semibold tracking-[-0.015em] text-[#AE3026]">{% translate "Alerta pós-2020" %}</span>
+                            <span class="text-[17px] leading-none font-semibold tracking-[-0.015em] text-danger">{% translate "Alerta pós-2020" %}</span>
                         {% else %}
-                            <span class="h-2 w-2 shrink-0 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
-                            <span class="text-[17px] leading-none font-semibold tracking-[-0.015em] text-[#17211A]">{% translate "Lavoura consolidada" %}</span>
+                            <span class="h-2 w-2 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
+                            <span class="text-[17px] leading-none font-semibold tracking-[-0.015em] text-ink">{% translate "Lavoura consolidada" %}</span>
                         {% endif %}
                     </div>
-                    <p class="mt-2 text-[11.5px] tabular-nums text-[#78837A]">
+                    <p class="mt-2 text-[11.5px] tabular-nums text-ink-subtle">
                         {% if detail.eudr_native_veg_pct_post_2020 is not None %}
                             {% translate "Perda nativa pós-2020:" %} {{ detail.eudr_native_veg_pct_post_2020|floatformat:1 }}%
                         {% else %}
@@ -114,33 +114,33 @@
                     </p>
                 {% else %}
                     <p class="mt-2.5 text-[24px] leading-none font-semibold text-[#B4BDB6]">—</p>
-                    <p class="mt-2 text-[11.5px] text-[#78837A]">{% translate "Aguardando histórico MapBiomas" %}</p>
+                    <p class="mt-2 text-[11.5px] text-ink-subtle">{% translate "Aguardando histórico MapBiomas" %}</p>
                 {% endif %}
             </article>
         </div>
     </section>
 
     {# ── 2. Spatial Workstation: Fixed-Height Map + Compliance Inspector ──── #}
-    <div class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-white">
+    <div class="overflow-hidden rounded-[10px] border border-line bg-surface">
         <div class="grid xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.85fr)]">
 
             {# Left Pane: Full-bleed Satellite / Vigor Map (fixed height) #}
-            <section class="flex flex-col border-b border-[#ECEFEA] xl:border-r xl:border-b-0" data-plot-map-panel>
-                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEFEA] px-5 py-3.5">
+            <section class="flex flex-col border-b border-line xl:border-r xl:border-b-0" data-plot-map-panel>
+                <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
                     <div>
-                        <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-[#17211A]">
+                        <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-ink">
                             {% translate "Visualização em satélite" %}
                         </h2>
-                        <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Polígono georreferenciado em WGS84 (SRID 4326)." %}</p>
+                        <p class="mt-0.5 text-[11.5px] text-ink-subtle">{% translate "Polígono georreferenciado em WGS84 (SRID 4326)." %}</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2.5">
-                        <div class="inline-flex rounded-[7px] bg-[#F1F3EF] p-0.5" role="tablist" aria-label="{% translate 'Modo do mapa do talhão' %}">
+                        <div class="inline-flex rounded-[7px] bg-elevated p-0.5" role="tablist" aria-label="{% translate 'Modo do mapa do talhão' %}">
                             <button
                                 type="button"
                                 role="tab"
                                 aria-selected="true"
                                 data-map-tab="compliance"
-                                class="cursor-pointer rounded-[6px] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#17211A] shadow-xs transition"
+                                class="cursor-pointer rounded-[6px] bg-surface px-2.5 py-1 text-[11.5px] font-semibold text-ink shadow-xs transition"
                             >
                                 {% translate "Compliance / Limites" %}
                             </button>
@@ -149,26 +149,26 @@
                                 role="tab"
                                 aria-selected="false"
                                 data-map-tab="vigor"
-                                class="cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium text-[#5B665D] transition hover:text-[#17211A]"
+                                class="cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium text-ink-muted transition hover:text-ink"
                             >
                                 {% translate "Mapa de Vigor (NDVI)" %}
                             </button>
                         </div>
                         {% if plot.source_file %}
-                            <a href="{% url 'geomonitoring:erp_plot_source_file' company_id=company.pk plot_id=plot.pk %}" class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#E0E4DD] bg-white px-2.5 text-[11.5px] font-medium text-[#465349] transition hover:border-[#C9D1C6] hover:bg-[#FAFBF9] hover:text-[#17211A]">
-                                <i class="fa-solid fa-download text-[10px] text-[#78837A]" aria-hidden="true"></i>
+                            <a href="{% url 'geomonitoring:erp_plot_source_file' company_id=company.pk plot_id=plot.pk %}" class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#E0E4DD] bg-surface px-2.5 text-[11.5px] font-medium text-ink-muted transition hover:border-[#C9D1C6] hover:bg-elevated hover:text-ink">
+                                <i class="fa-solid fa-download text-[10px] text-ink-subtle" aria-hidden="true"></i>
                                 {% translate "Baixar arquivo original" %}
                             </a>
                         {% endif %}
                     </div>
                 </div>
 
-                <div class="hidden flex-wrap items-center justify-between gap-2.5 border-b border-[#ECEFEA] bg-[#FAFBF9] px-5 py-2.5" data-vigor-controls>
+                <div class="hidden flex-wrap items-center justify-between gap-2.5 border-b border-line bg-subtle px-5 py-2.5" data-vigor-controls>
                     {% if clean_optical_dates %}
                         <div class="flex flex-wrap items-center gap-3">
-                            <label class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#5C685E]">
+                            <label class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted">
                                 <span>{% translate "Data" %}</span>
-                                <select data-vigor-date class="h-[29px] rounded-[6px] border border-[#D8DED6] bg-white px-2 text-[11.5px] font-medium text-[#17211A] focus:border-[#1E6B3C] focus:outline-none">
+                                <select data-vigor-date class="h-[29px] rounded-[6px] border border-line-strong bg-surface px-2 text-[11.5px] font-medium text-ink focus:border-brand focus:outline-none">
                                     {% for item in clean_optical_dates %}
                                         <option value="{{ item.date }}">
                                             {{ item.date }} · NDVI {{ item.ndvi_mean|floatformat:2 }} ({{ item.valid_pixel_pct|floatformat:0 }}% {% translate "limpo" %})
@@ -176,9 +176,9 @@
                                     {% endfor %}
                                 </select>
                             </label>
-                            <label class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#5C685E]">
+                            <label class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted">
                                 <span>{% translate "Índice" %}</span>
-                                <select data-vigor-index class="h-[29px] rounded-[6px] border border-[#D8DED6] bg-white px-2 text-[11.5px] font-medium text-[#17211A] focus:border-[#1E6B3C] focus:outline-none">
+                                <select data-vigor-index class="h-[29px] rounded-[6px] border border-line-strong bg-surface px-2 text-[11.5px] font-medium text-ink focus:border-brand focus:outline-none">
                                     <option value="ndvi" selected>NDVI ({% translate "Vigor" %})</option>
                                     <option value="ndmi">NDMI ({% translate "Umidade" %})</option>
                                     <option value="ndre">NDRE ({% translate "Clorofila" %})</option>
@@ -189,15 +189,15 @@
                             </label>
                         </div>
                         <div class="flex flex-wrap items-center gap-3">
-                            <label class="inline-flex items-center gap-2 text-[11.5px] font-medium text-[#5C685E]">
+                            <label class="inline-flex items-center gap-2 text-[11.5px] font-medium text-ink-muted">
                                 <span>{% translate "Opacidade" %}</span>
                                 <input type="range" min="20" max="100" value="85" data-vigor-opacity class="h-1.5 w-20 cursor-pointer accent-[#1E6B3C]">
-                                <span data-vigor-opacity-label class="w-8 text-right tabular-nums text-[#17211A]">85%</span>
+                                <span data-vigor-opacity-label class="w-8 text-right tabular-nums text-ink">85%</span>
                             </label>
-                            <span data-vigor-status class="text-[11.5px] font-medium text-[#5B665D]"></span>
+                            <span data-vigor-status class="text-[11.5px] font-medium text-ink-muted"></span>
                         </div>
                     {% else %}
-                        <p class="text-[12px] text-[#5B665D]">
+                        <p class="text-[12px] text-ink-muted">
                             {% translate "Nenhuma leitura óptica limpa disponível ainda para gerar o mapa de vigor." %}
                         </p>
                     {% endif %}
@@ -217,9 +217,9 @@
                 {{ detail.overlaps_geojson|json_script:"erp-plot-overlaps-geojson" }}
 
                 {% if detail.overlaps_geojson.features %}
-                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[#ECEFEA] bg-[#FAFBF9] px-5 py-2.5 text-[11px] text-[#556157]" data-compliance-legend>
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line bg-subtle px-5 py-2.5 text-[11px] text-ink-muted" data-compliance-legend>
                         <span class="inline-flex items-center gap-1.5">
-                            <span class="inline-block h-2.5 w-2.5 rounded-[2px] border border-[#1E6B3C] bg-[#2E8B57]/35" aria-hidden="true"></span>
+                            <span class="inline-block h-2.5 w-2.5 rounded-[2px] border border-brand bg-[#2E8B57]/35" aria-hidden="true"></span>
                             {% translate "Perímetro do talhão" %}
                         </span>
                         <span class="inline-flex items-center gap-1.5">
@@ -237,14 +237,14 @@
                     </div>
                 {% endif %}
 
-                <div class="hidden flex-wrap items-center justify-between gap-3 border-t border-[#ECEFEA] bg-[#FAFBF9] px-5 py-2.5 text-[11px] text-[#556157]" data-vigor-legend>
+                <div class="hidden flex-wrap items-center justify-between gap-3 border-t border-line bg-subtle px-5 py-2.5 text-[11px] text-ink-muted" data-vigor-legend>
                     <div class="flex items-center gap-2">
-                        <span class="font-semibold text-[#17211A]" data-vigor-index-label>NDVI</span>
-                        <span class="tabular-nums text-[#78837A]" data-vigor-min>-0.10</span>
-                        <span class="inline-block h-2 w-32 rounded-full border border-[#D8DED6]" data-vigor-gradient aria-hidden="true"></span>
-                        <span class="tabular-nums text-[#78837A]" data-vigor-max>0.90</span>
+                        <span class="font-semibold text-ink" data-vigor-index-label>NDVI</span>
+                        <span class="tabular-nums text-ink-subtle" data-vigor-min>-0.10</span>
+                        <span class="inline-block h-2 w-32 rounded-full border border-line-strong" data-vigor-gradient aria-hidden="true"></span>
+                        <span class="tabular-nums text-ink-subtle" data-vigor-max>0.90</span>
                     </div>
-                    <span class="truncate text-[#78837A]" data-vigor-scene></span>
+                    <span class="truncate text-ink-subtle" data-vigor-scene></span>
                 </div>
             </section>
 
@@ -253,14 +253,14 @@
                 <div>
                     <div class="flex items-start justify-between gap-3">
                         <div>
-                            <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-[#17211A]">
+                            <h2 class="text-[14px] font-semibold tracking-[-0.01em] text-ink">
                                 {% translate "Compliance socioambiental" %}
                             </h2>
-                            <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Cruzamento PostGIS contra IBAMA, PRODES, CAR, FUNAI e ICMBio." %}</p>
+                            <p class="mt-0.5 text-[11.5px] text-ink-subtle">{% translate "Cruzamento PostGIS contra IBAMA, PRODES, CAR, FUNAI e ICMBio." %}</p>
                         </div>
                         <form method="post" action="{% url 'geomonitoring:erp_plot_run_compliance' company_id=company.pk plot_id=plot.pk %}" data-geo-loading-form class="shrink-0">
                             {% csrf_token %}
-                            <button type="submit" data-loading-text="{% translate 'Verificando...' %}" class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#D4DBD1] bg-white px-2.5 text-[11.5px] font-medium text-[#2A372D] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
+                            <button type="submit" data-loading-text="{% translate 'Verificando...' %}" class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#D4DBD1] bg-surface px-2.5 text-[11.5px] font-medium text-[#2A372D] transition hover:border-brand hover:text-brand-text">
                                 <i class="fa-solid fa-rotate text-[10px]" aria-hidden="true"></i>
                                 <span data-submit-label>{% if detail.latest_compliance_check %}{% translate "Reavaliar" %}{% else %}{% translate "Verificar agora" %}{% endif %}</span>
                             </button>
@@ -269,10 +269,10 @@
 
                     {% if detail.latest_compliance_check %}
                         {% with chk=detail.latest_compliance_check %}
-                            <div class="mt-4 flex items-center justify-between gap-2 border-l-2 py-0.5 pl-3 {% if chk.status == 'clean' %}border-[#1E6B3C]{% elif chk.status == 'warning' %}border-[#D97706]{% else %}border-[#C8372D]{% endif %}">
-                                <span class="inline-flex items-center gap-1.5 text-[12.5px] font-semibold {% if chk.status == 'clean' %}text-[#1E6B3C]{% elif chk.status == 'warning' %}text-[#9A6208]{% else %}text-[#AE3026]{% endif %}">
+                            <div class="mt-4 flex items-center justify-between gap-2 border-l-2 py-0.5 pl-3 {% if chk.status == 'clean' %}border-brand{% elif chk.status == 'warning' %}border-[#D97706]{% else %}border-[#C8372D]{% endif %}">
+                                <span class="inline-flex items-center gap-1.5 text-[12.5px] font-semibold {% if chk.status == 'clean' %}text-brand-text{% elif chk.status == 'warning' %}text-warning{% else %}text-danger{% endif %}">
                                     {% if chk.status == 'clean' %}
-                                        <span class="h-1.5 w-1.5 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+                                        <span class="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true"></span>
                                     {% elif chk.status == 'warning' %}
                                         <span class="h-1.5 w-1.5 rounded-full bg-[#D97706]" aria-hidden="true"></span>
                                     {% else %}
@@ -280,51 +280,51 @@
                                     {% endif %}
                                     {{ chk.get_status_display }}
                                 </span>
-                                <span class="text-[11px] tabular-nums text-[#78837A]">{{ chk.created_at|date:"d/m/Y H:i" }}</span>
+                                <span class="text-[11px] tabular-nums text-ink-subtle">{{ chk.created_at|date:"d/m/Y H:i" }}</span>
                             </div>
 
                             {% if chk.details_json.reasons %}
-                                <ul class="mt-2.5 space-y-1 pl-3.5 text-[12px] leading-relaxed text-[#465349]">
+                                <ul class="mt-2.5 space-y-1 pl-3.5 text-[12px] leading-relaxed text-ink-muted">
                                     {% for reason in chk.details_json.reasons %}
                                         <li class="list-disc marker:text-[#B5BEB7]">{{ reason }}</li>
                                     {% endfor %}
                                 </ul>
                             {% endif %}
 
-                            <dl class="mt-4 divide-y divide-[#F0F2EE] border-t border-[#ECEFEA] text-[12px]">
+                            <dl class="mt-4 divide-y divide-line border-t border-line text-[12px]">
                                 <div class="flex items-center justify-between py-2.5">
-                                    <dt class="text-[#647166]">IBAMA</dt>
-                                    <dd class="tabular-nums {% if chk.ibama_overlap_ha > 0 %}font-semibold text-[#AE3026]{% else %}font-medium text-[#78837A]{% endif %}">{{ chk.ibama_overlap_ha|floatformat:2 }} ha</dd>
+                                    <dt class="text-ink-muted">IBAMA</dt>
+                                    <dd class="tabular-nums {% if chk.ibama_overlap_ha > 0 %}font-semibold text-danger{% else %}font-medium text-ink-subtle{% endif %}">{{ chk.ibama_overlap_ha|floatformat:2 }} ha</dd>
                                 </div>
                                 <div class="flex items-center justify-between py-2.5">
-                                    <dt class="text-[#647166]">PRODES</dt>
-                                    <dd class="tabular-nums {% if chk.prodes_overlap_ha > 0 %}font-semibold text-[#9A6208]{% else %}font-medium text-[#78837A]{% endif %}">{{ chk.prodes_overlap_ha|floatformat:2 }} ha</dd>
+                                    <dt class="text-ink-muted">PRODES</dt>
+                                    <dd class="tabular-nums {% if chk.prodes_overlap_ha > 0 %}font-semibold text-warning{% else %}font-medium text-ink-subtle{% endif %}">{{ chk.prodes_overlap_ha|floatformat:2 }} ha</dd>
                                 </div>
                                 <div class="flex items-center justify-between py-2.5">
-                                    <dt class="text-[#647166]">FUNAI (TI)</dt>
-                                    <dd class="tabular-nums {% if chk.indigenous_overlap_ha > 0 %}font-semibold text-[#AE3026]{% else %}font-medium text-[#78837A]{% endif %}">{{ chk.indigenous_overlap_ha|floatformat:2 }} ha</dd>
+                                    <dt class="text-ink-muted">FUNAI (TI)</dt>
+                                    <dd class="tabular-nums {% if chk.indigenous_overlap_ha > 0 %}font-semibold text-danger{% else %}font-medium text-ink-subtle{% endif %}">{{ chk.indigenous_overlap_ha|floatformat:2 }} ha</dd>
                                 </div>
                                 <div class="flex items-center justify-between py-2.5">
-                                    <dt class="text-[#647166]">ICMBio (UC)</dt>
-                                    <dd class="tabular-nums {% if chk.conservation_overlap_ha > 0 %}font-semibold text-[#AE3026]{% else %}font-medium text-[#78837A]{% endif %}">{{ chk.conservation_overlap_ha|floatformat:2 }} ha</dd>
+                                    <dt class="text-ink-muted">ICMBio (UC)</dt>
+                                    <dd class="tabular-nums {% if chk.conservation_overlap_ha > 0 %}font-semibold text-danger{% else %}font-medium text-ink-subtle{% endif %}">{{ chk.conservation_overlap_ha|floatformat:2 }} ha</dd>
                                 </div>
                                 <div class="flex items-center justify-between py-2.5">
-                                    <dt class="text-[#647166]">SICAR / CAR</dt>
-                                    <dd class="font-medium tabular-nums text-[#17211A]">{{ chk.car_overlap_ha|floatformat:2 }} ha</dd>
+                                    <dt class="text-ink-muted">SICAR / CAR</dt>
+                                    <dd class="font-medium tabular-nums text-ink">{{ chk.car_overlap_ha|floatformat:2 }} ha</dd>
                                 </div>
                             </dl>
 
                             {% if chk.details_json.hits %}
-                                <div class="mt-4 border-t border-[#ECEFEA] pt-3.5">
-                                    <h3 class="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#78837A]">{% translate "Polígonos atingidos" %}</h3>
-                                    <div class="mt-2 max-h-40 divide-y divide-[#F0F2EE] overflow-y-auto pr-1">
+                                <div class="mt-4 border-t border-line pt-3.5">
+                                    <h3 class="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-ink-subtle">{% translate "Polígonos atingidos" %}</h3>
+                                    <div class="mt-2 max-h-40 divide-y divide-line overflow-y-auto pr-1">
                                         {% for hit in chk.details_json.hits %}
                                             <div class="flex items-center justify-between gap-3 py-2 text-[11.5px]">
                                                 <div class="min-w-0">
-                                                    <p class="truncate font-medium text-[#17211A]">{{ hit.name|default:hit.external_id }}</p>
-                                                    <p class="truncate text-[10.5px] text-[#78837A]">{{ hit.layer }} · {{ hit.external_id }}{% if hit.reference_date %} · {{ hit.reference_date }}{% endif %}</p>
+                                                    <p class="truncate font-medium text-ink">{{ hit.name|default:hit.external_id }}</p>
+                                                    <p class="truncate text-[10.5px] text-ink-subtle">{{ hit.layer }} · {{ hit.external_id }}{% if hit.reference_date %} · {{ hit.reference_date }}{% endif %}</p>
                                                 </div>
-                                                <span class="shrink-0 font-semibold tabular-nums text-[#344238]">{{ hit.overlap_ha|floatformat:2 }} ha</span>
+                                                <span class="shrink-0 font-semibold tabular-nums text-ink-muted">{{ hit.overlap_ha|floatformat:2 }} ha</span>
                                             </div>
                                         {% endfor %}
                                     </div>
@@ -332,7 +332,7 @@
                             {% endif %}
                         {% endwith %}
                     {% else %}
-                        <div class="mt-4 border-l-2 border-[#D8DED6] py-1 pl-3 text-[12px] leading-relaxed text-[#647166]">
+                        <div class="mt-4 border-l-2 border-line-strong py-1 pl-3 text-[12px] leading-relaxed text-ink-muted">
                             {% translate "Nenhuma verificação executada ainda. Clique em Verificar agora para cruzar este polígono contra as camadas sincronizadas no PostGIS." %}
                         </div>
                     {% endif %}
@@ -342,17 +342,17 @@
     </div>
 
     {# ── 2b. Annual Land-Use History (MapBiomas / EUDR) ──────────────────── #}
-    <section class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-white">
-        <div class="flex flex-col gap-2 border-b border-[#ECEFEA] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <section class="overflow-hidden rounded-[10px] border border-line bg-surface">
+        <div class="flex flex-col gap-2 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-                <h2 class="text-[14.5px] font-semibold tracking-[-0.01em] text-[#17211A]">
+                <h2 class="text-[14.5px] font-semibold tracking-[-0.01em] text-ink">
                     {% translate "Histórico de uso do solo (MapBiomas)" %}
                 </h2>
-                <p class="mt-0.5 text-[11.5px] text-[#78837A]">{% translate "Composição anual do polígono para checagem EUDR (corte 2020)." %}</p>
+                <p class="mt-0.5 text-[11.5px] text-ink-subtle">{% translate "Composição anual do polígono para checagem EUDR (corte 2020)." %}</p>
             </div>
             {% if detail.land_use_rows %}
-                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#647166]">
-                    <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-[2px] bg-[#1E6B3C]" aria-hidden="true"></span>{% translate "Lavoura" %}</span>
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-muted">
+                    <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-[2px] bg-brand" aria-hidden="true"></span>{% translate "Lavoura" %}</span>
                     <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-[2px] bg-[#C98A2E]" aria-hidden="true"></span>{% translate "Pastagem" %}</span>
                     <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-[2px] bg-[#526055]" aria-hidden="true"></span>{% translate "Veg. nativa" %}</span>
                     <span class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-[2px] bg-[#DCE1D8]" aria-hidden="true"></span>{% translate "Outros" %}</span>
@@ -366,13 +366,13 @@
                     {% for row in detail.land_use_rows %}
                         <div>
                             <div class="mb-1 flex items-baseline justify-between gap-2 text-[11.5px]">
-                                <span class="font-semibold tabular-nums text-[#17211A]">{{ row.year }}</span>
-                                <span class="tabular-nums text-[#647166]">
+                                <span class="font-semibold tabular-nums text-ink">{{ row.year }}</span>
+                                <span class="tabular-nums text-ink-muted">
                                     {{ row.agriculture_pct|floatformat:0 }}% {% translate "lavoura" %}{% if row.pasture_pct > 0 %} · {{ row.pasture_pct|floatformat:0 }}% {% translate "pastagem" %}{% endif %} · {{ row.native_veg_pct|floatformat:0 }}% {% translate "nativa" %}
                                 </span>
                             </div>
-                            <div class="flex h-[6px] w-full overflow-hidden rounded-full bg-[#EFF1EC]" role="img" aria-label="{% translate 'Composição do uso do solo' %} {{ row.year }}">
-                                <div style="width: {{ row.agriculture_pct|unlocalize }}%" class="bg-[#1E6B3C]"></div>
+                            <div class="flex h-[6px] w-full overflow-hidden rounded-full bg-elevated" role="img" aria-label="{% translate 'Composição do uso do solo' %} {{ row.year }}">
+                                <div style="width: {{ row.agriculture_pct|unlocalize }}%" class="bg-brand"></div>
                                 <div style="width: {{ row.pasture_pct|unlocalize }}%" class="bg-[#C98A2E]"></div>
                                 <div style="width: {{ row.native_veg_pct|unlocalize }}%" class="bg-[#526055]"></div>
                                 <div style="width: {{ row.other_pct|unlocalize }}%" class="bg-[#DCE1D8]"></div>
@@ -381,30 +381,30 @@
                     {% endfor %}
                 </div>
             {% else %}
-                <p class="text-[12px] text-[#78837A]">{% translate "Nenhum dado anual MapBiomas sincronizado para este talhão ainda." %}</p>
+                <p class="text-[12px] text-ink-subtle">{% translate "Nenhum dado anual MapBiomas sincronizado para este talhão ainda." %}</p>
             {% endif %}
         </div>
     </section>
 
     {# ── 3. Optical & Radar Telemetry ──────────────────────────────────────── #}
-    <section class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-white">
-        <div class="flex flex-col gap-3.5 border-b border-[#ECEFEA] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+    <section class="overflow-hidden rounded-[10px] border border-line bg-surface">
+        <div class="flex flex-col gap-3.5 border-b border-line px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
-                <h2 class="text-[14.5px] font-semibold tracking-[-0.01em] text-[#17211A]">
+                <h2 class="text-[14.5px] font-semibold tracking-[-0.01em] text-ink">
                     {% translate "Monitoramento óptico e radar (Sentinel-2 + Sentinel-1)" %}
                 </h2>
-                <p class="mt-0.5 text-[12px] text-[#78837A]">{% translate "Acompanhe vigor vegetativo, umidade do dossel, solo exposto e radar através das nuvens." %}</p>
+                <p class="mt-0.5 text-[12px] text-ink-subtle">{% translate "Acompanhe vigor vegetativo, umidade do dossel, solo exposto e radar através das nuvens." %}</p>
                 {% if detail.latest_optical or detail.optical_cloud_since or detail.latest_sar %}
-                    <p class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-[#647166]">
+                    <p class="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] text-ink-muted">
                         <span>
                             {% translate "Óptico:" %}
                             {% if detail.latest_optical %}
-                                <span class="font-medium tabular-nums text-[#17211A]">{{ detail.latest_optical.observed_at|date:"d/m/y" }}</span>
+                                <span class="font-medium tabular-nums text-ink">{{ detail.latest_optical.observed_at|date:"d/m/y" }}</span>
                                 {% if detail.optical_cloud_since %}
-                                    <span class="text-[#9A6208]">({% translate "nublado desde" %} {{ detail.optical_cloud_since|date:"d/m" }})</span>
+                                    <span class="text-warning">({% translate "nublado desde" %} {{ detail.optical_cloud_since|date:"d/m" }})</span>
                                 {% endif %}
                             {% elif detail.optical_cloud_since %}
-                                <span class="text-[#9A6208]">{% translate "nublado desde" %} {{ detail.optical_cloud_since|date:"d/m" }}</span>
+                                <span class="text-warning">{% translate "nublado desde" %} {{ detail.optical_cloud_since|date:"d/m" }}</span>
                             {% else %}
                                 —
                             {% endif %}
@@ -413,7 +413,7 @@
                         <span>
                             {% translate "Radar:" %}
                             {% if detail.latest_sar %}
-                                <span class="font-medium tabular-nums text-[#17211A]">{{ detail.latest_sar.observed_at|date:"d/m/y" }}</span>
+                                <span class="font-medium tabular-nums text-ink">{{ detail.latest_sar.observed_at|date:"d/m/y" }}</span>
                             {% else %}
                                 —
                             {% endif %}
@@ -423,19 +423,19 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <div class="inline-flex shrink-0 items-center rounded-[7px] bg-[#F1F3EF] p-0.5" role="group" aria-label="{% translate 'Período de monitoramento' %}">
-                    <button type="button" aria-pressed="false" data-sat-range="30" class="cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium text-[#647166] transition hover:text-[#17211A]">30d</button>
-                    <button type="button" aria-pressed="false" data-sat-range="90" class="cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium text-[#647166] transition hover:text-[#17211A]">90d</button>
-                    <button type="button" aria-pressed="true" data-sat-range="180" class="cursor-pointer rounded-[6px] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-[#17211A] shadow-sm transition">180d</button>
+                <div class="inline-flex shrink-0 items-center rounded-[7px] bg-elevated p-0.5" role="group" aria-label="{% translate 'Período de monitoramento' %}">
+                    <button type="button" aria-pressed="false" data-sat-range="30" class="cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium text-ink-muted transition hover:text-ink">30d</button>
+                    <button type="button" aria-pressed="false" data-sat-range="90" class="cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-medium text-ink-muted transition hover:text-ink">90d</button>
+                    <button type="button" aria-pressed="true" data-sat-range="180" class="cursor-pointer rounded-[6px] bg-surface px-2.5 py-1 text-[11.5px] font-semibold text-ink shadow-sm transition">180d</button>
                 </div>
-                <div class="inline-flex shrink-0 items-center rounded-[7px] bg-[#F1F3EF] p-0.5" role="tablist" aria-label="{% translate 'Séries de satélite' %}">
-                    <button type="button" role="tab" aria-selected="true" data-sat-tab="vigor" class="cursor-pointer rounded-[6px] bg-white px-3 py-1 text-[11.5px] font-semibold text-[#17211A] shadow-sm transition">
+                <div class="inline-flex shrink-0 items-center rounded-[7px] bg-elevated p-0.5" role="tablist" aria-label="{% translate 'Séries de satélite' %}">
+                    <button type="button" role="tab" aria-selected="true" data-sat-tab="vigor" class="cursor-pointer rounded-[6px] bg-surface px-3 py-1 text-[11.5px] font-semibold text-ink shadow-sm transition">
                         {% translate "Vigor (NDVI · NDRE · EVI)" %}
                     </button>
-                    <button type="button" role="tab" aria-selected="false" data-sat-tab="moisture" class="cursor-pointer rounded-[6px] px-3 py-1 text-[11.5px] font-medium text-[#647166] transition hover:text-[#17211A]">
+                    <button type="button" role="tab" aria-selected="false" data-sat-tab="moisture" class="cursor-pointer rounded-[6px] px-3 py-1 text-[11.5px] font-medium text-ink-muted transition hover:text-ink">
                         {% translate "Umidade & Solo" %}
                     </button>
-                    <button type="button" role="tab" aria-selected="false" data-sat-tab="sar" class="cursor-pointer rounded-[6px] px-3 py-1 text-[11.5px] font-medium text-[#647166] transition hover:text-[#17211A]">
+                    <button type="button" role="tab" aria-selected="false" data-sat-tab="sar" class="cursor-pointer rounded-[6px] px-3 py-1 text-[11.5px] font-medium text-ink-muted transition hover:text-ink">
                         {% translate "Radar SAR" %}
                     </button>
                 </div>
@@ -443,11 +443,11 @@
         </div>
 
         <div class="px-5 py-5">
-            <p id="plot-chart-note" class="mb-4 hidden border-l-2 border-[#CBD2C7] pl-3 text-[11.5px] text-[#5C685E]"></p>
+            <p id="plot-chart-note" class="mb-4 hidden border-l-2 border-[#CBD2C7] pl-3 text-[11.5px] text-ink-muted"></p>
 
             {% if detail.heterogeneity_alert and detail.latest_optical %}
-                <div class="mb-4 flex items-start gap-2.5 border-l-2 border-[#D97706] bg-[#FCFBF7] px-3.5 py-2.5 text-[12px] text-[#6B4E12]">
-                    <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-[11px] text-[#B45309]" aria-hidden="true"></i>
+                <div class="mb-4 flex items-start gap-2.5 border-l-2 border-[#D97706] bg-subtle px-3.5 py-2.5 text-[12px] text-warning">
+                    <i class="fa-solid fa-triangle-exclamation mt-0.5 shrink-0 text-[11px] text-warning" aria-hidden="true"></i>
                     <span>
                         <strong class="font-semibold">{% translate "Heterogeneidade espacial elevada:" %}</strong>
                         {% translate "desvio padrão do NDVI em" %} <span class="font-semibold tabular-nums">{{ detail.latest_optical.ndvi_std_dev|floatformat:2 }}</span> — {% translate "possível falha de plantio, mancha de solo ou reboleira." %}
@@ -457,73 +457,73 @@
 
             <div class="h-[300px] w-full">
                 <canvas id="plot-satellite-chart" aria-label="{% translate 'Gráfico de monitoramento por satélite' %}"></canvas>
-                <div id="plot-chart-empty" class="hidden flex h-full items-center justify-center rounded-[8px] border border-dashed border-[#DCE1D9] bg-[#FAFBF9] p-6 text-center text-[12.5px] text-[#647166]">
+                <div id="plot-chart-empty" class="hidden flex h-full items-center justify-center rounded-[8px] border border-dashed border-line bg-subtle p-6 text-center text-[12.5px] text-ink-muted">
                     {% translate "Nenhuma observação disponível para esta camada ainda. Execute a coleta semanal ou aguarde a sincronização automática." %}
                 </div>
             </div>
         </div>
 
         {% if detail.latest_optical or detail.latest_sar %}
-            <div class="border-t border-[#ECEFEA] bg-[#FAFBF9]">
-                <div class="border-b border-[#ECEFEA] px-5 py-2">
-                    <p class="text-[10.5px] font-medium tracking-[0.02em] text-[#78837A]">
+            <div class="border-t border-line bg-subtle">
+                <div class="border-b border-line px-5 py-2">
+                    <p class="text-[10.5px] font-medium tracking-[0.02em] text-ink-subtle">
                         {% translate "Média espacial do talhão na última passagem válida" %}
                     </p>
                 </div>
-                <dl class="grid grid-cols-2 gap-px bg-[#ECEFEA] sm:grid-cols-3 lg:grid-cols-6">
-                    <div class="bg-white px-4 py-3 transition hover:bg-[#FCFDFB]">
-                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-[#737E75]">
+                <dl class="grid grid-cols-2 gap-px bg-elevated sm:grid-cols-3 lg:grid-cols-6">
+                    <div class="bg-surface px-4 py-3 transition hover:bg-elevated">
+                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-ink-subtle">
                             <span>NDRE</span>
-                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="ndre" aria-label="{% translate 'O que é NDRE' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[#A0AAA2] transition hover:bg-[#F1F3EF] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="ndre" aria-label="{% translate 'O que é NDRE' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-ink-subtle transition hover:bg-elevated hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35">
                                 <i class="fa-regular fa-circle-question text-[11px]" aria-hidden="true"></i>
                             </button>
                         </dt>
-                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">{% if detail.latest_optical and detail.latest_optical.ndre_mean is not None %}{{ detail.latest_optical.ndre_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
+                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-ink">{% if detail.latest_optical and detail.latest_optical.ndre_mean is not None %}{{ detail.latest_optical.ndre_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
                     </div>
-                    <div class="bg-white px-4 py-3 transition hover:bg-[#FCFDFB]">
-                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-[#737E75]">
+                    <div class="bg-surface px-4 py-3 transition hover:bg-elevated">
+                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-ink-subtle">
                             <span>EVI</span>
-                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="evi" aria-label="{% translate 'O que é EVI' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[#A0AAA2] transition hover:bg-[#F1F3EF] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="evi" aria-label="{% translate 'O que é EVI' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-ink-subtle transition hover:bg-elevated hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35">
                                 <i class="fa-regular fa-circle-question text-[11px]" aria-hidden="true"></i>
                             </button>
                         </dt>
-                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">{% if detail.latest_optical and detail.latest_optical.evi_mean is not None %}{{ detail.latest_optical.evi_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
+                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-ink">{% if detail.latest_optical and detail.latest_optical.evi_mean is not None %}{{ detail.latest_optical.evi_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
                     </div>
-                    <div class="bg-white px-4 py-3 transition hover:bg-[#FCFDFB]">
-                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-[#737E75]">
+                    <div class="bg-surface px-4 py-3 transition hover:bg-elevated">
+                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-ink-subtle">
                             <span>NDMI</span>
-                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="ndmi" aria-label="{% translate 'O que é NDMI' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[#A0AAA2] transition hover:bg-[#F1F3EF] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="ndmi" aria-label="{% translate 'O que é NDMI' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-ink-subtle transition hover:bg-elevated hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35">
                                 <i class="fa-regular fa-circle-question text-[11px]" aria-hidden="true"></i>
                             </button>
                         </dt>
-                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">{% if detail.latest_optical and detail.latest_optical.ndmi_mean is not None %}{{ detail.latest_optical.ndmi_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
+                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-ink">{% if detail.latest_optical and detail.latest_optical.ndmi_mean is not None %}{{ detail.latest_optical.ndmi_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
                     </div>
-                    <div class="bg-white px-4 py-3 transition hover:bg-[#FCFDFB]">
-                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-[#737E75]">
+                    <div class="bg-surface px-4 py-3 transition hover:bg-elevated">
+                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-ink-subtle">
                             <span>BSI</span>
-                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="bsi" aria-label="{% translate 'O que é BSI' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[#A0AAA2] transition hover:bg-[#F1F3EF] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="bsi" aria-label="{% translate 'O que é BSI' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-ink-subtle transition hover:bg-elevated hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35">
                                 <i class="fa-regular fa-circle-question text-[11px]" aria-hidden="true"></i>
                             </button>
                         </dt>
-                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">{% if detail.latest_optical and detail.latest_optical.bsi_mean is not None %}{{ detail.latest_optical.bsi_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
+                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-ink">{% if detail.latest_optical and detail.latest_optical.bsi_mean is not None %}{{ detail.latest_optical.bsi_mean|floatformat:2 }}{% else %}—{% endif %}</dd>
                     </div>
-                    <div class="bg-white px-4 py-3 transition hover:bg-[#FCFDFB]">
-                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-[#737E75]">
+                    <div class="bg-surface px-4 py-3 transition hover:bg-elevated">
+                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-ink-subtle">
                             <span>SAR VH</span>
-                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="sar_vh" aria-label="{% translate 'O que é SAR VH' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[#A0AAA2] transition hover:bg-[#F1F3EF] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="sar_vh" aria-label="{% translate 'O que é SAR VH' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-ink-subtle transition hover:bg-elevated hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35">
                                 <i class="fa-regular fa-circle-question text-[11px]" aria-hidden="true"></i>
                             </button>
                         </dt>
-                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">{% if detail.latest_sar and detail.latest_sar.vh_db is not None %}{{ detail.latest_sar.vh_db|floatformat:1 }} <span class="text-[12px] font-normal text-[#78837A]">dB</span>{% else %}—{% endif %}</dd>
+                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-ink">{% if detail.latest_sar and detail.latest_sar.vh_db is not None %}{{ detail.latest_sar.vh_db|floatformat:1 }} <span class="text-[12px] font-normal text-ink-subtle">dB</span>{% else %}—{% endif %}</dd>
                     </div>
-                    <div class="bg-white px-4 py-3 transition hover:bg-[#FCFDFB]">
-                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-[#737E75]">
+                    <div class="bg-surface px-4 py-3 transition hover:bg-elevated">
+                        <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-ink-subtle">
                             <span>SAR VV</span>
-                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="sar_vv" aria-label="{% translate 'O que é SAR VV' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-[#A0AAA2] transition hover:bg-[#F1F3EF] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35">
+                            <button type="button" data-geo-open-modal="index-help-modal" data-index-help="sar_vv" aria-label="{% translate 'O que é SAR VV' %}" class="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-full text-ink-subtle transition hover:bg-elevated hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35">
                                 <i class="fa-regular fa-circle-question text-[11px]" aria-hidden="true"></i>
                             </button>
                         </dt>
-                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-[#17211A]">{% if detail.latest_sar and detail.latest_sar.vv_db is not None %}{{ detail.latest_sar.vv_db|floatformat:1 }} <span class="text-[12px] font-normal text-[#78837A]">dB</span>{% else %}—{% endif %}</dd>
+                        <dd class="mt-1.5 text-[18px] font-semibold tracking-[-0.02em] tabular-nums text-ink">{% if detail.latest_sar and detail.latest_sar.vv_db is not None %}{{ detail.latest_sar.vv_db|floatformat:1 }} <span class="text-[12px] font-normal text-ink-subtle">dB</span>{% else %}—{% endif %}</dd>
                     </div>
                 </dl>
             </div>
@@ -534,19 +534,19 @@
     </section>
 
     {# ── 4. Multi-Season Comparison ────────────────────────────────────────── #}
-    <section class="overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-white">
-        <div class="flex flex-col gap-3.5 border-b border-[#ECEFEA] px-5 py-4 xl:flex-row xl:items-center xl:justify-between">
+    <section class="overflow-hidden rounded-[10px] border border-line bg-surface">
+        <div class="flex flex-col gap-3.5 border-b border-line px-5 py-4 xl:flex-row xl:items-center xl:justify-between">
             <div>
-                <h2 class="text-[14.5px] font-semibold tracking-[-0.01em] text-[#17211A]">
+                <h2 class="text-[14.5px] font-semibold tracking-[-0.01em] text-ink">
                     {% translate "Comparação de safras anteriores" %}
                 </h2>
-                <p class="mt-0.5 text-[12px] text-[#78837A]">{% translate "Consulta sob demanda alinhada por dias desde o início da janela configurável da safra." %}</p>
+                <p class="mt-0.5 text-[12px] text-ink-subtle">{% translate "Consulta sob demanda alinhada por dias desde o início da janela configurável da safra." %}</p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-                <div class="inline-flex items-center overflow-hidden rounded-[7px] border border-[#DCE1D9] bg-white">
-                    <label for="compare-seasons-count" class="border-r border-[#ECEFEA] bg-[#FAFBF9] px-2.5 py-1.5 text-[11px] font-medium text-[#647166]">{% translate "Ciclos" %}</label>
-                    <select id="compare-seasons-count" class="h-[32px] bg-white px-2 text-[12px] font-medium text-[#17211A] focus:outline-none">
+                <div class="inline-flex items-center overflow-hidden rounded-[7px] border border-line bg-surface">
+                    <label for="compare-seasons-count" class="border-r border-line bg-subtle px-2.5 py-1.5 text-[11px] font-medium text-ink-muted">{% translate "Ciclos" %}</label>
+                    <select id="compare-seasons-count" class="h-[32px] bg-surface px-2 text-[12px] font-medium text-ink focus:outline-none">
                         <option value="3" {% if detail.saved_season_cycles == 3 %}selected{% endif %}>{% translate "3 safras" %}</option>
                         <option value="5" {% if not detail.saved_season_cycles or detail.saved_season_cycles == 5 %}selected{% endif %}>{% translate "5 safras" %}</option>
                         <option value="8" {% if detail.saved_season_cycles == 8 %}selected{% endif %}>{% translate "8 safras" %}</option>
@@ -556,9 +556,9 @@
                     </select>
                 </div>
 
-                <div class="inline-flex items-center overflow-hidden rounded-[7px] border border-[#DCE1D9] bg-white">
-                    <label for="compare-season-start" class="border-r border-[#ECEFEA] bg-[#FAFBF9] px-2.5 py-1.5 text-[11px] font-medium text-[#647166]">{% translate "Início" %}</label>
-                    <select id="compare-season-start" aria-label="{% translate 'Mês de início da janela' %}" class="h-[32px] bg-white px-2 text-[12px] font-medium text-[#17211A] focus:outline-none">
+                <div class="inline-flex items-center overflow-hidden rounded-[7px] border border-line bg-surface">
+                    <label for="compare-season-start" class="border-r border-line bg-subtle px-2.5 py-1.5 text-[11px] font-medium text-ink-muted">{% translate "Início" %}</label>
+                    <select id="compare-season-start" aria-label="{% translate 'Mês de início da janela' %}" class="h-[32px] bg-surface px-2 text-[12px] font-medium text-ink focus:outline-none">
                         <option value="01-01">{% translate "Jan" %}</option>
                         <option value="02-01">{% translate "Fev" %}</option>
                         <option value="03-01">{% translate "Mar" %}</option>
@@ -572,8 +572,8 @@
                         <option value="11-01">{% translate "Nov" %}</option>
                         <option value="12-01">{% translate "Dez" %}</option>
                     </select>
-                    <label for="compare-season-end" class="border-x border-[#ECEFEA] bg-[#FAFBF9] px-2.5 py-1.5 text-[11px] font-medium text-[#647166]">{% translate "Fim" %}</label>
-                    <select id="compare-season-end" aria-label="{% translate 'Mês de fim da janela' %}" class="h-[32px] bg-white px-2 text-[12px] font-medium text-[#17211A] focus:outline-none">
+                    <label for="compare-season-end" class="border-x border-line bg-subtle px-2.5 py-1.5 text-[11px] font-medium text-ink-muted">{% translate "Fim" %}</label>
+                    <select id="compare-season-end" aria-label="{% translate 'Mês de fim da janela' %}" class="h-[32px] bg-surface px-2 text-[12px] font-medium text-ink focus:outline-none">
                         <option value="01-31">{% translate "Jan" %}</option>
                         <option value="02-28">{% translate "Fev" %}</option>
                         <option value="03-31">{% translate "Mar" %}</option>
@@ -609,7 +609,7 @@
                             disabled
                         {% endif %}
                     {% endif %}
-                    class="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-[7px] bg-[#1E6B3C] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[#185A32] disabled:cursor-not-allowed disabled:opacity-60"
+                    class="inline-flex h-[34px] shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-[7px] bg-brand px-3.5 text-[12px] font-semibold text-white transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-60"
                 >
                     {% if detail.active_season_job and detail.active_season_job.status in 'PENDING RECEIVED STARTED RETRY' %}
                         <i id="compare-seasons-icon" class="fa-solid fa-spinner fa-spin text-[10.5px]" aria-hidden="true"></i>
@@ -624,12 +624,12 @@
 
         <div class="px-5 py-4">
             {% if detail.active_season_job and detail.active_season_job.status in 'PENDING RECEIVED STARTED RETRY' %}
-                <div id="season-comparison-banner" class="mb-3 flex items-center gap-2.5 border-l-2 border-[#D97706] bg-[#FCFBF7] px-3.5 py-2.5 text-[12px] text-[#6B4E12]">
-                    <i class="fa-solid fa-circle-notch fa-spin shrink-0 text-[11px] text-[#B45309]" aria-hidden="true"></i>
+                <div id="season-comparison-banner" class="mb-3 flex items-center gap-2.5 border-l-2 border-[#D97706] bg-subtle px-3.5 py-2.5 text-[12px] text-warning">
+                    <i class="fa-solid fa-circle-notch fa-spin shrink-0 text-[11px] text-warning" aria-hidden="true"></i>
                     <span>{% translate "Processando séries históricas em segundo plano (Earth Engine). Você pode recarregar ou navegar sem perder o andamento." %}</span>
                 </div>
             {% elif detail.active_season_job and detail.active_season_job.status == 'FAILURE' %}
-                <div id="season-comparison-banner" class="mb-3 flex items-center gap-2.5 border-l-2 border-[#C8372D] bg-[#FFF8F7] px-3.5 py-2.5 text-[12px] text-[#AE3026]">
+                <div id="season-comparison-banner" class="mb-3 flex items-center gap-2.5 border-l-2 border-[#C8372D] bg-danger-bg px-3.5 py-2.5 text-[12px] text-danger">
                     <i class="fa-solid fa-circle-exclamation shrink-0 text-[11px] text-[#C8372D]" aria-hidden="true"></i>
                     <span>{{ detail.active_season_job.error|default:_("Falha ao comparar safras anteriores.") }}</span>
                 </div>
@@ -637,7 +637,7 @@
                 <div id="season-comparison-banner" class="mb-3 hidden"></div>
             {% endif %}
 
-            <p id="season-comparison-status" class="text-[12px] text-[#78837A]">
+            <p id="season-comparison-status" class="text-[12px] text-ink-subtle">
                 {% translate "Clique em \"Comparar safras anteriores\" para cruzar a safra atual com os ciclos anteriores deste talhão." %}
             </p>
 
@@ -645,7 +645,7 @@
                 <div class="h-[260px] w-full">
                     <canvas id="season-comparison-chart" aria-label="{% translate 'Comparação multi-safra de NDVI' %}"></canvas>
                 </div>
-                <div class="overflow-x-auto border-t border-[#ECEFEA] pt-3">
+                <div class="overflow-x-auto border-t border-line pt-3">
                     <table class="w-full table-fixed text-[12px]">
                         <colgroup>
                             <col class="w-[34%]">
@@ -654,7 +654,7 @@
                             <col class="w-[22%]">
                         </colgroup>
                         <thead>
-                            <tr class="border-b border-[#ECEFEA] text-[10.5px] font-semibold uppercase tracking-[0.05em] text-[#78837A]">
+                            <tr class="border-b border-line text-[10.5px] font-semibold uppercase tracking-[0.05em] text-ink-subtle">
                                 <th class="py-2 pr-4 text-left">{% translate "Safra" %}</th>
                                 <th class="py-2 px-4 text-right">{% translate "Pico NDVI" %}</th>
                                 <th class="py-2 px-4 text-right">{% translate "NDVI médio" %}</th>
@@ -673,19 +673,19 @@
     </section>
 
     {# ── 5. Restrained Record Metadata & Danger Footer ─────────────────────── #}
-    <footer aria-label="{% translate 'Detalhes e ações' %}" class="flex flex-wrap items-center justify-between gap-4 border-t border-[#E4E7E1] pt-4 pb-2 text-[12px] text-[#6E7A71]">
+    <footer aria-label="{% translate 'Detalhes e ações' %}" class="flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4 pb-2 text-[12px] text-[#6E7A71]">
         <dl class="flex flex-wrap items-center gap-x-5 gap-y-1.5">
             <div class="inline-flex items-center gap-1.5">
-                <dt class="text-[#869188]">{% translate "Cadastrado por" %}</dt>
-                <dd class="font-medium text-[#344238]">{{ plot.created_by.get_full_name|default:plot.created_by.username }}</dd>
+                <dt class="text-ink-subtle">{% translate "Cadastrado por" %}</dt>
+                <dd class="font-medium text-ink-muted">{{ plot.created_by.get_full_name|default:plot.created_by.username }}</dd>
             </div>
             <div class="inline-flex items-center gap-1.5">
-                <dt class="text-[#869188]">{% translate "Criado em" %}</dt>
-                <dd class="font-medium tabular-nums text-[#344238]">{{ plot.created_at|date:"d/m/Y H:i" }}</dd>
+                <dt class="text-ink-subtle">{% translate "Criado em" %}</dt>
+                <dd class="font-medium tabular-nums text-ink-muted">{{ plot.created_at|date:"d/m/Y H:i" }}</dd>
             </div>
             <div class="inline-flex items-center gap-1.5">
-                <dt class="text-[#869188]">{% translate "Atualizado em" %}</dt>
-                <dd class="font-medium tabular-nums text-[#344238]">{{ plot.updated_at|date:"d/m/Y H:i" }}</dd>
+                <dt class="text-ink-subtle">{% translate "Atualizado em" %}</dt>
+                <dd class="font-medium tabular-nums text-ink-muted">{{ plot.updated_at|date:"d/m/Y H:i" }}</dd>
             </div>
         </dl>
 
@@ -693,7 +693,7 @@
             <button
                 type="button"
                 data-geo-open-modal="plot-delete-modal"
-                class="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] px-2.5 py-1.5 text-[12px] font-medium text-[#9A3A30] transition hover:bg-[#FDF2F1] hover:text-[#AE3026] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#AE3026]/30"
+                class="inline-flex cursor-pointer items-center gap-1.5 rounded-[7px] px-2.5 py-1.5 text-[12px] font-medium text-danger transition hover:bg-danger-bg hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#AE3026]/30"
             >
                 <i class="fa-solid fa-trash-can text-[11px]" aria-hidden="true"></i>
                 {% translate "Excluir talhão" %}
@@ -713,13 +713,13 @@
     aria-modal="true"
     aria-labelledby="plot-delete-modal-title"
 >
-    <div class="w-full max-w-md rounded-[10px] border border-[#E4E7E1] bg-white p-6 shadow-xl">
+    <div class="w-full max-w-md rounded-[10px] border border-line bg-surface p-6 shadow-xl">
         <div class="flex items-start justify-between gap-3">
             <div>
-                <h3 id="plot-delete-modal-title" class="text-[15px] font-semibold text-[#17211A]">
+                <h3 id="plot-delete-modal-title" class="text-[15px] font-semibold text-ink">
                     {% translate "Confirmar exclusão do talhão" %}
                 </h3>
-                <p class="mt-0.5 text-[12px] text-[#657268]">
+                <p class="mt-0.5 text-[12px] text-ink-muted">
                     {% translate "Esta ação é permanente e não pode ser desfeita." %}
                 </p>
             </div>
@@ -727,28 +727,28 @@
                 type="button"
                 data-geo-close-modal
                 aria-label="{% translate 'Fechar janela de confirmação' %}"
-                class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-[#647166] transition hover:bg-[#F3F5F1] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-[7px] text-ink-muted transition hover:bg-elevated hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
             >
                 <i class="fa-solid fa-xmark" aria-hidden="true"></i>
             </button>
         </div>
 
-        <dl class="mt-4 divide-y divide-[#ECEFEA] rounded-[8px] border border-[#E4E7E1] bg-[#FAFBF9] px-4 text-[12.5px]">
+        <dl class="mt-4 divide-y divide-line rounded-[8px] border border-line bg-subtle px-4 text-[12.5px]">
             <div class="flex items-center justify-between gap-3 py-2.5">
-                <dt class="text-[#657268]">{% translate "Talhão" %}</dt>
-                <dd class="truncate font-semibold text-[#17211A]">{{ plot.name }}</dd>
+                <dt class="text-ink-muted">{% translate "Talhão" %}</dt>
+                <dd class="truncate font-semibold text-ink">{{ plot.name }}</dd>
             </div>
             <div class="flex items-center justify-between gap-3 py-2.5">
-                <dt class="text-[#657268]">{% translate "Fazenda" %}</dt>
-                <dd class="truncate font-medium text-[#17211A]">{{ plot.farm_property.name }}</dd>
+                <dt class="text-ink-muted">{% translate "Fazenda" %}</dt>
+                <dd class="truncate font-medium text-ink">{{ plot.farm_property.name }}</dd>
             </div>
             <div class="flex items-center justify-between gap-3 py-2.5">
-                <dt class="text-[#657268]">{% translate "Área geodésica" %}</dt>
-                <dd class="font-semibold tabular-nums text-[#17211A]">{{ plot.area_ha|floatformat:2 }} ha</dd>
+                <dt class="text-ink-muted">{% translate "Área geodésica" %}</dt>
+                <dd class="font-semibold tabular-nums text-ink">{{ plot.area_ha|floatformat:2 }} ha</dd>
             </div>
         </dl>
 
-        <p class="mt-3 text-[12px] leading-relaxed text-[#657268]">
+        <p class="mt-3 text-[12px] leading-relaxed text-ink-muted">
             {% translate "As verificações de compliance e o histórico NDVI vinculados a este talhão também serão removidos." %}
         </p>
 
@@ -762,7 +762,7 @@
             <button
                 type="button"
                 data-geo-close-modal
-                class="inline-flex h-[38px] cursor-pointer items-center justify-center rounded-[7px] border border-[#D4DDD4] bg-white px-4 text-[12.5px] font-medium text-[#344238] transition hover:bg-[#F7F8F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]/35"
+                class="inline-flex h-[38px] cursor-pointer items-center justify-center rounded-[7px] border border-line-strong bg-surface px-4 text-[12.5px] font-medium text-ink-muted transition hover:bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/35"
             >
                 {% translate "Cancelar" %}
             </button>
@@ -789,29 +789,29 @@
     data-optical-tiles-url="{% url 'geomonitoring:erp_plot_optical_tiles' company_id=company.pk plot_id=plot.pk %}"
     data-plots-id="erp-plot-detail-geojson"
 >
-    <div class="w-full max-w-3xl overflow-hidden rounded-[10px] border border-[#E4E7E1] bg-white shadow-xl">
-        <div class="flex items-start justify-between gap-3 border-b border-[#ECEFEA] px-5 py-3.5">
+    <div class="w-full max-w-3xl overflow-hidden rounded-[10px] border border-line bg-surface shadow-xl">
+        <div class="flex items-start justify-between gap-3 border-b border-line px-5 py-3.5">
             <div>
-                <h2 id="vigor-modal-title" class="text-[14.5px] font-semibold text-[#17211A]">
+                <h2 id="vigor-modal-title" class="text-[14.5px] font-semibold text-ink">
                     {% translate "Mapa de Vigor" %} — {{ plot.name }}
                 </h2>
-                <p class="mt-0.5 text-[12px] text-[#647166]" data-vigor-modal-subtitle></p>
+                <p class="mt-0.5 text-[12px] text-ink-muted" data-vigor-modal-subtitle></p>
             </div>
             <button
                 type="button"
                 data-vigor-modal-close
                 aria-label="{% translate 'Fechar modal' %}"
-                class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] text-[#647166] transition hover:bg-[#F3F5F1] hover:text-[#17211A]"
+                class="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[7px] text-ink-muted transition hover:bg-elevated hover:text-ink"
             >
                 <i class="fa-solid fa-xmark text-[13px]" aria-hidden="true"></i>
             </button>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#ECEFEA] bg-[#FAFBF9] px-5 py-2.5">
+        <div class="flex flex-wrap items-center justify-between gap-2.5 border-b border-line bg-subtle px-5 py-2.5">
             <div class="flex flex-wrap items-center gap-2">
-                <label class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#5C685E]">
+                <label class="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted">
                     <span>{% translate "Índice" %}</span>
-                    <select data-vigor-modal-index class="h-[29px] rounded-[6px] border border-[#D8DED6] bg-white px-2 text-[11.5px] font-medium text-[#17211A] focus:border-[#1E6B3C] focus:outline-none">
+                    <select data-vigor-modal-index class="h-[29px] rounded-[6px] border border-line-strong bg-surface px-2 text-[11.5px] font-medium text-ink focus:border-brand focus:outline-none">
                         <option value="ndvi">NDVI ({% translate "Vigor" %})</option>
                         <option value="ndmi">NDMI ({% translate "Umidade" %})</option>
                         <option value="ndre">NDRE ({% translate "Clorofila" %})</option>
@@ -822,25 +822,25 @@
                 </label>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                <label class="inline-flex items-center gap-2 text-[11.5px] font-medium text-[#5C685E]">
+                <label class="inline-flex items-center gap-2 text-[11.5px] font-medium text-ink-muted">
                     <span>{% translate "Opacidade" %}</span>
                     <input type="range" min="20" max="100" value="85" data-vigor-modal-opacity class="h-1.5 w-20 cursor-pointer accent-[#1E6B3C]">
-                    <span data-vigor-modal-opacity-label class="w-8 text-right tabular-nums text-[#17211A]">85%</span>
+                    <span data-vigor-modal-opacity-label class="w-8 text-right tabular-nums text-ink">85%</span>
                 </label>
-                <span data-vigor-modal-status class="text-[11.5px] font-medium text-[#5B665D]"></span>
+                <span data-vigor-modal-status class="text-[11.5px] font-medium text-ink-muted"></span>
             </div>
         </div>
 
-        <div class="h-[400px] w-full bg-[#F5F7F4]" data-vigor-modal-map></div>
+        <div class="h-[400px] w-full bg-elevated" data-vigor-modal-map></div>
 
-        <div class="hidden flex-wrap items-center justify-between gap-3 border-t border-[#ECEFEA] bg-[#FAFBF9] px-5 py-2.5 text-[11px] text-[#556157]" data-vigor-modal-legend>
+        <div class="hidden flex-wrap items-center justify-between gap-3 border-t border-line bg-subtle px-5 py-2.5 text-[11px] text-ink-muted" data-vigor-modal-legend>
             <div class="flex items-center gap-2">
-                <span class="font-semibold text-[#17211A]" data-vigor-modal-index-label>NDVI</span>
-                <span class="tabular-nums text-[#78837A]" data-vigor-modal-min>-0.10</span>
-                <span class="inline-block h-2 w-32 rounded-full border border-[#D8DED6]" data-vigor-modal-gradient aria-hidden="true"></span>
-                <span class="tabular-nums text-[#78837A]" data-vigor-modal-max>0.90</span>
+                <span class="font-semibold text-ink" data-vigor-modal-index-label>NDVI</span>
+                <span class="tabular-nums text-ink-subtle" data-vigor-modal-min>-0.10</span>
+                <span class="inline-block h-2 w-32 rounded-full border border-line-strong" data-vigor-modal-gradient aria-hidden="true"></span>
+                <span class="tabular-nums text-ink-subtle" data-vigor-modal-max>0.90</span>
             </div>
-            <span class="text-[#78837A]" data-vigor-modal-scene></span>
+            <span class="text-ink-subtle" data-vigor-modal-scene></span>
         </div>
     </div>
 </div>

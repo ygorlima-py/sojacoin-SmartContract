@@ -3,10 +3,10 @@
 
 {% block title %}{% translate "Adicionar talhão" %} | {{ farm.name }}{% endblock %}
 {% block page_title %}{% translate "Adicionar talhão" %}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Fazenda:" %} {{ farm.name }}</p>{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-ink-subtle">{% translate "Fazenda:" %} {{ farm.name }}</p>{% endblock %}
 
 {% block header_actions %}
-    <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] border border-[#D8DED6] bg-white px-4 text-[12px] font-semibold text-[#344238] transition hover:bg-[#F7F9F6]">
+    <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-[8px] border border-line-strong bg-surface px-4 text-[12px] font-semibold text-ink-muted transition hover:bg-elevated">
         <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
         {% translate "Voltar à fazenda" %}
     </a>
@@ -18,13 +18,13 @@
 
 {% block content %}
 <div class="mx-auto max-w-[1280px] space-y-4">
-    <div class="inline-flex rounded-[9px] border border-[#E2E5DE] bg-white p-1" role="tablist" aria-label="{% translate 'Modo de cadastro do talhão' %}">
+    <div class="inline-flex rounded-[9px] border border-line bg-surface p-1" role="tablist" aria-label="{% translate 'Modo de cadastro do talhão' %}">
         <button
             type="button"
             role="tab"
             data-plot-tab="upload"
             aria-selected="{% if active_mode == 'upload' %}true{% else %}false{% endif %}"
-            class="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[7px] px-4 text-[12.5px] font-semibold transition {% if active_mode == 'upload' %}bg-[#1E6B3C] text-white{% else %}bg-white text-[#4E5B51]{% endif %}"
+            class="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[7px] px-4 text-[12.5px] font-semibold transition {% if active_mode == 'upload' %}bg-brand text-white{% else %}bg-surface text-ink-muted{% endif %}"
         >
             <i class="fa-solid fa-file-arrow-up text-[12px]" aria-hidden="true"></i>
             {% translate "Importar arquivo geoespacial" %}
@@ -34,7 +34,7 @@
             role="tab"
             data-plot-tab="draw"
             aria-selected="{% if active_mode == 'draw' %}true{% else %}false{% endif %}"
-            class="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[7px] px-4 text-[12.5px] font-semibold transition {% if active_mode == 'draw' %}bg-[#1E6B3C] text-white{% else %}bg-white text-[#4E5B51]{% endif %}"
+            class="inline-flex min-h-[38px] cursor-pointer items-center gap-2 rounded-[7px] px-4 text-[12.5px] font-semibold transition {% if active_mode == 'draw' %}bg-brand text-white{% else %}bg-surface text-ink-muted{% endif %}"
         >
             <i class="fa-solid fa-pen-ruler text-[12px]" aria-hidden="true"></i>
             {% translate "Desenhar no mapa satélite" %}
@@ -47,27 +47,27 @@
             <input type="hidden" name="mode" value="upload">
             {% include "geomonitoring/partials/_form_error_summary.html" with form=upload_form %}
 
-            <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white p-5">
+            <section class="overflow-hidden rounded-[10px] border border-line bg-surface p-5">
                 <div class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
                     <div class="space-y-4">
                         <div>
-                            <label for="{{ upload_form.geo_file.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-[#4E5B51]">
-                                {{ upload_form.geo_file.label }}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span>
+                            <label for="{{ upload_form.geo_file.id_for_label }}" class="mb-1.5 block text-[12px] font-semibold text-ink-muted">
+                                {{ upload_form.geo_file.label }}<span class="ml-0.5 text-danger" aria-hidden="true">*</span>
                             </label>
                             <label data-geo-dropzone for="{{ upload_form.geo_file.id_for_label }}" class="geo-dropzone flex cursor-pointer flex-col items-center justify-center px-5 py-8 text-center">
-                                <span class="flex h-11 w-11 items-center justify-center rounded-full bg-[#E9F2EC] text-[#1E6B3C]">
+                                <span class="flex h-11 w-11 items-center justify-center rounded-full bg-[#E9F2EC] dark:bg-elevated text-brand-text">
                                     <i class="fa-solid fa-cloud-arrow-up text-[18px]" aria-hidden="true"></i>
                                 </span>
-                                <span class="mt-3 text-[13px] font-semibold text-[#17211A]">{% translate "Clique para selecionar ou arraste o arquivo aqui" %}</span>
-                                <span class="mt-1 text-[11.5px] text-[#78837A]">.geojson · .json · .kml · .kmz · .zip (Shapefile)</span>
-                                <span data-dropzone-filename class="mt-2.5 text-[12px] font-semibold text-[#1E6B3C]"></span>
+                                <span class="mt-3 text-[13px] font-semibold text-ink">{% translate "Clique para selecionar ou arraste o arquivo aqui" %}</span>
+                                <span class="mt-1 text-[11.5px] text-ink-subtle">.geojson · .json · .kml · .kmz · .zip (Shapefile)</span>
+                                <span data-dropzone-filename class="mt-2.5 text-[12px] font-semibold text-brand-text"></span>
                                 <span class="sr-only">{{ upload_form.geo_file }}</span>
                             </label>
                             {% if upload_form.geo_file.help_text %}
-                                <p class="mt-1.5 text-[11.5px] leading-5 text-[#78837A]">{{ upload_form.geo_file.help_text }}</p>
+                                <p class="mt-1.5 text-[11.5px] leading-5 text-ink-subtle">{{ upload_form.geo_file.help_text }}</p>
                             {% endif %}
                             {% for error in upload_form.geo_file.errors %}
-                                <p class="mt-1.5 text-[11.5px] font-medium text-[#AE3026]">{{ error }}</p>
+                                <p class="mt-1.5 text-[11.5px] font-medium text-danger">{{ error }}</p>
                             {% endfor %}
                         </div>
 
@@ -75,28 +75,28 @@
                             {% include "geomonitoring/partials/_form_field.html" with field=upload_form.custom_name %}
                         </div>
 
-                        <label for="{{ upload_form.is_monitoring_active.id_for_label }}" class="inline-flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-[#344238]">
+                        <label for="{{ upload_form.is_monitoring_active.id_for_label }}" class="inline-flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-ink-muted">
                             {{ upload_form.is_monitoring_active }}
                             <span>{{ upload_form.is_monitoring_active.label }}</span>
                         </label>
                     </div>
 
-                    <aside class="rounded-[10px] border border-[#E8EBE5] bg-[#FAFBF9] p-4 text-[12px] text-[#4E5B51]">
-                        <h3 class="text-[13px] font-semibold text-[#17211A]">{% translate "Importação unitária ou em lote" %}</h3>
-                        <ul class="mt-2.5 space-y-2 leading-5 text-[#647166]">
-                            <li><i class="fa-solid fa-check mr-1.5 text-[#1E6B3C]" aria-hidden="true"></i>{% translate "1 polígono no arquivo cria 1 talhão automaticamente." %}</li>
-                            <li><i class="fa-solid fa-check mr-1.5 text-[#1E6B3C]" aria-hidden="true"></i>{% translate "Vários polígonos no mesmo .kml/.kmz/.geojson/.zip criam todos os talhões de uma vez nesta fazenda." %}</li>
-                            <li><i class="fa-solid fa-check mr-1.5 text-[#1E6B3C]" aria-hidden="true"></i>{% translate "Shapefiles em SIRGAS 2000 ou UTM (.prj) são convertidos para WGS84 e têm área oficial calculada no PostGIS." %}</li>
+                    <aside class="rounded-[10px] border border-line bg-subtle p-4 text-[12px] text-ink-muted">
+                        <h3 class="text-[13px] font-semibold text-ink">{% translate "Importação unitária ou em lote" %}</h3>
+                        <ul class="mt-2.5 space-y-2 leading-5 text-ink-muted">
+                            <li><i class="fa-solid fa-check mr-1.5 text-brand-text" aria-hidden="true"></i>{% translate "1 polígono no arquivo cria 1 talhão automaticamente." %}</li>
+                            <li><i class="fa-solid fa-check mr-1.5 text-brand-text" aria-hidden="true"></i>{% translate "Vários polígonos no mesmo .kml/.kmz/.geojson/.zip criam todos os talhões de uma vez nesta fazenda." %}</li>
+                            <li><i class="fa-solid fa-check mr-1.5 text-brand-text" aria-hidden="true"></i>{% translate "Shapefiles em SIRGAS 2000 ou UTM (.prj) são convertidos para WGS84 e têm área oficial calculada no PostGIS." %}</li>
                         </ul>
                     </aside>
                 </div>
             </section>
 
-            <footer class="flex flex-col-reverse justify-end gap-2 rounded-[10px] border border-[#E2E5DE] bg-white p-4 sm:flex-row">
-                <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D8DED6] bg-white px-5 text-[12.5px] font-semibold text-[#344238] hover:bg-[#F7F9F6]">
+            <footer class="flex flex-col-reverse justify-end gap-2 rounded-[10px] border border-line bg-surface p-4 sm:flex-row">
+                <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-line-strong bg-surface px-5 text-[12.5px] font-semibold text-ink-muted hover:bg-elevated">
                     {% translate "Cancelar" %}
                 </a>
-                <button type="submit" data-loading-text="{% translate 'Processando geometria...' %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#185A32]">
+                <button type="submit" data-loading-text="{% translate 'Processando geometria...' %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-brand px-5 text-[12.5px] font-semibold text-white transition hover:bg-brand-hover">
                     <i class="fa-solid fa-upload text-[12px]" aria-hidden="true"></i>
                     <span data-submit-label>{% translate "Importar talhão(ões)" %}</span>
                 </button>
@@ -111,16 +111,16 @@
             {{ draw_form.geojson_payload }}
             {% include "geomonitoring/partials/_form_error_summary.html" with form=draw_form %}
 
-            <section class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white p-5">
+            <section class="overflow-hidden rounded-[10px] border border-line bg-surface p-5">
                 <div class="mb-4 grid gap-4 md:grid-cols-1">
                     {% include "geomonitoring/partials/_form_field.html" with field=draw_form.custom_name %}
                 </div>
 
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                    <p class="text-[12px] text-[#5C685E]">
+                    <p class="text-[12px] text-ink-muted">
                         {% translate "Use a ferramenta de polígono no canto superior esquerdo do mapa para desenhar os vértices do talhão." %}
                     </p>
-                    <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E9F2EC] px-3 py-1 text-[12px] font-semibold text-[#1E6B3C]">
+                    <span class="inline-flex items-center gap-1.5 rounded-full bg-[#E9F2EC] dark:bg-elevated px-3 py-1 text-[12px] font-semibold text-brand-text">
                         {% translate "Área estimada:" %}
                         <span id="plot-draw-area-badge">0,00 ha</span>
                     </span>
@@ -139,18 +139,18 @@
                 ></div>
 
                 <div class="mt-4">
-                    <label for="{{ draw_form.is_monitoring_active.id_for_label }}" class="inline-flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-[#344238]">
+                    <label for="{{ draw_form.is_monitoring_active.id_for_label }}" class="inline-flex cursor-pointer items-center gap-2.5 text-[12.5px] font-medium text-ink-muted">
                         {{ draw_form.is_monitoring_active }}
                         <span>{{ draw_form.is_monitoring_active.label }}</span>
                     </label>
                 </div>
             </section>
 
-            <footer class="flex flex-col-reverse justify-end gap-2 rounded-[10px] border border-[#E2E5DE] bg-white p-4 sm:flex-row">
-                <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-[#D8DED6] bg-white px-5 text-[12.5px] font-semibold text-[#344238] hover:bg-[#F7F9F6]">
+            <footer class="flex flex-col-reverse justify-end gap-2 rounded-[10px] border border-line bg-surface p-4 sm:flex-row">
+                <a href="{% url 'geomonitoring:erp_farm_detail' company_id=company.pk farm_id=farm.pk %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center rounded-[8px] border border-line-strong bg-surface px-5 text-[12.5px] font-semibold text-ink-muted hover:bg-elevated">
                     {% translate "Cancelar" %}
                 </a>
-                <button type="submit" data-loading-text="{% translate 'Salvando talhão...' %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-5 text-[12.5px] font-semibold text-white transition hover:bg-[#185A32]">
+                <button type="submit" data-loading-text="{% translate 'Salvando talhão...' %}" class="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-brand px-5 text-[12.5px] font-semibold text-white transition hover:bg-brand-hover">
                     <i class="fa-solid fa-check text-[12px]" aria-hidden="true"></i>
                     <span data-submit-label>{% translate "Salvar talhão desenhado" %}</span>
                 </button>

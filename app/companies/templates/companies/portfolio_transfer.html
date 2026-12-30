@@ -3,43 +3,43 @@
 
 {% block title %}{% translate "Transferir carteira | SojaCoin" %}{% endblock %}
 {% block page_title %}{% translate "Transferir carteira" %}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Reatribua todos os clientes, fazendas, pedidos, CPRs e contratos de um membro para outro na" %} {{ company.trade_name|default:company.legal_name }}.</p>{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-ink-subtle">{% translate "Reatribua todos os clientes, fazendas, pedidos, CPRs e contratos de um membro para outro na" %} {{ company.trade_name|default:company.legal_name }}.</p>{% endblock %}
 
 {% block content %}
 <div class="mx-auto w-full max-w-4xl space-y-5">
     <div>
-        <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
+        <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-ink-muted transition hover:border-line hover:bg-elevated hover:text-brand-text">
             <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
             <span>{% translate "Voltar para a equipe" %}</span>
         </a>
     </div>
 
-    <aside class="flex items-start gap-3.5 rounded-[10px] border border-[#E2E5DE] bg-white px-5 py-4" aria-label="{% translate 'Observação sobre transferência de carteira' %}">
-        <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#FAFBF9] text-[14px] text-[#1E6B3C]" aria-hidden="true">
+    <aside class="flex items-start gap-3.5 rounded-[10px] border border-line bg-surface px-5 py-4" aria-label="{% translate 'Observação sobre transferência de carteira' %}">
+        <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border border-line bg-subtle text-[14px] text-brand-text" aria-hidden="true">
             <i class="fa-solid fa-circle-info"></i>
         </span>
-        <div class="space-y-1.5 text-[12.5px] leading-relaxed text-[#465349]">
-            <p class="font-semibold text-[#17211A]">{% translate "Observação: o que é transferir uma carteira?" %}</p>
+        <div class="space-y-1.5 text-[12.5px] leading-relaxed text-ink-muted">
+            <p class="font-semibold text-ink">{% translate "Observação: o que é transferir uma carteira?" %}</p>
             <p>
                 {% translate "A carteira reúne todos os clientes (produtores), fazendas, pedidos, CPRs, contratos e recebimentos que estão sob os cuidados de uma pessoa da equipe." %}
             </p>
             <p>
                 {% translate "Use esta tela quando um funcionário sair da empresa, mudar de setor ou passar seus atendimentos para outro colega. O novo responsável passa a ver tudo na hora, sem apagar quem cadastrou originalmente nem mudar a filial dos registros." %}
             </p>
-            <p class="text-[11.5px] text-[#657268]">
+            <p class="text-[11.5px] text-ink-muted">
                 {% translate "Dica: para mudar apenas um cliente específico, basta abrir o cadastro desse produtor, clicar em Editar e trocar o campo Responsável." %}
             </p>
         </div>
     </aside>
 
-    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-        <header class="flex items-center gap-3 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-[#F5F9F5] text-[14px] text-[#1E6B3C]" aria-hidden="true">
+    <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
+        <header class="flex items-center gap-3 border-b border-line px-5 py-4 sm:px-6">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-elevated text-[14px] text-brand-text" aria-hidden="true">
                 <i class="fa-solid fa-people-arrows"></i>
             </span>
             <div>
-                <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Transferência completa de responsabilidade" %}</h2>
-                <p class="text-[11.5px] text-[#657268]">{% translate "Mantém o histórico de quem cadastrou originalmente e preserva a filial de cada operação." %}</p>
+                <h2 class="text-[15px] font-semibold text-ink">{% translate "Transferência completa de responsabilidade" %}</h2>
+                <p class="text-[11.5px] text-ink-muted">{% translate "Mantém o histórico de quem cadastrou originalmente e preserva a filial de cada operação." %}</p>
             </div>
         </header>
 
@@ -47,33 +47,33 @@
             {% csrf_token %}
 
             {% if form.non_field_errors %}
-                <div role="alert" class="rounded-[8px] border border-[#E8C9C5] bg-[#FFF8F7] px-4 py-3 text-[12px] text-[#9B2F26]">
+                <div role="alert" class="rounded-[8px] border border-danger-border bg-danger-bg px-4 py-3 text-[12px] text-danger">
                     {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
                 </div>
             {% endif %}
 
             <div class="grid gap-4 sm:grid-cols-2">
                 <div>
-                    <label for="{{ form.source_user.id_for_label }}" class="mb-1.5 block text-[12.5px] font-semibold text-[#17211A]">
+                    <label for="{{ form.source_user.id_for_label }}" class="mb-1.5 block text-[12.5px] font-semibold text-ink">
                         {{ form.source_user.label }}
                     </label>
                     {{ form.source_user }}
-                    {% for error in form.source_user.errors %}<p class="mt-1 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+                    {% for error in form.source_user.errors %}<p class="mt-1 text-[11px] text-danger">{{ error }}</p>{% endfor %}
                 </div>
                 <div>
-                    <label for="{{ form.target_user.id_for_label }}" class="mb-1.5 block text-[12.5px] font-semibold text-[#17211A]">
+                    <label for="{{ form.target_user.id_for_label }}" class="mb-1.5 block text-[12.5px] font-semibold text-ink">
                         {{ form.target_user.label }}
                     </label>
                     {{ form.target_user }}
-                    {% for error in form.target_user.errors %}<p class="mt-1 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
+                    {% for error in form.target_user.errors %}<p class="mt-1 text-[11px] text-danger">{{ error }}</p>{% endfor %}
                 </div>
             </div>
 
-            <div class="flex items-center justify-end gap-2.5 border-t border-[#ECEFEA] pt-4">
-                <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] border border-[#CBD6CC] bg-white px-4 text-[12.5px] font-semibold text-[#465349] transition hover:bg-[#F8FAF8]">
+            <div class="flex items-center justify-end gap-2.5 border-t border-line pt-4">
+                <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] border border-line-strong bg-surface px-4 text-[12.5px] font-semibold text-ink-muted transition hover:bg-elevated">
                     {% translate "Cancelar" %}
                 </a>
-                <button type="submit" class="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#175530]">
+                <button type="submit" class="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12.5px] font-semibold text-white transition hover:bg-brand-hover">
                     <i class="fa-solid fa-check text-[11px]" aria-hidden="true"></i>
                     <span>{% translate "Transferir carteira" %}</span>
                 </button>
@@ -81,14 +81,14 @@
         </form>
     </section>
 
-    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-        <div class="border-b border-[#E2E5DE] px-5 py-3.5">
-            <h3 class="text-[13.5px] font-semibold text-[#17211A]">{% translate "Resumo atual por membro" %}</h3>
-            <p class="text-[11.5px] text-[#657268]">{% translate "Quantidade de registros atualmente sob responsabilidade de cada usuário na empresa." %}</p>
+    <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
+        <div class="border-b border-line px-5 py-3.5">
+            <h3 class="text-[13.5px] font-semibold text-ink">{% translate "Resumo atual por membro" %}</h3>
+            <p class="text-[11.5px] text-ink-muted">{% translate "Quantidade de registros atualmente sob responsabilidade de cada usuário na empresa." %}</p>
         </div>
         <div class="overflow-x-auto">
-            <table class="min-w-full divide-y divide-[#E2E5DE] text-left text-[12px]">
-                <thead class="bg-[#FAFBF9] text-[11px] font-semibold uppercase tracking-wider text-[#5C685E]">
+            <table class="min-w-full divide-y divide-line text-left text-[12px]">
+                <thead class="bg-subtle text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                     <tr>
                         <th class="px-4 py-2.5">{% translate "Membro" %}</th>
                         <th class="px-3 py-2.5 text-right">{% translate "Produtores" %}</th>
@@ -100,16 +100,16 @@
                         <th class="px-4 py-2.5 text-right">{% translate "Total" %}</th>
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-[#ECEFEA]">
+                <tbody class="divide-y divide-line">
                     {% for row in member_portfolio_rows %}
-                        <tr class="hover:bg-[#FAFBF9]">
+                        <tr class="hover:bg-elevated">
                             <td class="px-4 py-2.5">
-                                <a href="{% url 'companies:portfolio_transfer' company_id=company.pk %}?source={{ row.membership.user_id }}" class="font-semibold text-[#17211A] hover:text-[#1E6B3C] hover:underline">
+                                <a href="{% url 'companies:portfolio_transfer' company_id=company.pk %}?source={{ row.membership.user_id }}" class="font-semibold text-ink hover:text-brand-text hover:underline">
                                     {{ row.membership.user.profile.full_name|default:row.membership.user.username }}
                                 </a>
-                                <span class="ml-1.5 text-[11px] text-[#657268]">@{{ row.membership.user.username }}</span>
+                                <span class="ml-1.5 text-[11px] text-ink-muted">@{{ row.membership.user.username }}</span>
                                 {% if not row.membership.active %}
-                                    <span class="ml-1.5 rounded bg-[#F3F4F6] px-1.5 py-0.5 text-[10px] font-semibold text-[#6B7280]">{% translate "Inativo" %}</span>
+                                    <span class="ml-1.5 rounded bg-elevated px-1.5 py-0.5 text-[10px] font-semibold text-[#6B7280]">{% translate "Inativo" %}</span>
                                 {% endif %}
                             </td>
                             <td class="px-3 py-2.5 text-right tabular-nums">{{ row.stats.participants }}</td>
@@ -118,11 +118,11 @@
                             <td class="px-3 py-2.5 text-right tabular-nums">{{ row.stats.cprs }}</td>
                             <td class="px-3 py-2.5 text-right tabular-nums">{{ row.stats.contracts }}</td>
                             <td class="px-3 py-2.5 text-right tabular-nums">{{ row.stats.receipts }}</td>
-                            <td class="px-4 py-2.5 text-right font-semibold tabular-nums text-[#17211A]">{{ row.stats.total }}</td>
+                            <td class="px-4 py-2.5 text-right font-semibold tabular-nums text-ink">{{ row.stats.total }}</td>
                         </tr>
                     {% empty %}
                         <tr>
-                            <td colspan="8" class="px-4 py-5 text-center text-[#5C685E]">{% translate "Nenhum membro cadastrado." %}</td>
+                            <td colspan="8" class="px-4 py-5 text-center text-ink-muted">{% translate "Nenhum membro cadastrado." %}</td>
                         </tr>
                     {% endfor %}
                 </tbody>
