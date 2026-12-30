@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from django.conf import settings
+from django.http import HttpResponse, HttpResponseBadRequest
 from django.utils.text import slugify
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT, TA_RIGHT
@@ -739,3 +740,59 @@ def build_eudr_zip_bytes(
         zf.writestr(f"{prefix}-resumo-dds.json", summary_bytes)
         zf.writestr(f"{prefix}-relatorio.pdf", pdf_bytes)
     return buf.getvalue()
+
+
+def build_eudr_export_response(
+    farms: Any,
+    *,
+    scope_type: str,
+    reference_label: str,
+    base_slug: str,
+    export_format: str = "zip",
+    contract_info: dict[str, Any] | None = None,
+) -> HttpResponse:
+    """Return a scoped HTTP attachment response for ``zip``, ``geojson``, or ``pdf``."""
+    from geomonitoring.services.eudr_export import build_dds_summary, build_traces_geojson
+
+    fmt = (export_format or "zip").strip().lower()
+    if fmt not in {"zip", "geojson", "pdf"}:
+        return HttpResponseBadRequest("Formato de exportação inválido.")
+
+    slug = make_eudr_filename_slug(base_slug)
+    prefix = f"eudr-{slug}"
+    geo_bundle = build_traces_geojson(farms)
+
+    if fmt == "geojson":
+        response = HttpResponse(
+            geo_bundle.geojson_bytes,
+            content_type="application/geo+json; charset=utf-8",
+        )
+        response["Content-Disposition"] = f'attachment; filename="{prefix}.geojson"'
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    summary = build_dds_summary(
+        farms,
+        scope_type=scope_type,
+        reference_label=reference_label,
+        contract_info=contract_info,
+        geojson_result=geo_bundle,
+    )
+    pdf_bytes = build_eudr_dossier_pdf(summary)
+
+    if fmt == "pdf":
+        response = HttpResponse(pdf_bytes, content_type="application/pdf")
+        response["Content-Disposition"] = f'attachment; filename="{prefix}.pdf"'
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    zip_bytes = build_eudr_zip_bytes(
+        geojson_bytes=geo_bundle.geojson_bytes,
+        summary=summary,
+        pdf_bytes=pdf_bytes,
+        base_slug=base_slug,
+    )
+    response = HttpResponse(zip_bytes, content_type="application/zip")
+    response["Content-Disposition"] = f'attachment; filename="{prefix}.zip"'
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

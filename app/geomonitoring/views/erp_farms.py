@@ -3,7 +3,8 @@
 from typing import Any
 
 from django.contrib import messages
-from django.http import HttpRequest, HttpResponse
+from django.core.exceptions import PermissionDenied
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.translation import gettext as _
@@ -20,6 +21,7 @@ from geomonitoring.services import (
     get_erp_monitoring_dashboard,
     update_farm_property,
 )
+from geomonitoring.services.eudr_pdf import build_eudr_export_response
 from geomonitoring.views.mixins import ErpGeomonitoringContextMixin
 from participants.models import Participant
 
@@ -242,3 +244,23 @@ class ErpFarmDeleteView(ErpGeomonitoringContextMixin, View):
             _("Fazenda \"%(name)s\" excluída com sucesso.") % {"name": result.farm_name},
         )
         return redirect("geomonitoring:erp_dashboard", company_id=self.company.pk)
+
+
+class ErpFarmEudrExportView(ErpGeomonitoringContextMixin, View):
+    """Download TRACES GeoJSON, EUDR PDF report, or combined ZIP for one scoped farm."""
+
+    require_manage_access = False
+
+    def get(self, request: HttpRequest, company_id: int, farm_id: int) -> HttpResponse:
+        try:
+            detail = get_erp_farm_detail(request.user, self.company, farm_id)
+        except PermissionDenied as exc:
+            raise Http404() from exc
+        farm = detail.farm
+        return build_eudr_export_response(
+            [farm],
+            scope_type="farm",
+            reference_label=farm.name,
+            base_slug=farm.name,
+            export_format=request.GET.get("format", "zip"),
+        )

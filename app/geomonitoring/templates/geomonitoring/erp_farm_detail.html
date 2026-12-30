@@ -18,6 +18,8 @@
             <i class="fa-solid fa-arrow-left text-[10.5px] text-ink-muted" aria-hidden="true"></i>
             {% translate "Fazendas" %}
         </a>
+        {% url 'geomonitoring:erp_farm_eudr_export' company_id=company.pk farm_id=farm.pk as farm_eudr_export_url %}
+        {% include "geomonitoring/partials/_eudr_export_menu.html" with export_url=farm_eudr_export_url only %}
         {% if can_manage_geomonitoring %}
             <a href="{% url 'geomonitoring:erp_farm_edit' company_id=company.pk farm_id=farm.pk %}" class="inline-flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-line-strong bg-surface px-3 text-[12px] font-medium text-ink-muted transition hover:bg-elevated">
                 <i class="fa-solid fa-pen-to-square text-[10.5px] text-ink-muted" aria-hidden="true"></i>

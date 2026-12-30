@@ -7,6 +7,7 @@ from geomonitoring.views import (
     ErpFarmCreateView,
     ErpFarmDeleteView,
     ErpFarmDetailView,
+    ErpFarmEudrExportView,
     ErpFarmUpdateView,
     ErpMonitoringDashboardView,
     ErpPlotCreateView,
@@ -37,6 +38,11 @@ urlpatterns = [
         "<int:company_id>/farms/<int:farm_id>/",
         ErpFarmDetailView.as_view(),
         name="erp_farm_detail",
+    ),
+    path(
+        "<int:company_id>/farms/<int:farm_id>/export/eudr/",
+        ErpFarmEudrExportView.as_view(),
+        name="erp_farm_eudr_export",
     ),
     path(
         "<int:company_id>/farms/<int:farm_id>/edit/",
