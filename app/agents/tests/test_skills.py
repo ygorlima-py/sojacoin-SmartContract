@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from django.test import SimpleTestCase
+from pydantic import ValidationError
 
+from agents.chat import ChatAgent
 from agents.exceptions import AgentNotFoundError
 from agents.skills import (
     MAX_DESCRIPTION_CHARS,
@@ -20,6 +23,7 @@ from agents.skills import (
     load_skills_registry,
     parse_skill_markdown,
 )
+from agents.tools import EXECUTION_CONTEXT_CONFIG_KEY, LoadSkillInput, load_skill
 
 
 def _write_skill(root: Path, folder: str, content: str) -> Path:
@@ -184,3 +188,71 @@ class SkillLoaderTests(SimpleTestCase):
         clear_skills_cache()
         registry = get_default_skills_registry()
         self.assertIsInstance(registry, dict)
+
+
+class LoadSkillToolTests(SimpleTestCase):
+    """Verify the ``load_skill`` tool schema, execution safety, and prompt placement."""
+
+    def tearDown(self) -> None:
+        clear_skills_cache()
+
+    def test_input_schema_forbids_extra_fields_and_invalid_lengths(self) -> None:
+        valid = LoadSkillInput(skill_name="eudr-compliance-review")
+        self.assertEqual(valid.skill_name, "eudr-compliance-review")
+
+        with self.assertRaises(ValidationError):
+            LoadSkillInput(skill_name="eudr-compliance-review", user_id=1)  # type: ignore[call-arg]
+        with self.assertRaises(ValidationError):
+            LoadSkillInput(skill_name="")
+        with self.assertRaises(ValidationError):
+            LoadSkillInput(skill_name="a" * 65)
+
+    def test_load_skill_returns_body_and_handles_missing_or_traversal(self) -> None:
+        sample_skill = parse_skill_markdown(
+            "---\nname: sample-analysis\ndescription: Sample playbook.\n---\nFollow step 1.",
+            expected_name="sample-analysis",
+        )
+        config = {"configurable": {EXECUTION_CONTEXT_CONFIG_KEY: object()}}
+
+        with (
+            patch("agents.tools.skill_tools.get_execution_context_from_config", return_value=MagicMock()),
+            patch(
+                "agents.skills.loader.get_default_skills_registry",
+                return_value={"sample-analysis": sample_skill},
+            ),
+        ):
+            ok_result = load_skill.invoke({"skill_name": "sample-analysis"}, config=config)
+            missing_result = load_skill.invoke({"skill_name": "non-existent"}, config=config)
+            traversal_result = load_skill.invoke({"skill_name": "../settings"}, config=config)
+
+        self.assertTrue(ok_result["ok"])
+        self.assertEqual(ok_result["data"]["name"], "sample-analysis")
+        self.assertEqual(ok_result["data"]["instructions"], "Follow step 1.")
+
+        self.assertFalse(missing_result["ok"])
+        self.assertEqual(missing_result["error_code"], "not_found")
+        self.assertFalse(traversal_result["ok"])
+        self.assertEqual(traversal_result["error_code"], "not_found")
+
+    def test_load_skill_blocks_missing_execution_context(self) -> None:
+        result = load_skill.invoke({"skill_name": "sample-analysis"})
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error_code"], "context_error")
+
+    def test_system_prompt_places_skills_index_in_static_prefix(self) -> None:
+        agent = ChatAgent()
+        fake_ctx = MagicMock()
+        fake_ctx.validate_active.return_value = None
+        fake_ctx.is_personal_workspace = False
+        fake_ctx.visibility_scope = "all_units"
+        skills_block = "<available_skills>\n- sample-analysis: Sample playbook.\n</available_skills>"
+
+        with (
+            patch.object(agent, "get_skills_index", return_value=skills_block),
+            patch.object(agent, "get_allowed_capabilities", return_value=["Somente leitura (20)"]),
+        ):
+            prompt = agent.build_system_prompt(fake_ctx, summary="Resumo anterior.")
+
+        self.assertIn(skills_block, prompt)
+        self.assertLess(prompt.index("<available_skills>"), prompt.index("## Session Context"))
+        self.assertLess(prompt.index("## Session Context"), prompt.index("<conversation_summary>"))

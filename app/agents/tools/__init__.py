@@ -31,6 +31,7 @@ from agents.tools.read_tools import (
     list_plots,
     list_producers,
 )
+from agents.tools.skill_tools import SKILL_TOOLS, load_skill
 from agents.tools.types import (
     BarterOrderCancelInput,
     BarterOrderDetailInput,
@@ -54,6 +55,7 @@ from agents.tools.types import (
     GeomonitoringPlotSeasonsInput,
     GeomonitoringPlotTemporalInput,
     GeomonitoringSummaryInput,
+    LoadSkillInput,
     ProducerCreateInput,
     ProducerDetailInput,
     ProducerListInput,
@@ -75,6 +77,7 @@ __all__ = [
     "COMPANY_ID_CONFIG_KEY",
     "EXECUTION_CONTEXT_CONFIG_KEY",
     "READ_TOOLS",
+    "SKILL_TOOLS",
     "StrictToolInput",
     "USER_ID_CONFIG_KEY",
     "WRITE_TOOLS",
@@ -100,6 +103,7 @@ __all__ = [
     "GeomonitoringPlotSeasonsInput",
     "GeomonitoringPlotTemporalInput",
     "GeomonitoringSummaryInput",
+    "LoadSkillInput",
     "ProducerCreateInput",
     "ProducerDetailInput",
     "ProducerListInput",
@@ -132,6 +136,7 @@ __all__ = [
     "list_farms",
     "list_plots",
     "list_producers",
+    "load_skill",
     "update_farm",
     "update_producer",
 ]

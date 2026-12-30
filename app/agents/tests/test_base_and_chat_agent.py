@@ -20,6 +20,7 @@ from agents.exceptions import AgentContextError, AgentValidationError
 from agents.runtime.context import load_execution_context
 from agents.runtime.llm import is_postgres_configured, open_checkpointer
 from agents.tools.read_tools import READ_TOOLS
+from agents.tools.skill_tools import SKILL_TOOLS
 from agents.tools.write_tools import WRITE_TOOLS
 from companies.models import Company, CompanyMembership, MembershipRole
 from companies.services.workspaces import create_personal_workspace
@@ -168,8 +169,11 @@ class BaseAndChatAgentTests(TestCase):
     def test_chat_agent_exposes_all_read_tools_and_builds_safe_prompt(self) -> None:
         agent = ChatAgent()
         specs = agent.get_tool_specs()
-        self.assertEqual(len(specs), len(READ_TOOLS) + len(WRITE_TOOLS))
-        self.assertEqual(sum(1 for spec in specs if not spec.is_write_action), len(READ_TOOLS))
+        self.assertEqual(len(specs), len(READ_TOOLS) + len(WRITE_TOOLS) + len(SKILL_TOOLS))
+        self.assertEqual(
+            sum(1 for spec in specs if not spec.is_write_action),
+            len(READ_TOOLS) + len(SKILL_TOOLS),
+        )
         self.assertEqual(sum(1 for spec in specs if spec.is_write_action), len(WRITE_TOOLS))
 
         ctx = load_execution_context(
@@ -177,7 +181,7 @@ class BaseAndChatAgentTests(TestCase):
             company_id=self.business_company.pk,
         )
         tools = agent.resolve_tools(ctx)
-        self.assertEqual(len(tools), 19)
+        self.assertEqual(len(tools), len(READ_TOOLS) + len(SKILL_TOOLS))
 
         prompt = agent.build_system_prompt(
             ctx,
@@ -210,7 +214,10 @@ class BaseAndChatAgentTests(TestCase):
             company_id=self.business_company.pk,
         )
         admin_tools = agent.resolve_tools(admin_ctx)
-        self.assertEqual(len(admin_tools), len(READ_TOOLS) + len(WRITE_TOOLS))
+        self.assertEqual(
+            len(admin_tools),
+            len(READ_TOOLS) + len(WRITE_TOOLS) + len(SKILL_TOOLS),
+        )
         admin_prompt = agent.build_system_prompt(admin_ctx, tools=admin_tools)
         admin_session = admin_prompt.split("## Session Context")[1]
         self.assertIn("Cadastrar e editar produtores", admin_session)
@@ -315,7 +322,10 @@ class BaseAndChatAgentTests(TestCase):
             )
 
         self.assertEqual(result["content"], "Encontrei o produtor Cerrado Sul na sua carteira.")
-        self.assertEqual(len(scripted_model.bound_tool_names), 19)
+        self.assertEqual(
+            len(scripted_model.bound_tool_names),
+            len(READ_TOOLS) + len(SKILL_TOOLS),
+        )
         self.assertIsInstance(scripted_model.seen_messages[0][0], SystemMessage)
 
         event_types = [ev["type"] for ev in events]

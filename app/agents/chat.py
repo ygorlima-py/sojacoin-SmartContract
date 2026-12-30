@@ -7,6 +7,7 @@ from agents.base import (
     BaseAgent,
     ToolSpec,
     list_read_tool_specs,
+    list_skill_tool_specs,
     list_write_tool_specs,
 )
 
@@ -27,6 +28,10 @@ class ChatAgent(BaseAgent):
     )
 
     def get_tool_specs(self) -> tuple[ToolSpec, ...]:
-        """Expose all read tools plus permission-gated HITL write tools."""
+        """Expose read tools, skill loader tool, and permission-gated HITL write tools."""
 
-        return (*list_read_tool_specs(), *list_write_tool_specs())
+        return (
+            *list_read_tool_specs(),
+            *list_write_tool_specs(),
+            *list_skill_tool_specs(),
+        )

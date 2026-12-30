@@ -45,6 +45,8 @@ from agents.tools.base import (
     get_execution_context_from_config,
 )
 from agents.tools.read_tools import READ_TOOLS
+from agents.tools.skill_tools import SKILL_TOOLS
+from agents.skills import format_skills_index
 from agents.tools.write_tools import (
     cancel_barter_order,
     cancel_cpr,
@@ -346,6 +348,11 @@ class BaseAgent(ABC):
             raise FileNotFoundError(f"Arquivo de prompt não encontrado: {filename}")
         return prompt_path.read_text(encoding="utf-8").strip()
 
+    def get_skills_index(self) -> str:
+        """Return compact static ``<available_skills>`` metadata for prefix caching."""
+
+        return format_skills_index()
+
     def get_allowed_capabilities(
         self,
         ctx: ExecutionContext,
@@ -415,9 +422,14 @@ class BaseAgent(ABC):
             f"- Session tool access: {', '.join(capabilities)}",
         ]
 
-        # Why: Keep static markdown rules strictly before dynamic per-turn/session
-        # context and conversation summaries so provider prefix caches stay warm.
-        sections = [global_safety, agent_prompt, "\n".join(session_lines)]
+        # Why: Keep static markdown rules and the sorted skills index strictly
+        # before dynamic per-turn/session context and conversation summaries so
+        # provider prefix caches stay warm.
+        sections = [global_safety, agent_prompt]
+        skills_index = self.get_skills_index().strip()
+        if skills_index:
+            sections.append(skills_index)
+        sections.append("\n".join(session_lines))
 
         cleaned_summary = summary.strip()
         if cleaned_summary:
@@ -964,4 +976,13 @@ def list_write_tool_specs() -> tuple[ToolSpec, ...]:
             required_permission="can_manage_contracts",
             is_write_action=True,
         ),
+    )
+
+
+def list_skill_tool_specs() -> tuple[ToolSpec, ...]:
+    """Build read-only :class:`ToolSpec` entries for progressive-disclosure skills."""
+
+    return tuple(
+        ToolSpec(tool=tool_obj, required_permission=None, is_write_action=False)
+        for tool_obj in SKILL_TOOLS
     )

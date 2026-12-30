@@ -42,6 +42,7 @@
         cancel_barter_order: "Cancelamento de pedido Barter",
         cancel_cpr: "Cancelamento de CPR",
         cancel_trading_contract: "Cancelamento de contrato Trading",
+        load_skill: "Consultando roteiro de análise",
     });
 
     const STATUS_LABELS = Object.freeze({
