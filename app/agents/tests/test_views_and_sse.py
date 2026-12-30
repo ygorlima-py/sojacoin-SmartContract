@@ -368,6 +368,8 @@ class AgentViewsAndSSETests(TestCase):
         self.assertIn('id="open-app-drawer-btn"', html)
         self.assertIn('id="close-app-drawer-btn"', html)
         self.assertIn('id="app-sidebar-backdrop"', html)
+        self.assertIn("sojacoin-logo.png", html)
+        self.assertNotIn('id="copilot-header-title"', html)
         self.assertIn('data-mode="empty"', html)
         self.assertIn("Como posso ajudar hoje?", html)
         self.assertIn("min-h-0 min-w-0 flex-1 flex-col", html)
@@ -400,6 +402,8 @@ class AgentViewsAndSSETests(TestCase):
         self.assertIn('data-mode="chat"', reload_resp.content.decode("utf-8"))
         self.assertEqual(reload_resp.context["initial_state"]["active_run"]["id"], run_id)
         self.assertTrue(reload_resp.context["initial_state"]["active_run"]["is_active"])
+        self.assertContains(reload_resp, "sojacoin-logo.png")
+        self.assertNotContains(reload_resp, 'id="copilot-header-title"')
         self.assertContains(reload_resp, "Resumo das CPRs pendentes")
 
         # Static assets exist and ALL split JS modules enforce zero-innerHTML rendering
