@@ -20,10 +20,11 @@ Technical documentation for the LangGraph `@tool` adapters, strict Pydantic inpu
 
 ```text
 app/agents/tools/
-├── __init__.py      # Exports READ_TOOLS, WRITE_TOOLS, all 26 @tool functions, all 26 schemas, and helpers
+├── __init__.py      # Exports READ_TOOLS, WRITE_TOOLS, SKILL_TOOLS, all 27 @tool functions, schemas, and helpers
 ├── base.py          # StrictToolInput, get_execution_context_from_config, execute_toolkit_action, format_tool_error
-├── types.py         # 26 StrictToolInput Pydantic schemas and normalized Literal / bounded int aliases
+├── types.py         # 27 StrictToolInput Pydantic schemas and normalized Literal / bounded int aliases
 ├── read_tools.py    # 19 thin read-only LangGraph @tool wrappers + READ_TOOLS tuple
+├── skill_tools.py   # Read-only load_skill @tool wrapper + SKILL_TOOLS tuple
 └── write_tools.py   # 7 HITL write LangGraph @tool wrappers + WRITE_TOOLS tuple + is_approval_granted()
 ```
 
@@ -448,7 +449,16 @@ All Geomonitoring tools enforce tenant isolation (`company_id == ctx.company_id`
 
 ---
 
-## 7. Automated Test Coverage & Verification
+## 7. Progressive-Disclosure Skill Tool (`SKILL_TOOLS`)
+
+`agents.tools.skill_tools.SKILL_TOOLS` exports **1 read-only tool** (`load_skill`) backed by `agents.skills.loader`:
+- **Schema:** `LoadSkillInput` (`extra="forbid"`, `skill_name: str` `1..64` chars).
+- **Execution:** Re-validates `ExecutionContext` via `get_execution_context_from_config(config)`, checks the allowlisted in-memory registry (`app/agents/skills/<name>/SKILL.md`), and returns `{"ok": True, "data": {"name", "description", "instructions"}}` or neutral `not_found` (`"Roteiro de análise não encontrado ou indisponível."`).
+- **Scope:** Strictly task-specific Markdown playbooks — does **not** filter or hide domain tools.
+
+---
+
+## 8. Automated Test Coverage & Verification
 
 Tool-layer and HITL tests live alongside toolkit tests inside `app/agents/tests/`:
 
@@ -460,6 +470,7 @@ Tool-layer and HITL tests live alongside toolkit tests inside `app/agents/tests/
 | `test_toolkit_writes.py` | Permission gating, cross-tenant/out-of-scope neutral `AgentNotFoundError`, patch merge + `changes` diff, farm coordinate/sentinel updates (`farms._UNSET`), and cancel delegation on all 5 writable toolkits. |
 | `test_write_tools.py` | `WRITE_TOOLS` catalog (7 tools), `extra="forbid"` + zero identity fields, `RunnableConfig` injection, pre-check blocking (IDOR/ineligible cancels) before `interrupt()`, masked CPF/CNPJ previews, `is_approval_granted`, rejection without mutation, and approved execution. |
 | `test_hitl_flow.py` | End-to-end `interrupt()` -> `WAITING_APPROVAL` persistence -> `approval_required` SSE -> `decide_run_approval()` idempotency/400/404/409 checks -> reject vs. approve resume cursor + fresh permission revocation blocking (`permission_revoked`). |
+| `test_skills.py` | Strict `SKILL.md` frontmatter parser, symlink/path-traversal guards, deterministic `<available_skills>` ordering, `LoadSkillInput` + `load_skill` tool execution, prefix-caching prompt placement, and validation of all 5 built-in playbooks. |
 
 Run the full validation suite with:
 

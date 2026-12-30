@@ -184,10 +184,23 @@ class SkillLoaderTests(SimpleTestCase):
                     "Roteiro de análise não encontrado ou indisponível.",
                 )
 
-    def test_default_registry_loads_cleanly(self) -> None:
+    def test_default_registry_loads_all_five_builtin_playbooks(self) -> None:
         clear_skills_cache()
         registry = get_default_skills_registry()
-        self.assertIsInstance(registry, dict)
+        expected = [
+            "agronomy-crop-risk",
+            "barter-cpr-ccv-reconciliation",
+            "eudr-compliance-review",
+            "portfolio-triage",
+            "producer-credit-dossier",
+        ]
+        self.assertEqual(list(registry.keys()), expected)
+        index_text = format_skills_index(registry)
+        self.assertTrue(index_text.startswith("<available_skills>\n"))
+        self.assertTrue(index_text.endswith("\n</available_skills>"))
+        for name in expected:
+            self.assertIn(f"- {name}: ", index_text)
+            self.assertTrue(registry[name].body)
 
 
 class LoadSkillToolTests(SimpleTestCase):
