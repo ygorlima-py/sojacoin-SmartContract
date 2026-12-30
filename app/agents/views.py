@@ -287,11 +287,9 @@ class AgentChatPageView(ActiveCompanyRequiredMixin, ContextMixin, View):
                 # Why: Archived threads are kept in PostgreSQL for audit, but the UI
                 # has no archived view; redirecting prevents F5/bookmarks from reopening them.
                 return redirect("agents:chat", company_id=self.company.pk)
-        elif threads:
-            active_thread, messages = list_thread_messages(
-                ctx=ctx,
-                thread_id=threads[0].pk,
-            )
+        # Why: Opening /agents/<company_id>/ starts on a clean new conversation without
+        # creating an empty DB row; past threads stay accessible in the sidebar rail and
+        # explicit /threads/<thread_id>/ URLs continue loading that conversation.
 
         if active_thread is not None:
             active_run = (

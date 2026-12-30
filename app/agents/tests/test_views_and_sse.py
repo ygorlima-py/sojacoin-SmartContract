@@ -9,7 +9,7 @@ from django.contrib.auth import get_user_model
 from django.test import AsyncClient, TestCase
 from django.urls import reverse
 
-from agents.models import AgentMessage, AgentRun
+from agents.models import AgentMessage, AgentRun, AgentThread
 from agents.runtime.stream import (
     RunStreamPublisher,
     build_run_stream_key,
@@ -391,6 +391,26 @@ class AgentViewsAndSSETests(TestCase):
         self.assertEqual(submit_resp.status_code, 202)
         run_id = submit_resp.json()["run"]["id"]
         thread_id = submit_resp.json()["thread"]["id"]
+
+        # Opening the root chat URL with existing threads starts on a new empty conversation
+        # without creating an extra DB row, while keeping past threads in the sidebar list.
+        threads_before = AgentThread.objects.filter(
+            company=self.company_1,
+            user=self.user_a,
+        ).count()
+        new_chat_resp = self.client.get(chat_url)
+        self.assertEqual(new_chat_resp.status_code, 200)
+        self.assertIn('data-mode="empty"', new_chat_resp.content.decode("utf-8"))
+        self.assertIsNone(new_chat_resp.context["active_thread"])
+        self.assertIsNone(new_chat_resp.context["initial_state"]["thread"])
+        self.assertEqual(len(new_chat_resp.context["threads"]), 1)
+        self.assertEqual(
+            AgentThread.objects.filter(
+                company=self.company_1,
+                user=self.user_a,
+            ).count(),
+            threads_before,
+        )
 
         reload_resp = self.client.get(
             reverse(
