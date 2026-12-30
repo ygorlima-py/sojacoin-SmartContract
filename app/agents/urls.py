@@ -7,6 +7,7 @@ from django.urls import URLPattern, path
 from agents.views import (
     AgentChatPageView,
     AgentChatSubmitView,
+    AgentRunApproveView,
     AgentRunCancelView,
     AgentThreadArchiveView,
     AgentThreadDetailView,
@@ -54,5 +55,10 @@ urlpatterns: list[URLPattern] = [
         "<int:company_id>/api/runs/<str:run_id>/cancel/",
         AgentRunCancelView.as_view(),
         name="run_cancel",
+    ),
+    path(
+        "<int:company_id>/api/runs/<str:run_id>/approve/",
+        AgentRunApproveView.as_view(),
+        name="run_approve",
     ),
 ]

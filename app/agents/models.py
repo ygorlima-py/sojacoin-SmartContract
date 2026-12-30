@@ -292,6 +292,15 @@ class AgentRun(models.Model):
             "tokens, cache, custo estimado, TTFT e duração). Nunca exposto na UI."
         ),
     )
+    pending_approval = models.JSONField(
+        _("Aprovação pendente"),
+        default=dict,
+        blank=True,
+        help_text=_(
+            "Preview sanitizado da ação pausada via interrupt() aguardando "
+            "confirmação explícita (Aprovar / Rejeitar)."
+        ),
+    )
     created_at = models.DateTimeField(_("Criada em"), auto_now_add=True)
     updated_at = models.DateTimeField(_("Atualizada em"), auto_now=True)
 
@@ -462,6 +471,12 @@ class AgentRun(models.Model):
             raise ValidationError(
                 {"telemetry": "A telemetria interna deve ser um objeto JSON."}
             )
+        if self.pending_approval is None:
+            self.pending_approval = {}
+        if not isinstance(self.pending_approval, dict):
+            raise ValidationError(
+                {"pending_approval": "Os dados de aprovação pendente devem ser um objeto JSON."}
+            )
 
         if self.cancel_requested and self.cancel_requested_at is None:
             self.cancel_requested_at = timezone.now()
@@ -487,15 +502,36 @@ class AgentRun(models.Model):
         if celery_task_id:
             self.celery_task_id = str(celery_task_id).strip()[:255]
         self.status = self.Status.RUNNING
+        self.pending_approval = {}
         if self.started_at is None:
             self.started_at = now
-        self.save(update_fields=["status", "celery_task_id", "started_at", "updated_at"])
+        self.save(
+            update_fields=[
+                "status",
+                "celery_task_id",
+                "pending_approval",
+                "started_at",
+                "updated_at",
+            ]
+        )
 
-    def mark_waiting_approval(self) -> None:
+    def mark_waiting_approval(
+        self,
+        *,
+        pending_approval: dict[str, Any] | None = None,
+        telemetry: dict[str, Any] | None = None,
+    ) -> None:
         """Transition a running execution to ``waiting_approval`` for Phase 2 HITL."""
 
         self.status = self.Status.WAITING_APPROVAL
-        self.save(update_fields=["status", "updated_at"])
+        update_fields = ["status", "updated_at"]
+        if pending_approval is not None:
+            self.pending_approval = dict(pending_approval)
+            update_fields.append("pending_approval")
+        if telemetry is not None:
+            self.telemetry = dict(telemetry)
+            update_fields.append("telemetry")
+        self.save(update_fields=update_fields)
 
     def mark_succeeded(self, *, telemetry: dict[str, Any] | None = None) -> None:
         """Mark the run as completed successfully while preserving internal telemetry."""
@@ -508,6 +544,7 @@ class AgentRun(models.Model):
         self.error_code = ""
         self.error_message = ""
         self.error_metadata = {}
+        self.pending_approval = {}
         update_fields = [
             "status",
             "started_at",
@@ -515,6 +552,7 @@ class AgentRun(models.Model):
             "error_code",
             "error_message",
             "error_metadata",
+            "pending_approval",
             "updated_at",
         ]
         if telemetry is not None:
@@ -540,6 +578,7 @@ class AgentRun(models.Model):
         self.error_code = (error_code or "execution_error").strip()[:64]
         self.error_message = (error_message or "").strip()
         self.error_metadata = dict(error_metadata or {})
+        self.pending_approval = {}
         update_fields = [
             "status",
             "started_at",
@@ -547,6 +586,7 @@ class AgentRun(models.Model):
             "error_code",
             "error_message",
             "error_metadata",
+            "pending_approval",
             "updated_at",
         ]
         if telemetry is not None:
@@ -572,6 +612,7 @@ class AgentRun(models.Model):
         now = timezone.now()
         self.status = self.Status.CANCELLED
         self.cancel_requested = True
+        self.pending_approval = {}
         if self.cancel_requested_at is None:
             self.cancel_requested_at = now
         self.finished_at = now
@@ -579,6 +620,7 @@ class AgentRun(models.Model):
             "status",
             "cancel_requested",
             "cancel_requested_at",
+            "pending_approval",
             "finished_at",
             "updated_at",
         ]

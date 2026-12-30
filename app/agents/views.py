@@ -36,6 +36,7 @@ from agents.runtime.stream import async_stream_sse_events
 from agents.services.chat import (
     archive_thread,
     create_thread,
+    decide_run_approval,
     get_run_for_actor,
     get_thread_for_actor,
     list_thread_messages,
@@ -83,7 +84,18 @@ def _serialize_message(message: AgentMessage) -> dict[str, Any]:
     }
 
 
-def _serialize_run(run: AgentRun, *, company_id: int) -> dict[str, Any]:
+def _serialize_run(
+    run: AgentRun,
+    *,
+    company_id: int,
+    stream_after_id: str | None = None,
+) -> dict[str, Any]:
+    stream_url = reverse(
+        "agents:run_stream",
+        kwargs={"company_id": company_id, "run_id": str(run.pk)},
+    )
+    if stream_after_id and stream_after_id != "0-0":
+        stream_url = f"{stream_url}?last_event_id={stream_after_id}"
     return {
         "id": str(run.pk),
         "thread_id": str(run.thread_id),
@@ -94,16 +106,34 @@ def _serialize_run(run: AgentRun, *, company_id: int) -> dict[str, Any]:
         "error_message": (
             sanitize_user_error_message(run.error_message) if run.error_message else ""
         ),
-        "stream_url": reverse(
-            "agents:run_stream",
-            kwargs={"company_id": company_id, "run_id": str(run.pk)},
+        "pending_approval": (
+            dict(run.pending_approval or {})
+            if run.status == AgentRun.Status.WAITING_APPROVAL and run.pending_approval
+            else None
         ),
+        "stream_url": stream_url,
         "cancel_url": reverse(
             "agents:run_cancel",
             kwargs={"company_id": company_id, "run_id": str(run.pk)},
         ),
+        "approve_url": reverse(
+            "agents:run_approve",
+            kwargs={"company_id": company_id, "run_id": str(run.pk)},
+        ),
         "created_at": run.created_at.isoformat(),
     }
+
+
+def _parse_strict_bool(raw: Any) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    if isinstance(raw, str):
+        cleaned = raw.strip().lower()
+        if cleaned in {"true", "1"}:
+            return True
+        if cleaned in {"false", "0"}:
+            return False
+    raise AgentValidationError("Informe 'approved' como verdadeiro (true) ou falso (false).")
 
 
 def _parse_request_payload(request: HttpRequest) -> dict[str, Any]:
@@ -438,6 +468,43 @@ class AgentRunCancelView(AgentAPIActorMixin, View):
         )
 
 
+class AgentRunApproveView(AgentAPIActorMixin, View):
+    """Approve or reject a paused HITL run and resume streaming via ``-Q ai``."""
+
+    http_method_names = ["post"]
+
+    def post(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        run_id: str,
+    ) -> JsonResponse:
+        payload = _parse_request_payload(request)
+        if "approved" not in payload:
+            raise AgentValidationError("Campo obrigatório ausente: 'approved'.")
+        approved = _parse_strict_bool(payload.get("approved"))
+        raw_interrupt_id = payload.get("interrupt_id")
+        interrupt_id = str(raw_interrupt_id).strip() if raw_interrupt_id else None
+
+        decision = decide_run_approval(
+            ctx=self.agent_ctx,
+            run_id=run_id,
+            approved=approved,
+            interrupt_id=interrupt_id,
+        )
+        return JsonResponse(
+            {
+                "run": _serialize_run(
+                    decision.run,
+                    company_id=company_id,
+                    stream_after_id=decision.resume_stream_cursor,
+                ),
+                "approved": decision.approved,
+            },
+            status=202,
+        )
+
+
 @sync_to_async(thread_sensitive=True)
 def _authorize_sse_run(
     request: HttpRequest,
@@ -461,6 +528,14 @@ def _authorize_sse_run(
 
 
 def _terminal_fallback_for_run(run: AgentRun) -> dict[str, Any] | None:
+    if run.status == AgentRun.Status.WAITING_APPROVAL:
+        pending = dict(run.pending_approval or {})
+        return {
+            "type": "approval_required",
+            "run_id": str(run.pk),
+            "interrupt_id": str(pending.get("interrupt_id") or ""),
+            "approval": pending,
+        }
     if not run.is_terminal:
         return None
     if run.status == AgentRun.Status.CANCELLED:
