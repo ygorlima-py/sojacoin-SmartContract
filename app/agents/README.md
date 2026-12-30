@@ -10,11 +10,11 @@ agents/
 ├── admin.py                # AgentThreadAdmin, AgentRunAdmin, AgentMessageAdmin
 ├── apps.py                 # AgentsConfig ("Agentes")
 ├── base.py                 # BaseAgent (ABC), AgentSpec, ToolSpec, AgentState, token streaming
-├── chat.py                 # ChatAgent(BaseAgent) binding READ_TOOLS
+├── chat.py                 # ChatAgent(BaseAgent) binding READ_TOOLS + HITL WRITE_TOOLS (26 total)
 ├── conf.py                 # AgentRuntimeConfig & get_agent_runtime_config()
 ├── exceptions.py           # Safe domain/IDOR/concurrency/cancellation/queue errors
-├── migrations/
-├── models.py               # AgentThread, AgentRun (concurrency-capped), AgentMessage
+├── migrations/             # 0001_initial .. 0003_agentrun_pending_approval
+├── models.py               # AgentThread, AgentRun (concurrency-capped + pending_approval), AgentMessage
 ├── prompts/
 │   ├── _global_safety.md   # Shared PT-BR safety, anti-leak & anti-IDOR instructions
 │   └── chat_agent.md       # ChatAgent domain role & tool guidelines
@@ -26,24 +26,28 @@ agents/
 │   └── summarization.py    # Checkpoint compaction (300k -> <= 25k tokens, tool-pair safe)
 ├── services/
 │   ├── __init__.py
-│   └── chat.py             # Thread CRUD, submit_user_message(), cooperative cancel orchestration
+│   └── chat.py             # Thread CRUD, submit_user_message(), decide_run_approval(), cancel orchestration
 ├── static/
 │   └── agents/
-│       ├── css/chat.css    # Safe Markdown typography, scrollbars & reduced-motion keyframes
-│       └── js/chat.js      # EventSource SSE client, Last-Event-ID reconnect, cancel & safe DOM renderer
-├── tasks.py                # Celery -Q ai task (execute_chat_run_task -> run_chat_execution)
+│       ├── css/chat.css    # Safe Markdown typography, HITL approval cards, scrollbars & reduced-motion keyframes
+│       └── js/
+│           ├── chat.js           # Orchestration, EventSource SSE, F5/thread hydration & approval wiring
+│           ├── chat_approval.js  # HITL approval/rejection card module (double-click lock, POST approve_url)
+│           ├── chat_markdown.js  # XSS-safe pure-DOM Markdown renderer
+│           └── chat_utils.js     # Labels, error sanitizer & pure helpers (window.SojaCopilot)
+├── tasks.py                # Celery -Q ai tasks (execute_chat_run_task, execute_chat_resume_task)
 ├── templates/
 │   └── agents/
 │       └── chat.html       # Focus Mode AI Copilot UI with drawer nav, thread rail & composer
 ├── toolkits/
 │   ├── __init__.py
-│   ├── barter_orders.py    # BarterOrderToolkit (summary, list, get -> BarterOrder + invoices + links)
+│   ├── barter_orders.py    # BarterOrderToolkit (summary, list, get, cancel -> BarterOrder + invoices + links)
 │   ├── base.py             # Permissive BaseDomainToolkit & security guardrails
-│   ├── contracts.py        # TradingContractToolkit (summary, list, get -> TradingContract + barter/services)
-│   ├── cprs.py             # CPRToolkit (summary, list, get -> CPR + registration/settlement links)
+│   ├── contracts.py        # TradingContractToolkit (summary, list, get, cancel -> TradingContract + barter/services)
+│   ├── cprs.py             # CPRToolkit (summary, list, get, cancel -> CPR + registration/settlement links)
 │   ├── dashboard.py        # DashboardToolkit (summary -> dashboard.services)
-│   ├── geomonitoring.py    # GeomonitoringToolkit (summary, list_farms/plots, farm/temporal/season/compliance)
-│   └── producers.py        # ProducerToolkit (list, get -> participants + visible_participants_for_membership)
+│   ├── geomonitoring.py    # GeomonitoringToolkit (summary, list_farms/plots, analysis, create/update farm)
+│   └── producers.py        # ProducerToolkit (list, get, create, update -> participants + registration services)
 ├── docs/
 │   ├── agent.md                      # BaseAgent, ChatAgent, prompts, checkpointers & 300k -> 25k compaction
 │   ├── persistence_and_streaming.md  # Models, Celery -Q ai, Redis Streams, ASGI SSE & endpoints
@@ -53,7 +57,8 @@ agents/
 │   ├── __init__.py
 │   ├── base.py             # StrictToolInput, RunnableConfig extraction, safe errors
 │   ├── read_tools.py       # 19 thin read-only LangGraph @tool wrappers + READ_TOOLS
-│   └── types.py            # Strict Pydantic input schemas (extra="forbid")
+│   ├── types.py            # 26 strict Pydantic input schemas (extra="forbid")
+│   └── write_tools.py      # 7 HITL write @tool wrappers (interrupt()) + WRITE_TOOLS
 ├── tests/
 │   ├── __init__.py
 │   ├── test_barter_order_toolkit.py
@@ -63,6 +68,7 @@ agents/
 │   ├── test_cpr_toolkit.py
 │   ├── test_dashboard_toolkit.py
 │   ├── test_geomonitoring_toolkit.py
+│   ├── test_hitl_flow.py
 │   ├── test_initial_config.py
 │   ├── test_models_and_admin.py
 │   ├── test_producer_toolkit.py
@@ -72,7 +78,9 @@ agents/
 │   ├── test_summarization.py
 │   ├── test_tool_foundation.py
 │   ├── test_tool_types.py
-│   └── test_views_and_sse.py
+│   ├── test_toolkit_writes.py
+│   ├── test_views_and_sse.py
+│   └── test_write_tools.py
 ├── urls.py                 # Mounted at /agents/ (app_name="agents")
 └── views.py                # Page views, JSON APIs & async run_stream_view (SSE)
 ```
@@ -126,7 +134,7 @@ See [`docs/agent.md`](docs/agent.md) for full details on `runtime/llm.py`, `prom
 - **Base Contract & Concrete Agent (`base.py`, `chat.py`):**
   - `BaseAgent.resolve_tools(ctx)` filters `ToolSpec` declarations against live `ExecutionContext` permissions (`has_module_permission`, workspace mode, ownership admin) before `model.bind_tools(...)`.
   - `BaseAgent.build_graph()` compiles a conditional compaction + ReAct loop (`START -> should_compact -> summarize/model <-> _InThreadToolNode -> should_compact`) with `handle_tool_errors=True`, capped by `AGENTS_MAX_STEPS` (`recursion_limit`).
-  - `ChatAgent` binds all 19 Phase 1 read-only tools (`READ_TOOLS`).
+  - `ChatAgent` binds 19 read-only tools (`READ_TOOLS`) plus 7 HITL write tools (`WRITE_TOOLS`) — **26 tools total** — filtered dynamically per `ExecutionContext` so read-only members never receive write tools.
 
 ```mermaid
 flowchart TD
@@ -145,9 +153,9 @@ flowchart TD
 
 See [`docs/persistence_and_streaming.md`](docs/persistence_and_streaming.md) for the complete architecture, concurrency invariants, stream payload contract, and endpoint reference.
 
-- **PostgreSQL Models (`models.py`, `admin.py`):** `AgentThread` (strictly `(company, user)` scoped with `checkpoint_thread_id`), `AgentRun` (atomic `acquire_queued()` + partial unique constraint `agents_one_active_run_per_thread`), and durable `AgentMessage` transcript preserved independently of LangGraph checkpoint compaction.
+- **PostgreSQL Models (`models.py`, `admin.py`):** `AgentThread` (strictly `(company, user)` scoped with `checkpoint_thread_id`), `AgentRun` (atomic `acquire_queued()`, partial unique constraint `agents_one_active_run_per_thread`, and `pending_approval` JSONField cleared on state transitions), and durable `AgentMessage` transcript preserved independently of LangGraph checkpoint compaction.
 - **Bounded Redis Streams (`runtime/stream.py`):** `RunStreamPublisher` caps `agent:run:{run_id}` with `MAXLEN ~ AGENTS_STREAM_MAXLEN` + `EXPIRE AGENTS_STREAM_TTL_SECONDS`, while `async_stream_sse_events()` supports `Last-Event-ID` replay, keepalives, and PostgreSQL terminal fallbacks.
-- **Async Worker & Cancellation (`services/chat.py`, `tasks.py`, `base.py`):** `submit_user_message()` dispatches `execute_chat_run_task` to `-Q ai`; `run_chat_execution()` reloads fresh PostgreSQL permissions, streams tokens/thinking/tool events via `bound_model.stream()` on the caller thread, and supports cooperative cancellation via PostgreSQL + Redis (`agent:cancel:{run_id}`).
-- **ASGI & HTTP/SSE Endpoints (`config/asgi.py`, `views.py`, `urls.py`):** Served with `uvicorn` (`celery-ai` worker in Docker Compose), exposing multi-tenant page routes, JSON APIs (`/api/threads/`, `/api/chat/submit/`, `/api/runs/<run_id>/cancel/`), and async `run_stream_view` (`/api/runs/<run_id>/stream/`).
-- **AI Copilot UI (`templates/base.html`, `agents/chat.html`, `static/agents/`):** Accessible Focus Mode workspace (main navigation tucked in an accessible `Menu` drawer), thread rail with creation/archiving, starter command cards, live `thinking` / `tool_start` / `tool_end` / `compacted` indicators, cooperative `Parar` cancellation, reload `EventSource` reconnect, and pure-DOM Markdown rendering (`textContent` / `createElement` only, zero `innerHTML`).
+- **Async Worker, Cancellation & HITL Resume (`services/chat.py`, `tasks.py`, `base.py`):** `submit_user_message()` dispatches `execute_chat_run_task` to `-Q ai`; `run_chat_execution()` reloads fresh PostgreSQL permissions, streams tokens/thinking/tool events via `bound_model.stream()` on the caller thread, handles LangGraph `__interrupt__` by persisting `AgentRun.pending_approval` (`WAITING_APPROVAL`) and emitting `approval_required`, and supports cooperative cancellation via PostgreSQL + Redis (`agent:cancel:{run_id}`). `decide_run_approval()` atomically records decisions (404 IDOR, 409 duplicate, 400 `interrupt_id` mismatch) and dispatches `execute_chat_resume_task` (`run_chat_resume()`), which reloads a fresh `ExecutionContext` and blocks execution with `error_code="permission_revoked"` if write permissions changed while paused.
+- **ASGI & HTTP/SSE Endpoints (`config/asgi.py`, `views.py`, `urls.py`):** Served with `uvicorn` (`celery-ai` worker in Docker Compose), exposing multi-tenant page routes, JSON APIs (`/api/threads/`, `/api/chat/submit/`, `/api/runs/<run_id>/approve/`, `/api/runs/<run_id>/cancel/`), and async `run_stream_view` (`/api/runs/<run_id>/stream/`).
+- **AI Copilot UI (`templates/base.html`, `agents/chat.html`, `static/agents/`):** Accessible Focus Mode workspace (main navigation tucked in an accessible `Menu` drawer), thread rail with creation/archiving, starter command cards, live `thinking` / `tool_start` / `tool_end` / `compacted` indicators, clean `#FFFFFF`/`#E2E5DE` HITL confirmation cards (`chat_approval.js`, `Antes → Depois` diffs, `Aprovar e salvar` / `Confirmar cancelamento` / `Cancelar`), cooperative `Parar` cancellation, reload `EventSource` reconnect with resume stream cursor (`?last_event_id=<cursor>`), and modular pure-DOM Markdown rendering (`chat_utils.js`, `chat_markdown.js`, `chat_approval.js`, `chat.js` — `textContent` / `createElement` only, zero `innerHTML`).
 

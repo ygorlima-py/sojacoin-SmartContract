@@ -22,6 +22,8 @@ from agents.exceptions import (
 from agents.models import AgentMessage, AgentRun, AgentThread
 from agents.runtime.context import ExecutionContext
 from agents.runtime.stream import (
+    build_run_stream_key,
+    create_sync_redis_client,
     is_cancel_signaled,
     publish_cancel_signal,
     publish_run_event,
@@ -40,6 +42,16 @@ class ChatSubmissionResult:
     thread: AgentThread
     run: AgentRun
     user_message: AgentMessage
+    task_id: str
+
+
+@dataclass(frozen=True, slots=True)
+class ApprovalDecisionResult:
+    """Result returned after accepting an explicit approve/reject HITL decision."""
+
+    run: AgentRun
+    approved: bool
+    resume_stream_cursor: str
     task_id: str
 
 
@@ -366,3 +378,125 @@ def is_run_cancellation_requested(
             status=AgentRun.Status.CANCELLED,
         ).exists()
     return False
+
+
+def _latest_stream_entry_id(run_id: UUID | str, *, client: Any | None = None) -> str:
+    """Return the latest Redis Stream entry ID so resumed SSE skips old frames."""
+
+    owns_client = client is None
+    active_client = client if client is not None else create_sync_redis_client()
+    try:
+        entries = active_client.xrevrange(build_run_stream_key(run_id), count=1)
+        if entries:
+            entry_id = entries[0][0]
+            return entry_id.decode() if isinstance(entry_id, bytes) else str(entry_id)
+    except (KombuError, OSError, RuntimeError, AttributeError):
+        logger.warning("Could not read latest stream ID for run %s.", run_id, exc_info=True)
+    finally:
+        if owns_client and hasattr(active_client, "close"):
+            active_client.close()
+    return "0-0"
+
+
+def decide_run_approval(
+    *,
+    ctx: ExecutionContext,
+    run_id: UUID | str,
+    approved: bool,
+    interrupt_id: str | None = None,
+    dispatch_async: bool = True,
+    stream_client: Any | None = None,
+    task_dispatcher: Callable[..., Any] | None = None,
+) -> ApprovalDecisionResult:
+    """Atomically accept an approve/reject HITL decision and enqueue resume on ``-Q ai``."""
+
+    ctx.validate_active()
+    parsed_id = _parse_uuid_or_not_found(run_id)
+    cfg = get_agent_runtime_config()
+    task_id = str(uuid4())
+
+    with transaction.atomic():
+        locked_run = (
+            AgentRun.objects.select_for_update()
+            .select_related("thread")
+            .for_actor(company_id=ctx.company_id, user_id=ctx.user_id)
+            .filter(pk=parsed_id)
+            .first()
+        )
+        if locked_run is None:
+            raise AgentNotFoundError()
+
+        if locked_run.status != AgentRun.Status.WAITING_APPROVAL:
+            raise AgentConcurrencyError(
+                "Esta solicitação de aprovação já foi processada ou não está mais pendente.",
+                error_code="approval_already_processed",
+            )
+
+        stored_interrupt_id = str(
+            (locked_run.pending_approval or {}).get("interrupt_id") or ""
+        )
+        supplied_interrupt_id = str(interrupt_id or "").strip()
+        if (
+            supplied_interrupt_id
+            and stored_interrupt_id
+            and supplied_interrupt_id != stored_interrupt_id
+        ):
+            raise AgentValidationError(
+                "Esta solicitação de aprovação está desatualizada. Recarregue a conversa."
+            )
+
+        # Keep pending_approval intact until run_chat_resume reads required action
+        # and transitions to running; mark queued so concurrent clicks get 409 immediately.
+        locked_run.status = AgentRun.Status.QUEUED
+        locked_run.celery_task_id = task_id
+        locked_run.save(update_fields=["status", "celery_task_id", "updated_at"])
+
+    resume_cursor = _latest_stream_entry_id(locked_run.pk, client=stream_client)
+
+    try:
+        publish_run_event(
+            locked_run.pk,
+            {"type": "status", "stage": "resuming" if approved else "rejecting"},
+            client=stream_client,
+        )
+    except (KombuError, OSError, RuntimeError):
+        logger.warning(
+            "Could not publish resume status SSE event for run %s.",
+            locked_run.pk,
+            exc_info=True,
+        )
+
+    if dispatch_async:
+        from agents.tasks import execute_chat_resume_task
+
+        dispatcher = (
+            task_dispatcher
+            if task_dispatcher is not None
+            else execute_chat_resume_task.apply_async
+        )
+        try:
+            dispatcher(
+                kwargs={"run_id": str(locked_run.pk), "approved": bool(approved)},
+                task_id=task_id,
+                queue=cfg.celery_queue,
+            )
+        except (KombuError, OSError, RuntimeError) as exc:
+            locked_run.mark_failed(
+                error_code="queue_dispatch_failed",
+                error_message="Não foi possível retomar sua solicitação no momento. Tente novamente em instantes.",
+            )
+            logger.exception(
+                "Failed to dispatch resumed agent run %s to queue '%s'.",
+                locked_run.pk,
+                cfg.celery_queue,
+            )
+            raise AgentQueueError(
+                "Não foi possível retomar o assistente no momento. Tente novamente."
+            ) from exc
+
+    return ApprovalDecisionResult(
+        run=locked_run,
+        approved=bool(approved),
+        resume_stream_cursor=resume_cursor,
+        task_id=task_id,
+    )

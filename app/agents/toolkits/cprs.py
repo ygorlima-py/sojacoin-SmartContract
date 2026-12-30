@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q, QuerySet, Sum
 from django.utils import timezone
 
@@ -18,6 +19,7 @@ from barter.models import (
     TradingContract,
     kg_to_bags,
 )
+from barter.services.cpr import cancel_cpr
 from barter.views.common import pct
 
 _VALID_STATUSES = frozenset(CPR.Status.values)
@@ -421,3 +423,26 @@ class CPRToolkit(BaseDomainToolkit):
             }
         )
         return data
+
+    def cancel(self, *, cpr_id: int) -> dict[str, Any]:
+        """Cancel a visible CPR via ``cancel_cpr`` under ``can_manage_cprs``."""
+
+        self.require_permission("can_manage_cprs")
+        clean_id = self.validate_positive_id(
+            cpr_id,
+            "O identificador da CPR deve ser um inteiro positivo.",
+        )
+        cpr = self.get_object_or_not_found(self._base_queryset(), pk=clean_id)
+        try:
+            canceled = cancel_cpr(cpr=cpr)
+        except ValidationError as exc:
+            raise AgentValidationError(self.format_validation_error(exc)) from exc
+
+        return {
+            "id": canceled.pk,
+            "cpr_number": canceled.cpr_number,
+            "status": canceled.status,
+            "status_label": str(canceled.get_status_display()),
+            "producer_name": cpr.participant.name,
+            "initial_bags": float(canceled.initial_bags),
+        }

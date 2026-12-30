@@ -421,7 +421,7 @@ class BarterOrderToolkitTests(TestCase):
             admin_tk.list(overdue_only="yes")  # type: ignore[arg-type]
         with self.assertRaises(AgentValidationError):
             admin_tk.list(participant_id=True)
-        for verb in ("create", "update", "cancel"):
+        for verb in ("create", "update"):
             with self.assertRaises(AgentUnsupportedOperationError):
                 getattr(admin_tk, verb)()
 

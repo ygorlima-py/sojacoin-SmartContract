@@ -507,3 +507,175 @@ class GeomonitoringPlotComplianceInput(StrictToolInput):
         ...,
         description="Positive integer ID of the field plot.",
     )
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 write tool input schemas (HITL approval required before execution)
+# ---------------------------------------------------------------------------
+
+OptionalShortText = Annotated[
+    Annotated[str, Field(max_length=200)] | None,
+    BeforeValidator(_strip_empty_to_none),
+]
+OptionalNotesText = Annotated[
+    Annotated[str, Field(max_length=2000)] | None,
+    BeforeValidator(_strip_empty_to_none),
+]
+CarStatusFilter = Annotated[
+    Literal["not_informed", "active", "pending", "suspended", "canceled"],
+    _normalize_choice(uppercase=False),
+]
+
+
+class ProducerCreateInput(StrictToolInput):
+    """Input schema for proposing a new producer (participant) registration."""
+
+    name: str = Field(..., min_length=1, max_length=200, description="Full name or legal name.")
+    document: str = Field(..., min_length=11, max_length=20, description="Valid CPF (11 digits) or CNPJ (14 chars).")
+    postal_code: str = Field(..., min_length=8, max_length=12, description="Brazilian CEP (8 digits).")
+    street_address: str = Field(..., min_length=1, max_length=200, description="Street or rural road address.")
+    address_number: str = Field(..., min_length=1, max_length=40, description="Address number or 'S/N'.")
+    neighborhood: str = Field(..., min_length=1, max_length=120, description="Neighborhood or locality.")
+    city: str = Field(..., min_length=1, max_length=120, description="Municipality name.")
+    state_uf: StateUFFilter = Field(..., description="Two-letter Brazilian state code (UF).")
+    person_type: PersonTypeFilter = Field(
+        default="PF",
+        description="Person type: 'PF' (individual) or 'PJ' (company).",
+    )
+    trade_name: str = Field(default="", max_length=200, description="Optional trade name.")
+    phone: str = Field(default="", max_length=40, description="Optional phone number.")
+    email: str = Field(default="", max_length=254, description="Optional e-mail address.")
+    notes: str = Field(default="", max_length=2000, description="Optional notes.")
+    active: StrictBool = Field(default=True, description="Whether the producer starts active.")
+    unit_ids: list[PositiveStrictInt] | None = Field(
+        default=None,
+        description="Optional branch unit IDs visible to the user.",
+    )
+
+
+class ProducerUpdateInput(StrictToolInput):
+    """Input schema for proposing partial updates to an existing producer."""
+
+    participant_id: PositiveStrictInt = Field(
+        ...,
+        description="Positive integer ID of the producer to update.",
+    )
+    person_type: PersonTypeFilter | None = Field(default=None, description="Optional person type ('PF' or 'PJ').")
+    name: OptionalShortText = Field(default=None, description="Optional updated name.")
+    trade_name: OptionalShortText = Field(default=None, description="Optional updated trade name.")
+    document: OptionalCleanStr = Field(default=None, description="Optional updated CPF or CNPJ.")
+    phone: OptionalCleanStr = Field(default=None, description="Optional updated phone.")
+    email: OptionalShortText = Field(default=None, description="Optional updated e-mail.")
+    postal_code: OptionalCleanStr = Field(default=None, description="Optional updated CEP.")
+    street_address: OptionalShortText = Field(default=None, description="Optional updated street address.")
+    address_number: OptionalCleanStr = Field(default=None, description="Optional updated address number.")
+    neighborhood: OptionalCleanStr = Field(default=None, description="Optional updated neighborhood.")
+    city: OptionalCleanStr = Field(default=None, description="Optional updated municipality.")
+    state_uf: StateUFFilter | None = Field(default=None, description="Optional updated UF.")
+    notes: OptionalNotesText = Field(default=None, description="Optional updated notes.")
+    active: StrictBool | None = Field(default=None, description="Optional active/inactive status.")
+    unit_ids: list[PositiveStrictInt] | None = Field(
+        default=None,
+        description="Optional updated list of branch unit IDs.",
+    )
+
+
+class FarmCreateInput(StrictToolInput):
+    """Input schema for proposing a new rural farm property registration."""
+
+    name: str = Field(..., min_length=1, max_length=200, description="Name of the farm or rural property.")
+    participant_id: PositiveStrictInt | None = Field(
+        default=None,
+        description="Optional producer ID owning this farm.",
+    )
+    unit_id: PositiveStrictInt | None = Field(
+        default=None,
+        description="Optional branch unit ID managing this farm.",
+    )
+    state_registration: str = Field(
+        default="",
+        max_length=80,
+        description="Optional state registration (Inscrição Estadual).",
+    )
+    car_code: str = Field(default="", max_length=120, description="Optional CAR code.")
+    car_status: CarStatusFilter = Field(
+        default="not_informed",
+        description="Optional CAR status: 'not_informed', 'active', 'pending', 'suspended', or 'canceled'.",
+    )
+    municipality: str = Field(default="", max_length=120, description="Optional municipality.")
+    state_uf: StateUFFilter | None = Field(default=None, description="Optional two-letter Brazilian UF.")
+    latitude: float | None = Field(
+        default=None,
+        ge=-90.0,
+        le=90.0,
+        description="Optional reference latitude (-90 to 90). Requires longitude when provided.",
+    )
+    longitude: float | None = Field(
+        default=None,
+        ge=-180.0,
+        le=180.0,
+        description="Optional reference longitude (-180 to 180). Requires latitude when provided.",
+    )
+
+
+class FarmUpdateInput(StrictToolInput):
+    """Input schema for proposing partial updates to an existing rural farm property."""
+
+    farm_id: PositiveStrictInt = Field(..., description="Positive integer ID of the farm to update.")
+    name: OptionalShortText = Field(default=None, description="Optional updated farm name.")
+    participant_id: PositiveStrictInt | None = Field(
+        default=None,
+        description="Optional updated producer ID owning this farm.",
+    )
+    clear_participant: StrictBool = Field(
+        default=False,
+        description="Set true only to unlink the current producer.",
+    )
+    unit_id: PositiveStrictInt | None = Field(
+        default=None,
+        description="Optional updated branch unit ID.",
+    )
+    state_registration: OptionalCleanStr = Field(default=None, description="Optional state registration.")
+    car_code: OptionalCleanStr = Field(default=None, description="Optional CAR code.")
+    car_status: CarStatusFilter | None = Field(default=None, description="Optional CAR status.")
+    municipality: OptionalCleanStr = Field(default=None, description="Optional municipality.")
+    state_uf: StateUFFilter | None = Field(default=None, description="Optional UF.")
+    latitude: float | None = Field(
+        default=None,
+        ge=-90.0,
+        le=90.0,
+        description="Optional updated latitude (-90 to 90).",
+    )
+    longitude: float | None = Field(
+        default=None,
+        ge=-180.0,
+        le=180.0,
+        description="Optional updated longitude (-180 to 180).",
+    )
+
+
+class BarterOrderCancelInput(StrictToolInput):
+    """Input schema for proposing cancellation of an eligible barter order."""
+
+    order_id: PositiveStrictInt = Field(
+        ...,
+        description="Positive integer ID of the barter order to cancel.",
+    )
+
+
+class CPRCancelInput(StrictToolInput):
+    """Input schema for proposing cancellation of an eligible CPR."""
+
+    cpr_id: PositiveStrictInt = Field(
+        ...,
+        description="Positive integer ID of the CPR to cancel.",
+    )
+
+
+class ContractCancelInput(StrictToolInput):
+    """Input schema for proposing cancellation of an eligible trading contract (CCV)."""
+
+    contract_id: PositiveStrictInt = Field(
+        ...,
+        description="Positive integer ID of the trading contract to cancel.",
+    )

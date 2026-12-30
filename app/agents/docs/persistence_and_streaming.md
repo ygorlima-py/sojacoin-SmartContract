@@ -14,13 +14,13 @@ app/agents/
 ├── base.py                     # Caller-thread bound_model.stream(), thinking/token/cancel hooks
 ├── conf.py                     # Runtime limits (stream maxlen/TTL, concurrency caps, -Q ai)
 ├── exceptions.py               # AgentConcurrencyError, AgentCancelledError, AgentQueueError
-├── migrations/0001_initial.py  # AgentThread, AgentRun, AgentMessage schema & constraints
-├── models.py                   # Tenant-scoped threads, concurrency-capped runs, durable transcript
+├── migrations/                 # 0001_initial .. 0003_agentrun_pending_approval
+├── models.py                   # Tenant-scoped threads, concurrency-capped runs (+ pending_approval), durable transcript
 ├── runtime/
 │   └── stream.py               # Bounded Redis Streams publisher & async SSE frame reader
 ├── services/
-│   └── chat.py                 # Thread CRUD, submit_user_message(), cooperative cancel orchestration
-├── tasks.py                    # Celery -Q ai task (execute_chat_run_task -> run_chat_execution)
+│   └── chat.py                 # Thread CRUD, submit_user_message(), decide_run_approval(), cancel orchestration
+├── tasks.py                    # Celery -Q ai tasks (execute_chat_run_task, execute_chat_resume_task)
 ├── urls.py                     # /agents/... page, JSON API, and SSE stream routes
 └── views.py                    # Django CBVs + async run_stream_view (StreamingHttpResponse)
 ```
@@ -96,7 +96,7 @@ Docker Redis operates under `maxmemory 128mb` with `--maxmemory-policy noevictio
 ### Event Protocol & Replay
 Allowed event types (`ALLOWED_STREAM_EVENTS`):
 - Non-terminal: `status` (`queued`, `running`, `compacting`, `compacted`), `thinking`, `tool_start`, `tool_end`, `token`.
-- Terminal (`TERMINAL_STREAM_EVENTS` + terminal `status` stages `cancelled`, `done`, `failed`): `done`, `error`, `approval_required` (Phase 2 HITL placeholder).
+- Terminal (`TERMINAL_STREAM_EVENTS` + terminal `status` stages `cancelled`, `done`, `failed`): `done`, `error`, `approval_required` (Phase 2 HITL pause event).
 
 `async_stream_sse_events()` supports:
 - **`Last-Event-ID` replay:** `normalize_stream_cursor()` validates incoming stream IDs (`^\d+-\d+$`) and defaults to `"0-0"` on initial connection or malformed IDs so page reloads replay buffered stream entries cleanly.
@@ -154,6 +154,7 @@ Mounted under `/agents/` (`app_name = "agents"`):
 | `agents:thread_archive` | `POST /agents/<company_id>/api/threads/<thread_id>/archive/` | `AgentThreadArchiveView` | Soft-archives an idle owned thread. |
 | `agents:chat_submit` | `POST /agents/<company_id>/api/chat/submit/` | `AgentChatSubmitView` | Validates input, persists message/run, enqueues `-Q ai`, returns `202`. |
 | `agents:run_stream` | `GET /agents/<company_id>/api/runs/<run_id>/stream/` | `run_stream_view` *(async)* | Streams `text/event-stream` frames from Redis Streams with `Last-Event-ID`. |
+| `agents:run_approve` | `POST /agents/<company_id>/api/runs/<run_id>/approve/` | `AgentRunApproveView` | Approves/rejects a `WAITING_APPROVAL` run (`404` IDOR, `409` duplicate, `400` mismatch), enqueues resume task (`-Q ai`), returns `202` with `stream_url` containing `?last_event_id=<cursor>`. |
 | `agents:run_cancel` | `POST /agents/<company_id>/api/runs/<run_id>/cancel/` | `AgentRunCancelView` | Requests cooperative cancellation on an owned active run. |
 
 ### Security & Tenant Enforcement
@@ -166,7 +167,7 @@ Mounted under `/agents/` (`app_name = "agents"`):
 
 - **Navigation & Focus Mode (`app/templates/base.html`, `app/templates/includes/page_category_icon.html`):** Adds the `AI Copilot` navigation entry directly under `Início` and switches `<aside>` on `/agents/.../` into an accessible `Menu` overlay drawer (`#app-sidebar-backdrop`, `Escape` dismissal, focus restoration), leaving full horizontal width for the conversation rail and message stage.
 - **Responsive Workspace (`agents/templates/agents/chat.html`, `agents/static/agents/css/chat.css`):** Docked thread sidebar (`lg+`) and slide-over drawer (`< lg`), `Voltar ao Início` shortcut, structured starter prompt cards, live execution badge, tool activity pills, collapsible thinking disclosure, compacted-context pill, and auto-resizing composer with `Parar` cancellation.
-- **XSS-Safe Client & Reconnect (`agents/static/agents/js/chat.js`):** Hydrates `initial_state`, switches threads via `fetch` + `history.pushState`, consumes `EventSource` events (`status`, `thinking`, `tool_start`, `tool_end`, `token`, `done`, `error`, `approval_required`) with `Last-Event-ID` cursor recovery on reload/network blips, and renders Markdown (headings, lists, code blocks with copy button, tables, links restricted strictly to `http:`/`https:`) purely via `document.createElement` and `textContent` with zero `innerHTML`.
+- **XSS-Safe Client, HITL Cards & Reconnect (`agents/static/agents/js/`):** Split into 4 classic `defer` scripts on `window.SojaCopilot` (`chat_utils.js`, `chat_markdown.js`, `chat_approval.js`, `chat.js`). Hydrates `initial_state`, switches threads via `fetch` + `history.pushState`, renders clean `#FFFFFF`/`#E2E5DE` HITL approval cards (`Antes → Depois` diffs, double-click lock, `POST run.approve_url`), consumes `EventSource` events (`status`, `thinking`, `tool_start`, `tool_end`, `token`, `done`, `error`, `approval_required`) with `Last-Event-ID` cursor recovery (resetting `state.lastEventId` before following the resume cursor so the old `approval_required` is never replayed), and renders Markdown (headings, lists, code blocks with copy button, tables, links restricted strictly to `http:`/`https:`) purely via `document.createElement` and `textContent` with zero `innerHTML`.
 
 ---
 

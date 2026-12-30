@@ -482,12 +482,8 @@ class GeomonitoringToolkitTests(TestCase):
         ctx = load_execution_context(user_id=user.pk, company_id=company.pk)
         return GeomonitoringToolkit(ctx)
 
-    def test_permissive_write_operations_are_unsupported(self) -> None:
+    def test_permissive_unsupported_cancel_raises(self) -> None:
         tk = self._toolkit(self.admin, self.company)
-        with self.assertRaises(AgentUnsupportedOperationError):
-            tk.create()
-        with self.assertRaises(AgentUnsupportedOperationError):
-            tk.update(farm_id=1)
         with self.assertRaises(AgentUnsupportedOperationError):
             tk.cancel(plot_id=1)
 

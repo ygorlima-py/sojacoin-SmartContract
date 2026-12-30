@@ -20,6 +20,7 @@ from agents.exceptions import AgentContextError, AgentValidationError
 from agents.runtime.context import load_execution_context
 from agents.runtime.llm import is_postgres_configured, open_checkpointer
 from agents.tools.read_tools import READ_TOOLS
+from agents.tools.write_tools import WRITE_TOOLS
 from companies.models import Company, CompanyMembership, MembershipRole
 from companies.services.workspaces import create_personal_workspace
 from participants.models import Participant
@@ -167,8 +168,9 @@ class BaseAndChatAgentTests(TestCase):
     def test_chat_agent_exposes_all_read_tools_and_builds_safe_prompt(self) -> None:
         agent = ChatAgent()
         specs = agent.get_tool_specs()
-        self.assertEqual(len(specs), len(READ_TOOLS))
-        self.assertTrue(all(not spec.is_write_action for spec in specs))
+        self.assertEqual(len(specs), len(READ_TOOLS) + len(WRITE_TOOLS))
+        self.assertEqual(sum(1 for spec in specs if not spec.is_write_action), len(READ_TOOLS))
+        self.assertEqual(sum(1 for spec in specs if spec.is_write_action), len(WRITE_TOOLS))
 
         ctx = load_execution_context(
             user_id=self.readonly_user.pk,
@@ -197,23 +199,25 @@ class BaseAndChatAgentTests(TestCase):
         self.assertNotIn(f": {self.readonly_user.pk}\n", session_section)
         self.assertNotIn(f": {self.business_company.pk}\n", session_section)
         self.assertNotIn("Produtor Cerrado Sul", prompt.split("<conversation_summary>")[0])
-        # Phase 1 ChatAgent has zero write tools: never claim write permissions or "ERP" / "SojaCoin IA"
         self.assertIn("AI Copilot", prompt)
         self.assertNotIn("SojaCoin IA", prompt)
         self.assertNotIn("ERP", prompt)
         self.assertIn("Somente leitura", session_section)
 
-        # Even for an admin member with all write flags, read-only ChatAgent must not claim write access
+        # Admin member receives all 26 tools and sees only backed write capabilities.
         admin_ctx = load_execution_context(
             user_id=self.admin_user.pk,
             company_id=self.business_company.pk,
         )
-        admin_prompt = agent.build_system_prompt(admin_ctx, tools=agent.resolve_tools(admin_ctx))
-        self.assertNotIn("Cadastrar e editar produtores", admin_prompt)
-        self.assertNotIn("Fazer pedidos", admin_prompt)
-        self.assertNotIn("Fazer CPR", admin_prompt)
-        self.assertNotIn("Fazer contratos com trading", admin_prompt)
-        self.assertNotIn("Receber grãos no armazém", admin_prompt)
+        admin_tools = agent.resolve_tools(admin_ctx)
+        self.assertEqual(len(admin_tools), len(READ_TOOLS) + len(WRITE_TOOLS))
+        admin_prompt = agent.build_system_prompt(admin_ctx, tools=admin_tools)
+        admin_session = admin_prompt.split("## Session Context")[1]
+        self.assertIn("Cadastrar e editar produtores", admin_session)
+        self.assertIn("Fazer pedidos", admin_session)
+        self.assertIn("Fazer CPR", admin_session)
+        self.assertIn("Fazer contratos com trading", admin_session)
+        self.assertNotIn("Receber grãos no armazém", admin_session)
 
     def test_resolve_tools_filters_by_membership_permissions_and_workspace(self) -> None:
         agent = _PermissionFilteredTestAgent()

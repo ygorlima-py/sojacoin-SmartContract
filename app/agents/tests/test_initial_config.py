@@ -1,5 +1,8 @@
 """Tests for initial configuration, Django registration, and runtime settings of ``agents``."""
 
+from types import SimpleNamespace
+from unittest.mock import patch
+
 from django.apps import apps
 from django.contrib.staticfiles.handlers import ASGIStaticFilesHandler
 from django.core.handlers.asgi import ASGIHandler
@@ -34,10 +37,9 @@ class AgentsInitialConfigurationTests(SimpleTestCase):
         self.assertIsNotNone(path)
 
     def test_default_runtime_config_matches_baseline_invariants(self) -> None:
-        with override_settings(
-            OPENROUTER_API_KEY="",
-            OPENROUTER_CHAT_MODEL="",
-        ):
+        # Patch with an empty namespace so local .env overrides (e.g.
+        # AGENTS_SUMMARY_TRIGGER_TOKENS=120000) do not leak into fallback tests.
+        with patch("agents.conf.settings", SimpleNamespace()):
             cfg = get_agent_runtime_config()
 
         self.assertEqual(cfg.api_key, "")

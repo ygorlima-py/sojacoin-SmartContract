@@ -28,8 +28,19 @@ from agents.runtime.context import load_execution_context
 from agents.runtime.llm import open_checkpointer
 from agents.runtime.stream import RunStreamPublisher
 from agents.services.chat import is_run_cancellation_requested
+from companies.rules.permissions import has_module_permission
 
 logger = logging.getLogger(__name__)
+
+_ACTION_REQUIRED_PERMISSIONS: dict[str, str] = {
+    "create_producer": "can_manage_producers",
+    "update_producer": "can_manage_producers",
+    "create_farm": "can_manage_producers",
+    "update_farm": "can_manage_producers",
+    "cancel_barter_order": "can_manage_orders",
+    "cancel_cpr": "can_manage_cprs",
+    "cancel_trading_contract": "can_manage_contracts",
+}
 
 _TRUNCATED_NOTICE = (
     "\n\n_(Resposta interrompida por limite de tamanho. "
@@ -110,14 +121,16 @@ def run_chat_execution(
     *,
     run_id: str,
     celery_task_id: str = "",
+    resume_approved: bool | None = None,
     checkpointer: BaseCheckpointSaver | None = None,
     model: BaseChatModel | None = None,
     fallback_model: BaseChatModel | None = None,
     summary_model: BaseChatModel | None = None,
     stream_client: Any | None = None,
 ) -> dict[str, Any]:
-    """Execute one persisted :class:`AgentRun` with fresh DB context, streaming, and cancel."""
+    """Execute or resume one :class:`AgentRun` with fresh DB context, streaming, and cancel."""
 
+    pending_action_before_resume = ""
     with transaction.atomic():
         run = (
             AgentRun.objects.select_for_update()
@@ -138,22 +151,29 @@ def run_chat_execution(
                 _emit_safe(publisher, {"type": "status", "stage": "cancelled"})
             return {"status": AgentRun.Status.CANCELLED}
 
+        if resume_approved is not None:
+            pending_action_before_resume = str(
+                (run.pending_approval or {}).get("action") or ""
+            )
+
         run.mark_running(celery_task_id=celery_task_id)
 
-    user_message = (
-        AgentMessage.objects.filter(run=run, role=AgentMessage.Role.USER)
-        .order_by("-sequence")
-        .first()
-    )
-    if user_message is None:
-        safe_msg = "Mensagem inicial da execução não encontrada."
-        run.mark_failed(error_code="missing_user_message", error_message=safe_msg)
-        with RunStreamPublisher(run.pk, client=stream_client) as publisher:
-            _emit_safe(
-                publisher,
-                {"type": "error", "error_code": "missing_user_message", "message": safe_msg},
-            )
-        return {"status": AgentRun.Status.FAILED}
+    user_message = None
+    if resume_approved is None:
+        user_message = (
+            AgentMessage.objects.filter(run=run, role=AgentMessage.Role.USER)
+            .order_by("-sequence")
+            .first()
+        )
+        if user_message is None:
+            safe_msg = "Mensagem inicial da execução não encontrada."
+            run.mark_failed(error_code="missing_user_message", error_message=safe_msg)
+            with RunStreamPublisher(run.pk, client=stream_client) as publisher:
+                _emit_safe(
+                    publisher,
+                    {"type": "error", "error_code": "missing_user_message", "message": safe_msg},
+                )
+            return {"status": AgentRun.Status.FAILED}
 
     with RunStreamPublisher(run.pk, client=stream_client) as publisher:
         try:
@@ -178,6 +198,35 @@ def run_chat_execution(
                 },
             )
             return {"status": AgentRun.Status.FAILED}
+
+        # Critical HITL security rule: verify the actor still holds the module write
+        # permission after pausing at interrupt() before resuming with approved=True.
+        if resume_approved is True:
+            required_perm = _ACTION_REQUIRED_PERMISSIONS.get(pending_action_before_resume)
+            if required_perm and not has_module_permission(ctx.membership, required_perm):
+                safe_msg = (
+                    "Sua permissão para esta operação foi revogada antes da confirmação. "
+                    "Nenhuma alteração foi realizada."
+                )
+                logger.warning(
+                    "AgentRun %s resume blocked: revoked permission '%s' for action '%s'.",
+                    run.pk,
+                    required_perm,
+                    pending_action_before_resume,
+                )
+                run.mark_failed(
+                    error_code="permission_revoked",
+                    error_message=safe_msg,
+                )
+                _emit_safe(
+                    publisher,
+                    {
+                        "type": "error",
+                        "error_code": "permission_revoked",
+                        "message": safe_msg,
+                    },
+                )
+                return {"status": AgentRun.Status.FAILED}
 
         tools_used: list[dict[str, str]] = []
         streamed_chunks: list[str] = []
@@ -230,12 +279,16 @@ def run_chat_execution(
             _emit_safe(publisher, event)
 
         agent = ChatAgent()
+        stream_payload = user_message.content if user_message is not None else None
+        resume_decision = (
+            {"approved": bool(resume_approved)} if resume_approved is not None else None
+        )
         try:
             if checkpointer is not None:
                 result = agent.stream(
                     ctx,
                     run.thread.checkpoint_thread_id,
-                    user_message.content,
+                    stream_payload,
                     emitter=_emitter,
                     checkpointer=checkpointer,
                     model=model,
@@ -245,6 +298,8 @@ def run_chat_execution(
                     stream_tokens=True,
                     should_cancel=_should_cancel,
                     emit_done=False,
+                    emit_approval=False,
+                    resume_decision=resume_decision,
                     telemetry=telemetry_sink,
                 )
             else:
@@ -252,7 +307,7 @@ def run_chat_execution(
                     result = agent.stream(
                         ctx,
                         run.thread.checkpoint_thread_id,
-                        user_message.content,
+                        stream_payload,
                         emitter=_emitter,
                         checkpointer=pg_checkpointer,
                         model=model,
@@ -262,6 +317,8 @@ def run_chat_execution(
                         stream_tokens=True,
                         should_cancel=_should_cancel,
                         emit_done=False,
+                        emit_approval=False,
+                        resume_decision=resume_decision,
                         telemetry=telemetry_sink,
                     )
         except AgentCancelledError:
@@ -438,6 +495,56 @@ def run_chat_execution(
             )
             return {"status": AgentRun.Status.FAILED}
 
+        if result.get("interrupted"):
+            interrupt_id = str(result.get("interrupt_id") or "")
+            approval_data = dict(result.get("approval") or {})
+            pending_approval = {"interrupt_id": interrupt_id, **approval_data}
+            telemetry = _finalize_telemetry(
+                telemetry_sink,
+                started_at=run_started_at,
+                error_code="",
+            )
+            with transaction.atomic():
+                locked_run = AgentRun.objects.select_for_update().get(pk=run.pk)
+                if locked_run.cancel_requested or is_run_cancellation_requested(
+                    run.pk,
+                    stream_client=stream_client,
+                    check_db=False,
+                ):
+                    locked_run.mark_cancelled(telemetry=telemetry)
+                    cancelled_while_pausing = True
+                else:
+                    locked_run.mark_waiting_approval(
+                        pending_approval=pending_approval,
+                        telemetry=telemetry,
+                    )
+                    cancelled_while_pausing = False
+
+            if cancelled_while_pausing:
+                _log_run_telemetry(run.pk, status=AgentRun.Status.CANCELLED, telemetry=telemetry)
+                _emit_safe(publisher, {"type": "status", "stage": "cancelled"})
+                return {"status": AgentRun.Status.CANCELLED}
+
+            _log_run_telemetry(
+                run.pk,
+                status=AgentRun.Status.WAITING_APPROVAL,
+                telemetry=telemetry,
+            )
+            _emit_safe(
+                publisher,
+                {
+                    "type": "approval_required",
+                    "run_id": str(run.pk),
+                    "interrupt_id": interrupt_id,
+                    "approval": pending_approval,
+                },
+            )
+            return {
+                "status": AgentRun.Status.WAITING_APPROVAL,
+                "interrupt_id": interrupt_id,
+                "approval": pending_approval,
+            }
+
         raw_final_content = str(result.get("content") or "").strip() or "".join(
             streamed_chunks
         ).strip()
@@ -530,5 +637,47 @@ def execute_chat_run_task(self, *, run_id: str) -> dict[str, Any]:
     celery_task_id = str(getattr(self.request, "id", "") or "")
     return run_chat_execution(
         run_id=run_id,
+        celery_task_id=celery_task_id,
+    )
+
+
+def run_chat_resume(
+    *,
+    run_id: str,
+    approved: bool,
+    celery_task_id: str = "",
+    checkpointer: BaseCheckpointSaver | None = None,
+    model: BaseChatModel | None = None,
+    fallback_model: BaseChatModel | None = None,
+    summary_model: BaseChatModel | None = None,
+    stream_client: Any | None = None,
+) -> dict[str, Any]:
+    """Resume a paused HITL :class:`AgentRun` with fresh DB permission revalidation."""
+
+    return run_chat_execution(
+        run_id=run_id,
+        celery_task_id=celery_task_id,
+        resume_approved=bool(approved),
+        checkpointer=checkpointer,
+        model=model,
+        fallback_model=fallback_model,
+        summary_model=summary_model,
+        stream_client=stream_client,
+    )
+
+
+@shared_task(
+    bind=True,
+    name="agents.tasks.execute_chat_resume_task",
+    soft_time_limit=120,
+    time_limit=150,
+)
+def execute_chat_resume_task(self, *, run_id: str, approved: bool) -> dict[str, Any]:
+    """Celery task routed to ``-Q ai`` resuming an interrupted HITL execution."""
+
+    celery_task_id = str(getattr(self.request, "id", "") or "")
+    return run_chat_resume(
+        run_id=run_id,
+        approved=bool(approved),
         celery_task_id=celery_task_id,
     )

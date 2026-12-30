@@ -402,21 +402,36 @@ class AgentViewsAndSSETests(TestCase):
         self.assertTrue(reload_resp.context["initial_state"]["active_run"]["is_active"])
         self.assertContains(reload_resp, "Resumo das CPRs pendentes")
 
-        # Static assets exist and JS client enforces strict zero-innerHTML rendering
-        js_path = finders.find("agents/js/chat.js")
+        # Static assets exist and ALL split JS modules enforce zero-innerHTML rendering
         css_path = finders.find("agents/css/chat.css")
-        self.assertIsNotNone(js_path)
         self.assertIsNotNone(css_path)
-        js_source = Path(str(js_path)).read_text(encoding="utf-8")
-        self.assertNotIn("innerHTML", js_source)
-        self.assertNotIn("outerHTML", js_source)
-        self.assertNotIn("insertAdjacentHTML", js_source)
-        self.assertNotIn("document.write", js_source)
+        js_files = (
+            "agents/js/chat_utils.js",
+            "agents/js/chat_markdown.js",
+            "agents/js/chat_approval.js",
+            "agents/js/chat.js",
+        )
+        combined_js_parts: list[str] = []
+        for rel_path in js_files:
+            self.assertIn(rel_path, html)
+            found = finders.find(rel_path)
+            self.assertIsNotNone(found, f"Missing static asset: {rel_path}")
+            source = Path(str(found)).read_text(encoding="utf-8")
+            self.assertNotIn("innerHTML", source, rel_path)
+            self.assertNotIn("outerHTML", source, rel_path)
+            self.assertNotIn("insertAdjacentHTML", source, rel_path)
+            self.assertNotIn("document.write", source, rel_path)
+            combined_js_parts.append(source)
+        js_source = "\n".join(combined_js_parts)
         self.assertIn("new EventSource", js_source)
         self.assertIn("last_event_id", js_source)
         self.assertIn("http:", js_source)
         self.assertIn("Tentar novamente", js_source)
         self.assertIn("fa-rotate-right", js_source)
+        self.assertIn("Aprovar e salvar", js_source)
+        self.assertIn("Confirmar cancelamento", js_source)
+        self.assertIn("approve_url", js_source)
+        self.assertIn("copilot-approval-card", js_source)
 
     def test_internal_provider_errors_never_leak_to_users(self) -> None:
         from django.test import override_settings

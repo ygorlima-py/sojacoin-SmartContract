@@ -24,6 +24,7 @@ from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode, tools_condition
 from langgraph.prebuilt.tool_node import ToolRuntime
 from langgraph.runtime import Runtime
+from langgraph.types import Command
 
 from agents.exceptions import (
     AgentCancelledError,
@@ -44,6 +45,15 @@ from agents.tools.base import (
     get_execution_context_from_config,
 )
 from agents.tools.read_tools import READ_TOOLS
+from agents.tools.write_tools import (
+    cancel_barter_order,
+    cancel_cpr,
+    cancel_trading_contract,
+    create_farm,
+    create_producer,
+    update_farm,
+    update_producer,
+)
 from companies.rules.permissions import MODULE_PERMISSION_SPECS, has_module_permission
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
@@ -711,7 +721,7 @@ class BaseAgent(ABC):
         self,
         ctx: ExecutionContext,
         thread_id: str,
-        payload: str | Mapping[str, Any],
+        payload: str | Mapping[str, Any] | None = None,
         emitter: AgentEmitter | None = None,
         *,
         checkpointer: BaseCheckpointSaver | None = None,
@@ -723,9 +733,11 @@ class BaseAgent(ABC):
         stream_tokens: bool = False,
         should_cancel: Callable[[], bool] | None = None,
         emit_done: bool = True,
+        emit_approval: bool = True,
+        resume_decision: Any = None,
         telemetry: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Execute one conversational turn and emit structured lifecycle events."""
+        """Execute or resume one conversational turn and emit structured lifecycle events."""
 
         active_ctx = ctx.reload() if reload_context else ctx
         active_ctx.validate_active()
@@ -734,7 +746,12 @@ class BaseAgent(ABC):
             raise AgentCancelledError("Execução cancelada pelo usuário.")
 
         telemetry_sink = _init_telemetry(telemetry)
-        user_text = _extract_user_message(payload)
+        if resume_decision is not None:
+            graph_input: Any = Command(resume=resume_decision)
+        else:
+            user_text = _extract_user_message("" if payload is None else payload)
+            graph_input = {"messages": [HumanMessage(content=user_text)]}
+
         active_tools = self.resolve_tools(active_ctx)
         graph = self.build_graph(
             ctx=active_ctx,
@@ -755,9 +772,11 @@ class BaseAgent(ABC):
 
         latest_state: dict[str, Any] = {}
         final_text = ""
+        interrupted_payload: dict[str, Any] | None = None
+        interrupt_id = ""
 
         for mode, chunk in graph.stream(
-            {"messages": [HumanMessage(content=user_text)]},
+            graph_input,
             config=run_config,
             stream_mode=["updates", "values"],
         ):
@@ -770,6 +789,18 @@ class BaseAgent(ABC):
                 continue
 
             if not isinstance(chunk, dict):
+                continue
+
+            if "__interrupt__" in chunk and chunk["__interrupt__"]:
+                interrupts = chunk["__interrupt__"]
+                first = interrupts[0]
+                raw_value = getattr(first, "value", first)
+                interrupted_payload = (
+                    dict(raw_value)
+                    if isinstance(raw_value, Mapping)
+                    else {"summary": str(raw_value)}
+                )
+                interrupt_id = str(getattr(first, "id", "") or "")
                 continue
 
             if "summarize" in chunk and isinstance(chunk["summarize"], dict):
@@ -806,6 +837,29 @@ class BaseAgent(ABC):
                             },
                         )
 
+        if interrupted_payload is not None:
+            if emit_approval:
+                self._emit(
+                    emitter,
+                    {
+                        "type": "approval_required",
+                        "interrupt_id": interrupt_id,
+                        "approval": interrupted_payload,
+                    },
+                )
+            return {
+                "thread_id": str(thread_id),
+                "interrupted": True,
+                "interrupt_id": interrupt_id,
+                "approval": interrupted_payload,
+                "content": final_text,
+                "summary": str(latest_state.get("summary") or ""),
+                "messages": list(latest_state.get("messages") or ()),
+                "finish_reason": str(telemetry_sink.get("finish_reason") or ""),
+                "truncated": bool(telemetry_sink.get("truncated")),
+                "telemetry": telemetry_sink,
+            }
+
         if not final_text:
             for msg in reversed(latest_state.get("messages") or ()):
                 if isinstance(msg, AIMessage) and not msg.tool_calls:
@@ -818,6 +872,7 @@ class BaseAgent(ABC):
 
         return {
             "thread_id": str(thread_id),
+            "interrupted": False,
             "content": final_text,
             "summary": str(latest_state.get("summary") or ""),
             "messages": list(latest_state.get("messages") or ()),
@@ -867,4 +922,46 @@ def list_read_tool_specs() -> tuple[ToolSpec, ...]:
     return tuple(
         ToolSpec(tool=tool_obj, required_permission=None, is_write_action=False)
         for tool_obj in READ_TOOLS
+    )
+
+
+def list_write_tool_specs() -> tuple[ToolSpec, ...]:
+    """Build permission-gated Phase 2 HITL :class:`ToolSpec` entries."""
+
+    return (
+        ToolSpec(
+            tool=create_producer,
+            required_permission="can_manage_producers",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=update_producer,
+            required_permission="can_manage_producers",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=create_farm,
+            required_permission="can_manage_producers",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=update_farm,
+            required_permission="can_manage_producers",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=cancel_barter_order,
+            required_permission="can_manage_orders",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=cancel_cpr,
+            required_permission="can_manage_cprs",
+            is_write_action=True,
+        ),
+        ToolSpec(
+            tool=cancel_trading_contract,
+            required_permission="can_manage_contracts",
+            is_write_action=True,
+        ),
     )

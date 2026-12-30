@@ -5,6 +5,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q, QuerySet, Sum
 from django.utils import timezone
 
@@ -18,6 +19,7 @@ from barter.models import (
     kg_to_bags,
 )
 from barter.services import build_origin_farms_summary
+from barter.services.operations import cancel_trading_contract
 from barter.views.common import pct
 from geomonitoring.rules import visible_farms_for_user
 from utils.identifiers import normalize_cnpj
@@ -460,6 +462,29 @@ class TradingContractToolkit(BaseDomainToolkit):
             }
         )
         return data
+
+    def cancel(self, *, contract_id: int) -> dict[str, Any]:
+        """Cancel a visible TradingContract via ``cancel_trading_contract``."""
+
+        self.require_permission("can_manage_contracts")
+        clean_id = self.validate_positive_id(
+            contract_id,
+            "O identificador do contrato deve ser um inteiro positivo.",
+        )
+        contract = self.get_object_or_not_found(self._base_queryset(), pk=clean_id)
+        try:
+            canceled = cancel_trading_contract(contract=contract)
+        except ValidationError as exc:
+            raise AgentValidationError(self.format_validation_error(exc)) from exc
+
+        return {
+            "id": canceled.pk,
+            "contract_number": canceled.contract_number,
+            "status": canceled.status,
+            "status_label": str(canceled.get_status_display()),
+            "trading_name": contract.trading_name,
+            "assigned_bags": float(canceled.assigned_to_revenda_bags),
+        }
 
     @staticmethod
     def _validate_optional_choice(

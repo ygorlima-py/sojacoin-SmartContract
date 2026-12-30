@@ -270,7 +270,7 @@ class ProducerToolkitTests(TestCase):
             self.assertTrue(capped_res["truncated"])
 
         # Permissive contract: unsupported verbs raise AgentUnsupportedOperationError.
-        for verb in ("summary", "create", "update", "cancel"):
+        for verb in ("summary", "cancel"):
             with self.assertRaises(AgentUnsupportedOperationError):
                 getattr(admin_tk, verb)()
 

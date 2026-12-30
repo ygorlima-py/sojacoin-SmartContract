@@ -28,6 +28,8 @@ Every toolkit instantiation validates `ExecutionContext` against PostgreSQL:
 | `require_business_workspace()` | Rejects `Company.WorkspaceType.PERSONAL` workspaces with `AgentPermissionError`. |
 | `require_corporate_ownership_admin()` | Requires active `ADMINISTRATOR` in a `WorkspaceType.COMPANY` Business Account. |
 | `clamp_limit(limit=None)` | Uses `AGENTS_TOOL_DEFAULT_LIMIT` (`10`) when omitted and bounds integers to `[1, AGENTS_TOOL_MAX_LIMIT]` (`20`), rejecting booleans/non-integers. |
+| `validate_positive_id(value, error_message)` | Validates a strictly positive integer primary key (rejecting `bool`/non-integers) or raises `AgentValidationError`. |
+| `format_validation_error(error)` | Flattens a Django `ValidationError` into a safe user-facing Portuguese string. |
 | `not_found(message=None)` / `get_object_or_not_found(qs, **lookup)` | Raises neutral `AgentNotFoundError("Registro não encontrado ou indisponível.")` without confirming out-of-scope existence. |
 
 ---
@@ -96,7 +98,7 @@ Reuses `dashboard.services.build_operational_summary(company, membership)` and s
 
 ## 3. `ProducerToolkit` (`app/agents/toolkits/producers.py`)
 
-**Implemented methods:** `list`, `get`
+**Implemented methods:** `list`, `get`, `create`, `update`
 
 ### `ProducerToolkit.list(...)`
 - **Parameters:**
@@ -185,13 +187,25 @@ Reuses `dashboard.services.build_operational_summary(company, membership)` and s
 }
 ```
 
+### `ProducerToolkit.create(...)`
+- **Authorization:** Requires `can_manage_producers` (`self.require_permission("can_manage_producers")`).
+- **Delegates to:** `participants.services.registration.create_participant(...)`.
+- **Required parameters:** `name`, `document`, `postal_code`, `street_address`, `address_number`, `neighborhood`, `city`, `state_uf`.
+- **Optional parameters:** `person_type` (default `PF`), `trade_name`, `phone`, `email`, `notes`, `active` (default `True`), `unit_ids` (`list[int] | None`).
+- **Error mapping:** Django `PermissionDenied` -> `AgentPermissionError`; `ValidationError` -> `AgentValidationError` via `format_validation_error`.
+- **Return Schema:** `{"id": int, "name": str, "document": str, "producer": <summary dict>}`.
+
+### `ProducerToolkit.update(participant_id=..., ...)`
+- **Authorization & Scoping:** Requires `can_manage_producers`; fetches target via `self.get_object_or_not_found(self._base_queryset(), pk=clean_id)` so cross-tenant or out-of-scope IDs raise neutral `AgentNotFoundError`.
+- **Delegates to:** `participants.services.registration.update_participant(...)` (patch-merging omitted fields and preserving existing `wallet_address`).
+- **Optional patch parameters:** `person_type`, `name`, `trade_name`, `document`, `phone`, `email`, `postal_code`, `street_address`, `address_number`, `neighborhood`, `city`, `state_uf`, `notes`, `active`, `unit_ids`.
+- **Return Schema:** `{"id": int, "name": str, "document": str, "changes": {<field>: {"before": any, "after": any}}, "producer": <summary dict>}`.
+
 ---
 
 ## 4. `TradingContractToolkit` (`app/agents/toolkits/contracts.py`)
 
-**Implemented methods:** `summary`, `list`, `get`
-
-All volumes are converted from integer `kg` to 60 kg bags (`kg_to_bags`) and percentages (`pct`) on the server. Private storage file paths are never returned.
+**Implemented methods:** `summary`, `list`, `get`, `cancel`
 
 ### `TradingContractToolkit.summary(...)`
 - **Parameters:**
@@ -376,11 +390,16 @@ All volumes are converted from integer `kg` to 60 kg bags (`kg_to_bags`) and per
 ```
 > Caps: `allocations` is capped at 20 rows, and `recent_deliveries`, `recent_settlements`, and `origin_farms_summary` are capped at 10 rows each (`car_codes` up to 5 per farm).
 
+### `TradingContractToolkit.cancel(contract_id=...)`
+- **Authorization & Scoping:** Requires `can_manage_contracts`; fetches target via `self.get_object_or_not_found(self._base_queryset(), pk=clean_id)` (neutral `AgentNotFoundError` if out of scope).
+- **Delegates to:** `barter.services.operations.cancel_trading_contract(contract=...)` (Django `ValidationError` -> `AgentValidationError`).
+- **Return Schema:** `{"id": int, "contract_number": str, "status": str, "status_label": str, "trading_name": str, "assigned_bags": float}`.
+
 ---
 
 ## 5. `BarterOrderToolkit` (`app/agents/toolkits/barter_orders.py`)
 
-**Implemented methods:** `summary`, `list`, `get`
+**Implemented methods:** `summary`, `list`, `get`, `cancel`
 
 Supports both `external_trading` and `own_unit` barter workflows, precomputing kg/60 kg bag balances, physical/financial percentages, overdue status/days, and invoiced NF-e totals. Private file paths (`order_document`, invoice `document`) are never exposed.
 
@@ -556,11 +575,16 @@ Supports both `external_trading` and `own_unit` barter workflows, precomputing k
 ```
 > Caps: `trading_allocations` and `cprs` are capped at 20 rows each; `invoices` and `own_unit_deliveries` are capped at 10 rows each (`own_unit_deliveries` is `[]` for `external_trading` orders).
 
+### `BarterOrderToolkit.cancel(order_id=...)`
+- **Authorization & Scoping:** Requires `can_manage_orders`; fetches target via `self.get_object_or_not_found(self._base_queryset(), pk=clean_id)` (neutral `AgentNotFoundError` if out of scope).
+- **Delegates to:** `barter.services.operations.cancel_barter_order(order=...)` (Django `ValidationError` -> `AgentValidationError`).
+- **Return Schema:** `{"id": int, "order_number": str, "status": str, "status_label": str, "producer_name": str, "locked_bags": float}`.
+
 ---
 
 ## 6. `CPRToolkit` (`app/agents/toolkits/cprs.py`)
 
-**Implemented methods:** `summary`, `list`, `get`
+**Implemented methods:** `summary`, `list`, `get`, `cancel`
 
 Covers both Physical CPRs and Financial CPR-F guarantees, precomputing kg/60 kg bag balances, settlement progress (`settled_pct`), registration compliance alerts (`needs_registration_alert`), and overdue indicators. Private PDF paths (`signed_document`, `registration_certificate`, `CPRDocument.document`) are never returned.
 
@@ -734,14 +758,19 @@ Covers both Physical CPRs and Financial CPR-F guarantees, precomputing kg/60 kg 
 ```
 > Caps: `orders` and `settlement_allocations` are capped at 20 rows each; `documents` is capped at 10 rows.
 
+### `CPRToolkit.cancel(cpr_id=...)`
+- **Authorization & Scoping:** Requires `can_manage_cprs`; fetches target via `self.get_object_or_not_found(self._base_queryset(), pk=clean_id)` (neutral `AgentNotFoundError` if out of scope).
+- **Delegates to:** `barter.services.cpr.cancel_cpr(cpr=...)` (Django `ValidationError` -> `AgentValidationError`).
+- **Return Schema:** `{"id": int, "cpr_number": str, "status": str, "status_label": str, "producer_name": str, "initial_bags": float}`.
+
 ---
 
 ## 7. `GeomonitoringToolkit` (`agents.toolkits.geomonitoring`)
 
-Read-only progressive-disclosure toolkit backed by `geomonitoring.rules.access` (`visible_farms_for_user`, `visible_plots_for_user`) and pure agronomic/geospatial analytics in `geomonitoring.services.analytics` ("Compute in Python/PostGIS, Reason in LLM").
+Progressive-disclosure toolkit backed by `geomonitoring.rules.access` (`visible_farms_for_user`, `visible_plots_for_user`), `geomonitoring.services.farms` (`create_farm_property`, `update_farm_property`), and pure agronomic/geospatial analytics in `geomonitoring.services.analytics` ("Compute in Python/PostGIS, Reason in LLM").
 
-- **Supported operations:** `summary()`, `list_farms(...)`, `list_plots(...)`, `get_farm_analysis(farm_id)`, `get_plot_temporal_analysis(plot_id, lookback_days=180)`, `compare_plot_seasons(plot_id, seasons_back=5)`, `get_plot_compliance(plot_id)`
-- **Unsupported operations (raise `AgentUnsupportedOperationError`):** `create()`, `update()`, `cancel()`
+- **Supported operations:** `summary()`, `list_farms(...)`, `list_plots(...)`, `get_farm_analysis(farm_id)`, `get_plot_temporal_analysis(plot_id, lookback_days=180)`, `compare_plot_seasons(plot_id, seasons_back=5)`, `get_plot_compliance(plot_id)`, `create(...)` (farm property), `update(...)` (farm property)
+- **Unsupported operations (raise `AgentUnsupportedOperationError`):** `cancel()` (and plot mutations are not exposed)
 - **Workspace & Isolation Rules:**
   - Always scoped to `ctx.company` via `visible_farms_for_user` / `visible_plots_for_user` (never mixes legacy standalone `company=None` records into workspace context; enforces `ALL_UNITS`, `SELECTED_UNITS`, and `OWN_RECORDS` / `responsible_user`, updating seamlessly on `transfer_user_portfolio`).
   - **Personal Workspace Masking (`ctx.is_personal_workspace`):** omits corporate-only fields (`unit_name`, `responsible_name`, `participant_id`, `participant_name`) cleanly.
@@ -807,4 +836,17 @@ Read-only progressive-disclosure toolkit backed by `geomonitoring.rules.access` 
 
 ### `GeomonitoringToolkit.get_plot_compliance(plot_id)`
 - **Return Schema:** `plot`, `compliance` (`latest_status`, `latest_status_label`, `latest_checked_at`, `latest_origin`, `checked_area_ha`, `overlaps` [`ibama|prodes|indigenous|conservation|car` with `overlap_ha` & `overlap_pct`], `reasons[]`, `hits_total_count`, `hits[]` capped at 10 with zero GeoJSON, `status_history[]` collapsed transitions capped at 8), `land_use_eudr` (`trajectory_code`, `conversion_year`, `native_veg_pct_2020`, `post_2020_native_veg_loss_pct`, `eudr_conversion_alert`, `latest_year`, `years[]`).
+
+### `GeomonitoringToolkit.create(...)` (Farm Property)
+- **Authorization:** Intentionally gated by `can_manage_producers` (`self.require_permission("can_manage_producers")`), which is stricter than the web geomonitoring rule allowing any active member to manage farms.
+- **Delegates to:** `geomonitoring.services.farms.create_farm_property(...)` via `FarmPropertyInput`.
+- **Parameters:** `name` (required), `participant_id`, `unit_id`, `state_registration`, `car_code`, `car_status` (default `not_informed`), `municipality`, `state_uf`, `latitude`, `longitude`.
+- **Scoping:** Resolves `participant_id` via `_resolve_farm_participant(...)` and `unit_id` via `_resolve_farm_unit(...)` inside the caller's workspace visibility scope.
+- **Return Schema:** `{"id": int, "name": str, "farm": <serialized farm mutation dict>}`.
+
+### `GeomonitoringToolkit.update(farm_id=..., ...)` (Farm Property)
+- **Authorization & Scoping:** Requires `can_manage_producers`; fetches target via `self.get_object_or_not_found(self._farms_queryset(), pk=clean_farm_id)`. Rejects passing `participant_id` together with `clear_participant=True`.
+- **Delegates to:** `geomonitoring.services.farms.update_farm_property(...)`, reusing `geomonitoring.services.farms._UNSET` (aliased as `_FARM_UNSET`) so omitted `participant` / `unit` fields remain unchanged instead of failing sentinel identity checks.
+- **Optional patch parameters:** `name`, `participant_id`, `clear_participant` (default `False`), `unit_id`, `state_registration`, `car_code`, `car_status`, `municipality`, `state_uf`, `latitude`, `longitude`.
+- **Return Schema:** `{"id": int, "name": str, "changes": {<field>: {"before": any, "after": any}}, "farm": <serialized farm mutation dict>}`.
 

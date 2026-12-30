@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q, QuerySet
 
-from agents.exceptions import AgentValidationError
+from agents.exceptions import AgentPermissionError, AgentValidationError
 from agents.toolkits.base import BaseDomainToolkit
 from barter.models import CPR, BarterOrder, TradingContract
 from companies.models import CompanyMembership, Unit
 from companies.rules.permissions import get_assigned_unit_ids
 from geomonitoring.services import get_participant_farms_summary
 from participants.models import Participant
+from participants.services.registration import create_participant, update_participant
 from utils.identifiers import normalize_cnpj
 
 _VALID_STATUS_FILTERS = frozenset({"active", "inactive", "all"})
@@ -97,7 +99,7 @@ def _build_search_filter(query: str) -> Q:
 
 
 class ProducerToolkit(BaseDomainToolkit):
-    """Permissive toolkit exposing ``list()`` and ``get()`` for company producers."""
+    """Permissive toolkit exposing ``list()``, ``get()``, ``create()``, and ``update()``."""
 
     def _base_queryset(self) -> QuerySet[Participant]:
         """Return participant queryset pre-scoped to the active company and membership."""
@@ -245,6 +247,183 @@ class ProducerToolkit(BaseDomainToolkit):
             }
         )
         return data
+
+    def create(
+        self,
+        *,
+        name: str,
+        document: str,
+        postal_code: str,
+        street_address: str,
+        address_number: str,
+        neighborhood: str,
+        city: str,
+        state_uf: str,
+        person_type: str = Participant.PersonType.INDIVIDUAL,
+        trade_name: str = "",
+        phone: str = "",
+        email: str = "",
+        notes: str = "",
+        active: bool = True,
+        unit_ids: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Create a producer via ``create_participant`` under ``can_manage_producers``."""
+
+        self.require_permission("can_manage_producers")
+        try:
+            participant = create_participant(
+                user=self.ctx.user,
+                company_id=self.ctx.company_id,
+                person_type=person_type,
+                name=name,
+                trade_name=trade_name,
+                document=document,
+                phone=phone,
+                email=email,
+                postal_code=postal_code,
+                street_address=street_address,
+                address_number=address_number,
+                neighborhood=neighborhood,
+                city=city,
+                state_uf=state_uf,
+                notes=notes,
+                active=active,
+                unit_ids=unit_ids,
+            )
+        except PermissionDenied as exc:
+            raise AgentPermissionError(str(exc)) from exc
+        except ValidationError as exc:
+            raise AgentValidationError(self.format_validation_error(exc)) from exc
+
+        participant = (
+            self._base_queryset().filter(pk=participant.pk).first() or participant
+        )
+        return {
+            "id": participant.pk,
+            "name": participant.name,
+            "document": participant.formatted_document,
+            "producer": _serialize_producer_summary(
+                participant,
+                is_business=self.ctx.is_business_workspace,
+                restricted_unit_ids=self._restricted_unit_ids(),
+            ),
+        }
+
+    def update(
+        self,
+        *,
+        participant_id: int,
+        person_type: str | None = None,
+        name: str | None = None,
+        trade_name: str | None = None,
+        document: str | None = None,
+        phone: str | None = None,
+        email: str | None = None,
+        postal_code: str | None = None,
+        street_address: str | None = None,
+        address_number: str | None = None,
+        neighborhood: str | None = None,
+        city: str | None = None,
+        state_uf: str | None = None,
+        notes: str | None = None,
+        active: bool | None = None,
+        unit_ids: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Patch a visible producer via ``update_participant`` under ``can_manage_producers``."""
+
+        self.require_permission("can_manage_producers")
+        clean_id = self.validate_positive_id(
+            participant_id,
+            "O identificador do produtor deve ser um inteiro positivo.",
+        )
+        existing = self.get_object_or_not_found(self._base_queryset(), pk=clean_id)
+
+        merged: dict[str, Any] = {
+            "person_type": existing.person_type if person_type is None else person_type,
+            "name": existing.name if name is None else name,
+            "trade_name": existing.trade_name if trade_name is None else trade_name,
+            "document": existing.document if document is None else document,
+            "phone": existing.phone if phone is None else phone,
+            "email": existing.email if email is None else email,
+            "postal_code": existing.postal_code if postal_code is None else postal_code,
+            "street_address": (
+                existing.street_address if street_address is None else street_address
+            ),
+            "address_number": (
+                existing.address_number if address_number is None else address_number
+            ),
+            "neighborhood": (
+                existing.neighborhood if neighborhood is None else neighborhood
+            ),
+            "city": existing.city if city is None else city,
+            "state_uf": existing.state_uf if state_uf is None else state_uf,
+            "notes": existing.notes if notes is None else notes,
+            "active": existing.active if active is None else bool(active),
+        }
+        before_snapshot = {
+            "person_type": existing.person_type,
+            "name": existing.name,
+            "trade_name": existing.trade_name,
+            "document": existing.formatted_document,
+            "phone": existing.phone,
+            "email": existing.email,
+            "postal_code": existing.formatted_postal_code,
+            "street_address": existing.street_address,
+            "address_number": existing.address_number,
+            "neighborhood": existing.neighborhood,
+            "city": existing.city,
+            "state_uf": existing.state_uf,
+            "notes": existing.notes,
+            "active": existing.active,
+        }
+
+        try:
+            updated = update_participant(
+                user=self.ctx.user,
+                company_id=self.ctx.company_id,
+                participant_id=existing.pk,
+                wallet_address=existing.wallet_address,
+                unit_ids=unit_ids,
+                **merged,
+            )
+        except PermissionDenied as exc:
+            raise AgentPermissionError(str(exc)) from exc
+        except ValidationError as exc:
+            raise AgentValidationError(self.format_validation_error(exc)) from exc
+
+        updated = self._base_queryset().filter(pk=updated.pk).first() or updated
+        after_snapshot = {
+            "person_type": updated.person_type,
+            "name": updated.name,
+            "trade_name": updated.trade_name,
+            "document": updated.formatted_document,
+            "phone": updated.phone,
+            "email": updated.email,
+            "postal_code": updated.formatted_postal_code,
+            "street_address": updated.street_address,
+            "address_number": updated.address_number,
+            "neighborhood": updated.neighborhood,
+            "city": updated.city,
+            "state_uf": updated.state_uf,
+            "notes": updated.notes,
+            "active": updated.active,
+        }
+        changes = {
+            field: {"before": before_snapshot[field], "after": after_snapshot[field]}
+            for field in after_snapshot
+            if before_snapshot[field] != after_snapshot[field]
+        }
+        return {
+            "id": updated.pk,
+            "name": updated.name,
+            "document": updated.formatted_document,
+            "changes": changes,
+            "producer": _serialize_producer_summary(
+                updated,
+                is_business=self.ctx.is_business_workspace,
+                restricted_unit_ids=self._restricted_unit_ids(),
+            ),
+        }
 
     def _farms_summary(self, participant: Participant) -> dict[str, Any]:
         """Summarize rural properties visible to the active member for this producer."""
