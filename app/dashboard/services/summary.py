@@ -138,7 +138,7 @@ def _metric_cards(
                     url=_company_url("barter:contracts_list", company_id),
                 ),
                 HomeMetric(
-                    label=gettext("Participantes cadastrados"),
+                    label=gettext("Agricultores cadastrados"),
                     value=producers_count,
                     icon="fa-solid fa-users",
                     url=_company_url("participants:list", company_id),
@@ -381,7 +381,7 @@ def build_home_snapshot(
             url=_company_url("barter:cprs_list", company.pk),
         ),
         HomeQuickLink(
-            label=gettext("Participantes"),
+            label=gettext("Agricultores"),
             icon="fa-solid fa-users",
             url=_company_url("participants:list", company.pk),
         ),

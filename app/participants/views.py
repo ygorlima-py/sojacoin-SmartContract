@@ -188,7 +188,7 @@ class ParticipantCreateView(CompanyAccessMixin, FormView):
             _apply_validation_error(form, error)
             return self.form_invalid(form)
 
-        messages.success(self.request, "Participante cadastrado com sucesso.")
+        messages.success(self.request, "Agricultor cadastrado com sucesso.")
         return redirect(
             "participants:detail",
             company_id=self.company.pk,
@@ -294,7 +294,7 @@ class ParticipantUpdateView(CompanyAccessMixin, FormView):
             _apply_validation_error(form, error)
             return self.form_invalid(form)
 
-        messages.success(self.request, "Participante atualizado com sucesso.")
+        messages.success(self.request, "Agricultor atualizado com sucesso.")
         return redirect(
             "participants:detail",
             company_id=self.company.pk,

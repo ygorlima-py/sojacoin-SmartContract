@@ -140,7 +140,7 @@ class Receipt(ResponsibleOwnershipMixin, TimestampedModel):
         Participant,
         on_delete=models.PROTECT,
         related_name="receipts",
-        verbose_name="Participante",
+        verbose_name="Agricultor",
     )
     # Receiving facility where the load was delivered.
     unit = models.ForeignKey(
@@ -204,7 +204,7 @@ class Receipt(ResponsibleOwnershipMixin, TimestampedModel):
         self.crop_year = (self.crop_year or "").strip()
         if self.company_id and self.participant_id:
             if self.participant.company_id != self.company_id:
-                raise ValidationError({"participant": "O participante precisa pertencer à empresa."})
+                raise ValidationError({"participant": "O agricultor precisa pertencer à empresa."})
         if self.company_id and self.unit_id:
             if self.unit.company_id != self.company_id:
                 raise ValidationError({"unit": "A unidade precisa pertencer à empresa."})
@@ -704,7 +704,7 @@ class ReceiptBlockchainOperation(NonDeletableModel):
     # Receiving wallet address expected to submit the contract transaction.
     sender_address = models.CharField("Carteira que enviou o registro", max_length=42)
     # Participant wallet address captured when the operation was prepared.
-    participant_address = models.CharField("Carteira do participante", max_length=42)
+    participant_address = models.CharField("Carteira do agricultor", max_length=42)
     # Hash of the participant terms authorizing receipt registration.
     participant_terms_hash = models.CharField("Hash dos termos aceitos", max_length=66)
     # Participant's unit identifier as registered in the blockchain registry.
@@ -751,7 +751,7 @@ class ReceiptBlockchainOperation(NonDeletableModel):
         if not is_valid_wallet_address(self.sender_address):
             raise ValidationError({"sender_address": "Informe uma carteira EVM válida."})
         if not is_valid_wallet_address(self.participant_address):
-            raise ValidationError({"participant_address": "A carteira do participante é inválida."})
+            raise ValidationError({"participant_address": "A carteira do agricultor é inválida."})
         for field_name in ("participant_terms_hash", "crop_year_bytes32"):
             if not is_valid_bytes32_hash(getattr(self, field_name)):
                 raise ValidationError({field_name: "Informe uma hash bytes32 válida."})
@@ -760,7 +760,7 @@ class ReceiptBlockchainOperation(NonDeletableModel):
 
         if self._state.adding and self.receipt_id:
             if self.receipt.participant.wallet_address_normalized != self.participant_address:
-                raise ValidationError("A carteira precisa corresponder ao participante do recebimento.")
+                raise ValidationError("A carteira precisa corresponder ao agricultor do recebimento.")
             if self.receipt.unit.chain_unit_id != self.unit_chain_id:
                 raise ValidationError("O ID informado não corresponde à unidade registrada na blockchain.")
             if self.receipt.crop_year_bytes32 != self.crop_year_bytes32:

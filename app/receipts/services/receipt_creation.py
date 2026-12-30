@@ -122,10 +122,10 @@ def save_complete_receipt(
     )
     if participant is None:
         raise ValidationError(
-            {"participant": "Selecione um participante pertencente a esta empresa."}
+            {"participant": "Selecione um agricultor pertencente a esta empresa."}
         )
     if not can_membership_see_participant(_membership, participant):
-        raise PermissionDenied("Você não tem acesso ao participante informado.")
+        raise PermissionDenied("Você não tem acesso ao agricultor informado.")
 
     crop_year_to_bytes32(crop_year)
     if not INVOICE_ACCESS_KEY_RE.fullmatch(invoice_access_key.strip()):
