@@ -163,7 +163,6 @@ Reuses `dashboard.services.build_operational_summary(company, membership)` and s
   "address_number": "string",
   "neighborhood": "string",
   "notes": "string",
-  "has_wallet": "boolean",
   "farms_summary": {
     "count": "integer",
     "total_area_ha": "number",

@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% load i18n %}
 
-{% block title %}{% translate "Participantes — SojaCoin" %}{% endblock %}
-{% block page_title %}{% translate "Participantes" %}{% endblock %}
+{% block title %}{% translate "Agricultores — SojaCoin" %}{% endblock %}
+{% block page_title %}{% translate "Agricultores" %}{% endblock %}
 {% block page_subtitle %}
     <p class="text-xs text-[#5C685E]">{% translate "Cadastro de produtores rurais e parceiros comerciais de" %} {{ company.trade_name|default:company.legal_name }}.</p>
 {% endblock %}
@@ -43,13 +43,13 @@
     <div class="overflow-hidden rounded-xl border border-[#E2E5DE] bg-white shadow-xs">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-3.5">
             <div class="flex items-center gap-2.5">
-                <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Participantes cadastrados" %}</h2>
+                <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Agricultores cadastrados" %}</h2>
                 <span class="rounded-full border border-[#E2E5DE] bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-[#5C685E]">{{ page_obj.paginator.count }}</span>
             </div>
             {% if can_prepare_participant %}
                 <a href="{% url 'participants:create' company_id=company.pk %}" class="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/40">
                     <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
-                    <span>{% translate "Novo participante" %}</span>
+                    <span>{% translate "Novo agricultor" %}</span>
                 </a>
             {% endif %}
         </div>
@@ -62,7 +62,6 @@
                         <th class="px-5 py-3">{% translate "Documento" %}</th>
                         <th class="px-5 py-3">{% translate "Contato" %}</th>
                         <th class="px-5 py-3">{% translate "Município / UF" %}</th>
-                        <th class="px-5 py-3">{% translate "Carteira" %}</th>
                         <th class="px-5 py-3">{% translate "Situação" %}</th>
                         <th class="px-5 py-3 text-right">{% translate "Ações" %}</th>
                     </tr>
@@ -94,15 +93,6 @@
                                 <span class="text-[#8A948B]">—</span>
                             {% endif %}
                         </td>
-                        <td class="px-5 py-3.5 text-xs">
-                            {% if participant.wallet_address_normalized %}
-                                <span class="font-mono text-[#17211A]" title="{{ participant.wallet_address_normalized }}">
-                                    {{ participant.wallet_address_normalized|slice:":6" }}…{{ participant.wallet_address_normalized|slice:"-4:" }}
-                                </span>
-                            {% else %}
-                                <span class="text-[#8A948B]">{% translate "Não informada" %}</span>
-                            {% endif %}
-                        </td>
                         <td class="px-5 py-3.5">
                             {% if participant.active %}
                                 <span class="inline-flex rounded-full border border-[#A9DFBA] bg-white px-2.5 py-0.5 text-xs font-semibold text-[#1E6B3C]">{% translate "Ativo" %}</span>
@@ -126,10 +116,10 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="7" class="px-6 py-12 text-center">
+                        <td colspan="6" class="px-6 py-12 text-center">
                             <div class="mx-auto max-w-sm space-y-2">
                                 <i class="fa-solid fa-users text-2xl text-[#8A948B]" aria-hidden="true"></i>
-                                <div class="text-sm font-semibold text-[#17211A]">{% translate "Nenhum participante encontrado" %}</div>
+                                <div class="text-sm font-semibold text-[#17211A]">{% translate "Nenhum agricultor encontrado" %}</div>
                                 <p class="text-xs text-[#5C685E]">{% translate "Cadastre o produtor rural diretamente pela empresa ou ajuste os filtros acima." %}</p>
                             </div>
                         </td>

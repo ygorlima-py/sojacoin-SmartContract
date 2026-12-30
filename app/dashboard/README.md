@@ -14,7 +14,7 @@ quick navigation links strictly scoped to `self.company` and `self.membership`:
 - Respects unified visibility rules (`ALL_UNITS`, `SELECTED_UNITS`, `OWN_RECORDS`)
   across Barter orders, CPRs, contracts, producers, and Geomonitoring plots.
 - Adapts cleanly to `Company.WorkspaceType.PERSONAL` workspaces by keeping
-  core links (`Pedidos em barter`, `Contratos Trading`, `CPRs`, `Participantes`,
+  core links (`Pedidos em barter`, `Contratos Trading`, `CPRs`, `Agricultores`,
   `Fazendas e Talhões`) active with zero `Unit`s while hiding corporate-only
   `Unidades` and `Equipe e permissões` shortcuts.
 

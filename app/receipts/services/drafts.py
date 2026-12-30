@@ -36,7 +36,7 @@ from ..models import (
     TaxInvoice,
     WeighingTicket,
 )
-from .receipt_creation import percentage_to_basis_points
+from .receipt_creation import percentage_to_basis_points, validate_whole_kg_values
 
 
 INVOICE_ACCESS_KEY_RE = re.compile(r"[0-9]{44}\Z", re.ASCII)
@@ -144,8 +144,7 @@ def _validate_weighing_data(
         weighing.damaged_grain_deduction_kg,
         weighing.other_deductions_kg,
     )
-    if any(value < 0 for value in integer_values):
-        raise ValidationError("Pesos e descontos não podem ser negativos.")
+    validate_whole_kg_values(*integer_values)
     deductions = sum(integer_values[2:])
     if weighing.gross_weight_kg <= weighing.tare_weight_kg:
         raise ValidationError({"gross_weight_kg": "O peso bruto precisa ser maior que a tara."})
@@ -247,10 +246,10 @@ def save_receipt_draft(
             )
             if participant is None:
                 raise ValidationError(
-                    {"participant": "Selecione um participante pertencente a esta empresa."}
+                    {"participant": "Selecione um agricultor pertencente a esta empresa."}
                 )
             if not can_membership_see_participant(_membership, participant):
-                raise PermissionDenied("Você não tem acesso ao participante informado.")
+                raise PermissionDenied("Você não tem acesso ao agricultor informado.")
 
             if receipt_id is None:
                 receipt = Receipt(

@@ -66,7 +66,7 @@ def _validate_participant_payload(
 
     clean_name = (name or "").strip()
     if not clean_name:
-        raise ValidationError({"name": "Informe o nome ou razão social do participante."})
+        raise ValidationError({"name": "Informe o nome ou razão social do agricultor."})
 
     clean_document = normalize_cnpj(document) if (document or "").strip() else ""
     if not clean_document:
@@ -84,7 +84,7 @@ def _validate_participant_payload(
         duplicate_doc_qs = duplicate_doc_qs.exclude(pk=exclude_participant_id)
     if duplicate_doc_qs.exists():
         raise ValidationError(
-            {"document": "Já existe um participante com este CPF/CNPJ nesta empresa."}
+            {"document": "Já existe um agricultor com este CPF/CNPJ nesta empresa."}
         )
 
     clean_email = (email or "").strip().casefold()
@@ -257,7 +257,7 @@ def create_participant(
             return participant
         except IntegrityError as error:
             raise ValidationError(
-                "Já existe um participante com este CPF/CNPJ ou carteira nesta empresa."
+                "Já existe um agricultor com este CPF/CNPJ ou carteira nesta empresa."
             ) from error
 
 
@@ -335,7 +335,7 @@ def update_participant(
             participant.save()
         except IntegrityError as error:
             raise ValidationError(
-                "Já existe um participante com este CPF/CNPJ ou carteira nesta empresa."
+                "Já existe um agricultor com este CPF/CNPJ ou carteira nesta empresa."
             ) from error
 
         if resolved_units is not None:

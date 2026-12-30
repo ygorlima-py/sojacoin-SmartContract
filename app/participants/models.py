@@ -143,8 +143,8 @@ class Participant(ResponsibleOwnershipMixin, TimestampedModel):
 
     class Meta:
         ordering = ("name", "pk")
-        verbose_name = "participante"
-        verbose_name_plural = "participantes"
+        verbose_name = "agricultor"
+        verbose_name_plural = "agricultores"
         indexes = [
             models.Index(
                 fields=("company", "responsible_user"),
@@ -201,7 +201,7 @@ class Participant(ResponsibleOwnershipMixin, TimestampedModel):
         super().clean()
         self._normalize_fields()
         if not self.name:
-            raise ValidationError({"name": "Informe o nome do participante."})
+            raise ValidationError({"name": "Informe o nome do agricultor."})
         if self.document:
             if self.person_type == self.PersonType.INDIVIDUAL and not is_valid_cpf(self.document):
                 raise ValidationError({"document": "Informe um CPF válido (11 dígitos)."})
@@ -222,7 +222,7 @@ class Participant(ResponsibleOwnershipMixin, TimestampedModel):
     def delete(self, *args: Any, **kwargs: Any) -> NoReturn:
         """Preserve participant audit history instead of deleting rows."""
 
-        raise ValidationError("Registros de participantes não podem ser apagados.")
+        raise ValidationError("Registros de agricultores não podem ser apagados.")
 
     def __str__(self) -> str:
         return f"{self.name} — {self.company}"

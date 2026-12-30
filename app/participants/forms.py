@@ -126,10 +126,10 @@ class ParticipantForm(forms.ModelForm):
         help_texts = {
             "trade_name": "Opcional. Apelido, nome da fazenda ou grupo familiar.",
             "phone": "Opcional. Contato operacional do produtor.",
-            "email": "Opcional. E-mail de contato do participante.",
+            "email": "Opcional. E-mail de contato do agricultor.",
             "wallet_address": "Opcional. Endereço público EVM (0x...) caso utilize carteira.",
-            "notes": "Opcional. Anotações internas sobre o participante.",
-            "active": "Desmarque para inativar o participante sem apagar o histórico.",
+            "notes": "Opcional. Anotações internas sobre o agricultor.",
+            "active": "Desmarque para inativar o agricultor sem apagar o histórico.",
         }
         widgets = {
             "notes": forms.Textarea(attrs={"rows": 3}),
@@ -256,7 +256,7 @@ class ParticipantForm(forms.ModelForm):
     def clean_name(self) -> str:
         name = (self.cleaned_data.get("name") or "").strip()
         if not name:
-            raise forms.ValidationError("Informe o nome ou razão social do participante.")
+            raise forms.ValidationError("Informe o nome ou razão social do agricultor.")
         return name
 
     def clean_document(self) -> str:
@@ -279,7 +279,7 @@ class ParticipantForm(forms.ModelForm):
             duplicates = duplicates.exclude(pk=self.instance.pk)
         if duplicates.exists():
             raise forms.ValidationError(
-                "Já existe um participante com este CPF/CNPJ nesta empresa."
+                "Já existe um agricultor com este CPF/CNPJ nesta empresa."
             )
         return normalized
 

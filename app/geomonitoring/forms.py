@@ -41,8 +41,8 @@ class ErpFarmPropertyForm(forms.Form):
     participant = forms.ModelChoiceField(
         queryset=Participant.objects.none(),
         required=False,
-        empty_label=_("Sem vínculo com participante no momento"),
-        label=_("Produtor participante (ERP)"),
+        empty_label=_("Sem vínculo com agricultor no momento"),
+        label=_("Agricultor (ERP)"),
         help_text=_("Opcional. Lista apenas produtores visíveis para você."),
     )
     unit = forms.ModelChoiceField(
@@ -56,7 +56,7 @@ class ErpFarmPropertyForm(forms.Form):
         max_length=150,
         required=False,
         label=_("Nome do responsável / observação"),
-        help_text=_("Opcional. Preenchido livremente quando não houver participante vinculado."),
+        help_text=_("Opcional. Preenchido livremente quando não houver agricultor vinculado."),
         widget=forms.TextInput(attrs={"placeholder": _("Nome completo do produtor ou responsável")}),
     )
     state_registration = forms.CharField(

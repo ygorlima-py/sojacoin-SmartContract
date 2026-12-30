@@ -210,11 +210,11 @@ def _validate_participant_for_farm(
         return
     if farm_property.company_id is None:
         raise PermissionDenied(
-            "Fazendas no modo avulso não podem ser vinculadas a um participante da blockchain."
+            "Fazendas no modo avulso não podem ser vinculadas a um agricultor da blockchain."
         )
     if participant.company_id != farm_property.company_id:
         raise PermissionDenied(
-            "O produtor participante selecionado pertence a outra empresa."
+            "O agricultor selecionado pertence a outra empresa."
         )
 
 

@@ -73,9 +73,9 @@ class FarmProperty(ResponsibleOwnershipMixin, models.Model):
         null=True,
         blank=True,
         related_name="farm_properties",
-        verbose_name=_("Produtor (participante ERP)"),
+        verbose_name=_("Agricultor (ERP)"),
         help_text=_(
-            "Participante opcional vinculado à empresa no ERP/blockchain. "
+            "Agricultor opcional vinculado à empresa no ERP/blockchain. "
             "Fica vazio quando o usuário utiliza apenas o monitoramento avulso."
         ),
     )
@@ -86,7 +86,7 @@ class FarmProperty(ResponsibleOwnershipMixin, models.Model):
         default="",
         help_text=_(
             "Nome livre do produtor rural responsável pela fazenda "
-            "(usado no modo avulso sem vínculo com participante da blockchain)."
+            "(usado no modo avulso sem vínculo com agricultor da blockchain)."
         ),
     )
     name = models.CharField(
@@ -188,7 +188,7 @@ class FarmProperty(ResponsibleOwnershipMixin, models.Model):
             raise ValidationError(
                 {
                     "participant": _(
-                        "O participante selecionado deve pertencer à mesma empresa vinculada à fazenda."
+                        "O agricultor selecionado deve pertencer à mesma empresa vinculada à fazenda."
                     )
                 }
             )

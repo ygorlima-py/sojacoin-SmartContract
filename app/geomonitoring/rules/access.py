@@ -66,11 +66,11 @@ def require_company_monitoring_access(
     if participant is not None:
         if participant.company_id != company.pk:
             raise PermissionDenied(
-                "O produtor participante informado não pertence à empresa selecionada."
+                "O agricultor informado não pertence à empresa selecionada."
             )
         if not can_membership_see_participant(membership, participant):
             raise PermissionDenied(
-                "Você não tem acesso ao produtor participante informado."
+                "Você não tem acesso ao agricultor informado."
             )
 
     return MonitoringActorContext(
@@ -98,7 +98,7 @@ def resolve_monitoring_context(
     if company_id is None:
         if participant is not None:
             raise PermissionDenied(
-                "Não é possível vincular um participante da blockchain fora do contexto de empresa."
+                "Não é possível vincular um agricultor da blockchain fora do contexto de empresa."
             )
         return MonitoringActorContext(
             user=active_user,

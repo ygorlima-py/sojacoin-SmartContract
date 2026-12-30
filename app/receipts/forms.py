@@ -51,10 +51,10 @@ class ReceiptCreateForm(forms.Form):
     """Collect validated local receipt details and their source PDFs."""
 
     participant = forms.ModelChoiceField(
-        label="Participante",
+        label="Agricultor",
         queryset=Participant.objects.none(),
-        empty_label=_("Selecione o participante"),
-        help_text="Participante pertencente a esta empresa.",
+        empty_label=_("Selecione o agricultor"),
+        help_text="Agricultor pertencente a esta empresa.",
     )
     unit = RegisteredUnitChoiceField(
         label="Unidade de recebimento",

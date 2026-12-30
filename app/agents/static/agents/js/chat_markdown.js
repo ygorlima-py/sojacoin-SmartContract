@@ -98,22 +98,22 @@
         header.className = "copilot-code-header";
 
         const label = document.createElement("span");
-        label.textContent = lang ? lang : "texto";
+        label.textContent = lang ? lang : gettext("texto");
         header.appendChild(label);
 
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
         copyBtn.className =
             "cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-medium text-[#465349] transition hover:bg-white hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
-        copyBtn.textContent = "Copiar";
+        copyBtn.textContent = gettext("Copiar");
         copyBtn.addEventListener("click", function () {
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 navigator.clipboard
                     .writeText(codeText)
                     .then(function () {
-                        copyBtn.textContent = "Copiado";
+                        copyBtn.textContent = gettext("Copiado");
                         window.setTimeout(function () {
-                            copyBtn.textContent = "Copiar";
+                            copyBtn.textContent = gettext("Copiar");
                         }, 1500);
                     })
                     .catch(function () {});

@@ -248,7 +248,7 @@
                 const empty = document.createElement("p");
                 empty.id = "copilot-no-threads";
                 empty.className = "px-3 py-3 text-[12px] text-[#7A857D]";
-                empty.textContent = "Suas conversas aparecerão aqui.";
+                empty.textContent = gettext("Suas conversas aparecerão aqui.");
                 fragment.appendChild(empty);
                 els.threadList.replaceChildren(fragment);
                 return;
@@ -276,7 +276,7 @@
                 titleEl.className =
                     "block truncate " +
                     (isActive ? "font-medium text-[#17211A]" : "text-[#3F4C42]");
-                titleEl.textContent = thread.title || "Nova conversa";
+                titleEl.textContent = thread.title || gettext("Nova conversa");
                 link.appendChild(titleEl);
 
                 const archiveBtn = document.createElement("button");
@@ -284,9 +284,9 @@
                 archiveBtn.setAttribute("data-archive-thread", thread.id);
                 archiveBtn.setAttribute(
                     "aria-label",
-                    "Arquivar conversa: " + (thread.title || "Nova conversa")
+                    gettext("Arquivar conversa: ") + (thread.title || gettext("Nova conversa"))
                 );
-                archiveBtn.title = "Arquivar";
+                archiveBtn.title = gettext("Arquivar");
                 archiveBtn.className =
                     "copilot-thread-archive mr-1 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#7A857D] opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-white/80 hover:text-[#9C352A] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
 
@@ -405,9 +405,11 @@
                 stepsDetails.hidden = false;
                 if (count > 0) {
                     summaryText.textContent =
-                        count === 1 ? "Consultou 1 fonte" : "Consultou " + count + " fontes";
+                        count === 1
+                            ? gettext("Consultou 1 fonte")
+                            : interpolate(gettext("Consultou %s fontes"), [count]);
                 } else {
-                    summaryText.textContent = "Raciocínio";
+                    summaryText.textContent = gettext("Raciocínio");
                 }
 
                 const listFrag = document.createDocumentFragment();
@@ -456,8 +458,8 @@
             function buildRetryButton(prominent) {
                 const btn = document.createElement("button");
                 btn.type = "button";
-                btn.setAttribute("aria-label", "Tentar novamente");
-                btn.title = "Tentar novamente";
+                btn.setAttribute("aria-label", gettext("Tentar novamente"));
+                btn.title = gettext("Tentar novamente");
                 btn.className = prominent
                     ? "inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E5DE] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#1D2720] transition hover:bg-[#F4F5F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]"
                     : "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 transition hover:bg-[#F4F5F4] hover:text-[#17211A] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
@@ -465,7 +467,7 @@
                 icon.className = "fa-solid fa-rotate-right text-[11px]";
                 icon.setAttribute("aria-hidden", "true");
                 const label = document.createElement("span");
-                label.textContent = "Tentar novamente";
+                label.textContent = gettext("Tentar novamente");
                 btn.appendChild(icon);
                 btn.appendChild(label);
                 btn.addEventListener("click", function () {
@@ -493,15 +495,15 @@
 
             const copyBtn = document.createElement("button");
             copyBtn.type = "button";
-            copyBtn.setAttribute("aria-label", "Copiar resposta");
-            copyBtn.title = "Copiar";
+            copyBtn.setAttribute("aria-label", gettext("Copiar resposta"));
+            copyBtn.title = gettext("Copiar");
             copyBtn.className =
                 "inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 py-1 transition hover:bg-[#F4F5F4] hover:text-[#17211A] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]";
             const copyIcon = document.createElement("i");
             copyIcon.className = "fa-regular fa-copy text-[11.5px]";
             copyIcon.setAttribute("aria-hidden", "true");
             const copyLabel = document.createElement("span");
-            copyLabel.textContent = "Copiar";
+            copyLabel.textContent = gettext("Copiar");
             copyBtn.appendChild(copyIcon);
             copyBtn.appendChild(copyLabel);
             actionsRow.appendChild(copyBtn);
@@ -537,15 +539,15 @@
             }
 
             if (opts.status === "cancelled") {
-                renderNotice("muted", "Resposta interrompida.", Boolean(currentRetryPrompt));
+                renderNotice("muted", gettext("Resposta interrompida."), Boolean(currentRetryPrompt));
             } else if (opts.status === "timeout") {
                 renderNotice(
                     "error",
-                    "A resposta demorou mais do que o esperado. Tente novamente.",
+                    gettext("A resposta demorou mais do que o esperado. Tente novamente."),
                     true
                 );
             } else if (opts.status === "error") {
-                renderNotice("error", "Não foi possível concluir a resposta.", true);
+                renderNotice("error", gettext("Não foi possível concluir a resposta."), true);
             } else if (opts.status === "empty") {
                 syncRetryVisibility(true);
                 noticeWrap.hidden = !currentRetryPrompt;
@@ -559,7 +561,7 @@
 
             const compactNote = document.createElement("span");
             compactNote.className = "text-[11px] text-[#8B958D]";
-            compactNote.textContent = "· Conversa organizada";
+            compactNote.textContent = "· " + gettext("Conversa organizada");
             compactNote.hidden = !isCompacted;
             actionsRow.appendChild(compactNote);
 
@@ -572,9 +574,9 @@
                 navigator.clipboard
                     .writeText(rawMarkdown)
                     .then(function () {
-                        copyLabel.textContent = "Copiado";
+                        copyLabel.textContent = gettext("Copiado");
                         window.setTimeout(function () {
-                            copyLabel.textContent = "Copiar";
+                            copyLabel.textContent = gettext("Copiar");
                         }, 1500);
                     })
                     .catch(function () {});
@@ -600,7 +602,7 @@
                         return;
                     }
                     statusRow.hidden = false;
-                    statusLabel.textContent = STATUS_LABELS[stageKey] || "Pensando…";
+                    statusLabel.textContent = STATUS_LABELS[stageKey] || gettext("Pensando…");
                 },
                 markCompacted: function () {
                     isCompacted = true;
@@ -622,8 +624,10 @@
                         status: "running",
                     });
                     statusRow.hidden = false;
-                    statusLabel.textContent =
-                        "Consultando " + toolDisplayName(toolName).toLowerCase() + "…";
+                    statusLabel.textContent = interpolate(
+                        gettext("Consultando %s…"),
+                        [toolDisplayName(toolName).toLowerCase()]
+                    );
                     syncStepsDisclosure();
                     scrollToBottom(false);
                 },
@@ -670,7 +674,7 @@
                         renderSafeMarkdown(body, rawMarkdown);
                         actionsRow.hidden = false;
                     }
-                    renderNotice("muted", "Resposta interrompida.", Boolean(currentRetryPrompt));
+                    renderNotice("muted", gettext("Resposta interrompida."), Boolean(currentRetryPrompt));
                 },
                 finalizeError: function (errorMsg, retryPromptOverride) {
                     if (retryPromptOverride) {
@@ -844,7 +848,7 @@
                 })
                 .catch(function () {
                     finishRunLifecycle();
-                    showError("Conexão interrompida. Recarregue a página para atualizar.");
+                    showError(gettext("Conexão interrompida. Recarregue a página para atualizar."));
                 });
         }
 
@@ -967,7 +971,7 @@
                     payload.approval && typeof payload.approval === "object"
                         ? payload.approval
                         : {
-                              title: "Confirmar ação",
+                              title: gettext("Confirmar ação"),
                               interrupt_id: String(payload.interrupt_id || ""),
                           };
                 const pausedRun = Object.assign({}, state.activeRun || {}, {
@@ -1025,7 +1029,7 @@
                             throw new Error(
                                 safeErrorText(
                                     data.error,
-                                    "Não foi possível carregar a conversa."
+                                    gettext("Não foi possível carregar a conversa.")
                                 )
                             );
                         }
@@ -1083,7 +1087,7 @@
                             throw new Error(
                                 safeErrorText(
                                     data.error,
-                                    "Não foi possível arquivar a conversa."
+                                    gettext("Não foi possível arquivar a conversa.")
                                 )
                             );
                         }
@@ -1166,7 +1170,7 @@
                             throw new Error(
                                 safeErrorText(
                                     data.error,
-                                    "Não foi possível enviar sua mensagem."
+                                    gettext("Não foi possível enviar sua mensagem.")
                                 )
                             );
                         }
@@ -1234,7 +1238,7 @@
                             throw new Error(
                                 safeErrorText(
                                     data.error,
-                                    "Não foi possível interromper a resposta."
+                                    gettext("Não foi possível interromper a resposta.")
                                 )
                             );
                         }

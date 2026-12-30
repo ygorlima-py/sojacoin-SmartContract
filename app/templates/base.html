@@ -103,21 +103,14 @@
                             {% if nav_company_id %}
                                 <a href="{% url 'participants:list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'participants' and request.resolver_match.url_name != 'accept' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
                                     <i class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" aria-hidden="true"></i>
-                                    <span>{% translate "Participantes" %}</span>
+                                    <span>{% translate "Agricultores" %}</span>
                                 </a>
-                                {% if not selected_workspace_is_personal %}
-                                <a href="{% url 'companies:unit_list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.url_name == 'unit_list' or request.resolver_match.url_name == 'unit_detail' or request.resolver_match.url_name == 'unit_new' or request.resolver_match.url_name == 'unit_edit' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
-                                    <i class="fa-solid fa-warehouse w-[15px] text-center text-[13px]" aria-hidden="true"></i>
-                                    <span>{% translate "Unidades" %}</span>
-                                </a>
-                                {% endif %}
                                 <a href="{% url 'geomonitoring:erp_dashboard' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.namespace == 'geomonitoring' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
                                     <i class="fa-solid fa-draw-polygon w-[15px] text-center text-[12px]" aria-hidden="true"></i>
                                     <span>{% translate "Fazendas e Talhões" %}</span>
                                 </a>
                             {% else %}
-                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" label="Participantes" %}
-                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-warehouse w-[15px] text-center text-[13px]" label="Unidades" %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-users w-[15px] shrink-0 text-center text-[12px]" label="Agricultores" %}
                                 {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-draw-polygon w-[15px] text-center text-[12px]" label="Fazendas e Talhões" %}
                             {% endif %}
                         </div>
@@ -134,8 +127,15 @@
                                     <i class="fa-solid fa-building w-[15px] text-center text-[13px]" aria-hidden="true"></i>
                                     <span>{% if selected_workspace_is_personal %}{% translate "Minha conta" %}{% else %}{% translate "Empresa" %}{% endif %}</span>
                                 </a>
+                                {% if not selected_workspace_is_personal %}
+                                <a href="{% url 'companies:unit_list' company_id=nav_company_id %}" class="flex h-[34px] items-center gap-[9px] rounded-[6px] px-2.5 text-[13px] {% if request.resolver_match.url_name == 'unit_list' or request.resolver_match.url_name == 'unit_detail' or request.resolver_match.url_name == 'unit_new' or request.resolver_match.url_name == 'unit_edit' %}bg-[#E9F2EC] font-semibold text-[#1E6B3C]{% else %}font-medium text-[#5C685E] transition hover:bg-[#F9FAF7]{% endif %}">
+                                    <i class="fa-solid fa-warehouse w-[15px] text-center text-[13px]" aria-hidden="true"></i>
+                                    <span>{% translate "Unidades" %}</span>
+                                </a>
+                                {% endif %}
                             {% else %}
                                 {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-building w-[15px] text-center text-[13px]" label="Empresa" %}
+                                {% include "includes/company_required_nav_item.html" with icon_class="fa-solid fa-warehouse w-[15px] text-center text-[13px]" label="Unidades" %}
                             {% endif %}
                             {% if nav_company_id %}
                             {% if not selected_workspace_is_personal %}

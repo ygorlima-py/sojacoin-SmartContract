@@ -44,7 +44,7 @@
                         {% if can_prepare_participant %}
                             <a href="{% url 'participants:update' company_id=company.pk participant_id=participant.pk %}" class="inline-flex items-center gap-1.5 rounded-lg border border-[#D4DDD6] bg-white px-2.5 py-1 text-xs font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
                                 <i class="fa-regular fa-pen-to-square" aria-hidden="true"></i>
-                                <span>{% translate "Editar participante" %}</span>
+                                <span>{% translate "Editar agricultor" %}</span>
                             </a>
                         {% endif %}
                     </div>
@@ -112,13 +112,13 @@
             </section>
         </div>
 
-        <!-- Coluna Direita: Contato, Carteira e Observações -->
+        <!-- Coluna Direita: Contato e Observações -->
         <div class="space-y-5 lg:col-span-5">
-            <!-- 3. Contato e Carteira -->
+            <!-- 3. Contato -->
             <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
                 <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
                     <i class="fa-solid fa-address-book text-sm text-[#3B473E]" aria-hidden="true"></i>
-                    <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Contato e Carteira" %}</h2>
+                    <h2 class="text-sm font-semibold text-[#17211A]">{% translate "Contato" %}</h2>
                 </div>
 
                 <dl class="space-y-3">
@@ -129,18 +129,6 @@
                     <div class="rounded-lg border border-[#E2E5DE] bg-white px-3.5 py-2.5">
                         <dt class="text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">{% translate "E-mail" %}</dt>
                         <dd class="mt-1 break-all text-xs font-semibold {% if participant.email %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.email|default:_("Não informado") }}</dd>
-                    </div>
-                    <div class="rounded-lg border border-[#E2E5DE] border-l-[3px] border-l-[#1E6B3C] bg-white px-3.5 py-2.5">
-                        <dt class="flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wide text-[#8A948B]">
-                            <span>{% translate "Carteira pública (EVM)" %}</span>
-                            {% if participant.wallet_address_normalized %}
-                                <button type="button" data-copy-value="{{ participant.wallet_address_normalized }}" class="inline-flex cursor-pointer items-center gap-1 rounded border border-[#E2E5DE] bg-white px-1.5 py-0.5 text-[10px] font-semibold normal-case text-[#5C685E] transition hover:border-[#1E6B3C] hover:text-[#1E6B3C]">
-                                    <i class="fa-regular fa-copy text-[9px]" aria-hidden="true"></i>
-                                    <span>{% translate "Copiar" %}</span>
-                                </button>
-                            {% endif %}
-                        </dt>
-                        <dd class="mt-1 break-all font-mono text-[11px] font-semibold {% if participant.wallet_address_normalized %}text-[#17211A]{% else %}text-[#8A948B]{% endif %}">{{ participant.wallet_address_normalized|default:_("Não informada") }}</dd>
                     </div>
                 </dl>
             </section>
@@ -223,7 +211,7 @@
                     {% empty %}
                     <tr>
                         <td colspan="5" class="px-5 py-8 text-center text-xs text-[#8A948B]">
-                            {% translate "Nenhuma fazenda vinculada a este participante ainda." %}
+                            {% translate "Nenhuma fazenda vinculada a este agricultor ainda." %}
                         </td>
                     </tr>
                     {% endfor %}
