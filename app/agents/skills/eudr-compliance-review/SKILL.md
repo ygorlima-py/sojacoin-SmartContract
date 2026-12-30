@@ -23,9 +23,9 @@ Use this playbook when asked whether a plot, farm, producer, or contract origin 
 - **Status transitions:** Mention relevant changes in status history (e.g., recently moved from clean to blocked/warning).
 - **Legal prudence:** Present factual database evidence and operational risk clearly — never guarantee regulatory clearance, European buyer acceptance, or issue a binding legal opinion.
 
-## 3. Output Format (Plain Brazilian Portuguese)
-1. **Veredito objetivo (1 sentence):** Status (*limpo nos registros verificados*, *atenção*, *bloqueado*, ou *não verificado*) + whether post-2020 deforestation risk exists.
-2. **Sobreposições e histórico pós-2020:** Overlap area (`ha` / `%`), source in plain Portuguese, conversion year/loss `%` after 2020 if flagged, and date of last check.
-3. **Implicação operacional:** Practical next step (e.g., request supporting documentation, verify polygon boundary, hold export allocation pending review).
+## 3. Output Format (Match User's Language: `pt-BR` or `en`)
+1. **Objective verdict (1 sentence):** Status (*clean in checked records*, *warning*, *blocked*, or *unchecked*) + whether post-2020 deforestation risk exists.
+2. **Overlaps and post-2020 history:** Overlap area (`ha` / `%`), source in plain language, conversion year/loss `%` after 2020 if flagged, and date of last check.
+3. **Operational implication:** Practical next step (e.g., request supporting documentation, verify polygon boundary, hold export allocation pending review).
 
-Translate all internal compliance codes and trajectory labels into clear everyday Portuguese.
+Translate all internal compliance codes and trajectory labels into clear everyday language matching the user's message.

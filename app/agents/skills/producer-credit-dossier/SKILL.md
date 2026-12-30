@@ -27,11 +27,11 @@ Use this playbook when asked to evaluate a producer, review total risk/exposure,
 - **Check land backing honesty:** Distinguish monitored area with recent reliable readings from farms lacking polygons, cloud-blind plots, or unchecked compliance.
 - **Data gaps are risks:** Explicitly list missing information (e.g., inactive producer, no mapped farm, expired trading delivery window) rather than assuming everything is fine.
 
-## 3. Output Format (Plain Brazilian Portuguese)
-1. **Veredito (1 sentence):** Clear risk tier (*baixo*, *moderado*, ou *alto risco*) with the main driver.
-2. **Exposição líquida:** Compact table or bullets for barter orders, collateral vs. standalone CPRs, and trading contracts (`sacas`, `R$`, `USD`, overdue status).
-3. **Lastro e lavoura:** Mapped area (`ha`), crop stage, notable agronomic alerts, and farm outliers.
-4. **Riscos socioambientais:** Overlaps or post-2020 native vegetation alerts in plain language (never raw codes).
-5. **Lacunas e cautelas:** Anything unverified, cloud-obscured, unchecked, or pending registration.
+## 3. Output Format (Match User's Language: `pt-BR` or `en`)
+1. **Verdict (1 sentence):** Clear risk tier (*low*, *moderate*, or *high risk*) with the main driver.
+2. **Net exposure:** Compact table or bullets for barter orders, collateral vs. standalone CPRs, and trading contracts (`sacas`/bags, `R$`, `USD`, overdue status).
+3. **Land backing and crop:** Mapped area (`ha`), crop stage, notable agronomic alerts, and farm outliers.
+4. **Socio-environmental risks:** Overlaps or post-2020 native vegetation alerts in plain language (never raw codes).
+5. **Gaps and caveats:** Anything unverified, cloud-obscured, unchecked, or pending registration.
 
-Translate all internal status keys into natural Portuguese. Never promise credit approval or a binding legal opinion.
+Translate all internal status keys into natural language matching the user's message. Never promise credit approval or a binding legal opinion.
