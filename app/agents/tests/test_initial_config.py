@@ -1,11 +1,14 @@
 """Tests for initial configuration, Django registration, and runtime settings of ``agents``."""
 
 from django.apps import apps
+from django.contrib.staticfiles.handlers import ASGIStaticFilesHandler
+from django.core.handlers.asgi import ASGIHandler
 from django.test import SimpleTestCase, override_settings
 from django.urls import include, path
 
 from agents.apps import AgentsConfig
 from agents.conf import get_agent_runtime_config
+from config.asgi import build_asgi_application
 
 
 class AgentsInitialConfigurationTests(SimpleTestCase):
@@ -68,3 +71,13 @@ class AgentsInitialConfigurationTests(SimpleTestCase):
         self.assertEqual(cfg.tool_max_limit, 20)
         self.assertEqual(cfg.summary_target_tokens, 25000)
         self.assertEqual(cfg.summary_trigger_tokens, 25001)
+
+    def test_asgi_application_wraps_staticfiles_only_in_debug(self) -> None:
+        self.assertIsInstance(
+            build_asgi_application(debug=True),
+            ASGIStaticFilesHandler,
+        )
+        self.assertIsInstance(
+            build_asgi_application(debug=False),
+            ASGIHandler,
+        )

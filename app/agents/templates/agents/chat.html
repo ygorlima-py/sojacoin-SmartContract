@@ -1,0 +1,292 @@
+{% extends "base.html" %}
+{% load i18n static %}
+
+{% block title %}{% translate "AI Copilot" %} — SojaCoin{% endblock %}
+{% block page_title_icon %}{% endblock %}
+{% block page_title %}
+    <span id="copilot-header-title" class="truncate text-[14.5px] font-semibold tracking-[-0.015em] text-[#17211A]">
+        {% if active_thread %}{{ active_thread.display_title }}{% else %}{% translate "AI Copilot" %}{% endif %}
+    </span>
+{% endblock %}
+{% block page_subtitle %}{% endblock %}
+
+{% block extra_head %}
+    <link rel="stylesheet" href="{% static 'agents/css/chat.css' %}">
+{% endblock %}
+
+{# Clean full-viewport shell with proper min-h-0 flex chain (zero clipping) #}
+{% block body_classes %}h-dvh overflow-hidden bg-white{% endblock %}
+{% block outer_shell_classes %}flex h-dvh flex-col overflow-hidden{% endblock %}
+{% block content_shell_classes %}min-h-0 min-w-0 flex-1 flex-col{% endblock %}
+{% block header_classes %}z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#ECEEE9] bg-white px-3 sm:px-5{% endblock %}
+{% block main_classes %}flex min-h-0 flex-1 flex-col overflow-hidden{% endblock %}
+
+{% block app_sidebar_backdrop %}
+    <div id="app-sidebar-backdrop"
+         hidden
+         class="fixed inset-0 z-40 bg-[#17211A]/20 backdrop-blur-[2px]"
+         aria-hidden="true"></div>
+{% endblock %}
+
+{% block sidebar_visibility_classes %}fixed inset-y-0 left-0 z-50 hidden h-dvh shadow-[0_20px_50px_rgba(23,33,26,0.14)]{% endblock %}
+{% block sidebar_attrs %}aria-hidden="true"{% endblock %}
+
+{% block sidebar_drawer_close %}
+    <button id="close-app-drawer-btn"
+            type="button"
+            aria-label="{% translate 'Fechar menu' %}"
+            class="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#5C685E] transition hover:bg-[#F2F4F0] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+        <i class="fa-solid fa-xmark text-[13px]" aria-hidden="true"></i>
+    </button>
+{% endblock %}
+
+{% block header_leading %}
+    <div class="flex shrink-0 items-center gap-1.5">
+        <button id="open-app-drawer-btn"
+                type="button"
+                aria-controls="app-sidebar"
+                aria-expanded="false"
+                class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium text-[#465349] transition hover:bg-[#F2F4F0] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+            <i class="fa-solid fa-bars text-[13px]" aria-hidden="true"></i>
+            <span class="hidden sm:inline">{% translate "Menu" %}</span>
+        </button>
+
+        <button id="open-threads-drawer-btn"
+                type="button"
+                aria-controls="copilot-threads-rail"
+                aria-expanded="false"
+                aria-label="{% translate 'Abrir conversas' %}"
+                class="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#465349] transition hover:bg-[#F2F4F0] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C] lg:hidden">
+            <i class="fa-regular fa-message text-[13px]" aria-hidden="true"></i>
+        </button>
+
+        <span class="mx-1 h-4 w-px bg-[#E6E9E3]" aria-hidden="true"></span>
+    </div>
+{% endblock %}
+
+{% block content %}
+<div id="copilot-root" class="relative flex min-h-0 flex-1 overflow-hidden bg-white">
+    {% csrf_token %}
+
+    {# Mobile backdrop for conversations drawer #}
+    <div id="copilot-threads-backdrop"
+         hidden
+         class="fixed inset-0 z-30 bg-[#17211A]/20 backdrop-blur-[1px] lg:hidden"
+         aria-hidden="true"></div>
+
+    {# Left conversation history rail (soft neutral surface, single divider) #}
+    <aside id="copilot-threads-rail"
+           aria-label="{% translate 'Conversas do AI Copilot' %}"
+           class="fixed inset-y-0 left-0 z-40 hidden min-h-0 w-[272px] shrink-0 flex-col border-r border-[#E6E9E3] bg-white shadow-xl lg:static lg:z-auto lg:flex lg:w-[260px] lg:shadow-none">
+        <div class="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
+            <button id="copilot-new-chat-btn"
+                    type="button"
+                    class="flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium text-[#17211A] transition hover:bg-[#EAECE7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                <i class="fa-regular fa-pen-to-square w-4 shrink-0 text-center text-[13px] text-[#7A847D]" aria-hidden="true"></i>
+                <span class="truncate">{% translate "Nova conversa" %}</span>
+            </button>
+            <button id="close-threads-drawer-btn"
+                    type="button"
+                    aria-label="{% translate 'Fechar conversas' %}"
+                    class="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#5C685E] transition hover:bg-[#EAECE7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C] lg:hidden">
+                <i class="fa-solid fa-xmark text-[13px]" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="px-4 pt-2 pb-1.5 text-[11px] font-medium text-[#7A857D]">
+            {% translate "Recentes" %}
+        </div>
+
+        <div id="copilot-thread-list"
+             class="copilot-scroll min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3"
+             role="list">
+            {% for thread in threads %}
+                <div class="group relative flex items-center rounded-lg transition {% if active_thread and active_thread.pk == thread.pk %}bg-[#E7ECE5]{% else %}hover:bg-[#ECEFE9]{% endif %}"
+                     data-thread-item="{{ thread.pk }}"
+                     role="listitem">
+                    <a href="{% url 'agents:thread_page' company_id=company.pk thread_id=thread.pk %}"
+                       data-thread-link="{{ thread.pk }}"
+                       {% if active_thread and active_thread.pk == thread.pk %}aria-current="page"{% endif %}
+                       class="min-w-0 flex-1 rounded-lg px-2.5 py-2 text-[13px] leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                        <span class="block truncate {% if active_thread and active_thread.pk == thread.pk %}font-medium text-[#17211A]{% else %}text-[#3F4C42]{% endif %}">{{ thread.display_title }}</span>
+                    </a>
+                    <button type="button"
+                            data-archive-thread="{{ thread.pk }}"
+                            aria-label="{% translate 'Arquivar conversa' %}: {{ thread.display_title }}"
+                            title="{% translate 'Arquivar' %}"
+                            class="copilot-thread-archive mr-1 inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#7A857D] opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-white/80 hover:text-[#9C352A] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                        <i class="fa-solid fa-box-archive text-[10.5px]" aria-hidden="true"></i>
+                    </button>
+                </div>
+            {% empty %}
+                <p id="copilot-no-threads" class="px-3 py-3 text-[12px] text-[#7A857D]">
+                    {% translate "Suas conversas aparecerão aqui." %}
+                </p>
+            {% endfor %}
+        </div>
+
+        <div class="border-t border-[#E6E9E3] px-3 py-2.5">
+            <div class="mb-1.5 flex items-center gap-2 px-2">
+                <span class="size-2 shrink-0 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+                <span class="truncate text-[11.5px] font-medium text-[#5C685E]">
+                    {% if is_personal_workspace %}
+                        {% translate "Conta Pessoal" %}
+                    {% else %}
+                        {{ company.trade_name|default:company.legal_name }}
+                    {% endif %}
+                </span>
+            </div>
+            <a href="{% url 'dashboard:home' company_id=company.pk %}"
+               class="flex h-8 items-center gap-2 rounded-lg px-2 text-[12.5px] font-medium text-[#5C685E] transition hover:bg-[#EAECE7] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                <i class="fa-solid fa-arrow-left text-[11px]" aria-hidden="true"></i>
+                <span>{% translate "Voltar ao Início" %}</span>
+            </a>
+        </div>
+    </aside>
+
+    {# Single-surface open white canvas; CSS data-mode cleanly centers empty state or pins composer #}
+    <section id="copilot-stage"
+             data-mode="{% if chat_messages %}chat{% else %}empty{% endif %}"
+             class="copilot-stage relative flex min-h-0 min-w-0 flex-1 flex-col bg-white"
+             aria-label="{% translate 'Conversa com AI Copilot' %}">
+
+        {# Active conversation transcript (hidden cleanly in empty mode) #}
+        <div id="copilot-messages-wrap" class="relative flex min-h-0 flex-1 flex-col">
+            <div id="copilot-messages-scroll" class="copilot-scroll min-h-0 flex-1 overflow-y-auto px-4 sm:px-6">
+                <div id="copilot-messages-list" class="mx-auto flex w-full max-w-[740px] flex-col gap-6 pt-7 pb-6">
+                    {% for message in chat_messages %}
+                        {% if message.role == "user" %}
+                            <div class="flex justify-end" data-ssr-message="{{ message.pk }}">
+                                <div class="max-w-[82%] rounded-[20px] rounded-br-[6px] bg-[#F2F5F1] px-4 py-2.5 text-[14.5px] leading-[1.55] text-[#17211A] sm:max-w-[72%]">
+                                    <div class="whitespace-pre-wrap break-words">{{ message.content }}</div>
+                                </div>
+                            </div>
+                        {% else %}
+                            <article class="w-full" data-ssr-message="{{ message.pk }}">
+                                <div class="copilot-prose whitespace-pre-wrap">{{ message.content }}</div>
+                            </article>
+                        {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+
+            {# Floating scroll-to-bottom trigger positioned cleanly above composer regardless of textarea height #}
+            <button id="copilot-scroll-bottom-btn"
+                    type="button"
+                    hidden
+                    aria-label="{% translate 'Ir para o fim da conversa' %}"
+                    class="copilot-scroll-btn absolute bottom-3 left-1/2 z-10 inline-flex size-8 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border border-[#DCE1DA] bg-white text-[#465349] shadow-[0_2px_10px_rgba(23,33,26,0.1)] transition hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                <i class="fa-solid fa-arrow-down text-[11px]" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        {# Single live composer dock: centered vertically in empty mode, pinned cleanly at bottom in chat mode #}
+        <div id="copilot-composer-dock" class="copilot-composer-dock w-full shrink-0 px-4 sm:px-6">
+            <div class="mx-auto w-full max-w-[720px]">
+                {# Minimal calm hero shown only in empty mode #}
+                <div class="copilot-hero mb-6 text-center">
+                    <div class="mx-auto mb-3 inline-flex size-10 items-center justify-center rounded-xl border border-[#E2E5DE] bg-white text-[#6B7280]" aria-hidden="true">
+                        <i class="fa-solid fa-wand-magic-sparkles text-[16px]"></i>
+                    </div>
+                    <h2 class="text-balance text-[26px] font-semibold leading-tight tracking-[-0.03em] text-[#17211A] sm:text-[31px]">
+                        {% translate "Como posso ajudar hoje?" %}
+                    </h2>
+                    <p class="mt-1.5 text-[13px] text-[#6E7871]">
+                        {% if is_personal_workspace %}
+                            {{ request.user.profile.full_name|default:request.user.username }} · {% translate "Conta Pessoal" %}
+                        {% else %}
+                            {{ company.trade_name|default:company.legal_name }}
+                        {% endif %}
+                    </p>
+                </div>
+
+                {# Dismissible inline error alert (only for submission/connection errors, never duplicate) #}
+                <div id="copilot-error-banner"
+                     hidden
+                     role="alert"
+                     class="mb-2.5 flex items-center justify-between gap-3 rounded-xl border border-[#F0CFCB] bg-[#FDF4F3] px-3.5 py-2.5 text-[12.5px] text-[#8F2E24]">
+                    <span id="copilot-error-text" class="min-w-0 break-words"></span>
+                    <button id="copilot-error-dismiss"
+                            type="button"
+                            aria-label="{% translate 'Fechar aviso' %}"
+                            class="shrink-0 cursor-pointer rounded-md p-1 text-[#8F2E24] transition hover:bg-[#F7E3E0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8F2E24]">
+                        <i class="fa-solid fa-xmark text-[11px]" aria-hidden="true"></i>
+                    </button>
+                </div>
+
+                {# Signature modern composer #}
+                <form id="copilot-composer-form" class="copilot-composer-card">
+                    <label for="copilot-prompt-input" class="sr-only">{% translate "Mensagem para o AI Copilot" %}</label>
+                    <textarea id="copilot-prompt-input"
+                              name="content"
+                              rows="1"
+                              maxlength="20000"
+                              placeholder="{% translate 'Pergunte sobre contratos, pedidos Barter, CPRs ou fazendas…' %}"
+                              class="copilot-scroll block min-h-[54px] max-h-[180px] w-full resize-none border-0 bg-transparent px-5 pt-4 pb-1 text-[15px] leading-[1.55] text-[#17211A] placeholder:text-[#8B958D] focus:outline-none"></textarea>
+
+                    <div class="flex items-center justify-between gap-3 px-3.5 pt-1 pb-2.5">
+                        <span class="hidden pl-1.5 text-[11px] text-[#8B958D] sm:inline">
+                            {% translate "Enter envia · Shift+Enter quebra linha" %}
+                        </span>
+                        <div class="ml-auto flex items-center gap-2">
+                            <button id="copilot-cancel-btn"
+                                    type="button"
+                                    hidden
+                                    aria-label="{% translate 'Parar resposta' %}"
+                                    title="{% translate 'Parar resposta' %}"
+                                    class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#17211A] text-white transition hover:bg-[#2F3B33] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#17211A] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50">
+                                <i class="fa-solid fa-stop text-[11px]" aria-hidden="true"></i>
+                            </button>
+                            <button id="copilot-send-btn"
+                                    type="submit"
+                                    aria-label="{% translate 'Enviar mensagem' %}"
+                                    title="{% translate 'Enviar mensagem' %}"
+                                    class="inline-flex size-9 cursor-pointer items-center justify-center rounded-full bg-[#1E6B3C] text-white transition hover:bg-[#16522E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:bg-[#E7ECE6] disabled:text-[#98A39B]">
+                                <i class="fa-solid fa-arrow-up text-[13px]" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+
+                {# Quiet single-line prompt starter pills (only shown in empty mode) #}
+                <div class="copilot-starters mt-4 flex flex-wrap items-center justify-center gap-2">
+                    <button type="button"
+                            data-starter-prompt="{% translate 'Me dê um resumo operacional atualizado das operações, pedidos Barter e CPRs do meu workspace.' %}"
+                            class="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#E6E9E3] bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-[#465349] transition hover:border-[#C5D4C8] hover:bg-[#F5F9F6] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                        <i class="fa-solid fa-chart-simple text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                        <span>{% translate "Resumo do workspace" %}</span>
+                    </button>
+                    <button type="button"
+                            data-starter-prompt="{% translate 'Liste os contratos com Tradings em aberto ou próximos do vencimento e o saldo a entregar.' %}"
+                            class="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#E6E9E3] bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-[#465349] transition hover:border-[#C5D4C8] hover:bg-[#F5F9F6] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                        <i class="fa-solid fa-file-signature text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                        <span>{% translate "Contratos e entregas" %}</span>
+                    </button>
+                    <button type="button"
+                            data-starter-prompt="{% translate 'Quais fazendas e talhões apresentam alertas socioambientais, EUDR ou queda recente de vigor?' %}"
+                            class="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#E6E9E3] bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-[#465349] transition hover:border-[#C5D4C8] hover:bg-[#F5F9F6] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                        <i class="fa-solid fa-satellite text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                        <span>{% translate "Alertas e satélite" %}</span>
+                    </button>
+                    <button type="button"
+                            data-starter-prompt="{% translate 'Verifique pedidos em barter com entrega pendente ou CPRs que exigem atenção imediata.' %}"
+                            class="inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#E6E9E3] bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-[#465349] transition hover:border-[#C5D4C8] hover:bg-[#F5F9F6] hover:text-[#17211A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B3C]">
+                        <i class="fa-solid fa-boxes-stacked text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                        <span>{% translate "Pedidos e CPRs" %}</span>
+                    </button>
+                </div>
+
+                <p class="copilot-footnote mt-2 text-center text-[11px] text-[#8B958D]">
+                    {% translate "As respostas refletem apenas os registros visíveis na sua conta." %}
+                </p>
+            </div>
+        </div>
+    </section>
+</div>
+
+{{ initial_state|json_script:"agents-initial-state" }}
+{% endblock %}
+
+{% block extra_scripts %}
+    <script src="{% static 'agents/js/chat.js' %}" defer></script>
+{% endblock %}

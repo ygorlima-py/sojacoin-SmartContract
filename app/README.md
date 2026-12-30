@@ -70,7 +70,12 @@ be installed for `makemessages` and `compilemessages`.
 ## Django apps
 
 - `accounts`: authentication, self-service signup (`/accounts/signup/`), user profile, and password workflows. See [`accounts/README.md`](accounts/README.md).
-- `agents`: AI agent runtime configuration, fresh PostgreSQL `ExecutionContext`, 6 read-only domain toolkits, and 19 strict Pydantic LangGraph `@tool` wrappers (`READ_TOOLS`). See [`agents/README.md`](agents/README.md), [`agents/docs/toolkit.md`](agents/docs/toolkit.md), and [`agents/docs/tools.md`](agents/docs/tools.md).
+- `agents`: conversational LangGraph AI assistant, fresh PostgreSQL `ExecutionContext`, 6 read-only domain toolkits, 19 strict Pydantic LangGraph `@tool` wrappers (`READ_TOOLS`), durable chat persistence, Celery `-Q ai` execution, and bounded Redis Streams + ASGI SSE endpoints:
+  - [`agents/README.md`](agents/README.md) — App overview, runtime configuration, and architecture summary.
+  - [`agents/docs/toolkit.md`](agents/docs/toolkit.md) — Domain toolkits, visibility filters, and output payload schemas.
+  - [`agents/docs/tools.md`](agents/docs/tools.md) — Pydantic input types and `@tool` wrapper contracts.
+  - [`agents/docs/agent.md`](agents/docs/agent.md) — `BaseAgent`/`ChatAgent`, OpenRouter client, checkpointers, prompts, and `300k -> <= 25k` compaction.
+  - [`agents/docs/persistence_and_streaming.md`](agents/docs/persistence_and_streaming.md) — Models, concurrency caps, Celery `-Q ai`, Redis Streams, ASGI SSE endpoints, and cooperative cancellation.
 - `barter`: barter orders, multi-NF-e invoices, CPR guarantees, Trading contracts, deliveries, settlements, and overdue Beat jobs. See [`barter/README.md`](barter/README.md).
 - `blockchain`: contract registry and transaction reconciliation metadata. See [`blockchain/README.md`](blockchain/README.md).
 - `companies`: Personal & Business workspaces, units/warehouses, invitations, 2-axis permissions, portfolio ownership & transfers, member activation controls, and immutable access history. See [`companies/docs/overview.md`](companies/docs/overview.md).

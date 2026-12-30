@@ -13,10 +13,15 @@ from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.postgres import PostgresSaver
 from langgraph.graph import END, START, StateGraph
 
-from agents.exceptions import AgentContextError
+from agents.exceptions import AgentContextError, sanitize_user_error_message
 from agents.runtime.llm import (
+    _GranularTimeoutHTTPClient,
     build_chat_model,
+    build_fallback_chat_model,
+    build_model_fallback_list,
     build_postgres_conninfo,
+    build_provider_config,
+    build_reasoning_config,
     create_memory_checkpointer,
     is_postgres_configured,
     open_checkpointer,
@@ -45,6 +50,9 @@ class OpenRouterClientTests(SimpleTestCase):
     @override_settings(
         OPENROUTER_API_KEY="sk-or-test-key",
         OPENROUTER_CHAT_MODEL="deepseek/deepseek-chat",
+        AGENTS_REQUEST_TIMEOUT_SECONDS=25.0,
+        AGENTS_REASONING_EFFORT="low",
+        AGENTS_REASONING_EXCLUDE=True,
     )
     def test_build_chat_model_reads_django_settings(self) -> None:
         llm = build_chat_model(
@@ -60,6 +68,204 @@ class OpenRouterClientTests(SimpleTestCase):
         self.assertEqual(llm.max_tokens, 1024)
         self.assertTrue(llm.streaming)
         self.assertEqual(llm.reasoning, {"effort": "low"})
+        # Default AGENTS_REQUEST_TIMEOUT_SECONDS (25.0s -> 25000ms) and max_retries=0
+        self.assertEqual(llm.request_timeout, 25000)
+        self.assertEqual(llm.max_retries, 0)
+
+        llm_custom = build_chat_model(request_timeout=60.0)
+        self.assertEqual(llm_custom.request_timeout, 60000)
+        self.assertEqual(llm_custom.reasoning, {"effort": "low", "exclude": True})
+
+    @override_settings(
+        AGENTS_REASONING_EFFORT="none",
+        AGENTS_REASONING_EXCLUDE=True,
+    )
+    def test_build_reasoning_config_supports_disabled_and_fallback_guard(self) -> None:
+        self.assertEqual(
+            build_reasoning_config(),
+            {"enabled": False, "exclude": True},
+        )
+        self.assertEqual(
+            build_reasoning_config("invalid-tier", exclude=False),
+            {"effort": "low", "exclude": False},
+        )
+
+    @override_settings(
+        OPENROUTER_API_KEY="sk-or-test-key",
+        OPENROUTER_CHAT_MODEL="deepseek/deepseek-v4.1-flash",
+        OPENROUTER_CHAT_FALLBACK_MODEL="google/gemini-2.5-flash-lite",
+    )
+    def test_build_fallback_chat_model_only_when_distinct_and_configured(self) -> None:
+        fb = build_fallback_chat_model()
+        self.assertIsInstance(fb, ChatOpenRouter)
+        self.assertEqual(fb.model_name, "google/gemini-2.5-flash-lite")
+        self.assertEqual(fb.max_retries, 0)
+        self.assertEqual(fb.reasoning, {"enabled": False, "exclude": True})
+
+        fb_custom = build_fallback_chat_model(reasoning={"effort": "low", "exclude": True})
+        self.assertIsNotNone(fb_custom)
+        assert fb_custom is not None
+        self.assertEqual(fb_custom.reasoning, {"effort": "low", "exclude": True})
+
+        with override_settings(OPENROUTER_CHAT_FALLBACK_MODEL="deepseek/deepseek-v4.1-flash"):
+            self.assertIsNone(build_fallback_chat_model())
+
+        with override_settings(OPENROUTER_CHAT_FALLBACK_MODEL=""):
+            self.assertIsNone(build_fallback_chat_model())
+
+    @override_settings(
+        AGENTS_OPENROUTER_PROVIDER_ORDER="",
+        AGENTS_OPENROUTER_PROVIDER_IGNORE="",
+        AGENTS_OPENROUTER_PROVIDER_SORT="",
+        AGENTS_OPENROUTER_ALLOW_FALLBACKS=True,
+    )
+    def test_build_provider_config_defaults_and_csv_parsing(self) -> None:
+        self.assertIsNone(build_provider_config())
+
+        with override_settings(
+            AGENTS_OPENROUTER_PROVIDER_ORDER=" deepinfra/fp8, inference-net/fp8 , deepinfra/fp8, alibaba ",
+            AGENTS_OPENROUTER_PROVIDER_IGNORE="relace/fp8, wafer/us",
+            AGENTS_OPENROUTER_PROVIDER_SORT="latency",
+            AGENTS_OPENROUTER_ALLOW_FALLBACKS=True,
+        ):
+            self.assertEqual(
+                build_provider_config(),
+                {
+                    "order": ["deepinfra/fp8", "inference-net/fp8", "alibaba"],
+                    "ignore": ["relace/fp8", "wafer/us"],
+                    "sort": "latency",
+                    "allow_fallbacks": True,
+                },
+            )
+
+        with override_settings(
+            AGENTS_OPENROUTER_PROVIDER_SORT="invalid-sort",
+            AGENTS_OPENROUTER_ALLOW_FALLBACKS=False,
+        ):
+            self.assertEqual(
+                build_provider_config(),
+                {"allow_fallbacks": False},
+            )
+
+        with override_settings(
+            AGENTS_OPENROUTER_PROVIDER_ORDER=["alibaba", "deepinfra/fp8"],
+            AGENTS_OPENROUTER_ALLOW_FALLBACKS=True,
+        ):
+            self.assertEqual(
+                build_provider_config(),
+                {
+                    "order": ["alibaba", "deepinfra/fp8"],
+                    "allow_fallbacks": True,
+                },
+            )
+
+    @override_settings(
+        OPENROUTER_API_KEY="sk-or-test-key",
+        OPENROUTER_CHAT_MODEL="deepseek/deepseek-v4.1-flash",
+        OPENROUTER_CHAT_FALLBACK_MODEL="google/gemini-2.5-flash-lite",
+        AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK=True,
+    )
+    def test_build_model_fallback_list(self) -> None:
+        self.assertEqual(
+            build_model_fallback_list("deepseek/deepseek-v4.1-flash"),
+            ["deepseek/deepseek-v4.1-flash", "google/gemini-2.5-flash-lite"],
+        )
+        self.assertIsNone(build_model_fallback_list("google/gemini-2.5-flash-lite"))
+        self.assertIsNone(
+            build_model_fallback_list("deepseek/deepseek-v4.1-flash", enabled=False)
+        )
+        with override_settings(AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK=False):
+            self.assertIsNone(build_model_fallback_list("deepseek/deepseek-v4.1-flash"))
+
+    @override_settings(
+        OPENROUTER_API_KEY="sk-or-test-key",
+        OPENROUTER_CHAT_MODEL="deepseek/deepseek-v4.1-flash",
+        OPENROUTER_CHAT_FALLBACK_MODEL="google/gemini-2.5-flash-lite",
+        AGENTS_OPENROUTER_PROVIDER_ORDER="deepinfra/fp8,inference-net/fp8,alibaba",
+        AGENTS_OPENROUTER_PROVIDER_IGNORE="relace/fp8",
+        AGENTS_OPENROUTER_PROVIDER_SORT="",
+        AGENTS_OPENROUTER_ALLOW_FALLBACKS=True,
+        AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK=True,
+    )
+    def test_provider_routing_and_native_fallback_scoped_to_primary_model(self) -> None:
+        primary = build_chat_model()
+        expected_provider = {
+            "order": ["deepinfra/fp8", "inference-net/fp8", "alibaba"],
+            "ignore": ["relace/fp8"],
+            "allow_fallbacks": True,
+        }
+        self.assertEqual(primary.openrouter_provider, expected_provider)
+        self.assertEqual(
+            primary.model_kwargs,
+            {"models": ["deepseek/deepseek-v4.1-flash", "google/gemini-2.5-flash-lite"]},
+        )
+        params = primary._default_params
+        self.assertEqual(params["provider"], expected_provider)
+        self.assertEqual(
+            params["models"],
+            ["deepseek/deepseek-v4.1-flash", "google/gemini-2.5-flash-lite"],
+        )
+
+        # Fallback model belongs to a different family and must not inherit primary routing.
+        fb = build_fallback_chat_model()
+        self.assertIsNotNone(fb)
+        assert fb is not None
+        self.assertIsNone(fb.openrouter_provider)
+        self.assertEqual(fb.model_kwargs, {})
+
+        # Explicit model override also avoids inheriting primary provider routing.
+        other = build_chat_model(model="openai/gpt-4o-mini")
+        self.assertIsNone(other.openrouter_provider)
+        self.assertEqual(other.model_kwargs, {})
+
+        # Explicit override arguments work for any model.
+        custom = build_chat_model(
+            model="openai/gpt-4o-mini",
+            provider={"order": ["openai"], "allow_fallbacks": False},
+            fallback_models=["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite"],
+        )
+        self.assertEqual(
+            custom.openrouter_provider,
+            {"order": ["openai"], "allow_fallbacks": False},
+        )
+        self.assertEqual(
+            custom.model_kwargs,
+            {"models": ["openai/gpt-4o-mini", "google/gemini-2.5-flash-lite"]},
+        )
+
+    @override_settings(
+        OPENROUTER_API_KEY="sk-or-test-key",
+        OPENROUTER_CHAT_MODEL="deepseek/deepseek-v4.1-flash",
+        AGENTS_CONNECT_TIMEOUT_SECONDS=6.0,
+        AGENTS_READ_TIMEOUT_SECONDS=14.0,
+    )
+    def test_build_chat_model_attaches_granular_connect_and_read_timeouts(self) -> None:
+        llm = build_chat_model()
+        http_client = llm.client.sdk_configuration.client
+        self.assertIsInstance(http_client, _GranularTimeoutHTTPClient)
+        self.assertEqual(http_client._granular_timeout.connect, 6.0)
+        self.assertEqual(http_client._granular_timeout.read, 14.0)
+        self.assertEqual(http_client._granular_timeout.write, 6.0)
+        self.assertEqual(http_client._granular_timeout.pool, 6.0)
+
+        custom_llm = build_chat_model(request_timeout=60.0)
+        custom_http = custom_llm.client.sdk_configuration.client
+        self.assertIsInstance(custom_http, _GranularTimeoutHTTPClient)
+        self.assertEqual(custom_http._granular_timeout.connect, 6.0)
+        self.assertEqual(custom_http._granular_timeout.read, 60.0)
+
+    def test_sanitize_user_error_message_hides_provider_hosts(self) -> None:
+        for leak in (
+            "Timeout on DeepInfra upstream",
+            "Alibaba returned 502",
+            "inference-net connection reset",
+            "Wafer stream stalled",
+        ):
+            sanitized = sanitize_user_error_message(leak)
+            self.assertNotIn("deepinfra", sanitized.lower())
+            self.assertNotIn("alibaba", sanitized.lower())
+            self.assertNotIn("inference-net", sanitized.lower())
+            self.assertNotIn("wafer", sanitized.lower())
 
     @override_settings(
         OPENROUTER_API_KEY="sk-or-default",

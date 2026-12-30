@@ -28,9 +28,9 @@ O SojaCoin é uma plataforma SaaS para o agronegócio brasileiro voltada a reven
    - Recálculo diário de vencimentos e inadimplência via Celery Beat.
 6. **Recebimento em Armazém Próprio (`receipts`):**
    - Recebimento físico em empresas com armazém próprio, com registro de pesagem, descontos de classificação, PDFs privados de NF-e e romaneio (com extração opcional via OCR), confirmação e baixa direta em pedidos Barter e CPRs.
-7. **Camada de Ferramentas para Agente de IA (`agents`):**
-   - Camada multi-tenant somente leitura validada a cada execução no PostgreSQL por um `ExecutionContext` em três portas (usuário/perfil ativo, empresa ativa e vínculo ativo), espelhando isolamento entre Conta Pessoal e Empresarial, visibilidade (`ALL_UNITS`, `SELECTED_UNITS`, `OWN_RECORDS`) e permissões de módulo.
-   - Reúne 6 toolkits de domínio (`Dashboard`, `Producers`, `TradingContracts`, `BarterOrders`, `CPRs` e `Geomonitoring` com análises espectrais/SAR/fenológicas/EUDR) e 19 adaptadores LangGraph `@tool` (`READ_TOOLS`) com schemas Pydantic estritos.
+7. **Agente de IA Conversacional e Runtime Multi-Tenant (`agents`):**
+   - Camada multi-tenant somente leitura e runtime LangGraph validados a cada execução no PostgreSQL por um `ExecutionContext` em três portas (usuário/perfil ativo, empresa ativa e vínculo ativo), espelhando isolamento entre Conta Pessoal e Empresarial, visibilidade (`ALL_UNITS`, `SELECTED_UNITS`, `OWN_RECORDS`) e permissões de módulo.
+   - Reúne 6 toolkits de domínio (`Dashboard`, `Producers`, `TradingContracts`, `BarterOrders`, `CPRs` e `Geomonitoring` com análises espectrais/SAR/fenológicas/EUDR), 19 adaptadores LangGraph `@tool` (`READ_TOOLS`) com schemas Pydantic estritos, `ChatAgent` com checkpointers `PostgresSaver`/`InMemorySaver`, compactação de contexto `300k -> <= 25k`, histórico durável em PostgreSQL (`AgentThread`, `AgentRun`, `AgentMessage`), worker Celery `-Q ai` e Redis Streams entregues via SSE assíncrono em ASGI `uvicorn`.
 
 Os documentos privados enviados pelos usuários ficam armazenados fora de diretórios públicos em `app/private_media/`.
 
@@ -62,9 +62,9 @@ docker compose exec web python manage.py createsuperuser
 ```
 
 Serviços expostos pelo Docker Compose:
-- **Aplicação Web:** `http://127.0.0.1:8001/` (login em `/accounts/login/`, cadastro em `/accounts/signup/`, admin em `/admin/`)
+- **Aplicação Web (ASGI):** `http://127.0.0.1:8001/` via `uvicorn` (login em `/accounts/login/`, cadastro em `/accounts/signup/`, admin em `/admin/`)
 - **PostgreSQL / PostGIS:** `127.0.0.1:5433` (ajustável via `POSTGRES_HOST_PORT`)
-- **Workers e agendador:** `redis`, `celery-worker`, `celery-ocr` (`-Q ocr`) e `celery-beat` (`DatabaseScheduler`)
+- **Workers e agendador:** `redis`, `celery-worker`, `celery-ocr` (`-Q ocr`), `celery-ai` (`-Q ai`) e `celery-beat` (`DatabaseScheduler`)
 
 ### Execução local em Python (Sem Docker)
 
@@ -97,7 +97,12 @@ Configuradas em [`app/config/settings.py`](app/config/settings.py):
 
 - [`app/`](app/) — aplicação Django 6.1, build Tailwind CSS v4 e traduções EN/PT-BR ([`app/README.md`](app/README.md)).
 - [`app/accounts/`](app/accounts/README.md) — autenticação, cadastro self-service, recuperação de senha e perfil.
-- [`app/agents/`](app/agents/README.md) — configuração de runtime de agentes, `ExecutionContext` no PostgreSQL, 6 toolkits de domínio somente leitura e 19 wrappers LangGraph `@tool` estritos ([`toolkit.md`](app/agents/docs/toolkit.md), [`tools.md`](app/agents/docs/tools.md)).
+- **Agentes de IA (`app/agents/`)** — Assistente conversacional LangGraph, ferramentas multi-tenant, persistência e streaming em tempo real:
+  - [`app/agents/README.md`](app/agents/README.md) — Visão geral do módulo, estrutura de diretórios, variáveis de runtime (`AGENTS_*`) e fluxo do grafo.
+  - [`app/agents/docs/toolkit.md`](app/agents/docs/toolkit.md) — 6 toolkits de domínio, `ExecutionContext` no PostgreSQL, guardrails de visibilidade e schemas de retorno.
+  - [`app/agents/docs/tools.md`](app/agents/docs/tools.md) — 19 schemas Pydantic estritos (`READ_TOOLS`), wrappers LangGraph `@tool` e contratos de erro.
+  - [`app/agents/docs/agent.md`](app/agents/docs/agent.md) — `BaseAgent`/`ChatAgent`, cliente OpenRouter, checkpointers `PostgresSaver`/`InMemorySaver`, prompts versionados e compactação de contexto `300k -> <= 25k`.
+  - [`app/agents/docs/persistence_and_streaming.md`](app/agents/docs/persistence_and_streaming.md) — Modelos PostgreSQL de thread/run/mensagem, limites de concorrência, fila Celery `-Q ai`, Redis Streams limitados, endpoints ASGI `uvicorn` SSE e cancelamento cooperativo.
 - [`app/companies/`](app/companies/docs/overview.md) — workspaces, unidades/armazéns, convites, permissões e histórico de acessos ([`docs/`](app/companies/docs/overview.md)).
 - [`app/participants/`](app/participants/README.md) — cadastro de produtores e contrapartes por empresa.
 - [`app/geomonitoring/`](app/geomonitoring/README.md) — fazendas/talhões em PostGIS, conformidade socioambiental, Sentinel-2/SAR, MapBiomas/EUDR e mapas de vigor GEE.

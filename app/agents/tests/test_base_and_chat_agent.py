@@ -197,6 +197,23 @@ class BaseAndChatAgentTests(TestCase):
         self.assertNotIn(f": {self.readonly_user.pk}\n", session_section)
         self.assertNotIn(f": {self.business_company.pk}\n", session_section)
         self.assertNotIn("Produtor Cerrado Sul", prompt.split("<conversation_summary>")[0])
+        # Phase 1 ChatAgent has zero write tools: never claim write permissions or "ERP" / "SojaCoin IA"
+        self.assertIn("AI Copilot", prompt)
+        self.assertNotIn("SojaCoin IA", prompt)
+        self.assertNotIn("ERP", prompt)
+        self.assertIn("Somente leitura", session_section)
+
+        # Even for an admin member with all write flags, read-only ChatAgent must not claim write access
+        admin_ctx = load_execution_context(
+            user_id=self.admin_user.pk,
+            company_id=self.business_company.pk,
+        )
+        admin_prompt = agent.build_system_prompt(admin_ctx, tools=agent.resolve_tools(admin_ctx))
+        self.assertNotIn("Cadastrar e editar produtores", admin_prompt)
+        self.assertNotIn("Fazer pedidos", admin_prompt)
+        self.assertNotIn("Fazer CPR", admin_prompt)
+        self.assertNotIn("Fazer contratos com trading", admin_prompt)
+        self.assertNotIn("Receber grãos no armazém", admin_prompt)
 
     def test_resolve_tools_filters_by_membership_permissions_and_workspace(self) -> None:
         agent = _PermissionFilteredTestAgent()

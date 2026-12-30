@@ -48,6 +48,9 @@ PARTICIPANT_PUBLIC_BASE_URL = os.environ.get(
 OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "").strip()
 OPENROUTER_OCR_MODEL = os.environ.get("OPENROUTER_OCR_MODEL", "").strip()
 OPENROUTER_CHAT_MODEL = os.environ.get("OPENROUTER_CHAT_MODEL", "").strip()
+OPENROUTER_CHAT_FALLBACK_MODEL = os.environ.get(
+    "OPENROUTER_CHAT_FALLBACK_MODEL", ""
+).strip()
 
 
 # Quick-start development settings - unsuitable for production
@@ -320,3 +323,42 @@ AGENTS_SUMMARY_TARGET_TOKENS = int(
 )
 AGENTS_STREAM_MAXLEN = int(os.environ.get("AGENTS_STREAM_MAXLEN", "1000"))
 AGENTS_STREAM_TTL_SECONDS = int(os.environ.get("AGENTS_STREAM_TTL_SECONDS", "1800"))
+AGENTS_MAX_ACTIVE_RUNS_PER_THREAD = int(
+    os.environ.get("AGENTS_MAX_ACTIVE_RUNS_PER_THREAD", "1")
+)
+AGENTS_MAX_ACTIVE_RUNS_PER_USER = int(
+    os.environ.get("AGENTS_MAX_ACTIVE_RUNS_PER_USER", "2")
+)
+AGENTS_REQUEST_TIMEOUT_SECONDS = float(
+    os.environ.get("AGENTS_REQUEST_TIMEOUT_SECONDS", "25")
+)
+AGENTS_CONNECT_TIMEOUT_SECONDS = float(
+    os.environ.get("AGENTS_CONNECT_TIMEOUT_SECONDS", "8")
+)
+AGENTS_READ_TIMEOUT_SECONDS = float(
+    os.environ.get("AGENTS_READ_TIMEOUT_SECONDS", "15")
+)
+AGENTS_REASONING_EFFORT = (
+    os.environ.get("AGENTS_REASONING_EFFORT", "low").strip().lower()
+)
+AGENTS_REASONING_EXCLUDE = (
+    os.environ.get("AGENTS_REASONING_EXCLUDE", "1").strip().lower()
+    in {"1", "true", "yes", "on"}
+)
+AGENTS_OPENROUTER_PROVIDER_ORDER = os.environ.get(
+    "AGENTS_OPENROUTER_PROVIDER_ORDER", ""
+).strip()
+AGENTS_OPENROUTER_PROVIDER_IGNORE = os.environ.get(
+    "AGENTS_OPENROUTER_PROVIDER_IGNORE", ""
+).strip()
+AGENTS_OPENROUTER_PROVIDER_SORT = (
+    os.environ.get("AGENTS_OPENROUTER_PROVIDER_SORT", "").strip().lower()
+)
+AGENTS_OPENROUTER_ALLOW_FALLBACKS = (
+    os.environ.get("AGENTS_OPENROUTER_ALLOW_FALLBACKS", "1").strip().lower()
+    in {"1", "true", "yes", "on"}
+)
+AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK = (
+    os.environ.get("AGENTS_OPENROUTER_NATIVE_MODEL_FALLBACK", "1").strip().lower()
+    in {"1", "true", "yes", "on"}
+)
