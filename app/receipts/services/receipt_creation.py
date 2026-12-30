@@ -49,6 +49,15 @@ def percentage_to_basis_points(value: Decimal) -> int:
     return int(scaled)
 
 
+def validate_whole_kg_values(*values: int) -> None:
+    """Reject booleans, fractions, and negatives for contract whole-kilogram fields."""
+
+    if any(isinstance(value, bool) or not isinstance(value, int) for value in values):
+        raise ValidationError("Pesos e descontos devem ser números inteiros em quilogramas.")
+    if any(value < 0 for value in values):
+        raise ValidationError("Pesos e descontos não podem ser negativos.")
+
+
 def save_complete_receipt(
     *,
     user: AbstractBaseUser,
@@ -140,24 +149,16 @@ def save_complete_receipt(
         "impurities_bps": percentage_to_basis_points(impurities_percent),
         "damaged_grain_bps": percentage_to_basis_points(damaged_grain_percent),
     }
-    deductions = (
-        moisture_deduction_kg
-        + impurities_deduction_kg
-        + damaged_grain_deduction_kg
-        + other_deductions_kg
+    integer_values = (
+        gross_weight_kg,
+        tare_weight_kg,
+        moisture_deduction_kg,
+        impurities_deduction_kg,
+        damaged_grain_deduction_kg,
+        other_deductions_kg,
     )
-    if any(
-        value < 0
-        for value in (
-            gross_weight_kg,
-            tare_weight_kg,
-            moisture_deduction_kg,
-            impurities_deduction_kg,
-            damaged_grain_deduction_kg,
-            other_deductions_kg,
-        )
-    ):
-        raise ValidationError("Pesos e descontos não podem ser negativos.")
+    validate_whole_kg_values(*integer_values)
+    deductions = sum(integer_values[2:])
     if gross_weight_kg <= tare_weight_kg:
         raise ValidationError({"gross_weight_kg": "O peso bruto precisa ser maior que a tara."})
     if gross_weight_kg - tare_weight_kg <= deductions:
