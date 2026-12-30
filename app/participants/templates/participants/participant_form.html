@@ -7,7 +7,7 @@
 {% block page_subtitle %}
     <p class="text-xs text-[#5C685E]">
         {% if is_editing %}
-            {% translate "Atualize identificação, endereço, contato, carteira ou status de" %} {{ participant.name }}.
+            {% translate "Atualize identificação, endereço, contato ou status de" %} {{ participant.name }}.
         {% else %}
             {% translate "Cadastre o produtor rural ou parceiro comercial vinculado a" %} {{ company.trade_name|default:company.legal_name }}.
         {% endif %}
@@ -162,7 +162,7 @@
                 </section>
             </div>
 
-            <!-- Coluna Direita: Contato, Carteira, Observações e Ações -->
+            <!-- Coluna Direita: Contato, Observações e Ações -->
             <div class="space-y-5 lg:col-span-5">
                 <!-- 3. Contato -->
                 <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
@@ -195,18 +195,10 @@
                 <section class="rounded-xl border border-[#E2E5DE] bg-white p-5 shadow-xs">
                     <div class="mb-3.5 flex items-center gap-2 border-b border-[#E2E5DE] pb-2.5">
                         <i class="fa-solid fa-sliders text-sm text-[#3B473E]" aria-hidden="true"></i>
-                        <h2 class="text-sm font-semibold text-[#17211A]">{% translate "4. Carteira, Observações e Status" %}</h2>
+                        <h2 class="text-sm font-semibold text-[#17211A]">{% translate "4. Observações e Status" %}</h2>
                     </div>
 
                     <div class="space-y-3.5">
-                        <div>
-                            <label for="{{ form.wallet_address.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
-                                {{ form.wallet_address.label }} <span class="text-[11px] font-normal text-[#8A948B]">({% translate "opcional" %})</span>
-                            </label>
-                            {{ form.wallet_address }}
-                            {% if form.wallet_address.help_text %}<p class="mt-1 text-[11px] text-[#8A948B]">{{ form.wallet_address.help_text }}</p>{% endif %}
-                            {% if form.wallet_address.errors %}<p class="mt-1 text-xs text-red-600">{{ form.wallet_address.errors|join:", " }}</p>{% endif %}
-                        </div>
                         <div>
                             <label for="{{ form.notes.id_for_label }}" class="mb-1 block text-xs font-semibold text-[#17211A]">
                                 {{ form.notes.label }} <span class="text-[11px] font-normal text-[#8A948B]">({% translate "opcional" %})</span>

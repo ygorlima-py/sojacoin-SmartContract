@@ -241,7 +241,6 @@ class ProducerToolkit(BaseDomainToolkit):
                 "address_number": participant.address_number,
                 "neighborhood": participant.neighborhood,
                 "notes": participant.notes,
-                "has_wallet": bool(participant.wallet_address_normalized),
                 "farms_summary": self._farms_summary(participant),
                 "operations_summary": self._operations_summary(participant),
             }

@@ -311,7 +311,7 @@ class ProducerToolkitTests(TestCase):
         )
         detail = owner_tk.get(participant_id=self.producer_alfa.pk)
         self.assertEqual(detail["name"], "Ana Clara Produtora")
-        self.assertTrue(detail["has_wallet"])
+        self.assertNotIn("has_wallet", detail)
         # Only farm_visible_to_owner & owner_a's order/contract appear; admin's farm & CPR stay hidden!
         self.assertEqual(detail["farms_summary"]["count"], 1)
         self.assertEqual(
