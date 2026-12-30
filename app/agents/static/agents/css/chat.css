@@ -297,6 +297,132 @@
     transform: rotate(90deg);
 }
 
+/* HITL approval confirmation card — clean white surface per AGENTS.md */
+.copilot-approval-card {
+    border: 1px solid #E2E5DE;
+    border-radius: 14px;
+    background-color: #FFFFFF;
+    padding: 0.95rem 1rem;
+    box-shadow: 0 2px 10px rgba(23, 33, 26, 0.04);
+}
+
+.copilot-approval-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.85rem;
+    height: 1.85rem;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    border: 1px solid #E2E5DE;
+    background-color: #F4F5F4;
+    color: #1D2720;
+}
+
+.copilot-approval-icon--danger {
+    border-color: #F0CFCB;
+    background-color: #FDF4F3;
+    color: #9C352A;
+}
+
+.copilot-approval-fields {
+    margin-top: 0.8rem;
+    border: 1px solid #E2E5DE;
+    border-radius: 10px;
+    background-color: #FFFFFF;
+    overflow: hidden;
+}
+
+.copilot-approval-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 34%) 1fr;
+    gap: 0.5rem 0.75rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 13px;
+    line-height: 1.45;
+    border-top: 1px solid #ECEEEB;
+}
+
+.copilot-approval-row:first-child {
+    border-top: 0;
+}
+
+.copilot-approval-label {
+    color: #5C685E;
+    font-weight: 500;
+}
+
+.copilot-approval-value {
+    color: #1D2720;
+    overflow-wrap: anywhere;
+}
+
+.copilot-approval-before {
+    color: #7A857D;
+    text-decoration: line-through;
+}
+
+.copilot-btn-approve,
+.copilot-btn-danger,
+.copilot-btn-reject {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0.45rem 0.95rem;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 140ms ease, border-color 140ms ease, opacity 140ms ease;
+}
+
+.copilot-btn-approve {
+    border: 1px solid #1E6B3C;
+    background-color: #1E6B3C;
+    color: #FFFFFF;
+}
+
+.copilot-btn-approve:hover:not(:disabled) {
+    background-color: #17542F;
+    border-color: #17542F;
+}
+
+.copilot-btn-danger {
+    border: 1px solid #9C352A;
+    background-color: #9C352A;
+    color: #FFFFFF;
+}
+
+.copilot-btn-danger:hover:not(:disabled) {
+    background-color: #7F281F;
+    border-color: #7F281F;
+}
+
+.copilot-btn-reject {
+    border: 1px solid #E2E5DE;
+    background-color: #FFFFFF;
+    color: #344238;
+}
+
+.copilot-btn-reject:hover:not(:disabled) {
+    background-color: #F4F5F4;
+}
+
+.copilot-btn-approve:disabled,
+.copilot-btn-danger:disabled,
+.copilot-btn-reject:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+.copilot-btn-approve:focus-visible,
+.copilot-btn-danger:focus-visible,
+.copilot-btn-reject:focus-visible {
+    outline: 2px solid #1E6B3C;
+    outline-offset: 2px;
+}
+
 /* Always show archive action on touch devices without hover */
 @media (hover: none) {
     .copilot-thread-archive {
