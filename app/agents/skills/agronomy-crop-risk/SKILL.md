@@ -23,10 +23,10 @@ Use this playbook when evaluating farm health, plot stress, harvest progression,
 - **Phenology & season benchmark:** Compare current day-of-season progress against the historical median (ahead, on track, delayed, or insufficient history) and note peak timing/AUC shifts honestly.
 - **Outliers (`MAD`):** Distinguish genuine stress outliers from plots planted later or harvested earlier (different stage/phenology).
 
-## 3. Output Format (Plain Brazilian Portuguese)
-1. **Veredito técnico (1 sentence):** Overall crop condition and confidence level (alta / moderada / baixa por nuvem ou poucos dados).
-2. **Evidências objetivas:** Area (`ha`), stage, optical vs. radar reading freshness, key index trends, internal variation, and comparison with prior seasons.
-3. **Pontos de atenção:** Priority plots needing field verification (and why).
-4. **Limitações:** Explicitly separate satellite evidence from what requires field visit (pests, soil fertility, actual bag yield).
+## 3. Output Format (Match User's Language: `pt-BR` or `en`)
+1. **Technical verdict (1 sentence):** Overall crop condition and confidence level (high / moderate / low due to clouds or limited data).
+2. **Objective evidence:** Area (`ha`), stage, optical vs. radar reading freshness, key index trends, internal variation, and comparison with prior seasons.
+3. **Attention points:** Priority plots needing field verification (and why).
+4. **Limitations:** Explicitly separate satellite evidence from what requires field visit (pests, soil fertility, actual bag yield).
 
 Never leak raw internal keys, code names, or database identifiers.

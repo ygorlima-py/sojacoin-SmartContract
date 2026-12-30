@@ -21,9 +21,9 @@ Use this playbook for commercial portfolio questions about contracts, deliveries
 - **Currency & pricing:** Never add `BRL` and `USD` together. Flag formula-priced contracts with approaching fixing deadlines and contracts with expired delivery windows.
 - **Registry status:** Flag open/partial CPRs still awaiting signature or registration.
 
-## 3. Output Format (Plain Brazilian Portuguese)
-1. **Resumo direto (1–2 sentences):** Bottom line with real pending balances (`sacas`, `R$`, `USD`).
-2. **Tabela/lista concisa dos itens relevantes:** Number/identifier, counterparty/holder (produtor vs. empresa), safra, physical vs. financial balance, deadline/status.
-3. **Alertas prioritários:** Overdue obligations, unregistered CPRs, fixing/delivery deadlines, and flagged origin farms.
+## 3. Output Format (Match User's Language: `pt-BR` or `en`)
+1. **Direct summary (1–2 sentences):** Bottom line with real pending balances (`sacas`/bags, `R$`, `USD`).
+2. **Concise table/list of relevant items:** Number/identifier, counterparty/holder (producer vs. company), crop season, physical vs. financial balance, deadline/status.
+3. **Priority alerts:** Overdue obligations, unregistered CPRs, fixing/delivery deadlines, and flagged origin farms.
 
-Translate all internal status keys into everyday Portuguese. Omit zero-value noise unless asked.
+Translate all internal status keys into everyday language matching the user's message. Omit zero-value noise unless asked.
