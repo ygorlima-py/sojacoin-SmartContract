@@ -11,8 +11,21 @@
         }
     }
 
+    function chartThemeTokens() {
+        var styles = window.getComputedStyle(document.documentElement);
+        var isDark = document.documentElement.classList.contains("dark");
+        return {
+            legend: styles.getPropertyValue("--sc-ink-muted").trim() || (isDark ? "#9AA49E" : "#465349"),
+            ticks: styles.getPropertyValue("--sc-ink-subtle").trim() || (isDark ? "#6F7A74" : "#78837A"),
+            grid: isDark ? "rgba(255, 255, 255, 0.055)" : "#EFF1EC",
+            tooltipBg: isDark ? "#202624" : "#17211A",
+            tooltipBorder: isDark ? "#39443E" : "rgba(255, 255, 255, 0.08)",
+        };
+    }
+
     function baseChartOptions(yLabel, suggestedMin, suggestedMax) {
         var fontFamily = '"Hanken Grotesk", system-ui, -apple-system, sans-serif';
+        var tokens = chartThemeTokens();
         return {
             responsive: true,
             maintainAspectRatio: false,
@@ -27,15 +40,15 @@
                         padding: 14,
                         usePointStyle: true,
                         pointStyle: "circle",
-                        color: "#465349",
+                        color: tokens.legend,
                         font: { family: fontFamily, size: 11, weight: "500" },
                     },
                 },
                 tooltip: {
-                    backgroundColor: "#17211A",
+                    backgroundColor: tokens.tooltipBg,
                     titleColor: "#F6F7F4",
                     bodyColor: "#DCE3DD",
-                    borderColor: "rgba(255, 255, 255, 0.08)",
+                    borderColor: tokens.tooltipBorder,
                     borderWidth: 1,
                     padding: 10,
                     cornerRadius: 6,
@@ -47,7 +60,7 @@
                 x: {
                     border: { display: false },
                     grid: { display: false },
-                    ticks: { color: "#78837A", font: { family: fontFamily, size: 11 }, maxRotation: 0 },
+                    ticks: { color: tokens.ticks, font: { family: fontFamily, size: 11 }, maxRotation: 0 },
                 },
                 y: {
                     border: { display: false },
@@ -56,11 +69,11 @@
                     title: {
                         display: Boolean(yLabel),
                         text: yLabel || "",
-                        color: "#78837A",
+                        color: tokens.ticks,
                         font: { family: fontFamily, size: 11, weight: "500" },
                     },
-                    grid: { color: "#EFF1EC" },
-                    ticks: { color: "#78837A", font: { family: fontFamily, size: 11 } },
+                    grid: { color: tokens.grid },
+                    ticks: { color: tokens.ticks, font: { family: fontFamily, size: 11 } },
                 },
             },
         };
@@ -567,11 +580,11 @@
                 tabButtons.forEach(function (other) {
                     var active = other === btn;
                     other.setAttribute("aria-selected", active ? "true" : "false");
-                    other.classList.toggle("bg-white", active);
-                    other.classList.toggle("text-[#17211A]", active);
+                    other.classList.toggle("bg-surface", active);
+                    other.classList.toggle("text-ink", active);
                     other.classList.toggle("font-semibold", active);
                     other.classList.toggle("shadow-sm", active);
-                    other.classList.toggle("text-[#647166]", !active);
+                    other.classList.toggle("text-ink-muted", !active);
                     other.classList.toggle("font-medium", !active);
                 });
                 renderCurrent();
@@ -585,11 +598,11 @@
                 rangeButtons.forEach(function (other) {
                     var active = other === btn;
                     other.setAttribute("aria-pressed", active ? "true" : "false");
-                    other.classList.toggle("bg-white", active);
-                    other.classList.toggle("text-[#17211A]", active);
+                    other.classList.toggle("bg-surface", active);
+                    other.classList.toggle("text-ink", active);
                     other.classList.toggle("font-semibold", active);
                     other.classList.toggle("shadow-sm", active);
-                    other.classList.toggle("text-[#647166]", !active);
+                    other.classList.toggle("text-ink-muted", !active);
                     other.classList.toggle("font-medium", !active);
                 });
                 renderCurrent();
@@ -664,8 +677,8 @@
                     : '<i class="fa-solid fa-circle-notch fa-spin shrink-0 text-[11px] text-[#B45309]" aria-hidden="true"></i>';
             bannerBox.className =
                 kind === "error"
-                    ? "mb-3 flex items-center gap-2.5 border-l-2 border-[#C8372D] bg-[#FFF8F7] px-3.5 py-2.5 text-[12px] text-[#AE3026]"
-                    : "mb-3 flex items-center gap-2.5 border-l-2 border-[#D97706] bg-[#FCFBF7] px-3.5 py-2.5 text-[12px] text-[#6B4E12]";
+                    ? "mb-3 flex items-center gap-2.5 border-l-2 border-danger bg-danger-bg px-3.5 py-2.5 text-[12px] text-danger"
+                    : "mb-3 flex items-center gap-2.5 border-l-2 border-warning bg-warning-bg px-3.5 py-2.5 text-[12px] text-warning";
             var span = document.createElement("span");
             span.textContent = message;
             bannerBox.innerHTML = iconHtml;
@@ -676,8 +689,8 @@
             if (!statusBox) return;
             statusBox.textContent = message || "";
             statusBox.className = isError
-                ? "text-[12px] text-[#AE3026]"
-                : "text-[12px] text-[#78837A]";
+                ? "text-[12px] text-danger"
+                : "text-[12px] text-ink-subtle";
         }
 
         function hasUsableSeasonPoints(seasons) {
@@ -707,21 +720,21 @@
                 tbody.innerHTML = "";
                 seasons.forEach(function (season, idx) {
                     var tr = document.createElement("tr");
-                    tr.className = "border-b border-[#F0F2EE] transition hover:bg-[#FAFBF9] last:border-0";
+                    tr.className = "border-b border-line transition hover:bg-elevated last:border-0";
                     var style = palette[idx % palette.length];
                     tr.innerHTML =
-                        '<td class="py-2.5 pr-4 text-left font-medium text-[#17211A]"><span class="inline-flex items-center gap-2"><span class="inline-block h-2 w-2 shrink-0 rounded-full" style="background:' +
+                        '<td class="py-2.5 pr-4 text-left font-medium text-ink"><span class="inline-flex items-center gap-2"><span class="inline-block h-2 w-2 shrink-0 rounded-full" style="background:' +
                         style.color +
                         '"></span><span>' +
                         season.label +
                         "</span></span></td>" +
-                        '<td class="py-2.5 px-4 text-right tabular-nums text-[#38443B]">' +
+                        '<td class="py-2.5 px-4 text-right tabular-nums text-ink-muted">' +
                         (season.peak_ndvi !== null ? season.peak_ndvi.toFixed(2) : "—") +
                         "</td>" +
-                        '<td class="py-2.5 px-4 text-right tabular-nums text-[#38443B]">' +
+                        '<td class="py-2.5 px-4 text-right tabular-nums text-ink-muted">' +
                         (season.mean_ndvi !== null ? season.mean_ndvi.toFixed(2) : "—") +
                         "</td>" +
-                        '<td class="py-2.5 pl-4 text-right tabular-nums text-[#647166]">' +
+                        '<td class="py-2.5 pl-4 text-right tabular-nums text-ink-subtle">' +
                         season.usable_observations +
                         "</td>";
                     tbody.appendChild(tr);
@@ -751,18 +764,20 @@
 
                 if (chart) chart.destroy();
                 var opts = baseChartOptions("NDVI médio", 0, 1);
+                var tokens = chartThemeTokens();
                 opts.scales.x = {
                     type: "linear",
                     min: 0,
+                    border: { display: false },
                     title: {
                         display: true,
                         text: "Dias desde o início da janela",
-                        color: "#78837A",
+                        color: tokens.ticks,
                         font: { size: 11 },
                     },
-                    grid: { color: "#EEF0EB" },
+                    grid: { color: tokens.grid },
                     ticks: {
-                        color: "#78837A",
+                        color: tokens.ticks,
                         font: { size: 11 },
                         precision: 0,
                     },

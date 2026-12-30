@@ -1,21 +1,21 @@
 {% load i18n %}
 {% if status == "clean" %}
-    <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#1E6B3C]">
-        <span class="h-1.5 w-1.5 rounded-full bg-[#1E6B3C]" aria-hidden="true"></span>
+    <span class="inline-flex items-center gap-1.5 text-[11px] font-medium text-brand-text">
+        <span class="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true"></span>
         {% translate "Conforme" %}
     </span>
 {% elif status == "warning" %}
-    <span class="inline-flex items-center gap-1 rounded-[5px] border border-[#EFE0B5] bg-[#FEF9EC] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#8C5A08]">
+    <span class="inline-flex items-center gap-1 rounded-[5px] border border-[#EFE0B5] bg-warning-bg px-1.5 py-0.5 text-[10.5px] font-semibold text-[#8C5A08]">
         <span class="h-1.5 w-1.5 rounded-full bg-[#D97706]" aria-hidden="true"></span>
         {% translate "Atenção" %}
     </span>
 {% elif status == "blocked" %}
-    <span class="inline-flex items-center gap-1 rounded-[5px] border border-[#F0CECA] bg-[#FDF2F1] px-1.5 py-0.5 text-[10.5px] font-semibold text-[#AE3026]">
+    <span class="inline-flex items-center gap-1 rounded-[5px] border border-danger-border bg-danger-bg px-1.5 py-0.5 text-[10.5px] font-semibold text-danger">
         <span class="h-1.5 w-1.5 rounded-full bg-[#C8372D]" aria-hidden="true"></span>
         {% translate "Bloqueado" %}
     </span>
 {% else %}
-    <span class="inline-flex items-center text-[11px] font-medium text-[#869188]">
+    <span class="inline-flex items-center text-[11px] font-medium text-ink-subtle">
         {% translate "Não verificado" %}
     </span>
 {% endif %}

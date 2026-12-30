@@ -3,28 +3,28 @@
 
 {% block title %}{% translate "Contas e empresas | SojaCoin" %}{% endblock %}
 {% block page_title %}{% translate "Contas e empresas" %}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Escolha a conta para continuar" %}</p>{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-ink-subtle">{% translate "Escolha a conta para continuar" %}</p>{% endblock %}
 
 {% block content %}
 <div class="mx-auto w-full max-w-4xl">
     {% if memberships %}
-        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
+        <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
                 <div>
-                    <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Contas disponíveis" %}</h2>
+                    <h2 class="text-[15px] font-semibold text-ink">{% translate "Contas disponíveis" %}</h2>
                 </div>
-                <a href="{% url 'companies:create' %}" class="inline-flex h-[34px] items-center gap-1.5 rounded-[8px] bg-[#1E6B3C] px-3.5 text-[12.5px] font-semibold text-white transition hover:bg-[#17552F]">
+                <a href="{% url 'companies:create' %}" class="inline-flex h-[34px] items-center gap-1.5 rounded-[8px] bg-brand px-3.5 text-[12.5px] font-semibold text-white transition hover:bg-brand-hover">
                     <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
                     {% translate "Criar conta empresarial" %}
                 </a>
             </div>
-            <div class="divide-y divide-[#E2E5DE]">
+            <div class="divide-y divide-line">
                 {% for membership in memberships %}
                     <a href="{% url 'companies:select' company_id=membership.company_id %}"
-                       class="flex min-h-[68px] items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-[#F9FAF7] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1E6B3C] sm:px-6">
+                       class="flex min-h-[68px] items-center justify-between gap-4 px-5 py-3.5 transition hover:bg-elevated focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand sm:px-6">
                         <span class="min-w-0">
                             <span class="flex items-center gap-2">
-                                <span class="truncate text-[13.5px] font-semibold text-[#17211A]">
+                                <span class="truncate text-[13.5px] font-semibold text-ink">
                                     {% if membership.company.workspace_type == "personal" %}
                                         {{ request.user.profile.full_name|default:request.user.username }}
                                     {% else %}
@@ -32,36 +32,36 @@
                                     {% endif %}
                                 </span>
                                 {% if membership.company.workspace_type == "personal" %}
-                                    <span class="shrink-0 rounded-full border border-[#D7DDD4] bg-[#F3F5F2] px-2 py-0.5 text-[10px] font-medium text-[#465349]">{% translate "Pessoal" %}</span>
+                                    <span class="shrink-0 rounded-full border border-line-strong bg-elevated px-2 py-0.5 text-[10px] font-medium text-ink-muted">{% translate "Pessoal" %}</span>
                                 {% else %}
-                                    <span class="shrink-0 rounded-full border border-[#BBD8C5] bg-[#E9F2EC] px-2 py-0.5 text-[10px] font-medium text-[#1E6B3C]">{% translate "Empresarial" %}</span>
+                                    <span class="shrink-0 rounded-full border border-[#BBD8C5] bg-[#E9F2EC] dark:bg-elevated px-2 py-0.5 text-[10px] font-medium text-brand-text">{% translate "Empresarial" %}</span>
                                 {% endif %}
                             </span>
                             {% if membership.company.cnpj %}
-                                <span class="mt-0.5 block font-mono text-[11px] text-[#8A948B]">CNPJ {{ membership.company.cnpj }}</span>
+                                <span class="mt-0.5 block font-mono text-[11px] text-ink-subtle">CNPJ {{ membership.company.cnpj }}</span>
                             {% elif membership.company.workspace_type == "personal" and request.user.email %}
-                                <span class="mt-0.5 block text-[11px] text-[#8A948B]">{{ request.user.email }}</span>
+                                <span class="mt-0.5 block text-[11px] text-ink-subtle">{{ request.user.email }}</span>
                             {% endif %}
                         </span>
                         <span class="flex shrink-0 items-center gap-3">
                             {% if membership.company.active %}
-                                <span class="text-[11px] font-semibold text-[#1E6B3C]">{% translate "Ativa" %}</span>
+                                <span class="text-[11px] font-semibold text-brand-text">{% translate "Ativa" %}</span>
                             {% else %}
-                                <span class="text-[11px] font-semibold text-[#8A948B]">{% translate "Inativa" %}</span>
+                                <span class="text-[11px] font-semibold text-ink-subtle">{% translate "Inativa" %}</span>
                             {% endif %}
-                            <i class="fa-solid fa-arrow-right text-[12px] text-[#8A948B]" aria-hidden="true"></i>
+                            <i class="fa-solid fa-arrow-right text-[12px] text-ink-subtle" aria-hidden="true"></i>
                         </span>
                     </a>
                 {% endfor %}
             </div>
         </section>
     {% else %}
-        <section class="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-[12px] border border-[#E2E5DE] bg-white px-6 py-8 text-center">
-            <span class="flex h-11 w-11 items-center justify-center rounded-full bg-[#E9F2EC] text-[#1E6B3C]" aria-hidden="true">
+        <section class="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-[12px] border border-line bg-surface px-6 py-8 text-center">
+            <span class="flex h-11 w-11 items-center justify-center rounded-full border border-line bg-elevated text-ink" aria-hidden="true">
                 <i class="fa-solid fa-building text-[17px]"></i>
             </span>
-            <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Nenhuma empresa vinculada" %}</h2>
-            <a href="{% url 'companies:create' %}" class="inline-flex h-[36px] items-center gap-1.5 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#17552F]">
+            <h2 class="text-[15px] font-semibold text-ink">{% translate "Nenhuma empresa vinculada" %}</h2>
+            <a href="{% url 'companies:create' %}" class="inline-flex h-[36px] items-center gap-1.5 rounded-[8px] bg-brand px-4 text-[12.5px] font-semibold text-white transition hover:bg-brand-hover">
                 <i class="fa-solid fa-plus text-[11px]" aria-hidden="true"></i>
                 {% translate "Criar conta empresarial" %}
             </a>

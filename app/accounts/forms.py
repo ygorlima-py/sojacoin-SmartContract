@@ -13,9 +13,9 @@ from .services.signup import validate_independent_signup_data
 
 
 COMPACT_INPUT_CLASSES = (
-    "h-[38px] w-full rounded-[7px] border border-[#E2E5DE] bg-white "
-    "px-[11px] text-[13px] text-[#17211A] outline-none transition "
-    "focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15"
+    "h-[38px] w-full rounded-[7px] border border-line bg-surface "
+    "px-[11px] text-[13px] text-ink outline-none transition "
+    "focus:border-brand focus:ring-2 focus:ring-brand/20"
 )
 
 PASSWORD_INPUT_CLASSES = COMPACT_INPUT_CLASSES

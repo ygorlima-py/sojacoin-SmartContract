@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="{% static 'css/app.css' %}">
     <script src="{% url 'javascript-catalog' %}"></script>
 </head>
-<body class="min-h-screen bg-white font-[Hanken_Grotesk,system-ui,sans-serif] text-[#17211A] antialiased">
+<body class="min-h-screen bg-surface font-[Hanken_Grotesk,system-ui,sans-serif] text-ink antialiased">
     <main class="box-border flex min-h-screen w-full items-center justify-center px-6 py-12 sm:px-20">
         <section class="box-border flex w-full max-w-[380px] flex-col gap-4">
             <div class="flex w-full items-center">
@@ -24,21 +24,21 @@
 
             <div>
                 <h1 class="flex items-center gap-2 text-[24px] font-semibold leading-normal tracking-[-0.5px]"><span class="inline-flex text-current">{% include "includes/page_category_icon.html" with icon_width="w-[20px]" icon_size="text-[18px]" %}</span>{% translate "Entrar na sua conta" %}</h1>
-                <p class="mt-1 text-[13px] leading-5 text-[#5C685E]">{% translate "Entre com seu usuário e senha." %}</p>
+                <p class="mt-1 text-[13px] leading-5 text-ink-muted">{% translate "Entre com seu usuário e senha." %}</p>
             </div>
 
             <form method="post" class="flex flex-col gap-4" novalidate>
                 {% csrf_token %}
                 {% if form.non_field_errors %}
-                    <div role="alert" class="rounded-[7px] border border-red-200 bg-red-50 px-3 py-2 text-[12px] leading-5 text-red-700">
+                    <div role="alert" class="rounded-[7px] border border-danger-border bg-danger-bg px-3 py-2 text-[12px] leading-5 text-danger">
                         {% for error in form.non_field_errors %}<div>{% translate error %}</div>{% endfor %}
                     </div>
                 {% endif %}
 
                 <div class="flex flex-col gap-[5px]">
-                    <label for="id_username" class="text-[12px] font-semibold text-[#5C685E]">{% translate "Usuário" %}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span></label>
+                    <label for="id_username" class="text-[12px] font-semibold text-ink-muted">{% translate "Usuário" %}<span class="ml-0.5 text-danger" aria-hidden="true">*</span></label>
                     <input
-                        class="h-[38px] w-full rounded-[7px] border border-[#E2E5DE] bg-white px-[11px] text-[13px] text-[#17211A] outline-none transition focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15"
+                        class="h-[38px] w-full rounded-[7px] border border-line bg-surface px-[11px] text-[13px] text-ink outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/20"
                         type="text"
                         name="username"
                         id="id_username"
@@ -48,14 +48,14 @@
                         required
                         autofocus
                     >
-                    {% for error in form.username.errors %}<p class="text-[12px] leading-4 text-red-700">{% translate error %}</p>{% endfor %}
+                    {% for error in form.username.errors %}<p class="text-[12px] leading-4 text-danger">{% translate error %}</p>{% endfor %}
                 </div>
 
                 <div class="flex flex-col gap-[5px]">
-                    <label for="id_password" class="text-[12px] font-semibold text-[#5C685E]">{% translate "Senha" %}<span class="ml-0.5 text-[#AE3026]" aria-hidden="true">*</span></label>
-                    <div class="flex h-[38px] items-center gap-2 rounded-[7px] border border-[#E2E5DE] bg-white px-[11px] transition focus-within:border-[#1E6B3C] focus-within:ring-2 focus-within:ring-[#1E6B3C]/15">
+                    <label for="id_password" class="text-[12px] font-semibold text-ink-muted">{% translate "Senha" %}<span class="ml-0.5 text-danger" aria-hidden="true">*</span></label>
+                    <div class="flex h-[38px] items-center gap-2 rounded-[7px] border border-line bg-surface px-[11px] transition focus-within:border-[#1E6B3C] focus-within:ring-2 focus-within:ring-[#1E6B3C]/15">
                         <input
-                            class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-[#17211A] outline-none"
+                            class="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] text-ink outline-none"
                             type="password"
                             name="password"
                             id="id_password"
@@ -63,24 +63,24 @@
                             aria-invalid="{% if form.password.errors %}true{% else %}false{% endif %}"
                             required
                         >
-                        <button type="button" id="toggle-password" class="flex h-6 w-6 items-center justify-center rounded text-[#8A948B] hover:text-[#1E6B3C] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/30" aria-label="{% translate 'Mostrar senha' %}" aria-pressed="false">
+                        <button type="button" id="toggle-password" class="flex h-6 w-6 items-center justify-center rounded text-ink-subtle hover:text-brand-text focus:outline-none focus:ring-2 focus:ring-brand/30" aria-label="{% translate 'Mostrar senha' %}" aria-pressed="false">
                             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"></path>
                                 <circle cx="12" cy="12" r="2.5"></circle>
                             </svg>
                         </button>
                     </div>
-                    {% for error in form.password.errors %}<p class="text-[12px] leading-4 text-red-700">{% translate error %}</p>{% endfor %}
+                    {% for error in form.password.errors %}<p class="text-[12px] leading-4 text-danger">{% translate error %}</p>{% endfor %}
                 </div>
 
                 <input type="hidden" name="next" value="{{ next }}">
-                <a href="{% url 'accounts:password_reset' %}" class="text-right text-[12px] font-medium text-[#1E6B3C]">{% translate "Esqueci minha senha" %}</a>
-                <button type="submit" class="flex h-[38px] items-center justify-center rounded-[8px] bg-[#1E6B3C] px-3.5 text-[13px] font-semibold text-white transition hover:bg-[#17552F] focus:outline-none focus:ring-2 focus:ring-[#1E6B3C]/30 focus:ring-offset-2">{% translate "Entrar" %}</button>
+                <a href="{% url 'accounts:password_reset' %}" class="text-right text-[12px] font-medium text-brand-text">{% translate "Esqueci minha senha" %}</a>
+                <button type="submit" class="flex h-[38px] items-center justify-center rounded-[8px] bg-brand px-3.5 text-[13px] font-semibold text-white transition hover:bg-brand-hover focus:outline-none focus:ring-2 focus:ring-brand/30 focus:ring-offset-2">{% translate "Entrar" %}</button>
             </form>
 
-            <div class="flex items-center justify-between gap-3 rounded-[8px] border border-[#E2E5DE] bg-[#F9FAF7] px-3.5 py-3">
-                <p class="text-[12px] text-[#5C685E]">{% translate "Não tem uma conta?" %}</p>
-                <a href="{% url 'accounts:signup' %}" class="text-[12px] font-semibold text-[#1E6B3C] hover:underline">{% translate "Criar conta" %}</a>
+            <div class="flex items-center justify-between gap-3 rounded-[8px] border border-line bg-subtle px-3.5 py-3">
+                <p class="text-[12px] text-ink-muted">{% translate "Não tem uma conta?" %}</p>
+                <a href="{% url 'accounts:signup' %}" class="text-[12px] font-semibold text-brand-text hover:underline">{% translate "Criar conta" %}</a>
             </div>
 
         </section>

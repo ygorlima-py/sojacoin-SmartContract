@@ -21,7 +21,7 @@
         const preview = opts.preview;
         const fileNameEl = opts.fileNameEl;
         const clearBtn = opts.clearBtn;
-        const dragClasses = opts.dragClasses || ["border-[#1E6B3C]", "bg-[#F9FAF7]"];
+        const dragClasses = opts.dragClasses || ["border-brand", "bg-elevated"];
 
         function renderFilePreview() {
             if (!fileInput || !preview || !fileNameEl) return;

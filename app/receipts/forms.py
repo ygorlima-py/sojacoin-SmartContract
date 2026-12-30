@@ -26,14 +26,14 @@ from .services.documents import (
 
 
 INPUT_CLASSES = (
-    "h-[42px] w-full rounded-[7px] border border-[#D7DDD4] bg-white px-3 "
-    "text-[13px] text-[#17211A] outline-none transition focus:border-[#1E6B3C] "
-    "focus:ring-2 focus:ring-[#1E6B3C]/15"
+    "h-[42px] w-full rounded-[7px] border border-line-strong bg-surface px-3 "
+    "text-[13px] text-ink outline-none transition focus:border-brand "
+    "focus:ring-2 focus:ring-brand/20"
 )
 FILE_CLASSES = (
-    "block w-full cursor-pointer rounded-[7px] border border-[#D7DDD4] bg-white "
-    "text-[13px] text-[#5C685E] file:mr-3 file:h-[42px] file:border-0 "
-    "file:bg-[#E9F2EC] file:px-4 file:font-semibold file:text-[#1E6B3C] "
+    "block w-full cursor-pointer rounded-[7px] border border-line-strong bg-surface "
+    "text-[13px] text-ink-muted file:mr-3 file:h-[42px] file:border-0 "
+    "file:bg-elevated file:px-4 file:font-semibold file:text-brand-text "
     "hover:file:bg-[#DDEBE1]"
 )
 

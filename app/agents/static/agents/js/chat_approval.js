@@ -50,11 +50,11 @@
         const headingBox = document.createElement("div");
         headingBox.className = "min-w-0 flex-1";
         const titleEl = document.createElement("p");
-        titleEl.className = "text-[14px] font-semibold leading-snug text-[#17211A]";
+        titleEl.className = "text-[14px] font-semibold leading-snug text-ink";
         titleEl.textContent = String(approval.title || gettext("Confirmar ação"));
 
         const subtitleEl = document.createElement("p");
-        subtitleEl.className = "mt-0.5 text-[12.5px] leading-snug text-[#5C685E]";
+        subtitleEl.className = "mt-0.5 text-[12.5px] leading-snug text-ink-muted";
         subtitleEl.textContent = isMediumRisk
             ? gettext("Atenção: esta ação vai cancelar o registro. Nada foi alterado ainda.")
             : gettext("Confira os dados antes de confirmar. Nada foi alterado ainda.");
@@ -91,7 +91,7 @@
                     arrow.setAttribute("aria-hidden", "true");
                     arrow.textContent = "→";
                     const afterSpan = document.createElement("strong");
-                    afterSpan.className = "font-semibold text-[#17211A]";
+                    afterSpan.className = "font-semibold text-ink";
                     afterSpan.textContent = String(field.after || "—");
                     dd.appendChild(beforeSpan);
                     dd.appendChild(arrow);

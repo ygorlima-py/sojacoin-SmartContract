@@ -4,6 +4,7 @@ from geomonitoring.views.erp_farms import (
     ErpFarmCreateView,
     ErpFarmDeleteView,
     ErpFarmDetailView,
+    ErpFarmEudrExportView,
     ErpFarmUpdateView,
     ErpMonitoringDashboardView,
 )
@@ -25,6 +26,7 @@ __all__ = [
     "ErpFarmCreateView",
     "ErpFarmDeleteView",
     "ErpFarmDetailView",
+    "ErpFarmEudrExportView",
     "ErpFarmUpdateView",
     "ErpMonitoringDashboardView",
     "ErpPlotCreateView",

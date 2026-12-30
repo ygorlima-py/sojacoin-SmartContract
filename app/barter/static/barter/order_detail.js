@@ -57,7 +57,7 @@
             preview: document.getElementById(prefix + "-file-preview"),
             fileNameEl: document.getElementById(prefix + "-file-name"),
             clearBtn: document.getElementById(prefix + "-file-clear"),
-            dragClasses: ["border-[#1E6B3C]", "bg-[#F9FAF7]"],
+            dragClasses: ["border-brand", "bg-elevated"],
         });
     }
 

@@ -36,9 +36,9 @@ User = get_user_model()
 
 
 COMPANY_INPUT_CLASSES = (
-    "h-[38px] w-full rounded-[7px] border border-[#E2E5DE] bg-white "
-    "px-[11px] text-[13px] text-[#17211A] outline-none transition "
-    "focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15"
+    "h-[38px] w-full rounded-[7px] border border-line bg-surface "
+    "px-[11px] text-[13px] text-ink outline-none transition "
+    "focus:border-brand focus:ring-2 focus:ring-brand/20"
 )
 
 
@@ -229,7 +229,7 @@ class UnitForm(forms.ModelForm):
         }
         widgets = {
             "is_warehouse": forms.CheckboxInput(
-                attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] accent-[#1E6B3C]"}
+                attrs={"class": "h-4 w-4 rounded border-line-strong accent-[#1E6B3C]"}
             )
         }
 
@@ -410,9 +410,9 @@ class CompanyMembershipForm(forms.Form):
             .order_by("username")
         )
         self.fields["user"].widget.attrs["class"] = (
-            "h-[38px] w-full rounded-[7px] border border-[#E2E5DE] bg-white "
-            "px-[11px] text-[13px] text-[#17211A] outline-none transition "
-            "focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15"
+            "h-[38px] w-full rounded-[7px] border border-line bg-surface "
+            "px-[11px] text-[13px] text-ink outline-none transition "
+            "focus:border-brand focus:ring-2 focus:ring-brand/20"
         )
 
     def clean_user(self) -> AbstractBaseUser:
@@ -429,7 +429,7 @@ class CompanyMembershipForm(forms.Form):
         return user
 
 
-_CHECKBOX_ATTRS = {"class": "h-4 w-4 rounded border-[#CCD3C9] accent-[#1E6B3C]"}
+_CHECKBOX_ATTRS = {"class": "h-4 w-4 rounded border-line-strong accent-[#1E6B3C]"}
 
 
 class _MemberPermissionFormMixin:
@@ -473,7 +473,7 @@ class _MemberPermissionFormMixin:
             choices=CompanyMembership.VisibilityScope.choices,
             initial=CompanyMembership.VisibilityScope.SELECTED_UNITS,
             widget=forms.RadioSelect(
-                attrs={"class": "h-4 w-4 border-[#CCD3C9] accent-[#1E6B3C]"}
+                attrs={"class": "h-4 w-4 border-line-strong accent-[#1E6B3C]"}
             ),
         )
         self.fields["is_admin"] = forms.BooleanField(
@@ -788,42 +788,42 @@ class UnitAccessForm(forms.Form):
         required=False,
         label="Visualização",
         widget=forms.CheckboxInput(
-            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] text-[#1E6B3C]"}
+            attrs={"class": "h-4 w-4 rounded border-line-strong text-brand-text"}
         ),
     )
     can_receive = forms.BooleanField(
         required=False,
         label="Recebimento",
         widget=forms.CheckboxInput(
-            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] text-[#1E6B3C]"}
+            attrs={"class": "h-4 w-4 rounded border-line-strong text-brand-text"}
         ),
     )
     can_issue = forms.BooleanField(
         required=False,
         label="Emissão",
         widget=forms.CheckboxInput(
-            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] text-[#1E6B3C]"}
+            attrs={"class": "h-4 w-4 rounded border-line-strong text-brand-text"}
         ),
     )
     can_audit = forms.BooleanField(
         required=False,
         label="Auditoria",
         widget=forms.CheckboxInput(
-            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] text-[#1E6B3C]"}
+            attrs={"class": "h-4 w-4 rounded border-line-strong text-brand-text"}
         ),
     )
     can_authorize_withdrawal = forms.BooleanField(
         required=False,
         label="Autorizar retiradas",
         widget=forms.CheckboxInput(
-            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] text-[#1E6B3C]"}
+            attrs={"class": "h-4 w-4 rounded border-line-strong text-brand-text"}
         ),
     )
     can_complete_withdrawal = forms.BooleanField(
         required=False,
         label="Concluir retiradas",
         widget=forms.CheckboxInput(
-            attrs={"class": "h-4 w-4 rounded border-[#CCD3C9] text-[#1E6B3C]"}
+            attrs={"class": "h-4 w-4 rounded border-line-strong text-brand-text"}
         ),
     )
 

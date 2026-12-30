@@ -31,15 +31,15 @@ from .models import Participant
 
 
 INPUT_CLASSES = (
-    "h-[38px] w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm "
-    "text-[#18241C] transition focus:border-[#1E6B3C] focus:outline-none "
-    "focus:ring-2 focus:ring-[#1E6B3C]/20"
+    "h-[38px] w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm "
+    "text-ink transition focus:border-brand focus:outline-none "
+    "focus:ring-2 focus:ring-brand/20"
 )
 
 TEXTAREA_CLASSES = (
-    "w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm "
-    "text-[#18241C] transition focus:border-[#1E6B3C] focus:outline-none "
-    "focus:ring-2 focus:ring-[#1E6B3C]/20"
+    "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm "
+    "text-ink transition focus:border-brand focus:outline-none "
+    "focus:ring-2 focus:ring-brand/20"
 )
 
 
@@ -91,7 +91,7 @@ class ParticipantForm(forms.ModelForm):
         queryset=Unit.objects.none(),
         required=False,
         widget=forms.CheckboxSelectMultiple(
-            attrs={"class": "h-4 w-4 rounded border-[#D7DDD4] accent-[#1E6B3C]"}
+            attrs={"class": "h-4 w-4 rounded border-line-strong accent-[#1E6B3C]"}
         ),
     )
 
@@ -176,7 +176,7 @@ class ParticipantForm(forms.ModelForm):
                 initial=True,
                 widget=forms.CheckboxInput(
                     attrs={
-                        "class": "h-4 w-4 rounded border-[#D7DDD4] text-[#1E6B3C] focus:ring-[#1E6B3C]"
+                        "class": "h-4 w-4 rounded border-line-strong text-brand-text focus:ring-[#1E6B3C]"
                     }
                 ),
             )
@@ -207,7 +207,7 @@ class ParticipantForm(forms.ModelForm):
                 continue
             if field_name == "active":
                 field.widget.attrs["class"] = (
-                    "h-4 w-4 rounded border-[#D7DDD4] text-[#1E6B3C] focus:ring-[#1E6B3C]"
+                    "h-4 w-4 rounded border-line-strong text-brand-text focus:ring-[#1E6B3C]"
                 )
             elif field_name == "notes":
                 field.widget.attrs["class"] = TEXTAREA_CLASSES

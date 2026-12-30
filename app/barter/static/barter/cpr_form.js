@@ -428,7 +428,7 @@
         preview: document.getElementById("cpr-signed-file-preview"),
         fileNameEl: document.getElementById("cpr-signed-file-name"),
         clearBtn: document.getElementById("cpr-signed-file-clear"),
-        dragClasses: ["border-[#1E6B3C]", "bg-[#F9FAF7]"],
+        dragClasses: ["border-brand", "bg-elevated"],
     });
 
     window.BarterUI.initDropzone({
@@ -437,7 +437,7 @@
         preview: document.getElementById("cpr-cert-file-preview"),
         fileNameEl: document.getElementById("cpr-cert-file-name"),
         clearBtn: document.getElementById("cpr-cert-file-clear"),
-        dragClasses: ["border-[#1E6B3C]", "bg-[#F9FAF7]"],
+        dragClasses: ["border-brand", "bg-elevated"],
     });
 
     filterOrderCheckboxes();

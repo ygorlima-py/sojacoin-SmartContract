@@ -17,6 +17,7 @@ from barter.views.contracts import (
     TradingContractCancelView,
     TradingContractCreateView,
     TradingContractDetailView,
+    TradingContractEudrExportView,
     TradingContractListView,
     TradingContractUpdateView,
 )
@@ -75,6 +76,7 @@ __all__ = [
     "TradingContractCancelView",
     "TradingContractCreateView",
     "TradingContractDetailView",
+    "TradingContractEudrExportView",
     "TradingContractListView",
     "TradingContractUpdateView",
     "TradingDeliveryDeleteView",

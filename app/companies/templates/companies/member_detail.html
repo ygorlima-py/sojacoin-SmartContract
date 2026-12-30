@@ -4,7 +4,7 @@
 {% block title %}{% translate "Membro da equipe | SojaCoin" %}{% endblock %}
 {% block page_title %}{{ member.user.profile.full_name|default:member.user.username }}{% endblock %}
 {% block page_subtitle %}
-    <p class="mt-0.5 text-[11.5px] text-[#657268]">
+    <p class="mt-0.5 text-[11.5px] text-ink-muted">
         {{ company.trade_name|default:company.legal_name }} · @{{ member.user.username }}
     </p>
 {% endblock %}
@@ -12,37 +12,37 @@
 {% block content %}
 <div class="mx-auto w-full max-w-4xl space-y-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
-        <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition duration-200 hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
+        <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-ink-muted transition duration-200 hover:border-line hover:bg-elevated hover:text-brand-text">
             <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
             <span>{% translate "Voltar para a equipe" %}</span>
         </a>
 
         <div class="flex flex-wrap items-center gap-2">
             {% if can_manage_team and not is_personal_workspace %}
-                <a href="{% url 'companies:portfolio_transfer' company_id=company.pk %}?source={{ member.user_id }}" class="inline-flex min-h-[34px] items-center gap-2 rounded-[8px] border border-[#CBD6CC] bg-white px-3 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F8FAF8]">
-                    <i class="fa-solid fa-people-arrows text-[11px] text-[#1E6B3C]" aria-hidden="true"></i>
+                <a href="{% url 'companies:portfolio_transfer' company_id=company.pk %}?source={{ member.user_id }}" class="inline-flex min-h-[34px] items-center gap-2 rounded-[8px] border border-line-strong bg-surface px-3 text-[12px] font-semibold text-ink transition hover:bg-elevated">
+                    <i class="fa-solid fa-people-arrows text-[11px] text-brand-text" aria-hidden="true"></i>
                     <span>{% translate "Transferir carteira" %}{% if portfolio_summary.total %} ({{ portfolio_summary.total }}){% endif %}</span>
                 </a>
             {% endif %}
-            <span class="inline-flex items-center gap-2 rounded-full border border-[#E2E5DE] bg-white px-3 py-1 text-[11.5px] font-medium text-[#465349]">
-                <span class="h-1.5 w-1.5 rounded-full {% if member.active %}bg-[#1E6B3C]{% else %}bg-[#9CA3AF]{% endif %}" aria-hidden="true"></span>
+            <span class="inline-flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[11.5px] font-medium text-ink-muted">
+                <span class="h-1.5 w-1.5 rounded-full {% if member.active %}bg-brand{% else %}bg-ink-subtle{% endif %}" aria-hidden="true"></span>
                 <span>{% if member.active %}{% translate "Vínculo ativo" %}{% else %}{% translate "Vínculo inativo" %}{% endif %}</span>
             </span>
         </div>
     </div>
 
     {% if not member.active and can_manage_team and not is_personal_workspace and portfolio_summary.total %}
-        <aside class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[#E2E5DE] bg-white px-5 py-3.5">
+        <aside class="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-surface px-5 py-3.5">
             <div class="flex items-start gap-3">
-                <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#E2E5DE] bg-[#FAFBF9] text-[13px] text-[#1E6B3C]" aria-hidden="true">
+                <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-line bg-subtle text-[13px] text-ink" aria-hidden="true">
                     <i class="fa-solid fa-circle-info"></i>
                 </span>
-                <div class="text-[12px] text-[#465349]">
-                    <p class="font-semibold text-[#17211A]">{% translate "Este membro está inativo, mas possui registros sob sua responsabilidade." %}</p>
+                <div class="text-[12px] text-ink-muted">
+                    <p class="font-semibold text-ink">{% translate "Este membro está inativo, mas possui registros sob sua responsabilidade." %}</p>
                     <p class="mt-0.5">{% translate "Os clientes e operações permanecem na empresa. Você pode transferi-los para outro membro ativo." %}</p>
                 </div>
             </div>
-            <a href="{% url 'companies:portfolio_transfer' company_id=company.pk %}?source={{ member.user_id }}" class="inline-flex min-h-[34px] shrink-0 items-center gap-2 rounded-[8px] bg-[#1E6B3C] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[#175530]">
+            <a href="{% url 'companies:portfolio_transfer' company_id=company.pk %}?source={{ member.user_id }}" class="inline-flex min-h-[34px] shrink-0 items-center gap-2 rounded-[8px] bg-brand px-3.5 text-[12px] font-semibold text-white transition hover:bg-brand-hover">
                 <i class="fa-solid fa-people-arrows text-[11px]" aria-hidden="true"></i>
                 <span>{% translate "Transferir carteira agora" %} ({{ portfolio_summary.total }})</span>
             </a>
@@ -50,14 +50,14 @@
     {% endif %}
 
     {% if can_edit_permissions %}
-        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-            <header class="flex items-center gap-3 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+        <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
+            <header class="flex items-center gap-3 border-b border-line px-5 py-4 sm:px-6">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-[14px] text-ink" aria-hidden="true">
                     <i class="fa-solid fa-user-shield"></i>
                 </span>
                 <div>
-                    <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Permissões do membro" %}</h2>
-                    <p class="text-[11.5px] text-[#657268]">{% translate "Defina o que essa pessoa pode ver e fazer na empresa." %}</p>
+                    <h2 class="text-[15px] font-semibold text-ink">{% translate "Permissões do membro" %}</h2>
+                    <p class="text-[11.5px] text-ink-muted">{% translate "Defina o que essa pessoa pode ver e fazer na empresa." %}</p>
                 </div>
             </header>
 
@@ -65,18 +65,18 @@
                 {% csrf_token %}
 
                 {% if form.non_field_errors %}
-                    <div role="alert" class="rounded-[8px] border border-[#E8C9C5] bg-[#FFF8F7] px-4 py-3 text-[12px] text-[#9B2F26]">
+                    <div role="alert" class="rounded-[8px] border border-danger-border bg-danger-bg px-4 py-3 text-[12px] text-danger">
                         {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
                     </div>
                 {% endif %}
 
                 {% include "companies/includes/_member_permissions_fields.html" %}
 
-                <div class="flex items-center justify-end gap-2.5 border-t border-[#ECEFEA] pt-4">
-                    <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] border border-[#CBD6CC] bg-white px-4 text-[12.5px] font-semibold text-[#465349] transition hover:bg-[#F8FAF8]">
+                <div class="flex items-center justify-end gap-2.5 border-t border-line pt-4">
+                    <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[38px] items-center justify-center rounded-[8px] border border-line-strong bg-surface px-4 text-[12.5px] font-semibold text-ink-muted transition hover:bg-elevated">
                         {% translate "Voltar" %}
                     </a>
-                    <button type="submit" class="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12.5px] font-semibold text-white transition hover:bg-[#175530]">
+                    <button type="submit" class="inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12.5px] font-semibold text-white transition hover:bg-brand-hover">
                         <i class="fa-solid fa-check text-[11px]" aria-hidden="true"></i>
                         <span>{% translate "Salvar permissões" %}</span>
                     </button>
@@ -84,43 +84,43 @@
             </form>
         </section>
     {% else %}
-        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-            <header class="flex items-center gap-3 border-b border-[#E2E5DE] px-5 py-4 sm:px-6">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-[#E2E5DE] bg-white text-[14px] text-[#1E6B3C]" aria-hidden="true">
+        <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
+            <header class="flex items-center gap-3 border-b border-line px-5 py-4 sm:px-6">
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-[14px] text-ink" aria-hidden="true">
                     <i class="fa-solid fa-user-shield"></i>
                 </span>
                 <div>
-                    <h2 class="text-[15px] font-semibold text-[#17211A]">{% translate "Seus acessos nesta empresa" %}</h2>
-                    <p class="text-[11.5px] text-[#657268]">{% translate "Resumo do que você pode ver e fazer." %}</p>
+                    <h2 class="text-[15px] font-semibold text-ink">{% translate "Seus acessos nesta empresa" %}</h2>
+                    <p class="text-[11.5px] text-ink-muted">{% translate "Resumo do que você pode ver e fazer." %}</p>
                 </div>
             </header>
 
             <div class="space-y-5 p-5 sm:p-6">
                 <div>
-                    <p class="text-[12px] font-semibold text-[#536057]">{% translate "1. O que você pode ver" %}</p>
-                    <p class="mt-1 text-[13.5px] font-semibold text-[#17211A]">{{ permission_summary.scope_label }}</p>
+                    <p class="text-[12px] font-semibold text-ink-muted">{% translate "1. O que você pode ver" %}</p>
+                    <p class="mt-1 text-[13.5px] font-semibold text-ink">{{ permission_summary.scope_label }}</p>
                     {% if permission_summary.unit_names %}
                         <div class="mt-2 flex flex-wrap gap-1.5">
                             {% for unit_name in permission_summary.unit_names %}
-                                <span class="rounded-[6px] border border-[#E2E5DE] bg-[#F8FAF8] px-2.5 py-1 text-[11.5px] font-medium text-[#17211A]">{{ unit_name }}</span>
+                                <span class="rounded-[6px] border border-line bg-elevated px-2.5 py-1 text-[11.5px] font-medium text-ink">{{ unit_name }}</span>
                             {% endfor %}
                         </div>
                     {% endif %}
                 </div>
 
-                <div class="border-t border-[#ECEFEA] pt-4">
-                    <p class="text-[12px] font-semibold text-[#536057]">{% translate "2. O que você pode fazer" %}</p>
+                <div class="border-t border-line pt-4">
+                    <p class="text-[12px] font-semibold text-ink-muted">{% translate "2. O que você pode fazer" %}</p>
                     {% if permission_summary.actions %}
                         <div class="mt-2 flex flex-wrap gap-1.5">
                             {% for label in permission_summary.actions %}
-                                <span class="rounded-[6px] border border-[#CBD6CC] bg-[#F5F9F5] px-2.5 py-1 text-[11.5px] font-medium text-[#1E6B3C]">{{ label }}</span>
+                                <span class="rounded-[6px] border border-line-strong bg-elevated px-2.5 py-1 text-[11.5px] font-medium text-brand-text">{{ label }}</span>
                             {% endfor %}
                         </div>
                     {% else %}
-                        <p class="mt-1 text-[12.5px] text-[#657268]">{% translate "Somente visualização nos módulos de negócios." %}</p>
+                        <p class="mt-1 text-[12.5px] text-ink-muted">{% translate "Somente visualização nos módulos de negócios." %}</p>
                     {% endif %}
-                    <p class="mt-3 text-[12px] text-[#657268]">
-                        <span class="font-semibold text-[#17211A]">{% translate "Fazendas e talhões:" %}</span>
+                    <p class="mt-3 text-[12px] text-ink-muted">
+                        <span class="font-semibold text-ink">{% translate "Fazendas e talhões:" %}</span>
                         {% translate "liberado para uso dentro do seu alcance acima." %}
                     </p>
                 </div>
@@ -129,17 +129,17 @@
     {% endif %}
 
     {% if can_toggle_member_status %}
-        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
+        <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
             <div class="flex flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-6">
                 <div class="min-w-0 flex-1 space-y-1">
                     {% if member.active %}
-                        <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Desativar acesso na empresa" %}</h2>
-                        <p class="text-[12px] leading-relaxed text-[#657268]">
+                        <h2 class="text-[14px] font-semibold text-ink">{% translate "Desativar acesso na empresa" %}</h2>
+                        <p class="text-[12px] leading-relaxed text-ink-muted">
                             {% translate "O funcionário perde o acesso a esta empresa na hora, sem afetar a Conta Pessoal dele nem apagar históricos ou registros." %}
                         </p>
                     {% else %}
-                        <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Reativar acesso na empresa" %}</h2>
-                        <p class="text-[12px] leading-relaxed text-[#657268]">
+                        <h2 class="text-[14px] font-semibold text-ink">{% translate "Reativar acesso na empresa" %}</h2>
+                        <p class="text-[12px] leading-relaxed text-ink-muted">
                             {% translate "Este membro está desativado no momento e não consegue acessar esta empresa. Reative quando precisar restaurar o acesso dele." %}
                         </p>
                     {% endif %}
@@ -148,7 +148,7 @@
                 {% if member.active %}
                     <form method="post" action="{% url 'companies:member_deactivate' company_id=company.pk membership_id=member.pk %}" class="shrink-0">
                         {% csrf_token %}
-                        <button type="submit" class="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-[#E8C9C5] bg-white px-4 text-[12px] font-semibold text-[#9B2F26] transition hover:bg-[#FFF8F7]">
+                        <button type="submit" class="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-2 rounded-[8px] border border-danger-border bg-surface px-4 text-[12px] font-semibold text-danger transition hover:bg-danger-bg">
                             <i class="fa-solid fa-user-slash text-[11px]" aria-hidden="true"></i>
                             <span>{% translate "Desativar membro" %}</span>
                         </button>
@@ -156,7 +156,7 @@
                 {% else %}
                     <form method="post" action="{% url 'companies:member_reactivate' company_id=company.pk membership_id=member.pk %}" class="shrink-0">
                         {% csrf_token %}
-                        <button type="submit" class="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#175530]">
+                        <button type="submit" class="inline-flex min-h-[36px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white transition hover:bg-brand-hover">
                             <i class="fa-solid fa-user-check text-[11px]" aria-hidden="true"></i>
                             <span>{% translate "Reativar membro" %}</span>
                         </button>

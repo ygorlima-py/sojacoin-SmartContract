@@ -15,7 +15,7 @@
             preview: document.getElementById("cpr-doc-file-preview"),
             fileNameEl: document.getElementById("cpr-doc-file-name"),
             clearBtn: document.getElementById("cpr-doc-file-clear"),
-            dragClasses: ["border-[#1E6B3C]", "bg-[#F9FAF7]"],
+            dragClasses: ["border-brand", "bg-elevated"],
         });
     }
 

@@ -55,6 +55,7 @@ from companies.rules.permissions import (
 from companies.services.ownership import resolve_form_responsible_user
 from geomonitoring.models import FarmProperty
 from geomonitoring.rules import visible_farms_for_user
+from geomonitoring.services.eudr_pdf import build_eudr_export_response
 from participants.models import Participant
 
 
@@ -629,4 +630,55 @@ class TradingContractAllocationDeleteView(BarterPermissionMixin, View):
             "barter:contract_detail",
             company_id=self.company.pk,
             contract_id=contract.pk,
+        )
+
+
+class TradingContractEudrExportView(BarterPermissionMixin, View):
+    """Download TRACES GeoJSON, EUDR PDF report, or ZIP bundle for one scoped CCV."""
+
+    barter_permission_flag = "can_manage_contracts"
+    require_write_permission = False
+
+    def get(
+        self,
+        request: HttpRequest,
+        company_id: int,
+        contract_id: int,
+    ) -> HttpResponse:
+        contract = get_object_or_404(
+            visible_queryset_for_membership(
+                TradingContract.objects.filter(company=self.company),
+                self.membership,
+            ).prefetch_related(
+                "origin_farms",
+                "allocations__barter_order__farm_property",
+                "deliveries__farm_property",
+            ),
+            pk=contract_id,
+        )
+        visible_farm_ids = set(
+            visible_farms_for_user(request.user, company=self.company).values_list("pk", flat=True)
+        )
+        origin_entries = build_origin_farms_summary(
+            contract,
+            visible_farm_ids=visible_farm_ids,
+        )
+        farms = [entry["farm"] for entry in origin_entries]
+        contract_info = {
+            "contract_number": contract.contract_number,
+            "trading_name": contract.trading_name,
+            "crop_year": contract.crop_year,
+            "contracted_kg": contract.assigned_to_revenda_kg,
+            "contracted_bags": float(contract.assigned_to_revenda_bags),
+            "delivered_kg": contract.delivered_physical_kg,
+            "delivered_bags": float(kg_to_bags(contract.delivered_physical_kg)),
+        }
+        reference = f"CCV {contract.contract_number}"
+        return build_eudr_export_response(
+            farms,
+            scope_type="trading_contract",
+            reference_label=reference,
+            base_slug=f"ccv-{contract.contract_number}",
+            export_format=request.GET.get("format", "zip"),
+            contract_info=contract_info,
         )

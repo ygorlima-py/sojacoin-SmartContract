@@ -4,12 +4,12 @@
 {% block title %}{% translate "Histórico de acessos | SojaCoin" %}{% endblock %}
 {% block page_title %}{% translate "Histórico de acessos" %}{% endblock %}
 {% block page_subtitle %}
-    <p class="text-[11.5px] text-[#5C685E]">{{ company.trade_name|default:company.legal_name }}</p>
+    <p class="text-[11.5px] text-ink-muted">{{ company.trade_name|default:company.legal_name }}</p>
 {% endblock %}
 
 {% block content %}
-<section aria-labelledby="access-history-heading" class="overflow-hidden rounded-[10px] border border-[#E2E5DE] bg-white">
-    <header class="border-b border-[#E2E5DE] px-4 py-4 sm:px-5">
+<section aria-labelledby="access-history-heading" class="overflow-hidden rounded-[10px] border border-line bg-surface">
+    <header class="border-b border-line px-4 py-4 sm:px-5">
         <h2 id="access-history-heading" class="flex items-center gap-2.5 text-[14px] font-semibold">
             <i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i>
             {% translate "Alterações registradas" %}
@@ -18,7 +18,7 @@
 
     {% if history_rows %}
         {% with columns="grid-cols-2 gap-x-4 px-4 sm:px-5 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,.75fr)_20px]" %}
-            <div aria-hidden="true" class="hidden {{ columns }} border-b border-[#E2E5DE] bg-[#F6F7F4] py-2.5 text-[11px] font-semibold text-[#536057] xl:grid">
+            <div aria-hidden="true" class="hidden {{ columns }} border-b border-line bg-canvas py-2.5 text-[11px] font-semibold text-ink-muted xl:grid">
                 <span class="pl-[42px]">{% translate "Ação" %}</span>
                 <span>{% translate "Membro afetado" %}</span>
                 <span>{% translate "Unidade" %}</span>
@@ -26,14 +26,14 @@
                 <span>{% translate "Date/time" %}</span>
             </div>
 
-            <ol class="divide-y divide-[#E2E5DE]" role="list">
+            <ol class="divide-y divide-line" role="list">
                 {% for row in history_rows %}
                     <li>
                         {% if row.details or row.change.transaction %}
                             <details class="group">
-                                <summary class="relative grid {{ columns }} cursor-pointer list-none items-start gap-y-3 py-3.5 hover:bg-[#F9FAF7] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#1E6B3C] xl:items-center [&::-webkit-details-marker]:hidden">
+                                <summary class="relative grid {{ columns }} cursor-pointer list-none items-start gap-y-3 py-3.5 hover:bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#1E6B3C] xl:items-center [&::-webkit-details-marker]:hidden">
                                     {% include "companies/includes/access_history_summary.html" with row=row only %}
-                                    <span class="absolute right-4 top-5 inline-flex size-5 items-center justify-center text-[#5C685E] sm:right-5 xl:static">
+                                    <span class="absolute right-4 top-5 inline-flex size-5 items-center justify-center text-ink-muted sm:right-5 xl:static">
                                         <span class="sr-only">{% translate "Detalhes" %}</span>
                                         <span class="size-2 rotate-45 border-b border-r border-current transition-transform group-open:-rotate-[135deg] motion-reduce:transition-none" aria-hidden="true"></span>
                                     </span>
@@ -51,19 +51,19 @@
         {% endwith %}
 
         {% if is_paginated %}
-            <nav class="grid grid-cols-3 items-center gap-2 border-t border-[#E2E5DE] px-4 py-2.5 text-[12px] sm:px-5" aria-label="{% translate 'Paginação do histórico' %}">
+            <nav class="grid grid-cols-3 items-center gap-2 border-t border-line px-4 py-2.5 text-[12px] sm:px-5" aria-label="{% translate 'Paginação do histórico' %}">
                 <div>
                     {% if page_obj.has_previous %}
-                        <a href="?page={{ page_obj.previous_page_number }}" rel="prev" class="inline-flex min-h-9 items-center gap-2 rounded-[6px] px-2 font-semibold text-[#1E6B3C] hover:bg-[#F6F7F4]">
+                        <a href="?page={{ page_obj.previous_page_number }}" rel="prev" class="inline-flex min-h-9 items-center gap-2 rounded-[6px] px-2 font-semibold text-brand-text hover:bg-elevated">
                             <i class="fa-solid fa-chevron-left text-[9px]" aria-hidden="true"></i>
                             {% translate "Anterior" %}
                         </a>
                     {% endif %}
                 </div>
-                <span class="text-center tabular-nums text-[#5C685E]">{% translate "Página" %} {{ page_obj.number }} {% translate "de" %} {{ page_obj.paginator.num_pages }}</span>
+                <span class="text-center tabular-nums text-ink-muted">{% translate "Página" %} {{ page_obj.number }} {% translate "de" %} {{ page_obj.paginator.num_pages }}</span>
                 <div class="text-right">
                     {% if page_obj.has_next %}
-                        <a href="?page={{ page_obj.next_page_number }}" rel="next" class="inline-flex min-h-9 items-center gap-2 rounded-[6px] px-2 font-semibold text-[#1E6B3C] hover:bg-[#F6F7F4]">
+                        <a href="?page={{ page_obj.next_page_number }}" rel="next" class="inline-flex min-h-9 items-center gap-2 rounded-[6px] px-2 font-semibold text-brand-text hover:bg-elevated">
                             {% translate "Próxima" %}
                             <i class="fa-solid fa-chevron-right text-[9px]" aria-hidden="true"></i>
                         </a>
@@ -72,7 +72,7 @@
             </nav>
         {% endif %}
     {% else %}
-        <p class="px-4 py-8 text-center text-[13px] text-[#5C685E]">
+        <p class="px-4 py-8 text-center text-[13px] text-ink-muted">
             {% translate "Nenhuma alteração de acesso registrada." %}
         </p>
     {% endif %}

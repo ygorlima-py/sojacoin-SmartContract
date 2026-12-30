@@ -18,15 +18,15 @@ from geomonitoring.types import FarmPropertyInput
 from participants.models import Participant
 
 GEO_INPUT_CLASSES = (
-    "h-[38px] w-full rounded-[7px] border border-[#E2E5DE] bg-white "
-    "px-[11px] text-[13px] text-[#17211A] outline-none transition "
-    "focus:border-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/15"
+    "h-[38px] w-full rounded-[7px] border border-line bg-surface "
+    "px-[11px] text-[13px] text-ink outline-none transition "
+    "focus:border-brand focus:ring-2 focus:ring-brand/20"
 )
 GEO_SELECT_CLASSES = (
     f"{GEO_INPUT_CLASSES} appearance-none pr-8"
 )
 GEO_CHECKBOX_CLASSES = (
-    "h-4 w-4 rounded border-[#CBD2C8] text-[#1E6B3C] focus:ring-2 focus:ring-[#1E6B3C]/25"
+    "h-4 w-4 rounded border-[#CBD2C8] text-brand-text focus:ring-2 focus:ring-[#1E6B3C]/25"
 )
 
 

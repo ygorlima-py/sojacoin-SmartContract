@@ -41,16 +41,16 @@ from participants.models import Participant
 from utils.identifiers import is_valid_cnpj, is_valid_cpf_or_cnpj, normalize_cnpj
 
 INPUT_CLASS = (
-    "w-full rounded-lg border border-[#D4DDD6] bg-white px-3 py-2 text-sm "
-    "text-[#18241C] transition focus:border-[#1E6B3C] focus:outline-none "
-    "focus:ring-2 focus:ring-[#1E6B3C]/20"
+    "w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm "
+    "text-ink transition focus:border-brand focus:outline-none "
+    "focus:ring-2 focus:ring-brand/20"
 )
 TEXTAREA_CLASS = f"{INPUT_CLASS} min-h-[84px]"
 FILE_CLASS = (
-    "block w-full cursor-pointer rounded-lg border border-[#D4DDD6] bg-[#F9FAF7] "
-    "px-3 py-2 text-xs text-[#18241C] file:mr-3 file:cursor-pointer file:rounded-md "
-    "file:border-0 file:bg-[#E9F2EC] file:px-2.5 file:py-1 file:text-xs "
-    "file:font-semibold file:text-[#1E6B3C]"
+    "block w-full cursor-pointer rounded-lg border border-line-strong bg-subtle "
+    "px-3 py-2 text-xs text-ink file:mr-3 file:cursor-pointer file:rounded-md "
+    "file:border-0 file:bg-elevated file:px-2.5 file:py-1 file:text-xs "
+    "file:font-semibold file:text-brand-text"
 )
 
 
@@ -64,7 +64,7 @@ def _apply_tailwind_widgets(form: forms.BaseForm) -> None:
         if isinstance(widget, forms.CheckboxInput):
             widget.attrs.setdefault(
                 "class",
-                "h-4 w-4 rounded border-[#D4DDD6] text-[#1E6B3C] focus:ring-[#1E6B3C]",
+                "h-4 w-4 rounded border-line-strong text-brand-text focus:ring-[#1E6B3C]",
             )
             continue
         if isinstance(widget, forms.FileInput):
@@ -1208,7 +1208,7 @@ class TradingDeliveryForm(forms.ModelForm):
                 field.disabled = True
                 css = field.widget.attrs.get("class", "")
                 if css:
-                    field.widget.attrs["class"] = css.replace("bg-white", "bg-[#F9FAF7]")
+                    field.widget.attrs["class"] = css.replace("bg-surface", "bg-subtle")
 
     def clean_romaneio_document(self):
         return _validate_upload_extension(
@@ -1299,14 +1299,14 @@ class TradingSettlementForm(forms.ModelForm):
         ).order_by("-delivered_at", "-pk")
         _apply_tailwind_widgets(self)
         self.fields["deliveries"].widget.attrs.update(
-            {"class": "h-4 w-4 shrink-0 rounded border-[#D4DDD6] accent-[#1E6B3C]"}
+            {"class": "h-4 w-4 shrink-0 rounded border-line-strong accent-[#1E6B3C]"}
         )
         if read_only:
             for field in self.fields.values():
                 field.disabled = True
                 css = field.widget.attrs.get("class", "")
                 if css:
-                    field.widget.attrs["class"] = css.replace("bg-white", "bg-[#F9FAF7]")
+                    field.widget.attrs["class"] = css.replace("bg-surface", "bg-subtle")
 
     def clean_payment_proof(self):
         return _validate_upload_extension(
@@ -1382,7 +1382,7 @@ class CPRForm(forms.ModelForm):
                     "placeholder": "Preenchido pelo produtor selecionado",
                     "readonly": "readonly",
                     "tabindex": "-1",
-                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-[#F9FAF7] text-[#5C685E]",
+                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-subtle text-ink-muted",
                 }
             ),
             "issuer_document": forms.TextInput(
@@ -1390,7 +1390,7 @@ class CPRForm(forms.ModelForm):
                     "placeholder": "Preenchido pelo produtor selecionado",
                     "readonly": "readonly",
                     "tabindex": "-1",
-                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-[#F9FAF7] text-[#5C685E]",
+                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-subtle text-ink-muted",
                 }
             ),
             "initial_kg": forms.HiddenInput(),
@@ -1405,7 +1405,7 @@ class CPRForm(forms.ModelForm):
                     "placeholder": "Selecione um armazém ou unidade acima para exibir o endereço",
                     "readonly": "readonly",
                     "tabindex": "-1",
-                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-[#F9FAF7] text-[#5C685E]",
+                    "class": f"{INPUT_CLASS} cursor-not-allowed bg-subtle text-ink-muted",
                 }
             ),
             "issue_date": forms.DateInput(format="%Y-%m-%d", attrs={"type": "date"}),
@@ -1571,7 +1571,7 @@ class CPRForm(forms.ModelForm):
 
         _apply_tailwind_widgets(self)
         self.fields["orders"].widget.attrs.update(
-            {"class": "h-4 w-4 shrink-0 rounded border-[#D4DDD6] accent-[#1E6B3C]"}
+            {"class": "h-4 w-4 shrink-0 rounded border-line-strong accent-[#1E6B3C]"}
         )
 
     def _apply_inheritance_initials(

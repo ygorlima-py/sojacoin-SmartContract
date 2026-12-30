@@ -97,6 +97,7 @@
     }
 
     function createBaseLayers(preferSatellite) {
+        const isDark = document.documentElement.classList.contains("dark");
         const satellite = L.tileLayer(
             "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
             {
@@ -104,10 +105,19 @@
                 attribution: "Esri World Imagery",
             }
         );
-        const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-            maxZoom: 19,
-            attribution: "&copy; OpenStreetMap",
-        });
+        const osm = isDark
+            ? L.tileLayer(
+                  "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+                  {
+                      maxZoom: 19,
+                      subdomains: "abcd",
+                      attribution: "&copy; OpenStreetMap &copy; CARTO",
+                  }
+              )
+            : L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                  maxZoom: 19,
+                  attribution: "&copy; OpenStreetMap",
+              });
         return {
             defaultLayer: preferSatellite ? satellite : osm,
             baseMaps: {
@@ -184,19 +194,19 @@
                     blocked: "Irregular / Bloqueado",
                 };
                 const statusLine = props.compliance_status && statusLabels[props.compliance_status]
-                    ? `<div class="text-[11px] font-medium text-[#4E5B51]">Compliance: ${escapeHtml(statusLabels[props.compliance_status])}</div>`
+                    ? `<div class="text-[11px] font-medium text-ink-muted">Compliance: ${escapeHtml(statusLabels[props.compliance_status])}</div>`
                     : "";
                 const link = props.detail_url
-                    ? `<a href="${escapeHtml(props.detail_url)}" class="font-semibold text-[#1E6B3C] underline">Abrir talhão</a>`
+                    ? `<a href="${escapeHtml(props.detail_url)}" class="font-semibold text-brand-text underline">Abrir talhão</a>`
                     : "";
                 const farmLine = props.farm_name
-                    ? `<div class="text-[11px] text-[#5C685E]">${escapeHtml(props.farm_name)}</div>`
+                    ? `<div class="text-[11px] text-ink-muted">${escapeHtml(props.farm_name)}</div>`
                     : "";
                 featureLayer.bindPopup(
                     `<div class="space-y-1 text-[12px]">
-                        <div class="font-semibold text-[#17211A]">${escapeHtml(props.name || "Talhão")}</div>
+                        <div class="font-semibold text-ink">${escapeHtml(props.name || "Talhão")}</div>
                         ${farmLine}
-                        <div class="text-[#344238]">Área: <strong>${escapeHtml(props.area_ha || "0.00")} ha</strong></div>
+                        <div class="text-ink-muted">Área: <strong>${escapeHtml(props.area_ha || "0.00")} ha</strong></div>
                         ${statusLine}
                         ${link}
                     </div>`
@@ -223,20 +233,20 @@
             onEachFeature: (feature, featureLayer) => {
                 const props = feature.properties || {};
                 const titleLine = props.name
-                    ? `<div class="font-medium text-[#17211A]">${escapeHtml(props.name)}</div>`
+                    ? `<div class="font-medium text-ink">${escapeHtml(props.name)}</div>`
                     : "";
                 const extLine = props.external_id
-                    ? `<div class="font-mono text-[10.5px] text-[#5C685E]">ID: ${escapeHtml(props.external_id)}</div>`
+                    ? `<div class="font-mono text-[10.5px] text-ink-muted">ID: ${escapeHtml(props.external_id)}</div>`
                     : "";
                 const dateLine = props.reference_date
-                    ? `<div class="text-[11px] text-[#5C685E]">Data ref.: ${escapeHtml(props.reference_date)}</div>`
+                    ? `<div class="text-[11px] text-ink-muted">Data ref.: ${escapeHtml(props.reference_date)}</div>`
                     : "";
                 featureLayer.bindPopup(
                     `<div class="space-y-1 text-[12px]">
-                        <div class="font-semibold text-[#17211A]">${escapeHtml(props.layer_label || props.layer || "Sobreposição")}</div>
+                        <div class="font-semibold text-ink">${escapeHtml(props.layer_label || props.layer || "Sobreposição")}</div>
                         ${titleLine}
                         ${extLine}
-                        <div class="text-[#344238]">Sobreposição: <strong>${escapeHtml(props.overlap_ha || "0.00")} ha</strong></div>
+                        <div class="text-ink-muted">Sobreposição: <strong>${escapeHtml(props.overlap_ha || "0.00")} ha</strong></div>
                         ${dateLine}
                     </div>`
                 );
@@ -264,12 +274,12 @@
                 });
                 const loc = [props.municipality, props.state_uf].filter(Boolean).join(" / ");
                 const link = props.detail_url
-                    ? `<div class="mt-1"><a href="${escapeHtml(props.detail_url)}" class="font-semibold text-[#1E6B3C] underline">Ver fazenda</a></div>`
+                    ? `<div class="mt-1"><a href="${escapeHtml(props.detail_url)}" class="font-semibold text-brand-text underline">Ver fazenda</a></div>`
                     : "";
                 marker.bindPopup(
                     `<div class="text-[12px]">
-                        <div class="font-semibold text-[#17211A]">${escapeHtml(props.name || "Fazenda")}</div>
-                        ${loc ? `<div class="text-[#5C685E]">${escapeHtml(loc)}</div>` : ""}
+                        <div class="font-semibold text-ink">${escapeHtml(props.name || "Fazenda")}</div>
+                        ${loc ? `<div class="text-ink-muted">${escapeHtml(loc)}</div>` : ""}
                         ${link}
                     </div>`
                 );
@@ -486,12 +496,12 @@
             tabButtons.forEach((btn) => {
                 const isActive = btn.dataset.mapTab === activeTab;
                 btn.setAttribute("aria-selected", isActive ? "true" : "false");
-                btn.classList.toggle("bg-white", isActive);
+                btn.classList.toggle("bg-surface", isActive);
                 btn.classList.toggle("font-semibold", isActive);
-                btn.classList.toggle("text-[#17211A]", isActive);
+                btn.classList.toggle("text-ink", isActive);
                 btn.classList.toggle("shadow-xs", isActive);
                 btn.classList.toggle("font-medium", !isActive);
-                btn.classList.toggle("text-[#5B665D]", !isActive);
+                btn.classList.toggle("text-ink-muted", !isActive);
             });
 
             if (activeTab === "vigor") {
@@ -740,10 +750,10 @@
             tabButtons.forEach((btn) => {
                 const active = btn.dataset.plotTab === target;
                 btn.setAttribute("aria-selected", active ? "true" : "false");
-                btn.classList.toggle("bg-[#1E6B3C]", active);
+                btn.classList.toggle("bg-brand", active);
                 btn.classList.toggle("text-white", active);
-                btn.classList.toggle("bg-white", !active);
-                btn.classList.toggle("text-[#4E5B51]", !active);
+                btn.classList.toggle("bg-surface", !active);
+                btn.classList.toggle("text-ink-muted", !active);
             });
             panels.forEach((panel) => {
                 const visible = panel.dataset.plotPanel === target;

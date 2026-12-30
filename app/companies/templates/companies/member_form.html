@@ -3,25 +3,25 @@
 
 {% block title %}{% translate "Convidar funcionário | SojaCoin" %}{% endblock %}
 {% block page_title %}{% translate "Convidar funcionário" %}{% endblock %}
-{% block page_subtitle %}<p class="text-[11.5px] text-[#8A948B]">{% translate "Equipe de" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
+{% block page_subtitle %}<p class="text-[11.5px] text-ink-subtle">{% translate "Equipe de" %} {{ company.trade_name|default:company.legal_name }}</p>{% endblock %}
 
 {% block content %}
 <div class="mx-auto w-full max-w-4xl space-y-5">
     <div>
-        <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-[#536057] transition duration-200 hover:border-[#E2E5DE] hover:bg-white hover:text-[#1E6B3C]">
+        <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex min-h-[36px] items-center gap-2 rounded-[8px] border border-transparent px-2.5 text-[12px] font-semibold text-ink-muted transition duration-200 hover:border-line hover:bg-elevated hover:text-brand-text">
             <i class="fa-solid fa-arrow-left" aria-hidden="true"></i>
             <span>{% translate "Voltar para a equipe" %}</span>
         </a>
     </div>
 
-    <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-        <header class="flex items-start gap-3 border-b border-[#E2E5DE] px-5 py-4">
-            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[#E9F2EC] text-[#17211A]" aria-hidden="true">
+    <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
+        <header class="flex items-start gap-3 border-b border-line px-5 py-4">
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-elevated text-ink" aria-hidden="true">
                 <i class="fa-solid fa-user-plus text-[15px]"></i>
             </span>
             <div>
-                <h2 class="text-[14.5px] font-semibold text-[#17211A]">{% translate "Dados do convite" %}</h2>
-                <p class="mt-0.5 text-[12px] text-[#5C685E]">{% translate "Informe o e-mail e marque o que essa pessoa pode ver e fazer." %}</p>
+                <h2 class="text-[14.5px] font-semibold text-ink">{% translate "Dados do convite" %}</h2>
+                <p class="mt-0.5 text-[12px] text-ink-muted">{% translate "Informe o e-mail e marque o que essa pessoa pode ver e fazer." %}</p>
             </div>
         </header>
 
@@ -29,32 +29,32 @@
             {% csrf_token %}
 
             {% if form.non_field_errors %}
-                <div class="rounded-[8px] border border-[#E8C9C5] bg-[#FFF8F7] px-3.5 py-3 text-[12px] text-[#9B2F26]" role="alert">
+                <div class="rounded-[8px] border border-danger-border bg-danger-bg px-3.5 py-3 text-[12px] text-danger" role="alert">
                     {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
                 </div>
             {% endif %}
 
             <div class="max-w-md min-w-0">
-                <label for="{{ form.email.id_for_label }}" class="mb-1.5 block text-[12.5px] font-semibold text-[#17211A]">
-                    {{ form.email.label }}<span class="ml-1 text-[#AE3026]" aria-hidden="true">*</span>
+                <label for="{{ form.email.id_for_label }}" class="mb-1.5 block text-[12.5px] font-semibold text-ink">
+                    {{ form.email.label }}<span class="ml-1 text-danger" aria-hidden="true">*</span>
                 </label>
                 {{ form.email }}
-                {% for error in form.email.errors %}<p class="mt-1.5 text-[11px] text-[#AE3026]">{{ error }}</p>{% endfor %}
-                <p class="mt-1.5 text-[11px] leading-4 text-[#8A948B]">{% translate "O convite será enviado para este endereço." %}</p>
+                {% for error in form.email.errors %}<p class="mt-1.5 text-[11px] text-danger">{{ error }}</p>{% endfor %}
+                <p class="mt-1.5 text-[11px] leading-4 text-ink-subtle">{% translate "O convite será enviado para este endereço." %}</p>
             </div>
 
             {% include "companies/includes/_member_permissions_fields.html" %}
 
-            <div class="flex flex-col gap-3 border-t border-[#E2E5DE] pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <p class="max-w-xl text-[11px] leading-5 text-[#8A5200]" role="status">
+            <div class="flex flex-col gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-between">
+                <p class="max-w-xl text-[11px] leading-5 text-warning" role="status">
                     <i class="fa-solid fa-circle-info mr-1" aria-hidden="true"></i>
                     {% translate "E-mail de teste: a mensagem aparece no terminal do servidor. O link abre a página para aceitar o convite." %}
                 </p>
                 <div class="flex shrink-0 items-center gap-2">
-                    <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex h-[40px] items-center justify-center rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7]">
+                    <a href="{% url 'companies:member_list' company_id=company.pk %}" class="inline-flex h-[40px] items-center justify-center rounded-[8px] border border-line-strong bg-surface px-4 text-[12px] font-semibold text-ink transition hover:bg-elevated">
                         {% translate "Cancelar" %}
                     </a>
-                    <button type="submit" class="inline-flex h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-[#1E6B3C] px-4 text-[12px] font-semibold text-white transition hover:bg-[#185A32]">
+                    <button type="submit" class="inline-flex h-[40px] cursor-pointer items-center justify-center gap-2 rounded-[8px] bg-brand px-4 text-[12px] font-semibold text-white transition hover:bg-brand-hover">
                         <i class="fa-solid fa-paper-plane text-[11px]" aria-hidden="true"></i>
                         {% translate "Enviar convite" %}
                     </button>
@@ -64,17 +64,17 @@
     </section>
 
     {% if pending_invitations %}
-        <section class="overflow-hidden rounded-[12px] border border-[#E2E5DE] bg-white">
-            <header class="border-b border-[#E2E5DE] px-5 py-4">
-                <h2 class="text-[14px] font-semibold text-[#17211A]">{% translate "Convites pendentes" %}</h2>
+        <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
+            <header class="border-b border-line px-5 py-4">
+                <h2 class="text-[14px] font-semibold text-ink">{% translate "Convites pendentes" %}</h2>
             </header>
-            <div class="divide-y divide-[#E2E5DE]">
+            <div class="divide-y divide-line">
                 {% for invitation in pending_invitations %}
                     <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
-                        <span class="break-all text-[12px] font-medium text-[#17211A]">{{ invitation.email }}</span>
+                        <span class="break-all text-[12px] font-medium text-ink">{{ invitation.email }}</span>
                         <form method="post" action="{% url 'companies:invitation_resend' company_id=company.pk invitation_id=invitation.pk %}" data-invitation-resend data-sent-at="{{ invitation.email_sent_at|date:'U' }}" data-wait-label="{% translate 'Reenviar em {seconds}s' %}" data-ready-label="{% translate 'Reenviar convite' %}">
                             {% csrf_token %}
-                            <button type="submit" class="inline-flex h-[38px] items-center justify-center rounded-[8px] border border-[#CCD3C9] bg-white px-4 text-[12px] font-semibold text-[#17211A] transition hover:bg-[#F9FAF7] disabled:cursor-not-allowed disabled:opacity-50">{% translate "Reenviar convite" %}</button>
+                            <button type="submit" class="inline-flex h-[38px] items-center justify-center rounded-[8px] border border-line-strong bg-surface px-4 text-[12px] font-semibold text-ink transition hover:bg-elevated disabled:cursor-not-allowed disabled:opacity-50">{% translate "Reenviar convite" %}</button>
                         </form>
                     </div>
                 {% endfor %}
