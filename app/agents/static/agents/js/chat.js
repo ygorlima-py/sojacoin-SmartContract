@@ -39,7 +39,6 @@
             openThreadsBtn: document.getElementById("open-threads-drawer-btn"),
             closeThreadsBtn: document.getElementById("close-threads-drawer-btn"),
 
-            headerTitle: document.getElementById("copilot-header-title"),
             threadList: document.getElementById("copilot-thread-list"),
             newChatBtn: document.getElementById("copilot-new-chat-btn"),
 
@@ -89,15 +88,6 @@
             if (els.stage) {
                 els.stage.setAttribute("data-mode", mode === "chat" ? "chat" : "empty");
             }
-        }
-
-        function syncHeaderTitle() {
-            if (!els.headerTitle) {
-                return;
-            }
-            els.headerTitle.textContent = state.activeThread
-                ? state.activeThread.title || "AI Copilot"
-                : "AI Copilot";
         }
 
         function showError(message) {
@@ -746,7 +736,6 @@
             const hasContent =
                 state.messages.length > 0 || Boolean(state.activeRun && state.activeRun.is_active);
             setMode(hasContent ? "chat" : "empty");
-            syncHeaderTitle();
         }
 
         // --- Live SSE Stream & HITL Resume ---
@@ -1189,7 +1178,6 @@
                     if (data.thread) {
                         state.activeThread = data.thread;
                         upsertThreadInRail(data.thread);
-                        syncHeaderTitle();
                         if (data.thread.url && !targetThreadId) {
                             window.history.replaceState(
                                 { threadId: data.thread.id },
