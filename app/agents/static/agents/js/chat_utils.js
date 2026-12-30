@@ -9,52 +9,53 @@
 
     const ns = (global.SojaCopilot = global.SojaCopilot || {});
 
-    const DEFAULT_SAFE_ERROR =
-        "O AI Copilot está temporariamente indisponível. Tente novamente em alguns instantes.";
+    const DEFAULT_SAFE_ERROR = gettext(
+        "O AI Copilot está temporariamente indisponível. Tente novamente em alguns instantes."
+    );
 
     const INTERNAL_ERROR_RE =
         /(openrouter|api[_ ]?key|chat[_ ]?model|postgressaver|postgresql|postgres|psycopg|sqlite|checkpointer|conninfo|celery|redis|langgraph|langchain|pydantic|traceback|database|fila de ia|settings\.|deepseek|openai|anthropic|exception|environ|sk-or-|deepinfra|alibaba|inference-net|wafer|relace|fireworks|together|siliconflow|reka)/i;
 
     const TOOL_LABELS = Object.freeze({
-        get_dashboard_summary: "Resumo do painel",
-        list_producers: "Lista de produtores",
-        get_producer: "Detalhes do produtor",
-        get_contracts_summary: "Resumo de contratos Trading",
-        list_contracts: "Lista de contratos Trading",
-        get_contract: "Detalhes do contrato Trading",
-        get_barter_orders_summary: "Resumo de pedidos Barter",
-        list_barter_orders: "Lista de pedidos Barter",
-        get_barter_order: "Detalhes do pedido Barter",
-        get_cprs_summary: "Resumo de CPRs",
-        list_cprs: "Lista de CPRs",
-        get_cpr: "Detalhes da CPR",
-        get_geomonitoring_summary: "Resumo de geomonitoramento",
-        list_farms: "Lista de fazendas",
-        list_plots: "Lista de talhões",
-        get_farm_analysis: "Análise de fazenda e índices",
-        get_plot_temporal_analysis: "Histórico temporal do talhão",
-        compare_plot_seasons: "Comparativo de safras",
-        get_plot_compliance: "Conformidade e EUDR",
-        create_producer: "Cadastro de produtor",
-        update_producer: "Edição de produtor",
-        create_farm: "Cadastro de fazenda",
-        update_farm: "Edição de fazenda",
-        cancel_barter_order: "Cancelamento de pedido Barter",
-        cancel_cpr: "Cancelamento de CPR",
-        cancel_trading_contract: "Cancelamento de contrato Trading",
-        load_skill: "Consultando roteiro de análise",
+        get_dashboard_summary: gettext("Resumo do painel"),
+        list_producers: gettext("Lista de produtores"),
+        get_producer: gettext("Detalhes do produtor"),
+        get_contracts_summary: gettext("Resumo de contratos Trading"),
+        list_contracts: gettext("Lista de contratos Trading"),
+        get_contract: gettext("Detalhes do contrato Trading"),
+        get_barter_orders_summary: gettext("Resumo de pedidos Barter"),
+        list_barter_orders: gettext("Lista de pedidos Barter"),
+        get_barter_order: gettext("Detalhes do pedido Barter"),
+        get_cprs_summary: gettext("Resumo de CPRs"),
+        list_cprs: gettext("Lista de CPRs"),
+        get_cpr: gettext("Detalhes da CPR"),
+        get_geomonitoring_summary: gettext("Resumo de geomonitoramento"),
+        list_farms: gettext("Lista de fazendas"),
+        list_plots: gettext("Lista de talhões"),
+        get_farm_analysis: gettext("Análise de fazenda e índices"),
+        get_plot_temporal_analysis: gettext("Histórico temporal do talhão"),
+        compare_plot_seasons: gettext("Comparativo de safras"),
+        get_plot_compliance: gettext("Conformidade e EUDR"),
+        create_producer: gettext("Cadastro de produtor"),
+        update_producer: gettext("Edição de produtor"),
+        create_farm: gettext("Cadastro de fazenda"),
+        update_farm: gettext("Edição de fazenda"),
+        cancel_barter_order: gettext("Cancelamento de pedido Barter"),
+        cancel_cpr: gettext("Cancelamento de CPR"),
+        cancel_trading_contract: gettext("Cancelamento de contrato Trading"),
+        load_skill: gettext("Consultando roteiro de análise"),
     });
 
     const STATUS_LABELS = Object.freeze({
-        queued: "Preparando…",
-        running: "Pensando…",
-        compacting: "Organizando conversa…",
-        compacted: "Conversa organizada",
-        cancelled: "Resposta interrompida",
-        reconnecting: "Reconectando…",
-        waiting_approval: "Aguardando sua confirmação",
-        resuming: "Aplicando alteração…",
-        rejecting: "Cancelando alteração…",
+        queued: gettext("Preparando…"),
+        running: gettext("Pensando…"),
+        compacting: gettext("Organizando conversa…"),
+        compacted: gettext("Conversa organizada"),
+        cancelled: gettext("Resposta interrompida"),
+        reconnecting: gettext("Reconectando…"),
+        waiting_approval: gettext("Aguardando sua confirmação"),
+        resuming: gettext("Aplicando alteração…"),
+        rejecting: gettext("Cancelando alteração…"),
     });
 
     function safeErrorText(rawMessage, fallback) {
@@ -101,7 +102,8 @@
             return "";
         }
         try {
-            return new Intl.DateTimeFormat("pt-BR", {
+            const locale = document.documentElement.lang || "pt-BR";
+            return new Intl.DateTimeFormat(locale, {
                 hour: "2-digit",
                 minute: "2-digit",
             }).format(dt);
@@ -112,7 +114,7 @@
 
     function toolDisplayName(toolName) {
         const key = String(toolName || "").trim();
-        return TOOL_LABELS[key] || "Consulta de dados";
+        return TOOL_LABELS[key] || gettext("Consulta de dados");
     }
 
     function parseEventPayload(rawData) {

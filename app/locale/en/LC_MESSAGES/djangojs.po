@@ -4,12 +4,15 @@ msgstr "Project-Id-Version: SojaCoin SaaS\nReport-Msgid-Bugs-To: \nPOT-Creation-
 msgid "44 dígitos"
 msgstr "44 digits"
 
+#, python-format
 msgid "A MetaMask está na rede %(chainId)s. Troque para a rede do processo (ID %(expected)s)."
 msgstr "MetaMask is on network %(chainId)s. Switch to the process network (ID %(expected)s)."
 
+#, python-format
 msgid "A MetaMask está na rede %(chainId)s. Troque para a rede do recebimento (ID %(expected)s)."
 msgstr "MetaMask is on network %(chainId)s. Switch to the receipt network (ID %(expected)s)."
 
+#, python-format
 msgid "A MetaMask está na rede %(network)s. Troque para a rede do processo (ID %(chainId)s)."
 msgstr "MetaMask is on network %(network)s. Switch to the process network (ID %(chainId)s)."
 
@@ -100,15 +103,19 @@ msgstr "A wallet assigned as auditor cannot operate inventory."
 msgid "A carteira está em outra rede."
 msgstr "The wallet is connected to a different network."
 
+#, python-format
 msgid "A carteira está na rede %(chainId)s. Selecione a rede %(expected)s."
 msgstr "The wallet is on network %(chainId)s. Select network %(expected)s."
 
+#, python-format
 msgid "A carteira está na rede %(chainId)s. Troque para a rede da proposta (ID %(expected)s)."
 msgstr "The wallet is on network %(chainId)s. Switch to the proposal network (ID %(expected)s)."
 
+#, python-format
 msgid "A carteira está na rede %(network)s. Troque para %(chainId)s e tente novamente."
 msgstr "The wallet is on network %(network)s. Switch to %(chainId)s and try again."
 
+#, python-format
 msgid "A carteira está na rede %(network)s. Troque para %(chainId)s."
 msgstr "The wallet is on network %(network)s. Switch to %(chainId)s."
 
@@ -151,6 +158,7 @@ msgstr "The wallet declined the request. You can start a new attempt."
 msgid "A carteira recusou a solicitação. Você pode tentar novamente."
 msgstr "The wallet declined the request. You can try again."
 
+#, python-format
 msgid "A carteira recusou o pedido, mas o servidor ainda não registrou a resposta. Use “Registrar recusa” para repetir essa atualização. %(error)s"
 msgstr "The wallet declined the request, but the server has not recorded the response yet. Choose “Record rejection” to retry this update. %(error)s"
 
@@ -607,6 +615,7 @@ msgstr "Continue attempt"
 msgid "Contrato"
 msgstr "Contract"
 
+#, python-format
 msgid "Contrato confirmado em %(address)s."
 msgstr "Contract confirmed at %(address)s."
 
@@ -799,18 +808,21 @@ msgstr "These terms are already linked to another network."
 msgid "Este usuário já está vinculado a esta empresa."
 msgstr "This user is already a member of this company."
 
+#, python-format
 msgid "Este vínculo já aponta para %(address)s."
 msgstr "This link already points to %(address)s."
 
 msgid "Etapa confirmada na blockchain."
 msgstr "Step confirmed on the blockchain."
 
+#, python-format
 msgid "Etapa confirmada. ID do recebimento na rede: %(depositId)s."
 msgstr "Step confirmed. Receipt ID on the network: %(depositId)s."
 
 msgid "Exemplo: 2026/2027. O valor também será convertido para bytes32."
 msgstr "Example: 2026/2027. This value will also be converted to bytes32."
 
+#, python-format
 msgid "Expires on %(date)s."
 msgstr "Expires on %(date)s."
 
@@ -856,6 +868,7 @@ msgstr "Hash received from the wallet. Checking the transaction on the network�
 msgid "Hash recebida. Conferindo a transação na rede…"
 msgstr "Hash received. Checking the transaction on the network…"
 
+#, python-format
 msgid "Hash recebida: %(hash)s. Conferindo na rede…"
 msgstr "Hash received: %(hash)s. Checking the network…"
 
@@ -1096,9 +1109,11 @@ msgstr "Could not check the transaction through the RPC. The attempt was kept; s
 msgid "Não foi possível conferir a transação no RPC. A tentativa foi preservada para receber a mesma hash novamente."
 msgstr "Could not check the transaction through the RPC. The attempt was preserved so the same hash can be submitted again."
 
+#, python-format
 msgid "Não foi possível confirmar o estado do pedido (%(error)s). %(followup)s"
 msgstr "Could not confirm the request status (%(error)s). %(followup)s"
 
+#, python-format
 msgid "Não foi possível confirmar o estado do pedido no servidor (%(error)s). %(followup)s"
 msgstr "Could not confirm the request status on the server (%(error)s). %(followup)s"
 
@@ -1525,9 +1540,11 @@ msgstr "Terms PDF"
 msgid "Permissão"
 msgstr "Permission"
 
+#, python-format
 msgid "Permissão de %(permission)s concedida"
 msgstr "%(permission)s permission granted"
 
+#, python-format
 msgid "Permissão de %(permission)s revogada"
 msgstr "%(permission)s permission revoked"
 
@@ -1714,6 +1731,7 @@ msgstr "Transaction status"
 msgid "Situação desconhecida"
 msgstr "Unknown status"
 
+#, python-format
 msgid "Somente PDF, até %(size)s MB."
 msgstr "PDF only, up to %(size)s MB."
 
@@ -1801,9 +1819,11 @@ msgstr "Transaction submitted. Waiting for network confirmation."
 msgid "Transação recusada. Você pode tentar novamente enquanto o lote estiver válido."
 msgstr "Transaction declined. You can try again while the batch is valid."
 
+#, python-format
 msgid "Troque a MetaMask para a rede selecionada (ID %(chainId)s)."
 msgstr "Switch MetaMask to the selected network (ID %(chainId)s)."
 
+#, python-format
 msgid "Troque a carteira para a rede do lote (ID %(chainId)s)."
 msgstr "Switch the wallet to the batch network (ID %(chainId)s)."
 
@@ -1855,6 +1875,7 @@ msgstr "You declined the MetaMask request. No transaction was sent."
 msgid "Você recusou o envio. O termo não foi confirmado; você poderá assinar novamente."
 msgstr "You declined the submission. The terms were not confirmed; you can sign again."
 
+#, python-format
 msgid "Vínculo confirmado em %(address)s."
 msgstr "Link confirmed at %(address)s."
 
@@ -1888,6 +1909,7 @@ msgstr "The network has not confirmed the receipt yet. Check again later."
 msgid "A transação foi revertida. Você pode tentar o registro novamente."
 msgstr "The transaction reverted. You can try the registration again."
 
+#, python-format
 msgid "Recebimento confirmado. ID na rede: %(depositId)s."
 msgstr "Receipt confirmed. Network ID: %(depositId)s."
 
@@ -1999,6 +2021,7 @@ msgstr "Open this link in a browser with MetaMask or another EVM wallet."
 msgid "A carteira conectada não corresponde ao detentor deste resgate."
 msgstr "The connected wallet does not match this redemption holder."
 
+#, python-format
 msgid "A carteira está na rede %(chainId)s. Troque para a rede do resgate (ID %(expected)s)."
 msgstr "The wallet is on network %(chainId)s. Switch to the redemption network (ID %(expected)s)."
 
@@ -2019,3 +2042,233 @@ msgstr "The returned hash is available below to retry registration."
 
 msgid "Copiado"
 msgstr "Copied"
+
+msgid "A resposta demorou mais do que o esperado. Tente novamente."
+msgstr "The response took longer than expected. Please try again."
+
+msgid "Aguardando sua confirmação"
+msgstr "Awaiting your confirmation"
+
+msgid "Análise de fazenda e índices"
+msgstr "Farm and index analysis"
+
+msgid "Aplicando alteração…"
+msgstr "Applying change…"
+
+msgid "Aprovar e salvar"
+msgstr "Approve and save"
+
+msgid "Arquivar"
+msgstr "Archive"
+
+msgid "Arquivar conversa: "
+msgstr "Archive conversation: "
+
+msgid "Atenção: esta ação vai cancelar o registro. Nada foi alterado ainda."
+msgstr "Warning: this action will cancel the record. Nothing has been changed yet."
+
+msgid "Cadastro de fazenda"
+msgstr "Farm registration"
+
+msgid "Cadastro de produtor"
+msgstr "Producer registration"
+
+msgid "Cancelado — nenhuma alteração foi feita."
+msgstr "Canceled — no changes were made."
+
+msgid "Cancelamento de CPR"
+msgstr "CPR cancellation"
+
+msgid "Cancelamento de contrato Trading"
+msgstr "Trading contract cancellation"
+
+msgid "Cancelamento de pedido Barter"
+msgstr "Barter order cancellation"
+
+msgid "Cancelando alteração…"
+msgstr "Canceling change…"
+
+msgid "Cancelando…"
+msgstr "Canceling…"
+
+msgid "Cancelar"
+msgstr "Cancel"
+
+msgid "Comparativo de safras"
+msgstr "Harvest comparison"
+
+msgid "Conexão interrompida. Recarregue a página para atualizar."
+msgstr "Connection interrupted. Reload the page to refresh."
+
+msgid "Confira os dados antes de confirmar. Nada foi alterado ainda."
+msgstr "Review the details before confirming. Nothing has been changed yet."
+
+msgid "Confirmado — processando alteração."
+msgstr "Confirmed — processing change."
+
+msgid "Confirmar ação"
+msgstr "Confirm action"
+
+msgid "Confirmar cancelamento"
+msgstr "Confirm cancellation"
+
+msgid "Confirmação necessária"
+msgstr "Confirmation required"
+
+msgid "Conformidade e EUDR"
+msgstr "Compliance and EUDR"
+
+msgid "Consulta de dados"
+msgstr "Data lookup"
+
+#, python-format
+msgid "Consultando %s…"
+msgstr "Checking %s…"
+
+msgid "Consultando roteiro de análise"
+msgstr "Checking analysis playbook"
+
+#, python-format
+msgid "Consultou %s fontes"
+msgstr "Checked %s sources"
+
+msgid "Consultou 1 fonte"
+msgstr "Checked 1 source"
+
+msgid "Conversa organizada"
+msgstr "Conversation organized"
+
+msgid "Copiar"
+msgstr "Copy"
+
+msgid "Copiar resposta"
+msgstr "Copy response"
+
+msgid "Detalhes da CPR"
+msgstr "CPR details"
+
+msgid "Detalhes do contrato Trading"
+msgstr "Trading contract details"
+
+msgid "Detalhes do pedido Barter"
+msgstr "Barter order details"
+
+msgid "Detalhes do produtor"
+msgstr "Producer details"
+
+msgid "Edição de fazenda"
+msgstr "Farm edit"
+
+msgid "Edição de produtor"
+msgstr "Producer edit"
+
+msgid "Enviando…"
+msgstr "Sending…"
+
+msgid "Histórico temporal do talhão"
+msgstr "Plot time-series history"
+
+msgid "Lista de CPRs"
+msgstr "CPR list"
+
+msgid "Lista de contratos Trading"
+msgstr "Trading contract list"
+
+msgid "Lista de fazendas"
+msgstr "Farm list"
+
+msgid "Lista de pedidos Barter"
+msgstr "Barter order list"
+
+msgid "Lista de produtores"
+msgstr "Producer list"
+
+msgid "Lista de talhões"
+msgstr "Plot list"
+
+msgid "Nova conversa"
+msgstr "New conversation"
+
+msgid "Não foi possível arquivar a conversa."
+msgstr "Could not archive the conversation."
+
+msgid "Não foi possível carregar a conversa."
+msgstr "Could not load the conversation."
+
+msgid "Não foi possível concluir a resposta."
+msgstr "Could not complete the response."
+
+msgid "Não foi possível enviar sua mensagem."
+msgstr "Could not send your message."
+
+msgid "Não foi possível interromper a resposta."
+msgstr "Could not stop the response."
+
+msgid "Não foi possível processar sua confirmação."
+msgstr "Could not process your confirmation."
+
+msgid "O AI Copilot está temporariamente indisponível. Tente novamente em alguns instantes."
+msgstr "AI Copilot is temporarily unavailable. Please try again in a few moments."
+
+msgid "Organizando conversa…"
+msgstr "Organizing conversation…"
+
+msgid "Pensando…"
+msgstr "Thinking…"
+
+msgid "Preparando…"
+msgstr "Preparing…"
+
+msgid "Raciocínio"
+msgstr "Reasoning"
+
+msgid "Reconectando…"
+msgstr "Reconnecting…"
+
+msgid "Resposta interrompida"
+msgstr "Response stopped"
+
+msgid "Resposta interrompida."
+msgstr "Response stopped."
+
+msgid "Resumo de CPRs"
+msgstr "CPR summary"
+
+msgid "Resumo de contratos Trading"
+msgstr "Trading contract summary"
+
+msgid "Resumo de geomonitoramento"
+msgstr "Geomonitoring summary"
+
+msgid "Resumo de pedidos Barter"
+msgstr "Barter order summary"
+
+msgid "Resumo do painel"
+msgstr "Dashboard summary"
+
+msgid "Suas conversas aparecerão aqui."
+msgstr "Your conversations will appear here."
+
+msgid "Tentar novamente"
+msgstr "Try again"
+
+msgid "texto"
+msgstr "text"
+
+msgid "Buscando CEP…"
+msgstr "Looking up CEP…"
+
+msgid "CEP não encontrado — preencha manualmente."
+msgstr "CEP not found — fill in manually."
+
+msgid "CEP sem dados de endereço — preencha manualmente."
+msgstr "CEP has no address data — fill in manually."
+
+msgid "CPF"
+msgstr "CPF"
+
+msgid "Localidade preenchida; informe endereço/bairro se necessário."
+msgstr "City/state filled in; enter street/neighborhood if needed."
+
+msgid "Não foi possível consultar o CEP — preencha manualmente."
+msgstr "Could not look up CEP — fill in manually."

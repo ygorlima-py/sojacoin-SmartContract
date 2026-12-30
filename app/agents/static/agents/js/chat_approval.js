@@ -22,15 +22,15 @@
 
         const isMediumRisk = String(approval.risk || "") === "medium";
         const confirmLabel = isMediumRisk
-            ? "Confirmar cancelamento"
-            : "Aprovar e salvar";
+            ? gettext("Confirmar cancelamento")
+            : gettext("Aprovar e salvar");
 
         const card = document.createElement("div");
         card.className = "copilot-approval-card";
         card.setAttribute("role", "region");
         card.setAttribute(
             "aria-label",
-            String(approval.title || "Confirmação necessária")
+            String(approval.title || gettext("Confirmação necessária"))
         );
 
         const header = document.createElement("div");
@@ -51,13 +51,13 @@
         headingBox.className = "min-w-0 flex-1";
         const titleEl = document.createElement("p");
         titleEl.className = "text-[14px] font-semibold leading-snug text-[#17211A]";
-        titleEl.textContent = String(approval.title || "Confirmar ação");
+        titleEl.textContent = String(approval.title || gettext("Confirmar ação"));
 
         const subtitleEl = document.createElement("p");
         subtitleEl.className = "mt-0.5 text-[12.5px] leading-snug text-[#5C685E]";
         subtitleEl.textContent = isMediumRisk
-            ? "Atenção: esta ação vai cancelar o registro. Nada foi alterado ainda."
-            : "Confira os dados antes de confirmar. Nada foi alterado ainda.";
+            ? gettext("Atenção: esta ação vai cancelar o registro. Nada foi alterado ainda.")
+            : gettext("Confira os dados antes de confirmar. Nada foi alterado ainda.");
         headingBox.appendChild(titleEl);
         headingBox.appendChild(subtitleEl);
 
@@ -124,7 +124,7 @@
         const rejectBtn = document.createElement("button");
         rejectBtn.type = "button";
         rejectBtn.className = "copilot-btn-reject";
-        rejectBtn.textContent = "Cancelar";
+        rejectBtn.textContent = gettext("Cancelar");
 
         let decisionSent = false;
 
@@ -133,7 +133,7 @@
             approveBtn.disabled = false;
             rejectBtn.disabled = false;
             approveBtn.textContent = confirmLabel;
-            rejectBtn.textContent = "Cancelar";
+            rejectBtn.textContent = gettext("Cancelar");
         }
 
         function sendDecision(approved) {
@@ -144,9 +144,9 @@
             approveBtn.disabled = true;
             rejectBtn.disabled = true;
             if (approved) {
-                approveBtn.textContent = "Enviando…";
+                approveBtn.textContent = gettext("Enviando…");
             } else {
-                rejectBtn.textContent = "Cancelando…";
+                rejectBtn.textContent = gettext("Cancelando…");
             }
             statusMsg.hidden = true;
 
@@ -169,7 +169,7 @@
                             throw new Error(
                                 ns.safeErrorText(
                                     data.error,
-                                    "Não foi possível processar sua confirmação."
+                                    gettext("Não foi possível processar sua confirmação.")
                                 )
                             );
                         }
@@ -181,8 +181,8 @@
                     statusMsg.hidden = false;
                     statusMsg.className = "copilot-approval-status";
                     statusMsg.textContent = approved
-                        ? "Confirmado — processando alteração."
-                        : "Cancelado — nenhuma alteração foi feita.";
+                        ? gettext("Confirmado — processando alteração.")
+                        : gettext("Cancelado — nenhuma alteração foi feita.");
                     onDecisionAccepted(data, approved);
                 })
                 .catch(function (err) {

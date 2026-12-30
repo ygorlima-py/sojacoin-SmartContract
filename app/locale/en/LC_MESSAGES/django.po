@@ -57,12 +57,15 @@ msgstr "Drop or select a PDF"
 msgid "Trocar"
 msgstr "Replace"
 
+#, python-format
 msgid "A MetaMask está na rede %(chainId)s. Troque para a rede do processo (ID %(expected)s)."
 msgstr "MetaMask is on network %(chainId)s. Switch to the process network (ID %(expected)s)."
 
+#, python-format
 msgid "A MetaMask está na rede %(chainId)s. Troque para a rede do recebimento (ID %(expected)s)."
 msgstr "MetaMask is on network %(chainId)s. Switch to the receipt network (ID %(expected)s)."
 
+#, python-format
 msgid "A MetaMask está na rede %(network)s. Troque para a rede do processo (ID %(chainId)s)."
 msgstr "MetaMask is on network %(network)s. Switch to the process network (ID %(chainId)s)."
 
@@ -165,15 +168,19 @@ msgstr "The UnitRegistry owner wallet must confirm this operation."
 msgid "A carteira está em outra rede."
 msgstr "The wallet is connected to a different network."
 
+#, python-format
 msgid "A carteira está na rede %(chainId)s. Selecione a rede %(expected)s."
 msgstr "The wallet is on network %(chainId)s. Select network %(expected)s."
 
+#, python-format
 msgid "A carteira está na rede %(chainId)s. Troque para a rede da proposta (ID %(expected)s)."
 msgstr "The wallet is on network %(chainId)s. Switch to the proposal network (ID %(expected)s)."
 
+#, python-format
 msgid "A carteira está na rede %(network)s. Troque para %(chainId)s e tente novamente."
 msgstr "The wallet is on network %(network)s. Switch to %(chainId)s and try again."
 
+#, python-format
 msgid "A carteira está na rede %(network)s. Troque para %(chainId)s."
 msgstr "The wallet is on network %(network)s. Switch to %(chainId)s."
 
@@ -219,6 +226,7 @@ msgstr "The wallet declined the request. You can start a new attempt."
 msgid "A carteira recusou a solicitação. Você pode tentar novamente."
 msgstr "The wallet declined the request. You can try again."
 
+#, python-format
 msgid "A carteira recusou o pedido, mas o servidor ainda não registrou a resposta. Use “Registrar recusa” para repetir essa atualização. %(error)s"
 msgstr "The wallet declined the request, but the server has not recorded the response yet. Choose “Record rejection” to retry this update. %(error)s"
 
@@ -1083,6 +1091,7 @@ msgstr "Contract wallet"
 msgid "Contrato"
 msgstr "Contract"
 
+#, python-format
 msgid "Contrato confirmado em %(address)s."
 msgstr "Contract confirmed at %(address)s."
 
@@ -1473,18 +1482,21 @@ msgstr "These terms are already linked to another network."
 msgid "Este usuário já está vinculado a esta empresa."
 msgstr "This user is already a member of this company."
 
+#, python-format
 msgid "Este vínculo já aponta para %(address)s."
 msgstr "This link already points to %(address)s."
 
 msgid "Etapa confirmada na blockchain."
 msgstr "Step confirmed on the blockchain."
 
+#, python-format
 msgid "Etapa confirmada. ID do recebimento na rede: %(depositId)s."
 msgstr "Step confirmed. Receipt ID on the network: %(depositId)s."
 
 msgid "Exemplo: 2026/2027. O valor também será convertido para bytes32."
 msgstr "Example: 2026/2027. This value will also be converted to bytes32."
 
+#, python-format
 msgid "Expires on %(date)s."
 msgstr "Expires on %(date)s."
 
@@ -1530,6 +1542,7 @@ msgstr "Granted roles"
 msgid "Solicitar assinatura"
 msgstr "Request signature"
 
+#, python-format
 msgid "Solicitação de assinatura do lote #%(batch_id)s"
 msgstr "Signature request for batch #%(batch_id)s"
 
@@ -1545,6 +1558,7 @@ msgstr "Open the link below to review the batch details and confirm the transact
 msgid "Se você não esperava este e-mail, desconsidere esta mensagem."
 msgstr "If you were not expecting this email, you can ignore it."
 
+#, python-format
 msgid "Ao solicitar a assinatura, enviaremos um e-mail ao depositante %(participant_name)s com o link para assinar o lote."
 msgstr "When you request the signature, we will email the depositor %(participant_name)s a link to sign the batch."
 
@@ -1599,6 +1613,7 @@ msgstr "Hash received from the wallet. Checking the transaction on the network�
 msgid "Hash recebida. Conferindo a transação na rede…"
 msgstr "Hash received. Checking the transaction on the network…"
 
+#, python-format
 msgid "Hash recebida: %(hash)s. Conferindo na rede…"
 msgstr "Hash received: %(hash)s. Checking the network…"
 
@@ -2064,9 +2079,11 @@ msgstr "Could not check the transaction through the RPC. The attempt was kept; s
 msgid "Não foi possível conferir a transação no RPC. A tentativa foi preservada para receber a mesma hash novamente."
 msgstr "Could not check the transaction through the RPC. The attempt was preserved so the same hash can be submitted again."
 
+#, python-format
 msgid "Não foi possível confirmar o estado do pedido (%(error)s). %(followup)s"
 msgstr "Could not confirm the request status (%(error)s). %(followup)s"
 
+#, python-format
 msgid "Não foi possível confirmar o estado do pedido no servidor (%(error)s). %(followup)s"
 msgstr "Could not confirm the request status on the server (%(error)s). %(followup)s"
 
@@ -2571,9 +2588,11 @@ msgstr "Access profile"
 msgid "Permissão"
 msgstr "Permission"
 
+#, python-format
 msgid "Permissão de %(permission)s concedida"
 msgstr "%(permission)s permission granted"
 
+#, python-format
 msgid "Permissão de %(permission)s revogada"
 msgstr "%(permission)s permission revoked"
 
@@ -3072,6 +3091,7 @@ msgstr "Request a new link to continue."
 msgid "Somente PDF, até"
 msgstr "PDF only, up to"
 
+#, python-format
 msgid "Somente PDF, até %(size)s MB."
 msgstr "PDF only, up to %(size)s MB."
 
@@ -3159,7 +3179,6 @@ msgstr "Terms version"
 msgid "Hash do termo de adesão"
 msgstr "Participation terms hash"
 
-
 msgid "Termos do participante"
 msgstr "Participant terms"
 
@@ -3229,9 +3248,11 @@ msgstr "Transaction sent. Waiting for network confirmation."
 msgid "Transação recusada. Você pode tentar novamente enquanto o lote estiver válido."
 msgstr "Transaction declined. You can try again while the batch is valid."
 
+#, python-format
 msgid "Troque a MetaMask para a rede selecionada (ID %(chainId)s)."
 msgstr "Switch MetaMask to the selected network (ID %(chainId)s)."
 
+#, python-format
 msgid "Troque a carteira para a rede do lote (ID %(chainId)s)."
 msgstr "Switch the wallet to the batch network (ID %(chainId)s)."
 
@@ -3385,6 +3406,7 @@ msgstr "Back to companies"
 msgid "Vínculo"
 msgstr "Membership"
 
+#, python-format
 msgid "Vínculo confirmado em %(address)s."
 msgstr "Link confirmed at %(address)s."
 
@@ -3441,11 +3463,6 @@ msgstr "pending or under review"
 
 msgid "preparado"
 msgstr "prepared"
-
-msgid "recebimento"
-msgid_plural "recebimentos"
-msgstr[0] "receipt"
-msgstr[1] "receipts"
 
 msgid "recebimento(s) disponível(is) nas suas unidades."
 msgstr "receipt(s) available at your units."
@@ -3669,21 +3686,6 @@ msgstr "Search"
 msgid "Emitido"
 msgstr "Issued"
 
-msgid "lote"
-msgid_plural "lotes"
-msgstr[0] "batch"
-msgstr[1] "batches"
-
-msgid "%(batch_count)s lote"
-msgid_plural "%(batch_count)s lotes"
-msgstr[0] "%(batch_count)s batch"
-msgstr[1] "%(batch_count)s batches"
-
-msgid "%(receipt_count)s recebimento"
-msgid_plural "%(receipt_count)s recebimentos"
-msgstr[0] "%(receipt_count)s receipt"
-msgstr[1] "%(receipt_count)s receipts"
-
 msgid "Início | SojaCoin"
 msgstr "Home | SojaCoin"
 
@@ -3773,7 +3775,6 @@ msgstr "No company linked"
 
 msgid "Selecione uma empresa para acessar esta área."
 msgstr "Select a company to access this area."
-
 
 msgid "Escolha a empresa que deseja acessar."
 msgstr "Choose the company you want to access."
@@ -3976,6 +3977,7 @@ msgstr "Company invitation"
 msgid "Acesse a equipe"
 msgstr "Join the team"
 
+#, python-format
 msgid "Você foi convidado para trabalhar na equipe de %(company)s."
 msgstr "You have been invited to join the %(company)s team."
 
@@ -4762,6 +4764,7 @@ msgstr "Assignment attempt not found."
 msgid "Transação blockchain"
 msgstr "Blockchain transaction"
 
+#, python-format
 msgid "Troque a carteira para a rede %(network)s e tente novamente."
 msgstr "Switch the wallet to %(network)s and try again."
 
@@ -5048,6 +5051,7 @@ msgstr "Only a draft can be discarded."
 msgid "O envio da auditoria está configurado para a BNB Testnet."
 msgstr "Audit submission is configured for BNB Testnet."
 
+#, python-format
 msgid "Troque a carteira para a rede %(network)s."
 msgstr "Switch the wallet to %(network)s."
 
@@ -5516,13 +5520,9 @@ msgstr "A unique link (valid for 7 days) is generated for the holder to sign wit
 msgid "Após a solicitação on-chain, o armazém autoriza e conclui a queima dos tokens."
 msgstr "After the on-chain request, the warehouse authorizes and completes the token burn."
 
+#, python-format
 msgid "Pedido de resgate #%(redemption_id)s criado com sucesso. O link inicial do participante foi gerado."
 msgstr "Redemption request #%(redemption_id)s created successfully. The initial participant link has been generated."
-
-msgid "%(redemption_count)s pedido registrado"
-msgid_plural "%(redemption_count)s pedidos registrados"
-msgstr[0] "%(redemption_count)s request registered"
-msgstr[1] "%(redemption_count)s requests registered"
 
 msgid "ERP do armazém"
 msgstr "Warehouse ERP"
@@ -5743,9 +5743,11 @@ msgstr "New participant link generated with 7-day validity. The previous link ha
 msgid "Informe um motivo de cancelamento válido antes de continuar."
 msgstr "Enter a valid cancellation reason before continuing."
 
+#, python-format
 msgid "Pedido de resgate #%(redemption_id)s cancelado localmente antes da blockchain."
 msgstr "Redemption request #%(redemption_id)s canceled locally before blockchain submission."
 
+#, python-format
 msgid "%(company_name)s gerou um pedido de resgate vinculado à unidade %(unit_name)s no SojaCoin e aguarda a assinatura da sua carteira."
 msgstr "%(company_name)s created a redemption request linked to unit %(unit_name)s on SojaCoin and is waiting for your wallet signature."
 
@@ -5800,9 +5802,11 @@ msgstr "Send by email"
 msgid "Último envio por e-mail"
 msgstr "Last email delivery"
 
+#, python-format
 msgid "Link enviado por e-mail para %(email)s (mantido o link ativo atual)."
 msgstr "Link emailed to %(email)s (kept the current active link)."
 
+#, python-format
 msgid "Novo link válido por 7 dias emitido e enviado para %(email)s."
 msgstr "New 7-day link issued and emailed to %(email)s."
 
@@ -5824,9 +5828,11 @@ msgstr "The submitted payload is not valid JSON."
 msgid "Os dados enviados devem ser um objeto JSON."
 msgstr "The submitted payload must be a JSON object."
 
+#, python-format
 msgid "Informe um %(label)s válido."
 msgstr "Enter a valid %(label)s."
 
+#, python-format
 msgid "Informe um %(label)s positivo."
 msgstr "Enter a positive %(label)s."
 
@@ -5863,15 +5869,18 @@ msgstr "This request link has expired. Request a new link from the warehouse."
 msgid "Este resgate não aceita mais novas solicitações por este link."
 msgstr "This redemption no longer accepts new requests through this link."
 
+#, python-format
 msgid "A carteira está conectada em outra rede. Selecione %(network)s (ID %(chain_id)s)."
 msgstr "Wallet is connected to another network. Select %(network)s (ID %(chain_id)s)."
 
 msgid "Informe uma carteira MetaMask válida para continuar."
 msgstr "Enter a valid MetaMask wallet address to continue."
 
+#, python-format
 msgid "Conecte a carteira cadastrada do participante (%(expected)s) na MetaMask."
 msgstr "Connect the registered participant wallet (%(expected)s) in MetaMask."
 
+#, python-format
 msgid "Não há código de contrato publicado no endereço %(address)s desta rede."
 msgstr "No contract bytecode is deployed at %(address)s on this network."
 
@@ -5893,6 +5902,7 @@ msgstr "The UnitRegistry configured on SojaCoin differs from the contract saved 
 msgid "A carteira do participante ainda não está registrada no contrato SojaCoin."
 msgstr "The participant wallet is not registered on the SojaCoin contract yet."
 
+#, python-format
 msgid "Saldo disponível em SJC insuficiente na carteira para solicitar este resgate (disponível: %(available)s SJC, necessário: %(required)s SJC)."
 msgstr "Insufficient unlocked SJC balance in wallet for this redemption (available: %(available)s SJC, required: %(required)s SJC)."
 
@@ -6019,6 +6029,7 @@ msgstr "Finish in wallet"
 msgid "Enviar solicitação on-chain"
 msgstr "Submit on-chain request"
 
+#, python-format
 msgid "O pedido #%(chain_id)s está ativo na blockchain e já pode ser autorizado pelo armazém."
 msgstr "Request #%(chain_id)s is active on the blockchain and ready for warehouse authorization."
 
@@ -6052,6 +6063,7 @@ msgstr "This link can no longer start a new request. Request a new link from the
 msgid "Sua chave privada nunca sai da carteira. O sistema prepara os parâmetros e acompanha somente a transação pública enviada por você."
 msgstr "Your private key never leaves your wallet. The system prepares parameters and tracks only the public transaction you submit."
 
+#, python-format
 msgid "%(email)s (Principal)"
 msgstr "%(email)s (Primary)"
 
@@ -6535,15 +6547,8 @@ msgstr "Do this later"
 msgid "Operadores autorizados on-chain para recebimentos, emissões e retiradas."
 msgstr "On-chain authorized operators for receiving, issuance, and withdrawals."
 
-
-msgid "Solicitação de resgate"
-msgstr "Redemption request"
-
 msgid "Autorização de retirada"
 msgstr "Withdrawal authorization"
-
-msgid "Conclusão e queima"
-msgstr "Completion and burn"
 
 msgid "Cancelamento da solicitação"
 msgstr "Request cancellation"
@@ -6553,7 +6558,6 @@ msgstr "Authorization cancellation"
 
 msgid "Resolução por árbitro"
 msgstr "Arbitrator resolution"
-
 
 msgid "Concluir retirada e queimar SojaCoin"
 msgstr "Complete withdrawal and burn SojaCoin"
@@ -6585,7 +6589,6 @@ msgstr "Distinct wallet"
 msgid "Prazo de arbitragem"
 msgstr "Arbitration deadline"
 
-
 msgid "Identificação das partes, unidade, contrato e trilha de aprovação."
 msgstr "Identification of parties, unit, contract, and approval trail."
 
@@ -6597,7 +6600,6 @@ msgstr "Operators and milestones"
 
 msgid "Operador autorizado"
 msgstr "Authorized operator"
-
 
 msgid "Lendo PDF da NF-e..."
 msgstr "Reading NF-e PDF..."
@@ -6625,7 +6627,6 @@ msgstr "Could not read the weighing ticket; please fill in manually."
 
 msgid "Tipo de documento inválido para OCR de resgate."
 msgstr "Invalid document type for redemption OCR."
-
 
 msgid "entregues"
 msgstr "delivered"
@@ -6803,9 +6804,6 @@ msgstr "7-day window"
 
 msgid "Liberada"
 msgstr "Unlocked"
-
-msgid "Resolver como árbitro"
-msgstr "Resolve as arbitrator"
 
 #, python-format
 msgid "Disponível após %(deadline)s"
@@ -7766,3 +7764,3307 @@ msgstr "Check completed with warning for \"%(name)s\"."
 #, python-format
 msgid "Verificação concluída: \"%(name)s\" está conforme nas camadas ativas."
 msgstr "Check completed: \"%(name)s\" is compliant across active layers."
+
+msgid "Conta Pessoal criada com sucesso!"
+msgstr "Personal Account created successfully!"
+
+msgid "Conta ativa"
+msgstr "Active account"
+
+msgid "Criar conta"
+msgstr "Create account"
+
+msgid "Criar conta | SojaCoin"
+msgstr "Create account | SojaCoin"
+
+msgid "Entre com seu usuário e senha."
+msgstr "Sign in with your username and password."
+
+msgid "Já possui uma conta?"
+msgstr "Already have an account?"
+
+msgid "Não tem uma conta?"
+msgstr "Don't have an account?"
+
+msgid "Titular"
+msgstr "Account holder"
+
+msgid "AI Copilot"
+msgstr "AI Copilot"
+
+msgid "Abrir conversas"
+msgstr "Open conversations"
+
+msgid "Agente"
+msgstr "Agent"
+
+msgid "Alertas e satélite"
+msgstr "Alerts and satellite"
+
+msgid "Aprovação pendente"
+msgstr "Approval pending"
+
+msgid "Arquivada em"
+msgstr "Archived at"
+
+msgid "Arquivar"
+msgstr "Archive"
+
+msgid "Arquivar conversa"
+msgstr "Archive conversation"
+
+msgid "As respostas refletem apenas os registros visíveis na sua conta."
+msgstr "Responses reflect only the records visible in your account."
+
+msgid "Assistente"
+msgstr "Assistant"
+
+msgid "Assistente SojaCoin"
+msgstr "SojaCoin Assistant"
+
+msgid "Atualizada em"
+msgstr "Updated at"
+
+msgid "Cancelada"
+msgstr "Canceled"
+
+msgid "Cancelamento solicitado"
+msgstr "Cancellation requested"
+
+msgid "Cancelamento solicitado em"
+msgstr "Cancellation requested at"
+
+msgid "Celery task ID"
+msgstr "Celery task ID"
+
+msgid "Como posso ajudar hoje?"
+msgstr "How can I help today?"
+
+msgid "Conta Pessoal"
+msgstr "Personal Account"
+
+msgid "Conteúdo"
+msgstr "Content"
+
+msgid "Contratos e entregas"
+msgstr "Contracts and deliveries"
+
+msgid "Conversa"
+msgstr "Conversation"
+
+msgid "Conversa com AI Copilot"
+msgstr "Conversation with AI Copilot"
+
+msgid "Conversa do agente"
+msgstr "Agent conversation"
+
+msgid "Conversas do AI Copilot"
+msgstr "AI Copilot conversations"
+
+msgid "Conversas do agente"
+msgstr "Agent conversations"
+
+msgid "Criada em"
+msgstr "Created at"
+
+msgid "Código do erro"
+msgstr "Error code"
+
+msgid "Em execução"
+msgstr "Running"
+
+msgid "Empresa / Workspace"
+msgstr "Company / Workspace"
+
+msgid "Enter envia · Shift+Enter quebra linha"
+msgstr "Enter sends · Shift+Enter adds a new line"
+
+msgid "Enviar mensagem"
+msgstr "Send message"
+
+msgid "Execução"
+msgstr "Run"
+
+msgid "Execução do agente"
+msgstr "Agent run"
+
+msgid "Execuções do agente"
+msgstr "Agent runs"
+
+msgid "Fechar aviso"
+msgstr "Close notice"
+
+msgid "Fechar conversas"
+msgstr "Close conversations"
+
+msgid "Fechar menu"
+msgstr "Close menu"
+
+msgid "Ferramenta"
+msgstr "Tool"
+
+msgid "Finalizada em"
+msgstr "Finished at"
+
+msgid "Iniciada em"
+msgstr "Started at"
+
+msgid "Ir para o fim da conversa"
+msgstr "Scroll to the bottom of the conversation"
+
+msgid "Liste os contratos com Tradings em aberto ou próximos do vencimento e o saldo a entregar."
+msgstr "List open or soon-to-expire trading contracts and the remaining balance to deliver."
+
+msgid "Me dê um resumo operacional atualizado das operações, pedidos Barter e CPRs do meu workspace."
+msgstr "Give me an up-to-date operational summary of my workspace's operations, Barter orders, and CPRs."
+
+msgid "Mensagem de erro"
+msgstr "Error message"
+
+msgid "Mensagem do agente"
+msgstr "Agent message"
+
+msgid "Mensagem para o AI Copilot"
+msgstr "Message to AI Copilot"
+
+msgid "Mensagens do agente"
+msgstr "Agent messages"
+
+msgid "Menu"
+msgstr "Menu"
+
+msgid "Metadados de erro"
+msgstr "Error metadata"
+
+msgid "Metadados de ferramentas, status e UI preservados independentemente da compactação do checkpoint LangGraph."
+msgstr "Tool, status, and UI metadata preserved regardless of LangGraph checkpoint compaction."
+
+msgid "Metadados estruturados"
+msgstr "Structured metadata"
+
+msgid "Métricas internas de execução (modelo/provedor servido, fallback, tokens, cache, custo estimado, TTFT e duração). Nunca exposto na UI."
+msgstr "Internal execution metrics (served model/provider, fallback, tokens, cache, estimated cost, TTFT, and duration). Never exposed in the UI."
+
+msgid "Na fila"
+msgstr "Queued"
+
+msgid "Nova conversa"
+msgstr "New conversation"
+
+msgid "Papel"
+msgstr "Role"
+
+msgid "Parar resposta"
+msgstr "Stop response"
+
+msgid "Pedidos e CPRs"
+msgstr "Orders and CPRs"
+
+msgid "Pergunte sobre contratos, pedidos Barter, CPRs ou fazendas…"
+msgstr "Ask about contracts, Barter orders, CPRs, or farms…"
+
+msgid "Preview sanitizado da ação pausada via interrupt() aguardando confirmação explícita (Aprovar / Rejeitar)."
+msgstr "Sanitized preview of the action paused via interrupt() awaiting explicit confirmation (Approve / Reject)."
+
+msgid "Quais fazendas e talhões apresentam alertas socioambientais, EUDR ou queda recente de vigor?"
+msgstr "Which farms and plots have socio-environmental alerts, EUDR alerts, or a recent drop in vigor?"
+
+msgid "Recentes"
+msgstr "Recent"
+
+msgid "Resumo do workspace"
+msgstr "Workspace summary"
+
+msgid "Sequência"
+msgstr "Sequence"
+
+msgid "Sistema"
+msgstr "System"
+
+msgid "Suas conversas aparecerão aqui."
+msgstr "Your conversations will appear here."
+
+msgid "Telemetria interna"
+msgstr "Internal telemetry"
+
+msgid "Título"
+msgstr "Title"
+
+msgid "Verifique pedidos em barter com entrega pendente ou CPRs que exigem atenção imediata."
+msgstr "Check Barter orders with pending delivery or CPRs requiring immediate attention."
+
+msgid "Voltar ao Início"
+msgstr "Back to Home"
+
+msgid "Última mensagem em"
+msgstr "Last message at"
+
+msgid "A data do registro não pode ser anterior à data de emissão."
+msgstr "The registration date cannot be earlier than the issue date."
+
+msgid "A fazenda de origem deve pertencer à mesma empresa."
+msgstr "The origin farm must belong to the same company."
+
+msgid "A fazenda deve pertencer à mesma empresa."
+msgstr "The farm must belong to the same company."
+
+msgid "A filial deve pertencer à mesma empresa."
+msgstr "The branch must belong to the same company."
+
+msgid "A fixar (fórmula / bolsa)"
+msgstr "To be priced (formula / exchange)"
+
+msgid "A latitude deve estar entre -90 e 90."
+msgstr "Latitude must be between -90 and 90."
+
+msgid "A longitude deve estar entre -180 e 180."
+msgstr "Longitude must be between -180 and 180."
+
+msgid "A quantidade de sacas deve resultar em ao menos 1 kg."
+msgstr "The number of bags must equal at least 1 kg."
+
+msgid "A quantidade inicial em kg deve ser positiva."
+msgstr "The initial quantity in kg must be positive."
+
+msgid "A soma alocada deste pedido entre contratos não pode ultrapassar o volume travado do pedido."
+msgstr "The total allocated from this order across contracts cannot exceed the order's locked-in volume."
+
+msgid "A soma alocada nos pedidos não pode exceder o peso líquido do romaneio."
+msgstr "The total allocated across orders cannot exceed the net weight of the scale ticket."
+
+msgid "A soma alocada nos pedidos não pode ultrapassar o volume cedido no contrato."
+msgstr "The total allocated across orders cannot exceed the volume assigned in the contract."
+
+msgid "A taxa PTAX deve ser maior que zero."
+msgstr "The PTAX rate must be greater than zero."
+
+msgid "A trading deve pertencer à mesma empresa."
+msgstr "The trading company must belong to the same company."
+
+msgid "A unidade de entrega deve pertencer à mesma empresa."
+msgstr "The delivery unit must belong to the same company."
+
+msgid "A unidade do recebimento deve estar configurada como armazém próprio."
+msgstr "The receiving unit must be configured as an own warehouse."
+
+msgid "Aditivo"
+msgstr "Addendum"
+
+msgid "Alocação removida do contrato com sucesso."
+msgstr "Allocation removed from the contract successfully."
+
+msgid "Anexe o Certificado de Registro em PDF."
+msgstr "Attach the Registration Certificate in PDF format."
+
+msgid "Anexe o PDF da CPR assinada quando o status sair de Aguardando assinatura."
+msgstr "Attach the signed CPR PDF when the status moves past Awaiting signature."
+
+msgid "Anexo adicionado à CPR com sucesso."
+msgstr "Attachment added to the CPR successfully."
+
+msgid "Anexo removido da CPR."
+msgstr "Attachment removed from the CPR."
+
+msgid "Ano vencimento CBOT"
+msgstr "CBOT expiration year"
+
+msgid "Apenas pedidos de entrega em trading externa podem ser alocados em contratos."
+msgstr "Only orders for delivery to an external trading company can be allocated to contracts."
+
+msgid "Apenas pedidos na modalidade armazém próprio aceitam vínculo com recebimento."
+msgstr "Only orders under the own warehouse modality can be linked to a receipt."
+
+msgid "Armazém ativado."
+msgstr "Warehouse activated."
+
+msgid "Armazém atualizado com sucesso."
+msgstr "Warehouse updated successfully."
+
+msgid "Armazém cadastrado com sucesso."
+msgstr "Warehouse registered successfully."
+
+msgid "Armazém de entrega"
+msgstr "Delivery warehouse"
+
+msgid "Armazém de entrega (Trading)"
+msgstr "Delivery warehouse (Trading company)"
+
+msgid "Armazém inativado."
+msgstr "Warehouse deactivated."
+
+msgid "Armazém próprio"
+msgstr "Own warehouse"
+
+msgid "Arquivo (PDF)"
+msgstr "File (PDF)"
+
+msgid "Arquivo PDF ou imagem inválido para leitura OCR."
+msgstr "Invalid PDF or image file for OCR reading."
+
+msgid "Arquivo XML não permitido (declaração DOCTYPE/ENTITY)."
+msgstr "XML file not allowed (DOCTYPE/ENTITY declaration)."
+
+msgid "Arquivo da NF-e (PDF, imagem ou XML)"
+msgstr "NF-e file (PDF, image, or XML)"
+
+msgid "Arquivo da NF-e (PDF/XML)"
+msgstr "NF-e file (PDF/XML)"
+
+msgid "Assinada"
+msgstr "Signed"
+
+msgid "B3"
+msgstr "B3"
+
+msgid "Balcão da Trading"
+msgstr "Trading company desk"
+
+msgid "Banco / Financeira"
+msgstr "Bank / Financial institution"
+
+msgid "Barter"
+msgstr "Barter"
+
+msgid "CBOT + Prêmio − Frete"
+msgstr "CBOT + Basis − Freight"
+
+msgid "CERC"
+msgstr "CERC"
+
+msgid "CIF (entrega pelo produtor na trading)"
+msgstr "CIF (producer delivery to trading company)"
+
+msgid "CIF — Coleta pela revenda na fazenda"
+msgstr "CIF — Dealer pickup at the farm"
+
+msgid "CNPJ da Trading"
+msgstr "Trading company CNPJ"
+
+msgid "CNPJ da filial"
+msgstr "Branch CNPJ"
+
+msgid "CPF/CNPJ"
+msgstr "CPF/CNPJ"
+
+msgid "CPF/CNPJ do emitente"
+msgstr "Issuer CPF/CNPJ"
+
+msgid "CPR"
+msgstr "CPR"
+
+msgid "CPR assinada (PDF)"
+msgstr "Signed CPR (PDF)"
+
+msgid "CPR atualizada com sucesso."
+msgstr "CPR updated successfully."
+
+msgid "CPR cadastrada com sucesso."
+msgstr "CPR registered successfully."
+
+msgid "CPR cancelada com sucesso (histórico preservado)."
+msgstr "CPR canceled successfully (history preserved)."
+
+msgid "CPRs baixadas"
+msgstr "Settled CPRs"
+
+msgid "CPRs canceladas ou quitadas não podem ser editadas."
+msgstr "Canceled or settled CPRs cannot be edited."
+
+msgid "CPRs já quitadas não podem ser canceladas."
+msgstr "Already settled CPRs cannot be canceled."
+
+msgid "CRDC"
+msgstr "CRDC"
+
+msgid "Certificado de registro (PDF)"
+msgstr "Registration certificate (PDF)"
+
+msgid "Cessão de crédito / Ordem irrevogável de pagamento"
+msgstr "Credit assignment / Irrevocable payment order"
+
+msgid "Cessão fiduciária de direitos creditórios"
+msgstr "Fiduciary assignment of credit rights"
+
+msgid "Chave de acesso (44 dígitos)"
+msgstr "Access key (44 digits)"
+
+msgid "Comprovante (PDF, Excel ou foto)"
+msgstr "Receipt (PDF, Excel, or photo)"
+
+msgid "Comprovante de pagamento (PDF/Imagem)"
+msgstr "Payment receipt (PDF/Image)"
+
+msgid "Contato / Originador"
+msgstr "Contact / Originator"
+
+msgid "Contrato CCV (PDF)"
+msgstr "CCV contract (PDF)"
+
+msgid "Contrato na Trading atualizado com sucesso."
+msgstr "Trading company contract updated successfully."
+
+msgid "Contrato na Trading cadastrado com sucesso."
+msgstr "Trading company contract registered successfully."
+
+msgid "Contrato na Trading cancelado com sucesso (histórico preservado)."
+msgstr "Trading company contract canceled successfully (history preserved)."
+
+msgid "Contrato na trading"
+msgstr "Trading company contract"
+
+msgid "Contrato na trading e pedido devem pertencer ao mesmo produtor."
+msgstr "The trading company contract and order must belong to the same producer."
+
+msgid "Contrato na trading e pedido devem pertencer à mesma empresa."
+msgstr "The trading company contract and order must belong to the same company."
+
+msgid "Contratos cancelados ou liquidados não podem ser editados."
+msgstr "Canceled or settled contracts cannot be edited."
+
+msgid "Contratos já liquidados não podem ser cancelados."
+msgstr "Already settled contracts cannot be canceled."
+
+msgid "Cooperativa"
+msgstr "Cooperative"
+
+msgid "Credor (Terceiro)"
+msgstr "Creditor (Third party)"
+
+msgid "Credor original"
+msgstr "Original creditor"
+
+msgid "Critério / Fórmula de fixação"
+msgstr "Pricing criterion / Formula"
+
+msgid "Cultura"
+msgstr "Crop"
+
+msgid "Código CDA (CONAB)"
+msgstr "CDA code (CONAB)"
+
+msgid "Código do ativo / protocolo"
+msgstr "Asset code / protocol"
+
+msgid "Dados da Trading atualizados com sucesso."
+msgstr "Trading company details updated successfully."
+
+msgid "Data da entrega"
+msgstr "Delivery date"
+
+msgid "Data da liquidação"
+msgstr "Settlement date"
+
+msgid "Data de emissão"
+msgstr "Issue date"
+
+msgid "Data de vencimento"
+msgstr "Due date"
+
+msgid "Data do registro"
+msgstr "Registration date"
+
+msgid "Descreva a regra PTAX."
+msgstr "Describe the PTAX rule."
+
+msgid "Descrição do pacote de insumos"
+msgstr "Input package description"
+
+msgid "Documento comprobatório (PDF/Planilha/Imagem)"
+msgstr "Supporting document (PDF/Spreadsheet/Image)"
+
+msgid "Documento do pedido (PDF ou foto)"
+msgstr "Order document (PDF or photo)"
+
+msgid "Dólar (US$)"
+msgstr "US Dollar (US$)"
+
+msgid "E-mail para NF-e / fixação"
+msgstr "Email for NF-e / pricing"
+
+msgid "Em aberto"
+msgstr "Open"
+
+msgid "Em carteira"
+msgstr "In portfolio"
+
+msgid "Emitente (Nome / Razão Social)"
+msgstr "Issuer (Name / Legal Name)"
+
+msgid "Endereço / Rodovia"
+msgstr "Address / Highway"
+
+msgid "Endossada"
+msgstr "Endorsed"
+
+msgid "Endossada para"
+msgstr "Endorsed to"
+
+msgid "Endossada para (Terceiro)"
+msgstr "Endorsed to (Third party)"
+
+msgid "Endosso de CPR"
+msgstr "CPR endorsement"
+
+msgid "Entidade registradora"
+msgstr "Registration entity"
+
+msgid "Entrega atualizada com sucesso."
+msgstr "Delivery updated successfully."
+
+msgid "Entrega excluída com sucesso."
+msgstr "Delivery deleted successfully."
+
+msgid "Entrega física aplicada"
+msgstr "Physical delivery applied"
+
+msgid "Entrega parcial"
+msgstr "Partial delivery"
+
+msgid "Entrega registrada com sucesso."
+msgstr "Delivery recorded successfully."
+
+msgid "Entregas vinculadas (opcional)"
+msgstr "Linked deliveries (optional)"
+
+msgid "Entregue físico"
+msgstr "Physically delivered"
+
+msgid "Entregue físico (kg)"
+msgstr "Physically delivered (kg)"
+
+msgid "Entregue físico na trading (kg)"
+msgstr "Physically delivered to trading company (kg)"
+
+msgid "Enviado por"
+msgstr "Uploaded by"
+
+msgid "Envie a CPR assinada em formato PDF."
+msgstr "Upload the signed CPR in PDF format."
+
+msgid "Envie a nota fiscal em PDF, imagem (JPG, PNG, WEBP) ou XML."
+msgstr "Upload the invoice in PDF, image (JPG, PNG, WEBP), or XML format."
+
+msgid "Envie o Certificado de Registro em formato PDF."
+msgstr "Upload the Registration Certificate in PDF format."
+
+msgid "Envie o anexo da CPR em formato PDF."
+msgstr "Upload the CPR attachment in PDF format."
+
+msgid "Envie o arquivo da NF-e em PDF ou XML."
+msgstr "Upload the NF-e file in PDF or XML format."
+
+msgid "Envie o arquivo usando multipart/form-data."
+msgstr "Upload the file using multipart/form-data."
+
+msgid "Envie um arquivo PDF ou imagem (JPG, PNG ou WEBP)."
+msgstr "Upload a PDF or image file (JPG, PNG, or WEBP)."
+
+msgid "Envie um arquivo PDF, imagem ou XML."
+msgstr "Upload a PDF, image, or XML file."
+
+msgid "Envie um arquivo PDF, planilha (XLSX, XLS, CSV) ou imagem (JPG, PNG, WEBP)."
+msgstr "Upload a PDF, spreadsheet (XLSX, XLS, CSV), or image file (JPG, PNG, WEBP)."
+
+msgid "Envie um arquivo no campo document."
+msgstr "Upload a file in the document field."
+
+msgid "Escolha apenas um armazém da trading ou uma unidade própria."
+msgstr "Choose only one trading company warehouse or one own unit."
+
+msgid "Esta CPR já está cancelada."
+msgstr "This CPR is already canceled."
+
+msgid "Esta chave de acesso NF-e já foi cadastrada neste pedido."
+msgstr "This NF-e access key has already been registered for this order."
+
+msgid "Este contrato já está cancelado."
+msgstr "This contract is already canceled."
+
+msgid "Este contrato possui pedidos em barter alocados. Remova as alocações primeiro."
+msgstr "This contract has allocated barter orders. Remove the allocations first."
+
+msgid "Este pedido está alocado em contrato na Trading e não pode ser cancelado."
+msgstr "This order is allocated to a trading company contract and cannot be canceled."
+
+msgid "Este pedido já está cancelado."
+msgstr "This order is already canceled."
+
+msgid "Este recebimento não possui saldo disponível para alocação."
+msgstr "This receipt has no available balance for allocation."
+
+msgid "Extrato"
+msgstr "Statement"
+
+msgid "FII / FIDC"
+msgstr "FII / FIDC"
+
+msgid "FOB (retirada pela trading na fazenda)"
+msgstr "FOB (trading company pickup at the farm)"
+
+msgid "Fazenda / CAR de origem"
+msgstr "Origin farm / CAR"
+
+msgid "Fazendas de origem (CAR)"
+msgstr "Origin farms (CAR)"
+
+msgid "Fim da janela de entrega"
+msgstr "Delivery window end"
+
+msgid "Financeira (CPR-F)"
+msgstr "Financial (CPR-F)"
+
+msgid "Frete / FOBização"
+msgstr "Freight / FOB conversion"
+
+msgid "Física"
+msgstr "Physical"
+
+msgid "Hash do documento"
+msgstr "Document hash"
+
+msgid "ID on-chain da CPR"
+msgstr "CPR on-chain ID"
+
+msgid "Inadimplente"
+msgstr "In default"
+
+msgid "Indicador (CEPEA / ESALQ / IMEA)"
+msgstr "Index (CEPEA / ESALQ / IMEA)"
+
+msgid "Indicador de referência"
+msgstr "Reference index"
+
+msgid "Informe a Inscrição Estadual (IE)."
+msgstr "Enter the State Registration (IE)."
+
+msgid "Informe a cultura da CPR."
+msgstr "Enter the CPR crop."
+
+msgid "Informe a data de emissão da CPR."
+msgstr "Enter the CPR issue date."
+
+msgid "Informe a data de emissão da NF-e."
+msgstr "Enter the NF-e issue date."
+
+msgid "Informe a data do registro na registradora."
+msgstr "Enter the registration date with the registrar."
+
+msgid "Informe a praça de referência."
+msgstr "Enter the reference hub."
+
+msgid "Informe a safra."
+msgstr "Enter the crop season."
+
+msgid "Informe o CNPJ da Trading."
+msgstr "Enter the trading company CNPJ."
+
+msgid "Informe o CNPJ da filial."
+msgstr "Enter the branch CNPJ."
+
+msgid "Informe o critério objetivo ou fórmula de fixação do preço."
+msgstr "Enter the objective criterion or pricing formula."
+
+msgid "Informe o código do ativo ou protocolo na registradora."
+msgstr "Enter the asset code or registrar protocol."
+
+msgid "Informe o endereço do armazém."
+msgstr "Enter the warehouse address."
+
+msgid "Informe o indicador de referência."
+msgstr "Enter the reference index."
+
+msgid "Informe o município do armazém."
+msgstr "Enter the warehouse city."
+
+msgid "Informe o nome da Trading."
+msgstr "Enter the trading company name."
+
+msgid "Informe o nome do armazém."
+msgstr "Enter the warehouse name."
+
+msgid "Informe o nome do porto."
+msgstr "Enter the port name."
+
+msgid "Informe o nome ou razão social da trading."
+msgstr "Enter the trading company name or legal name."
+
+msgid "Informe o nome ou razão social do credor."
+msgstr "Enter the creditor name or legal name."
+
+msgid "Informe o número da CPR."
+msgstr "Enter the CPR number."
+
+msgid "Informe o número da NF-e."
+msgstr "Enter the NF-e number."
+
+msgid "Informe o número do contrato (CCV)."
+msgstr "Enter the contract number (CCV)."
+
+msgid "Informe o número do pedido."
+msgstr "Enter the order number."
+
+msgid "Informe o preço travado por saca."
+msgstr "Enter the locked-in price per bag."
+
+msgid "Informe o produtor titular do contrato."
+msgstr "Enter the producer holding the contract."
+
+msgid "Informe o valor referencial financeiro maior que zero para CPR-F."
+msgstr "Enter a financial reference value greater than zero for CPR-F."
+
+msgid "Informe o volume alocado em sacas."
+msgstr "Enter the allocated volume in bags."
+
+msgid "Informe o volume cedido à revenda."
+msgstr "Enter the volume assigned to the dealer."
+
+msgid "Informe o volume comprometido em sacas."
+msgstr "Enter the committed volume in bags."
+
+msgid "Informe o volume em kg quando o recebimento ainda não tem romaneio."
+msgstr "Enter the volume in kg when the receipt does not yet have a scale ticket."
+
+msgid "Informe o volume entregue em sacas."
+msgstr "Enter the delivered volume in bags."
+
+msgid "Informe o volume liquidado em sacas."
+msgstr "Enter the settled volume in bags."
+
+msgid "Informe um CNPJ de filial válido."
+msgstr "Enter a valid branch CNPJ."
+
+msgid "Informe um CNPJ válido com 14 dígitos."
+msgstr "Enter a valid 14-digit CNPJ."
+
+msgid "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido."
+msgstr "Enter a valid CPF (11 digits) or CNPJ (14 digits)."
+
+msgid "Instrumento de cessão"
+msgstr "Assignment instrument"
+
+msgid "Início da janela de entrega"
+msgstr "Delivery window start"
+
+msgid "Já existe um armazém com este nome nesta cidade para esta trading."
+msgstr "A warehouse with this name already exists in this city for this trading company."
+
+msgid "Já existe um credor cadastrado com este CPF/CNPJ."
+msgstr "A creditor is already registered with this CPF/CNPJ."
+
+msgid "Já existe um credor cadastrado com o CNPJ desta trading."
+msgstr "A creditor is already registered with this trading company's CNPJ."
+
+msgid "Já existe uma trading cadastrada com este CNPJ."
+msgstr "A trading company is already registered with this CNPJ."
+
+msgid "Liquidado"
+msgstr "Settled"
+
+msgid "Liquidado financeiro"
+msgstr "Financially settled"
+
+msgid "Liquidado financeiro (kg)"
+msgstr "Financially settled (kg)"
+
+msgid "Liquidado financeiro pela trading (kg)"
+msgstr "Financially settled by trading company (kg)"
+
+msgid "Liquidação"
+msgstr "Settlement"
+
+msgid "Liquidação atualizada com sucesso."
+msgstr "Settlement updated successfully."
+
+msgid "Liquidação excluída com sucesso."
+msgstr "Settlement deleted successfully."
+
+msgid "Liquidação financeira registrada e abatida nos pedidos/CPRs."
+msgstr "Financial settlement recorded and offset against orders/CPRs."
+
+msgid "Liquidação por SJC aplicada"
+msgstr "SJC settlement applied"
+
+msgid "Local de entrega"
+msgstr "Delivery location"
+
+msgid "Matriz / Geral (todas as filiais)"
+msgstr "Headquarters / General (all branches)"
+
+msgid "Modalidade de entrega"
+msgstr "Delivery modality"
+
+msgid "Modalidade de frete"
+msgstr "Freight modality"
+
+msgid "Modelo de fórmula"
+msgstr "Formula template"
+
+msgid "Moeda"
+msgstr "Currency"
+
+msgid "Moeda referencial"
+msgstr "Reference currency"
+
+msgid "Mês vencimento CBOT"
+msgstr "CBOT expiration month"
+
+msgid "NF-e / DANFE (PDF ou XML)"
+msgstr "NF-e / DANFE (PDF or XML)"
+
+msgid "Nome / Razão Social"
+msgstr "Name / Legal Name"
+
+msgid "Nome do armazém / unidade"
+msgstr "Warehouse / unit name"
+
+msgid "Nome do credor original"
+msgstr "Original creditor name"
+
+msgid "Nota fiscal adicionada ao pedido com sucesso."
+msgstr "Invoice added to the order successfully."
+
+msgid "Nota fiscal removida do pedido."
+msgstr "Invoice removed from the order."
+
+msgid "Nº do romaneio / referência"
+msgstr "Scale ticket / reference no."
+
+msgid "Não foi possível extrair os dados da nota fiscal."
+msgstr "Could not extract data from the invoice."
+
+msgid "Não foi possível interpretar o arquivo XML da NF-e."
+msgstr "Could not parse the NF-e XML file."
+
+msgid "Não há saldo disponível para alocar neste pedido ou contrato."
+msgstr "There is no available balance to allocate in this order or contract."
+
+msgid "Não é possível adicionar nota fiscal a pedido cancelado."
+msgstr "Cannot add an invoice to a canceled order."
+
+msgid "Não é possível adicionar nota fiscal a pedido liquidado."
+msgstr "Cannot add an invoice to a settled order."
+
+msgid "Não é possível alterar anexos em CPR cancelada."
+msgstr "Cannot modify attachments on a canceled CPR."
+
+msgid "Não é possível cancelar um contrato com entregas ou liquidações registradas."
+msgstr "Cannot cancel a contract with recorded deliveries or settlements."
+
+msgid "Não é possível cancelar um pedido com entregas ou liquidações registradas."
+msgstr "Cannot cancel an order with recorded deliveries or settlements."
+
+msgid "Não é possível cancelar uma CPR que já possui baixas registradas."
+msgstr "Cannot cancel a CPR that already has recorded settlements."
+
+msgid "Não é possível editar entrega em contrato cancelado."
+msgstr "Cannot edit a delivery on a canceled contract."
+
+msgid "Não é possível editar liquidação de contrato cancelado."
+msgstr "Cannot edit a settlement on a canceled contract."
+
+msgid "Não é possível excluir entrega de contrato cancelado."
+msgstr "Cannot delete a delivery from a canceled contract."
+
+msgid "Não é possível excluir liquidação de contrato cancelado."
+msgstr "Cannot delete a settlement from a canceled contract."
+
+msgid "Não é possível excluir uma entrega já vinculada a uma liquidação financeira."
+msgstr "Cannot delete a delivery already linked to a financial settlement."
+
+msgid "Não é possível liquidar um contrato cancelado."
+msgstr "Cannot settle a canceled contract."
+
+msgid "Não é possível registrar entrega em contrato cancelado."
+msgstr "Cannot record a delivery on a canceled contract."
+
+msgid "Não é possível remover a alocação após a entrega física total do contrato."
+msgstr "Cannot remove the allocation after full physical delivery of the contract."
+
+msgid "Não é possível remover a alocação após o contrato ser liquidado."
+msgstr "Cannot remove the allocation after the contract has been settled."
+
+msgid "Não é possível remover a alocação de um contrato cancelado."
+msgstr "Cannot remove the allocation from a canceled contract."
+
+msgid "Não é possível remover a alocação porque o contrato já possui entregas registradas."
+msgstr "Cannot remove the allocation because the contract already has recorded deliveries."
+
+msgid "Não é possível remover a alocação porque o contrato já possui liquidações registradas."
+msgstr "Cannot remove the allocation because the contract already has recorded settlements."
+
+msgid "Não é possível remover nota fiscal após a conclusão da entrega física do pedido."
+msgstr "Cannot remove the invoice after the order's physical delivery is complete."
+
+msgid "Não é possível remover nota fiscal após o início da liquidação financeira."
+msgstr "Cannot remove the invoice after financial settlement has begun."
+
+msgid "Não é possível remover nota fiscal de pedido cancelado."
+msgstr "Cannot remove an invoice from a canceled order."
+
+msgid "Não é possível remover nota fiscal de pedido liquidado."
+msgstr "Cannot remove an invoice from a settled order."
+
+msgid "Não é possível vincular recebimento a pedido cancelado."
+msgstr "Cannot link a receipt to a canceled order."
+
+msgid "Não é possível vincular um recebimento cancelado."
+msgstr "Cannot link a canceled receipt."
+
+msgid "Número da CPR"
+msgstr "CPR number"
+
+msgid "Número da NF-e"
+msgstr "NF-e number"
+
+msgid "Número do contrato (CCV)"
+msgstr "Contract number (CCV)"
+
+msgid "Número do pedido"
+msgstr "Order number"
+
+msgid "O armazém de entrega deve pertencer à mesma empresa."
+msgstr "The delivery warehouse must belong to the same company."
+
+msgid "O armazém deve pertencer à mesma empresa."
+msgstr "The warehouse must belong to the same company."
+
+msgid "O armazém selecionado não pertence à trading escolhida."
+msgstr "The selected warehouse does not belong to the chosen trading company."
+
+msgid "O armazém selecionado não pertence à trading informada."
+msgstr "The selected warehouse does not belong to the specified trading company."
+
+msgid "O arquivo XML está vazio."
+msgstr "The XML file is empty."
+
+msgid "O arquivo enviado está vazio."
+msgstr "The uploaded file is empty."
+
+msgid "O arquivo excede o limite de 15 MB para leitura."
+msgstr "The file exceeds the 15 MB reading limit."
+
+msgid "O credor deve pertencer à mesma empresa."
+msgstr "The creditor must belong to the same company."
+
+msgid "O emitente deve pertencer à mesma empresa."
+msgstr "The issuer must belong to the same company."
+
+msgid "O endossatário deve pertencer à mesma empresa."
+msgstr "The endorsee must belong to the same company."
+
+msgid "O fim da janela de entrega não pode ser anterior ao início."
+msgstr "The delivery window end cannot be earlier than the start."
+
+msgid "O preço de referência por saca deve ser maior que zero."
+msgstr "The reference price per bag must be greater than zero."
+
+msgid "O preço por saca deve ser maior que zero para contratos de preço fixo."
+msgstr "The price per bag must be greater than zero for fixed-price contracts."
+
+msgid "O preço por saca deve ser maior que zero."
+msgstr "The price per bag must be greater than zero."
+
+msgid "O produtor deve pertencer à mesma empresa."
+msgstr "The producer must belong to the same company."
+
+msgid "O recebimento deve pertencer à mesma safra do pedido."
+msgstr "The receipt must belong to the same crop season as the order."
+
+msgid "O recebimento deve ser na mesma unidade de entrega do pedido."
+msgstr "The receipt must be at the same delivery unit as the order."
+
+msgid "O serviço de leitura por IA está indisponível."
+msgstr "The AI reading service is unavailable."
+
+msgid "O titular do contrato deve pertencer à mesma empresa."
+msgstr "The contract holder must belong to the same company."
+
+msgid "O valor da nota deve ser maior que zero."
+msgstr "The invoice amount must be greater than zero."
+
+msgid "O valor do pacote deve ser maior que zero."
+msgstr "The package value must be greater than zero."
+
+msgid "O valor recebido deve ser maior que zero."
+msgstr "The amount received must be greater than zero."
+
+msgid "O valor referencial deve ser maior que zero."
+msgstr "The reference value must be greater than zero."
+
+msgid "O vencimento não pode ser anterior à data de emissão."
+msgstr "The due date cannot be earlier than the issue date."
+
+msgid "O volume abatido deve ser positivo."
+msgstr "The offset volume must be positive."
+
+msgid "O volume alocado deve ser positivo."
+msgstr "The allocated volume must be positive."
+
+msgid "O volume baixado deve ser positivo."
+msgstr "The settled volume must be positive."
+
+msgid "O volume baixado não pode exceder o volume inicial da CPR."
+msgstr "The settled volume cannot exceed the initial volume of the CPR."
+
+msgid "O volume cedido não pode ser maior que o volume total do contrato."
+msgstr "The assigned volume cannot exceed the total contract volume."
+
+msgid "O volume cedido à revenda deve ser positivo."
+msgstr "The volume assigned to the dealer must be positive."
+
+#, python-format
+msgid "O volume cedido à revenda não pode ser menor que o volume já alocado, entregue ou liquidado (%(min_kg)s kg)."
+msgstr "The volume assigned to the dealer cannot be less than the volume already allocated, delivered, or settled (%(min_kg)s kg)."
+
+msgid "O volume liquidado acumulado ultrapassa o volume cedido à revenda neste contrato."
+msgstr "The cumulative settled volume exceeds the volume assigned to the dealer in this contract."
+
+msgid "O volume liquidado em kg deve ser positivo."
+msgstr "The settled volume in kg must be positive."
+
+msgid "O volume líquido entregue deve ser positivo."
+msgstr "The net delivered volume must be positive."
+
+msgid "O volume total do contrato deve ser positivo."
+msgstr "The total contract volume must be positive."
+
+msgid "O volume travado em kg deve ser positivo."
+msgstr "The locked-in volume in kg must be positive."
+
+msgid "Observações"
+msgstr "Notes"
+
+msgid "Opcional para contratos em dólar: taxa PTAX usada na conversão para R$."
+msgstr "Optional for USD contracts: PTAX rate used for conversion to R$."
+
+msgid "Outra regra PTAX"
+msgstr "Other PTAX rule"
+
+msgid "Outro"
+msgstr "Other"
+
+msgid "Outro (personalizado)"
+msgstr "Other (custom)"
+
+msgid "Outro anexo"
+msgstr "Other attachment"
+
+msgid "Outros"
+msgstr "Others"
+
+msgid "PTAX aplicada (R$/US$)"
+msgstr "Applied PTAX (R$/US$)"
+
+msgid "Parcialmente liquidada"
+msgstr "Partially settled"
+
+msgid "Parâmetros da fórmula"
+msgstr "Formula parameters"
+
+msgid "Pedido alocado ao contrato com sucesso."
+msgstr "Order allocated to the contract successfully."
+
+msgid "Pedido em barter"
+msgstr "Barter order"
+
+msgid "Pedido em barter atualizado com sucesso."
+msgstr "Barter order updated successfully."
+
+msgid "Pedido em barter cadastrado com sucesso."
+msgstr "Barter order registered successfully."
+
+msgid "Pedido em barter cancelado com sucesso (histórico preservado)."
+msgstr "Barter order canceled successfully (history preserved)."
+
+msgid "Pedidos abatidos"
+msgstr "Offset orders"
+
+msgid "Pedidos alocados"
+msgstr "Allocated orders"
+
+msgid "Pedidos cancelados não podem ser alocados em contratos."
+msgstr "Canceled orders cannot be allocated to contracts."
+
+msgid "Pedidos cancelados ou liquidados não podem ser editados."
+msgstr "Canceled or settled orders cannot be edited."
+
+msgid "Pedidos já liquidados não podem ser cancelados."
+msgstr "Already settled orders cannot be canceled."
+
+msgid "Pedidos que já iniciaram pagamento ou foram quitados não podem ser alocados em contratos."
+msgstr "Orders that have already started payment or been settled cannot be allocated to contracts."
+
+msgid "Pedidos que já possuem entrega física registrada não podem ser alocados em contratos."
+msgstr "Orders that already have a recorded physical delivery cannot be allocated to contracts."
+
+msgid "Pedidos vinculados"
+msgstr "Linked orders"
+
+msgid "Porto de referência"
+msgstr "Reference port"
+
+msgid "Prazo limite de fixação"
+msgstr "Pricing deadline"
+
+msgid "Praça / Armazém de entrega"
+msgstr "Hub / Delivery warehouse"
+
+msgid "Praça de referência"
+msgstr "Reference hub"
+
+msgid "Preço fixo"
+msgstr "Fixed price"
+
+msgid "Preço por saca"
+msgstr "Price per bag"
+
+msgid "Preço travado por saca"
+msgstr "Locked-in price per bag"
+
+msgid "Prioridade"
+msgstr "Priority"
+
+msgid "Produtor (Cliente)"
+msgstr "Producer (Client)"
+
+msgid "Produtor (com cessão de crédito)"
+msgstr "Producer (with credit assignment)"
+
+msgid "Propriedades de origem (CAR)"
+msgstr "Origin properties (CAR)"
+
+msgid "Prêmio"
+msgstr "Basis / Premium"
+
+msgid "Prêmio / Deságio"
+msgstr "Premium / Discount"
+
+msgid "Própria Revenda"
+msgstr "Own dealer"
+
+msgid "Própria Revenda (CNPJ da empresa)"
+msgstr "Own dealer (company CNPJ)"
+
+msgid "Própria empresa"
+msgstr "Own company"
+
+msgid "Qual porto?"
+msgstr "Which port?"
+
+msgid "Quantidade baixada (kg)"
+msgstr "Settled quantity (kg)"
+
+msgid "Quantidade de sacas (sc)"
+msgstr "Number of bags"
+
+msgid "Quitada / Baixada"
+msgstr "Paid off / Settled"
+
+msgid "Real (R$)"
+msgstr "Brazilian Real (R$)"
+
+msgid "Recebimento e pedido devem pertencer ao mesmo produtor."
+msgstr "The receipt and order must belong to the same producer."
+
+msgid "Recebimento e pedido devem pertencer à mesma empresa."
+msgstr "The receipt and order must belong to the same company."
+
+msgid "Recebimento vinculado ao pedido com sucesso."
+msgstr "Receipt linked to the order successfully."
+
+msgid "Registrado por"
+msgstr "Recorded by"
+
+msgid "Regra PTAX"
+msgstr "PTAX rule"
+
+msgid "Regra da ordem de fixação"
+msgstr "Pricing order rule"
+
+msgid "Retenções contratuais (Funrural, FETHAB/MT, FITHA/RO)"
+msgstr "Contractual withholdings (Funrural, FETHAB/MT, FITHA/RO)"
+
+msgid "Romaneios liquidados"
+msgstr "Settled scale tickets"
+
+msgid "Selecione a UF do armazém."
+msgstr "Select the warehouse state (UF)."
+
+msgid "Selecione a entidade registradora (B3, CERC ou CRDC)."
+msgstr "Select the registration entity (B3, CERC, or CRDC)."
+
+msgid "Selecione a filial"
+msgstr "Select the branch"
+
+msgid "Selecione o ano CBOT."
+msgstr "Select the CBOT year."
+
+msgid "Selecione o armazém ou informe o local de entrega."
+msgstr "Select the warehouse or enter the delivery location."
+
+msgid "Selecione o armazém próprio para pedidos na modalidade armazém próprio."
+msgstr "Select the own warehouse for orders under the own warehouse modality."
+
+msgid "Selecione o arquivo PDF do anexo."
+msgstr "Select the attachment PDF file."
+
+msgid "Selecione o credor terceiro."
+msgstr "Select the third-party creditor."
+
+msgid "Selecione o credor..."
+msgstr "Select creditor..."
+
+msgid "Selecione o mês CBOT."
+msgstr "Select the CBOT month."
+
+msgid "Selecione o porto de referência."
+msgstr "Select the reference port."
+
+msgid "Selecione ou informe a Trading."
+msgstr "Select or enter the trading company."
+
+msgid "Selecione para quem a CPR foi endossada."
+msgstr "Select whom the CPR was endorsed to."
+
+msgid "Selecione para quem endossar..."
+msgstr "Select endorsee..."
+
+msgid "Selecione um modelo de fórmula ou 'Outro (personalizado)'."
+msgstr "Select a formula template or 'Other (custom)'."
+
+msgid "Selecione um recebimento para vincular."
+msgstr "Select a receipt to link."
+
+msgid "Selecione uma trading cadastrada."
+msgstr "Select a registered trading company."
+
+msgid "Selecione uma trading válida."
+msgstr "Select a valid trading company."
+
+msgid "Selecione uma unidade configurada como armazém próprio."
+msgstr "Select a unit configured as an own warehouse."
+
+msgid "Soja em grão"
+msgstr "Soybeans"
+
+msgid "Status formal / registro"
+msgstr "Formal / registration status"
+
+msgid "Status on-chain"
+msgstr "On-chain status"
+
+msgid "Telefone / Contato"
+msgstr "Phone / Contact"
+
+msgid "Telefone / WhatsApp"
+msgstr "Phone / WhatsApp"
+
+msgid "Termo de Baixa"
+msgstr "Discharge Certificate"
+
+msgid "Termo de cessão de crédito (PDF)"
+msgstr "Credit assignment agreement (PDF)"
+
+msgid "Tipo de credor"
+msgstr "Creditor type"
+
+msgid "Tipo de documento"
+msgstr "Document type"
+
+msgid "Tipo de preço"
+msgstr "Price type"
+
+msgid "Titular atual / endosso"
+msgstr "Current holder / endorsement"
+
+msgid "Titular do contrato (CCV)"
+msgstr "Contract holder (CCV)"
+
+msgid "Titular do contrato (Produtor)"
+msgstr "Contract holder (Producer)"
+
+msgid "Todos os pedidos vinculados devem pertencer ao produtor selecionado."
+msgstr "All linked orders must belong to the selected producer."
+
+msgid "Todos os romaneios vinculados à liquidação devem pertencer ao mesmo contrato."
+msgstr "All scale tickets linked to the settlement must belong to the same contract."
+
+msgid "Trading"
+msgstr "Trading"
+
+msgid "Trading cadastrada"
+msgstr "Trading company registered"
+
+msgid "Trading cadastrada! Agora você pode adicionar os armazéns de entrega."
+msgstr "Trading company registered! Now you can add delivery warehouses."
+
+msgid "Trading e empresa devem coincidir."
+msgstr "Trading company and company must match."
+
+msgid "Trading externa (triangular)"
+msgstr "External trading company (triangular)"
+
+msgid "Título / Observação"
+msgstr "Title / Note"
+
+msgid "Unidade / Filial"
+msgstr "Unit / Branch"
+
+msgid "Unidade de entrega"
+msgstr "Delivery unit"
+
+msgid "Unidade do prêmio"
+msgstr "Basis unit"
+
+msgid "Unidade do volume"
+msgstr "Volume unit"
+
+msgid "Unidade própria de entrega"
+msgstr "Own delivery unit"
+
+msgid "Valor da nota"
+msgstr "Invoice amount"
+
+msgid "Valor do frete"
+msgstr "Freight cost"
+
+msgid "Valor do pacote"
+msgstr "Package value"
+
+msgid "Valor recebido (R$)"
+msgstr "Amount received (R$)"
+
+msgid "Valor referencial / financeiro"
+msgstr "Reference / financial value"
+
+msgid "Vencida / Em Execução"
+msgstr "Overdue / In Enforcement"
+
+msgid "Vencimento"
+msgstr "Due date"
+
+msgid "Volume abatido (kg)"
+msgstr "Offset volume (kg)"
+
+msgid "Volume alocado (kg)"
+msgstr "Allocated volume (kg)"
+
+msgid "Volume alocado (sc)"
+msgstr "Allocated volume (bags)"
+
+msgid "Volume baixado (kg)"
+msgstr "Settled volume (kg)"
+
+msgid "Volume cedido à revenda"
+msgstr "Volume assigned to dealer"
+
+msgid "Volume cedido à revenda (kg)"
+msgstr "Volume assigned to dealer (kg)"
+
+msgid "Volume comprometido (kg)"
+msgstr "Committed volume (kg)"
+
+msgid "Volume comprometido (sacas)"
+msgstr "Committed volume (bags)"
+
+msgid "Volume entregue (sacas)"
+msgstr "Delivered volume (bags)"
+
+msgid "Volume liquidado (kg)"
+msgstr "Settled volume (kg)"
+
+msgid "Volume liquidado (sacas)"
+msgstr "Settled volume (bags)"
+
+msgid "Volume líquido entregue (kg)"
+msgstr "Net delivered volume (kg)"
+
+msgid "Volume total do contrato"
+msgstr "Total contract volume"
+
+msgid "Volume total do contrato (kg)"
+msgstr "Total contract volume (kg)"
+
+msgid "Volume travado (kg)"
+msgstr "Locked-in volume (kg)"
+
+msgid "XML inválido: bloco <infNFe> não encontrado."
+msgstr "Invalid XML: <infNFe> block not found."
+
+msgid "abatimento de pedido na liquidação"
+msgstr "order offset in settlement"
+
+msgid "abatimentos de pedidos nas liquidações"
+msgstr "order offsets in settlements"
+
+msgid "alocação de contrato na trading"
+msgstr "trading company contract allocation"
+
+msgid "alocações de contratos na trading"
+msgstr "trading company contract allocations"
+
+msgid "anexo da CPR"
+msgstr "CPR attachment"
+
+msgid "anexos da CPR"
+msgstr "CPR attachments"
+
+msgid "armazém da trading"
+msgstr "trading company warehouse"
+
+msgid "armazéns da trading"
+msgstr "trading company warehouses"
+
+msgid "baixa de CPR na liquidação"
+msgstr "CPR write-off in settlement"
+
+msgid "baixas de CPRs nas liquidações"
+msgstr "CPR write-offs in settlements"
+
+msgid "contrato na trading"
+msgstr "trading company contract"
+
+msgid "contratos na trading"
+msgstr "trading company contracts"
+
+msgid "credor terceiro"
+msgstr "third-party creditor"
+
+msgid "credores terceiros"
+msgstr "third-party creditors"
+
+msgid "entrega em armazém próprio"
+msgstr "own warehouse delivery"
+
+msgid "entrega na trading"
+msgstr "trading company delivery"
+
+msgid "entregas em armazém próprio"
+msgstr "own warehouse deliveries"
+
+msgid "entregas na trading"
+msgstr "trading company deliveries"
+
+msgid "liquidação da trading"
+msgstr "trading company settlement"
+
+msgid "liquidações da trading"
+msgstr "trading company settlements"
+
+msgid "nota fiscal do pedido"
+msgstr "order invoice"
+
+msgid "notas fiscais do pedido"
+msgstr "order invoices"
+
+msgid "pedido em barter"
+msgstr "barter order"
+
+msgid "pedidos em barter"
+msgstr "barter orders"
+
+msgid "trading"
+msgstr "trading company"
+
+msgid "tradings"
+msgstr "trading companies"
+
+msgid "Índice / preço de referência (CPR-F)"
+msgstr "Reference index / price (CPR-F)"
+
+#, python-format
+msgid "%(inviter)s convidou você para acessar %(company)s no SojaCoin."
+msgstr "%(inviter)s invited you to access %(company)s on SojaCoin."
+
+msgid "(00) 00000-0000"
+msgstr "(00) 00000-0000"
+
+msgid "(escolha 1)"
+msgstr "(choose 1)"
+
+msgid "(só marcar as caixinhas)"
+msgstr "(just check the boxes)"
+
+msgid "1. O que essa pessoa pode VER?"
+msgstr "1. What can this person VIEW?"
+
+msgid "1. O que você pode ver"
+msgstr "1. What you can view"
+
+msgid "2. O que essa pessoa pode FAZER?"
+msgstr "2. What can this person DO?"
+
+msgid "2. O que você pode fazer"
+msgstr "2. What you can do"
+
+msgid "A carteira reúne todos os clientes (produtores), fazendas, pedidos, CPRs, contratos e recebimentos que estão sob os cuidados de uma pessoa da equipe."
+msgstr "The portfolio brings together all clients (producers), farms, orders, CPRs, contracts, and receipts managed by a team member."
+
+msgid "Accepted"
+msgstr "Accepted"
+
+msgid "Aceitar convite"
+msgstr "Accept invitation"
+
+msgid "Cadastrar e editar produtores"
+msgstr "Create and edit producers"
+
+msgid "Carteira completa do membro"
+msgstr "Member's full portfolio"
+
+msgid "Carteira transferida"
+msgstr "Portfolio transferred"
+
+#, python-format
+msgid "Carteira transferida com sucesso (%(total)s registro(s) atualizado(s))."
+msgstr "Portfolio transferred successfully (%(total)s record(s) updated)."
+
+msgid "Consultar movimentações e recebimentos da unidade."
+msgstr "View unit transactions and receipts."
+
+msgid "Conta Empresarial"
+msgstr "Business Account"
+
+msgid "Conta empresarial criada com sucesso."
+msgstr "Business account created successfully."
+
+msgid "Conta migrada para Conta Empresarial."
+msgstr "Account migrated to Business Account."
+
+msgid "Contas disponíveis"
+msgstr "Available accounts"
+
+msgid "Contas e empresas"
+msgstr "Accounts and companies"
+
+msgid "Contas e empresas | SojaCoin"
+msgstr "Accounts and companies | SojaCoin"
+
+msgid "Contas pessoais não permitem convites de equipe."
+msgstr "Personal accounts do not allow team invitations."
+
+msgid "Contas pessoais não permitem convites de equipe. Migre para Conta Empresarial para adicionar membros."
+msgstr "Personal accounts do not allow team invitations. Migrate to a Business Account to add members."
+
+msgid "Contas pessoais não permitem convites de equipe. Migre para Conta Empresarial para convidar membros."
+msgstr "Personal accounts do not allow team invitations. Migrate to a Business Account to invite members."
+
+msgid "Contato e registro local"
+msgstr "Contact and local registration"
+
+msgid "Contratos"
+msgstr "Contracts"
+
+msgid "Contratos Trading"
+msgstr "Trading contracts"
+
+msgid "Convite de teste para a equipe"
+msgstr "Test team invitation"
+
+msgid "Criar conta empresarial"
+msgstr "Create business account"
+
+msgid "Criar conta empresarial | SojaCoin"
+msgstr "Create business account | SojaCoin"
+
+msgid "Date/time"
+msgstr "Date/time"
+
+msgid "De (membro atual ou desligado)"
+msgstr "From (current or former member)"
+
+msgid "Defina o que essa pessoa pode ver e fazer na empresa."
+msgstr "Define what this person can view and do in the company."
+
+msgid "Desativar acesso na empresa"
+msgstr "Deactivate company access"
+
+msgid "Desativar membro"
+msgstr "Deactivate member"
+
+msgid "Dica: para mudar apenas um cliente específico, basta abrir o cadastro desse produtor, clicar em Editar e trocar o campo Responsável."
+msgstr "Tip: to change just one specific client, open that producer's record, click Edit, and change the Owner field."
+
+msgid "Editar perfil"
+msgstr "Edit profile"
+
+msgid "Em quais unidades?"
+msgstr "In which units?"
+
+msgid "Empresarial"
+msgstr "Business"
+
+msgid "Escolha a conta para continuar"
+msgstr "Choose an account to continue"
+
+msgid "Escopo"
+msgstr "Scope"
+
+msgid "Este membro está desativado no momento e não consegue acessar esta empresa. Reative quando precisar restaurar o acesso dele."
+msgstr "This member is currently deactivated and cannot access this company. Reactivate them when you need to restore access."
+
+msgid "Este membro está inativo, mas possui registros sob sua responsabilidade."
+msgstr "This member is inactive, but has records assigned to them."
+
+msgid "Expired"
+msgstr "Expired"
+
+msgid "Fazendas e talhões:"
+msgstr "Farms and plots:"
+
+msgid "Fazer CPR"
+msgstr "Create CPR"
+
+msgid "Fazer contratos com trading"
+msgstr "Create trading contracts"
+
+msgid "Fazer pedidos"
+msgstr "Create orders"
+
+msgid "Filial"
+msgstr "Branch"
+
+msgid "Filial comercial"
+msgstr "Commercial branch"
+
+msgid "Identificação"
+msgstr "Identification"
+
+msgid "Identificação fiscal, endereço e contato operacional."
+msgstr "Tax identification, address, and operational contact."
+
+msgid "Informe o e-mail e marque o que essa pessoa pode ver e fazer."
+msgstr "Enter the email and select what this person can view and do."
+
+msgid "Já vem liberado para toda a equipe cadastrar fazendas, desenhar talhões e acompanhar satélite — mostrando só o que a pessoa pode ver no item 1."
+msgstr "All team members can already register farms, draw plots, and track satellite data — showing only what they can view in item 1."
+
+msgid "Link individual do convite"
+msgstr "Individual invitation link"
+
+msgid "Localização"
+msgstr "Location"
+
+msgid "Mantém o histórico de quem cadastrou originalmente e preserva a filial de cada operação."
+msgstr "Keeps the history of who originally created each record and preserves the branch of each operation."
+
+msgid "Marque apenas se esta filial possuir silo/balança para recebimento direto de soja."
+msgstr "Check only if this branch has a silo/scale for direct soybean receiving."
+
+msgid "Membro"
+msgstr "Member"
+
+#, python-format
+msgid "Membro @%(username)s desativado na empresa."
+msgstr "Member @%(username)s deactivated in the company."
+
+#, python-format
+msgid "Membro @%(username)s desativado na empresa. Ele possui %(total)s registro(s) na carteira disponíveis para transferência."
+msgstr "Member @%(username)s deactivated in the company. They have %(total)s record(s) in their portfolio available for transfer."
+
+#, python-format
+msgid "Membro @%(username)s reativado na empresa."
+msgstr "Member @%(username)s reactivated in the company."
+
+msgid "Membro reativado"
+msgstr "Member reactivated"
+
+msgid "Membro responsável por este registro na empresa."
+msgstr "Member responsible for this record in the company."
+
+msgid "Migrar para Conta Empresarial"
+msgstr "Migrate to Business Account"
+
+msgid "Migrar para Conta Empresarial | SojaCoin"
+msgstr "Migrate to Business Account | SojaCoin"
+
+msgid "Migração para Conta Empresarial"
+msgstr "Migration to Business Account"
+
+msgid "Minha conta"
+msgstr "My account"
+
+msgid "Nenhuma unidade ativa cadastrada ainda nesta empresa."
+msgstr "No active units registered in this company yet."
+
+msgid "Nova empresa"
+msgstr "New company"
+
+msgid "O convite não contém permissões para conceder."
+msgstr "The invitation does not contain any permissions to grant."
+
+msgid "O funcionário perde o acesso a esta empresa na hora, sem afetar a Conta Pessoal dele nem apagar históricos ou registros."
+msgstr "The employee loses access to this company immediately, without affecting their Personal Account or deleting history or records."
+
+msgid "O que essa pessoa pode ver?"
+msgstr "What can this person view?"
+
+msgid "O que você poderá fazer"
+msgstr "What you will be able to do"
+
+msgid "O que você poderá ver"
+msgstr "What you will be able to view"
+
+msgid "Observação sobre transferência de carteira"
+msgstr "Note on portfolio transfer"
+
+msgid "Observação: o que é transferir uma carteira?"
+msgstr "Note: what is transferring a portfolio?"
+
+msgid "Opção de visualização inválida."
+msgstr "Invalid visibility option."
+
+msgid "Os clientes e operações permanecem na empresa. Você pode transferi-los para outro membro ativo."
+msgstr "Clients and operations remain in the company. You can transfer them to another active member."
+
+msgid "Para (novo responsável ativo)"
+msgstr "To (new active owner)"
+
+msgid "Para administrar a empresa e a equipe, selecione 'Tudo da empresa'."
+msgstr "To administer the company and team, select 'Everything in the company'."
+
+msgid "Pedidos"
+msgstr "Orders"
+
+msgid "Pedidos em barter"
+msgstr "Barter orders"
+
+msgid "Permissões do membro"
+msgstr "Member permissions"
+
+msgid "Permissões do membro atualizadas"
+msgstr "Member permissions updated"
+
+msgid "Permissões do membro atualizadas com sucesso."
+msgstr "Member permissions updated successfully."
+
+msgid "Pessoal"
+msgstr "Personal"
+
+msgid "Portfolio transferred"
+msgstr "Portfolio transferred"
+
+msgid "Possui armazém próprio (recebe grãos no local)"
+msgstr "Has own warehouse (receives grain on site)"
+
+#, python-format
+msgid "Produtor: %(name)s"
+msgstr "Producer: %(name)s"
+
+msgid "Produtores"
+msgstr "Producers"
+
+msgid "Quantidade de registros atualmente sob responsabilidade de cada usuário na empresa."
+msgstr "Number of records currently assigned to each user in the company."
+
+msgid "Reativar acesso na empresa"
+msgstr "Reactivate company access"
+
+msgid "Reativar membro"
+msgstr "Reactivate member"
+
+msgid "Reatribua todos os clientes, fazendas, pedidos, CPRs e contratos de um membro para outro na"
+msgstr "Reassign all clients, farms, orders, CPRs, and contracts from one member to another in"
+
+msgid "Receber grãos no armazém"
+msgstr "Receive grain at warehouse"
+
+msgid "Receber grãos no armazém (NF-e e romaneio)"
+msgstr "Receive grain at warehouse (NF-e and weighbridge ticket)"
+
+msgid "Registros transferidos"
+msgstr "Transferred records"
+
+msgid "Resumo atual por membro"
+msgstr "Current summary by member"
+
+msgid "Resumo do que você pode ver e fazer."
+msgstr "Summary of what you can view and do."
+
+msgid "Se marcou 'Só registros sob sua responsabilidade', escolha em qual unidade essa pessoa trabalha para os lançamentos entrarem na filial certa."
+msgstr "If you selected 'Only records assigned to them', choose which unit this person works at so entries are recorded under the right branch."
+
+msgid "Selecione ao menos uma permissão ou unidade para o convite."
+msgstr "Select at least one permission or unit for the invitation."
+
+msgid "Selecione ao menos uma unidade para o membro visualizar."
+msgstr "Select at least one unit for the member to view."
+
+msgid "Selecione em qual unidade essa pessoa trabalha."
+msgstr "Select which unit this person works at."
+
+msgid "Selecione o membro de origem..."
+msgstr "Select source member..."
+
+msgid "Selecione o novo responsável..."
+msgstr "Select new owner..."
+
+msgid "Selecione um membro de destino diferente do membro de origem."
+msgstr "Select a destination member different from the source member."
+
+msgid "Seu acesso"
+msgstr "Your access"
+
+msgid "Seus acessos nesta empresa"
+msgstr "Your access in this company"
+
+msgid "Seus dados"
+msgstr "Your details"
+
+msgid "Sob sua responsabilidade"
+msgstr "Assigned to you"
+
+msgid "Somente visualização"
+msgstr "View only"
+
+msgid "Somente visualização e monitoramento de fazendas e talhões."
+msgstr "View only and monitoring of farms and plots."
+
+msgid "Somente visualização nos módulos de negócios."
+msgstr "View only in business modules."
+
+msgid "Só das unidades marcadas"
+msgstr "Only from selected units"
+
+msgid "Só registros sob sua responsabilidade"
+msgstr "Only records assigned to them"
+
+msgid "Também administra a empresa, unidades e equipe"
+msgstr "Also administers the company, units, and team"
+
+msgid "Tipo"
+msgstr "Type"
+
+msgid "Tipo de conta"
+msgstr "Account type"
+
+msgid "Todos os registros atuais serão mantidos"
+msgstr "All current records will be kept"
+
+msgid "Total"
+msgstr "Total"
+
+msgid "Transferir carteira"
+msgstr "Transfer portfolio"
+
+msgid "Transferir carteira agora"
+msgstr "Transfer portfolio now"
+
+msgid "Transferir carteira | SojaCoin"
+msgstr "Transfer portfolio | SojaCoin"
+
+msgid "Transferência completa de responsabilidade"
+msgstr "Full transfer of ownership"
+
+msgid "Tudo da empresa"
+msgstr "Everything in the company"
+
+msgid "Tudo da empresa (Administrador)"
+msgstr "Everything in the company (Administrator)"
+
+msgid "Tudo liberado para administrador"
+msgstr "Full access enabled for administrator"
+
+msgid "Use esta tela quando um funcionário sair da empresa, mudar de setor ou passar seus atendimentos para outro colega. O novo responsável passa a ver tudo na hora, sem apagar quem cadastrou originalmente nem mudar a filial dos registros."
+msgstr "Use this screen when an employee leaves the company, changes departments, or hands off their accounts to another colleague. The new owner sees everything immediately, without erasing who originally created the records or changing their branch."
+
+#, python-format
+msgid "Validade até %(expiry)s."
+msgstr "Valid until %(expiry)s."
+
+msgid "Visibilidade"
+msgstr "Visibility"
+
+msgid "Você não pode remover seu próprio acesso de administrador."
+msgstr "You cannot remove your own administrator access."
+
+msgid "Vê apenas os clientes, fazendas, pedidos, contratos e CPRs cadastrados por ela ou sob sua responsabilidade (não vê os dos colegas)."
+msgstr "Views only the clients, farms, orders, contracts, and CPRs created by or assigned to them (cannot see colleagues' records)."
+
+msgid "Vê dados de todas as unidades e de toda a equipe."
+msgstr "Views data from all units and the entire team."
+
+msgid "Vê tudo o que acontecer dentro das filiais que você marcar (mesmo o que outro colega lançou lá)."
+msgstr "Views everything that happens within the branches you select (even entries made by colleagues there)."
+
+msgid "Workspace migrated to business"
+msgstr "Workspace migrated to business"
+
+#, python-format
+msgid "[Teste SojaCoin] Convite para %(company)s"
+msgstr "[SojaCoin Test] Invitation to %(company)s"
+
+msgid "contato@empresa.com.br"
+msgstr "contact@company.com"
+
+msgid "liberado para uso dentro do seu alcance acima."
+msgstr "enabled for use within your scope above."
+
+msgid "registros na carteira"
+msgstr "records in portfolio"
+
+msgid "Agricultor"
+msgstr "Farmer"
+
+msgid "Agricultores"
+msgstr "Farmers"
+
+msgid "Agricultores cadastrados"
+msgstr "Registered farmers"
+
+msgid "CPRs em aberto"
+msgstr "Open CPRs"
+
+msgid "CPRs vencidas / em execução"
+msgstr "Overdue / in-enforcement CPRs"
+
+msgid "Contratos Trading ativos"
+msgstr "Active trading contracts"
+
+msgid "Pedidos em barter ativos"
+msgstr "Active Barter orders"
+
+msgid "Pedidos em barter vencidos"
+msgstr "Overdue Barter orders"
+
+msgid "Recebimentos aguardando confirmação"
+msgstr "Receipts awaiting confirmation"
+
+msgid "3 safras"
+msgstr "3 seasons"
+
+msgid "5 safras"
+msgstr "5 seasons"
+
+msgid "8 safras"
+msgstr "8 seasons"
+
+msgid "A filial selecionada deve pertencer à mesma empresa vinculada à fazenda."
+msgstr "The selected branch must belong to the same company linked to the farm."
+
+msgid "Abr"
+msgstr "Apr"
+
+msgid "Acompanhe vigor vegetativo, umidade do dossel, solo exposto e radar através das nuvens."
+msgstr "Track vegetative vigor, canopy moisture, bare soil, and radar through cloud cover."
+
+msgid "Ago"
+msgstr "Aug"
+
+msgid "Agricultor (ERP)"
+msgstr "Farmer (ERP)"
+
+msgid "Agricultor opcional vinculado à empresa no ERP/blockchain. Fica vazio quando o usuário utiliza apenas o monitoramento avulso."
+msgstr "Optional farmer linked to the company in the ERP/blockchain. Left blank when using standalone monitoring only."
+
+msgid "Agricultura (%)"
+msgstr "Agriculture (%)"
+
+msgid "Aguardando histórico MapBiomas"
+msgstr "Awaiting MapBiomas history"
+
+msgid "Aguardando leituras ópticas semanais com cobertura mínima de 50% da área para montar a curva da fazenda."
+msgstr "Awaiting weekly optical readings with at least 50% area coverage to build the farm curve."
+
+msgid "Aguardando primeira coleta óptica"
+msgstr "Awaiting first optical collection"
+
+msgid "Alerta EUDR pós-2020"
+msgstr "Post-2020 EUDR alert"
+
+msgid "Alerta EUDR: perda de vegetação nativa pós-2020 detectada"
+msgstr "EUDR alert: post-2020 native vegetation loss detected"
+
+#, python-format
+msgid "Alerta EUDR: redução de %(pct)s%% de vegetação nativa pós-2020"
+msgstr "EUDR alert: %(pct)s%% reduction in post-2020 native vegetation"
+
+msgid "Alerta de conversão pós-2020 (EUDR)"
+msgstr "Post-2020 conversion alert (EUDR)"
+
+msgid "Alerta pós-2020"
+msgstr "Post-2020 alert"
+
+msgid "Amplitude espacial NDVI (p90 - p10)"
+msgstr "NDVI spatial spread (p90 - p10)"
+
+msgid "Ano base MapBiomas"
+msgstr "MapBiomas baseline year"
+
+msgid "Ano da classificação anual de uso do solo."
+msgstr "Year of the annual land-use classification."
+
+msgid "Ano de referência"
+msgstr "Reference year"
+
+msgid "Ano mais recente do histórico MapBiomas considerado."
+msgstr "Most recent year of MapBiomas history considered."
+
+msgid "Ascendente (ASCENDING)"
+msgstr "Ascending (ASCENDING)"
+
+msgid "BSI desvio padrão"
+msgstr "BSI standard deviation"
+
+msgid "BSI mais recente"
+msgstr "Latest BSI"
+
+msgid "BSI mediana (p50)"
+msgstr "BSI median (p50)"
+
+msgid "BSI médio"
+msgstr "Mean BSI"
+
+msgid "BSI p10"
+msgstr "BSI p10"
+
+msgid "BSI p90"
+msgstr "BSI p90"
+
+msgid "Biomassa"
+msgstr "Biomass"
+
+msgid "Buffer interno aplicado (m)"
+msgstr "Inner buffer applied (m)"
+
+msgid "Buffer negativo aplicado na borda do talhão para evitar pixels mistos."
+msgstr "Negative buffer applied to the plot boundary to avoid mixed pixels."
+
+msgid "Calculado em"
+msgstr "Calculated at"
+
+msgid "Ciclos"
+msgstr "Cycles"
+
+msgid "Ciclos da última comparação"
+msgstr "Cycles in last comparison"
+
+msgid "Classificação anual MapBiomas ponderada pela área."
+msgstr "Area-weighted annual MapBiomas classification."
+
+msgid "Classificação espectral atual do talhão conforme último NDVI válido."
+msgstr "Current spectral classification of the plot based on the latest valid NDVI."
+
+msgid "Clique em \"Comparar safras anteriores\" para cruzar a safra atual com os ciclos anteriores deste talhão."
+msgstr "Click \"Compare previous seasons\" to cross-reference the current season with this plot's prior cycles."
+
+msgid "Clorofila"
+msgstr "Chlorophyll"
+
+msgid "Cobertura atual (ha)"
+msgstr "Current coverage (ha)"
+
+msgid "Coleção MapBiomas"
+msgstr "MapBiomas collection"
+
+msgid "Como funciona a fila de atenção"
+msgstr "How the attention queue works"
+
+msgid "Comparar safras anteriores"
+msgstr "Compare previous seasons"
+
+msgid "Comparar talhão:"
+msgstr "Compare plot:"
+
+msgid "Comparação de safras anteriores"
+msgstr "Previous seasons comparison"
+
+msgid "Comparação multi-safra de NDVI"
+msgstr "Multi-season NDVI comparison"
+
+msgid "Compliance / Limites"
+msgstr "Compliance / Boundaries"
+
+msgid "Compliance bloqueado (embargo ou sobreposição socioambiental)"
+msgstr "Compliance blocked (embargo or socio-environmental overlap)"
+
+msgid "Compliance da propriedade"
+msgstr "Property compliance"
+
+msgid "Compliance em atenção (verificar sobreposição)"
+msgstr "Compliance flagged (check overlap)"
+
+msgid "Composição anual do polígono para checagem EUDR (corte 2020)."
+msgstr "Annual polygon composition for EUDR verification (2020 cutoff)."
+
+msgid "Composição do uso do solo"
+msgstr "Land-use composition"
+
+msgid "Conector utilizado para extrair as métricas espectrais."
+msgstr "Connector used to extract spectral metrics."
+
+msgid "Conector utilizado para extrair os valores de radar."
+msgstr "Connector used to extract radar values."
+
+msgid "Consulta sob demanda alinhada por dias desde o início da janela configurável da safra."
+msgstr "On-demand query aligned by days since the start of the configurable crop season window."
+
+msgid "Crescimento vegetativo"
+msgstr "Vegetative growth"
+
+msgid "Crítico"
+msgstr "Critical"
+
+msgid "Códigos de alerta"
+msgstr "Alert codes"
+
+msgid "Data"
+msgstr "Date"
+
+msgid "Data da cena de satélite (ou data final da janela quando sem pixels válidos)."
+msgstr "Satellite scene date (or window end date when no valid pixels are found)."
+
+msgid "Data da observação"
+msgstr "Observation date"
+
+msgid "Data da observação Sentinel-2 válida mais recente considerada."
+msgstr "Date of the most recent valid Sentinel-2 observation considered."
+
+msgid "Data da passagem"
+msgstr "Pass date"
+
+msgid "Data da última leitura óptica"
+msgstr "Last optical reading date"
+
+msgid "Data de aquisição da cena Sentinel-1."
+msgstr "Sentinel-1 scene acquisition date."
+
+msgid "Data e hora em que este resumo foi recalculado."
+msgstr "Date and time this summary was recalculated."
+
+msgid "Data final da janela semanal consultada no provedor de satélite."
+msgstr "End date of the weekly window queried from the satellite provider."
+
+msgid "Data inicial da janela semanal consultada no provedor de satélite."
+msgstr "Start date of the weekly window queried from the satellite provider."
+
+msgid "Data inválida. Use o formato YYYY-MM-DD."
+msgstr "Invalid date. Use YYYY-MM-DD format."
+
+msgid "Define qual filial administra esta fazenda."
+msgstr "Defines which branch manages this farm."
+
+msgid "Descendente (DESCENDING)"
+msgstr "Descending (DESCENDING)"
+
+msgid "Desvio padrão espacial de BSI."
+msgstr "Spatial standard deviation of BSI."
+
+msgid "Desvio padrão espacial de EVI."
+msgstr "Spatial standard deviation of EVI."
+
+msgid "Desvio padrão espacial de NBR."
+msgstr "Spatial standard deviation of NBR."
+
+msgid "Desvio padrão espacial de NDMI."
+msgstr "Spatial standard deviation of NDMI."
+
+msgid "Desvio padrão espacial de NDRE."
+msgstr "Spatial standard deviation of NDRE."
+
+msgid "Desvio padrão espacial de NDVI (uniformidade do talhão)."
+msgstr "Spatial standard deviation of NDVI (plot uniformity)."
+
+msgid "Desvio padrão espacial de NDVI na última leitura."
+msgstr "Spatial standard deviation of NDVI in the latest reading."
+
+msgid "Detalhamento por classe MapBiomas"
+msgstr "Breakdown by MapBiomas class"
+
+msgid "Dez"
+msgstr "Dec"
+
+msgid "Dias entre a leitura óptica válida mais recente e o cálculo do resumo."
+msgstr "Days between the most recent valid optical reading and the summary calculation."
+
+msgid "Dias sem leitura óptica"
+msgstr "Days without optical reading"
+
+msgid "Dicionário JSON com área (ha) e percentual por código de classe MapBiomas."
+msgstr "JSON dictionary with area (ha) and percentage per MapBiomas class code."
+
+msgid "Diferença VH - VV (dB)"
+msgstr "VH - VV difference (dB)"
+
+msgid "Diferença entre p90 e p10 de NDVI na última leitura válida."
+msgstr "Difference between NDVI p90 and p10 in the latest valid reading."
+
+msgid "Direção da órbita"
+msgstr "Orbit direction"
+
+msgid "Direção orbital do satélite (ASCENDING ou DESCENDING)."
+msgstr "Satellite orbit direction (ASCENDING or DESCENDING)."
+
+msgid "Distribuição por faixa de NDVI da última leitura."
+msgstr "Distribution by NDVI band from the latest reading."
+
+msgid "Dossel fechado / Pico vegetativo"
+msgstr "Closed canopy / Peak vegetation"
+
+msgid "Dual-Pol Radar Vegetation Index (0,0000 a 1,0000)."
+msgstr "Dual-Pol Radar Vegetation Index (0.0000 to 1.0000)."
+
+msgid "EUDR"
+msgstr "EUDR"
+
+msgid "EVI desvio padrão"
+msgstr "EVI standard deviation"
+
+msgid "EVI mediana (p50)"
+msgstr "EVI median (p50)"
+
+msgid "EVI médio"
+msgstr "Mean EVI"
+
+msgid "EVI p10"
+msgstr "EVI p10"
+
+msgid "EVI p90"
+msgstr "EVI p90"
+
+msgid "Em atenção"
+msgstr "Attention"
+
+msgid "Emergência / Desenvolvimento inicial"
+msgstr "Emergence / Early development"
+
+msgid "Entender cobertura atual"
+msgstr "Understand current coverage"
+
+msgid "Entender compliance da propriedade"
+msgstr "Understand property compliance"
+
+msgid "Entender gráfico de vigor semanal da fazenda"
+msgstr "Understand the farm weekly vigor chart"
+
+msgid "Entender histórico do uso do solo"
+msgstr "Understand land-use history"
+
+msgid "Erro ao processar tarefa em segundo plano."
+msgstr "Error processing background task."
+
+msgid "Escala espacial em metros usada na redução no provedor."
+msgstr "Spatial scale in meters used for provider-side reduction."
+
+msgid "Exibindo os"
+msgstr "Showing the"
+
+msgid "Faixa de cobertura"
+msgstr "Coverage band"
+
+msgid "Fechar explicação"
+msgstr "Close explanation"
+
+msgid "Fechar modal"
+msgstr "Close modal"
+
+msgid "Fev"
+msgstr "Feb"
+
+msgid "Filial / Unidade"
+msgstr "Branch / Unit"
+
+msgid "Filial responsável pela fazenda dentro da empresa (vazio para visão geral da matriz)."
+msgstr "Branch responsible for the farm within the company (leave blank for headquarters overview)."
+
+msgid "Filtrar por agricultor"
+msgstr "Filter by farmer"
+
+msgid "Fim"
+msgstr "End"
+
+msgid "Fim da janela"
+msgstr "Window end"
+
+msgid "Fim da última janela comparada (MM-DD)"
+msgstr "End of last compared window (MM-DD)"
+
+msgid "Gráfico de monitoramento por satélite"
+msgstr "Satellite monitoring chart"
+
+msgid "Gráfico de vigor semanal da fazenda"
+msgstr "Farm weekly vigor chart"
+
+msgid "Heterogeneidade espacial elevada:"
+msgstr "High spatial heterogeneity:"
+
+msgid "Histórico MapBiomas ainda não coletado para os talhões."
+msgstr "MapBiomas history has not been collected for the plots yet."
+
+msgid "Histórico MapBiomas sincronizado"
+msgstr "MapBiomas history synced"
+
+msgid "Histórico de safras"
+msgstr "Season history"
+
+msgid "Histórico de uso do solo (MapBiomas)"
+msgstr "Land-use history (MapBiomas)"
+
+msgid "Histórico do uso do solo"
+msgstr "Land-use history"
+
+msgid "Históricos de uso do solo (MapBiomas)"
+msgstr "Land-use histories (MapBiomas)"
+
+msgid "Identificador da cena SAR no provedor para rastreabilidade."
+msgstr "SAR scene identifier at the provider for traceability."
+
+msgid "Identificador da cena no provedor de satélite para rastreabilidade."
+msgstr "Scene identifier at the satellite provider for traceability."
+
+msgid "Identificador da coleção MapBiomas utilizada (ex.: collection9)."
+msgstr "Identifier of the MapBiomas collection used (e.g., collection9)."
+
+msgid "Indica perda relevante de vegetação nativa após 31/12/2020."
+msgstr "Indicates significant native vegetation loss after 12/31/2020."
+
+msgid "Indica possível conversão de vegetação nativa após 31/12/2020."
+msgstr "Indicates possible native vegetation conversion after 12/31/2020."
+
+msgid "Indicadores principais do talhão"
+msgstr "Key plot indicators"
+
+msgid "Info"
+msgstr "Info"
+
+msgid "Informativo"
+msgstr "Informational"
+
+msgid "Início da janela"
+msgstr "Window start"
+
+msgid "Início da última janela comparada (MM-DD)"
+msgstr "Start of last compared window (MM-DD)"
+
+msgid "Jan"
+msgstr "Jan"
+
+msgid "Janela de safra inválida. Use o formato MM-DD."
+msgstr "Invalid crop season window. Use MM-DD format."
+
+msgid "Jul"
+msgstr "Jul"
+
+msgid "Jun"
+msgstr "Jun"
+
+msgid "Lavoura"
+msgstr "Cropland"
+
+msgid "Lavoura consolidada"
+msgstr "Consolidated cropland"
+
+msgid "Lavoura manchada / desuniforme dentro do talhão"
+msgstr "Patchy / uneven crop inside the plot"
+
+msgid "Leituras válidas"
+msgstr "Valid readings"
+
+msgid "Limiar Cloud Score+"
+msgstr "Cloud Score+ threshold"
+
+msgid "Limiar mínimo da banda Cloud Score+ utilizado para aceitar o pixel."
+msgstr "Minimum Cloud Score+ band threshold used to accept a pixel."
+
+msgid "Lista estruturada com código, nível e explicação legível de cada alerta."
+msgstr "Structured list with code, level, and readable explanation for each alert."
+
+msgid "Lista ordenada de códigos objetivos de atenção ativos no talhão."
+msgstr "Ordered list of active objective attention codes on the plot."
+
+msgid "Mai"
+msgstr "May"
+
+msgid "Mapa de Vigor"
+msgstr "Vigor Map"
+
+msgid "Mapa de Vigor (NDVI)"
+msgstr "Vigor Map (NDVI)"
+
+msgid "Mar"
+msgstr "Mar"
+
+msgid "Modo do mapa do talhão"
+msgstr "Plot map mode"
+
+msgid "Monitoramento (7 dias)"
+msgstr "Monitoring (7 days)"
+
+msgid "Monitoramento contínuo"
+msgstr "Continuous monitoring"
+
+msgid "Monitoramento óptico e radar (Sentinel-2 + Sentinel-1)"
+msgstr "Optical and radar monitoring (Sentinel-2 + Sentinel-1)"
+
+msgid "Motivos de alerta"
+msgstr "Alert reasons"
+
+msgid "Média de BSI na última leitura válida."
+msgstr "Mean BSI in the latest valid reading."
+
+msgid "Média de BSI no talhão."
+msgstr "Mean BSI across the plot."
+
+msgid "Média de EVI no talhão."
+msgstr "Mean EVI across the plot."
+
+msgid "Média de NBR no talhão."
+msgstr "Mean NBR across the plot."
+
+msgid "Média de NDMI na última leitura válida."
+msgstr "Mean NDMI in the latest valid reading."
+
+msgid "Média de NDMI no talhão."
+msgstr "Mean NDMI across the plot."
+
+msgid "Média de NDRE na última leitura válida."
+msgstr "Mean NDRE in the latest valid reading."
+
+msgid "Média de NDRE no talhão."
+msgstr "Mean NDRE across the plot."
+
+msgid "Média de NDVI na última leitura válida."
+msgstr "Mean NDVI in the latest valid reading."
+
+msgid "Média de NDVI no talhão."
+msgstr "Mean NDVI across the plot."
+
+msgid "Média espacial de retroespalhamento VH convertida para decibéis (dB)."
+msgstr "Spatial mean VH backscatter converted to decibels (dB)."
+
+msgid "Média espacial de retroespalhamento VV convertida para decibéis (dB)."
+msgstr "Spatial mean VV backscatter converted to decibels (dB)."
+
+msgid "Média espacial do talhão na última passagem válida"
+msgstr "Plot spatial mean on the latest valid pass"
+
+msgid "Média semanal ponderada por hectare (exibida apenas quando ≥ 50% da área monitorada tem leitura limpa)."
+msgstr "Hectare-weighted weekly mean (shown only when ≥ 50% of the monitored area has a clean reading)."
+
+msgid "Mês de fim da janela"
+msgstr "Window end month"
+
+msgid "Mês de início da janela"
+msgstr "Window start month"
+
+msgid "NBR desvio padrão"
+msgstr "NBR standard deviation"
+
+msgid "NBR mediana (p50)"
+msgstr "NBR median (p50)"
+
+msgid "NBR médio"
+msgstr "Mean NBR"
+
+msgid "NBR p10"
+msgstr "NBR p10"
+
+msgid "NBR p90"
+msgstr "NBR p90"
+
+msgid "NDMI desvio padrão"
+msgstr "NDMI standard deviation"
+
+msgid "NDMI mais recente"
+msgstr "Latest NDMI"
+
+msgid "NDMI mediana (p50)"
+msgstr "NDMI median (p50)"
+
+msgid "NDMI médio"
+msgstr "Mean NDMI"
+
+msgid "NDMI p10"
+msgstr "NDMI p10"
+
+msgid "NDMI p90"
+msgstr "NDMI p90"
+
+msgid "NDRE desvio padrão"
+msgstr "NDRE standard deviation"
+
+msgid "NDRE mais recente"
+msgstr "Latest NDRE"
+
+msgid "NDRE mediana (p50)"
+msgstr "NDRE median (p50)"
+
+msgid "NDRE médio"
+msgstr "Mean NDRE"
+
+msgid "NDRE p10"
+msgstr "NDRE p10"
+
+msgid "NDRE p90"
+msgstr "NDRE p90"
+
+msgid "NDVI desvio padrão"
+msgstr "NDVI standard deviation"
+
+msgid "NDVI mais recente"
+msgstr "Latest NDVI"
+
+msgid "NDVI mediana (p50)"
+msgstr "NDVI median (p50)"
+
+msgid "NDVI p10"
+msgstr "NDVI p10"
+
+msgid "NDVI p90"
+msgstr "NDVI p90"
+
+msgid "Nenhum dado anual MapBiomas sincronizado para este talhão ainda."
+msgstr "No annual MapBiomas data has been synced for this plot yet."
+
+msgid "Nenhum talhão em alerta ativo no momento."
+msgstr "No plots with active alerts at this time."
+
+msgid "Nenhuma cena Sentinel-2 limpa encontrada para esta data."
+msgstr "No clean Sentinel-2 scene found for this date."
+
+msgid "Nenhuma leitura óptica limpa disponível ainda para gerar o mapa de vigor."
+msgstr "No clean optical reading available yet to generate the vigor map."
+
+msgid "Nenhuma leitura óptica limpa disponível para este talhão."
+msgstr "No clean optical reading available for this plot."
+
+msgid "Nenhuma observação disponível para esta camada ainda. Execute a coleta semanal ou aguarde a sincronização automática."
+msgstr "No observations available for this layer yet. Run the weekly collection or wait for automatic synchronization."
+
+msgid "Nome livre do produtor rural responsável pela fazenda (usado no modo avulso sem vínculo com agricultor da blockchain)."
+msgstr "Free-text name of the rural producer responsible for the farm (used in standalone mode without a linked blockchain farmer)."
+
+msgid "Nov"
+msgstr "Nov"
+
+msgid "Nível de alerta"
+msgstr "Alert level"
+
+msgid "Número da órbita relativa"
+msgstr "Relative orbit number"
+
+msgid "O agricultor selecionado deve pertencer à mesma empresa vinculada à fazenda."
+msgstr "The selected farmer must belong to the same company linked to the farm."
+
+msgid "O fim da janela não pode ser anterior ao início."
+msgstr "The window end cannot be earlier than the start."
+
+msgid "O percentil 10 não pode ser maior que a mediana (p50)."
+msgstr "The 10th percentile cannot be greater than the median (p50)."
+
+msgid "O percentil 90 não pode ser menor que a mediana (p50)."
+msgstr "The 90th percentile cannot be less than the median (p50)."
+
+msgid "O que é BSI"
+msgstr "What is BSI"
+
+msgid "O que é EUDR e Alerta pós-2020"
+msgstr "What is EUDR and Post-2020 Alert"
+
+msgid "O que é EVI"
+msgstr "What is EVI"
+
+msgid "O que é NDMI"
+msgstr "What is NDMI"
+
+msgid "O que é NDRE"
+msgstr "What is NDRE"
+
+msgid "O que é SAR VH"
+msgstr "What is SAR VH"
+
+msgid "O que é SAR VV"
+msgstr "What is SAR VV"
+
+msgid "Observação SAR (Sentinel-1)"
+msgstr "SAR observation (Sentinel-1)"
+
+msgid "Observação óptica (Sentinel-2)"
+msgstr "Optical observation (Sentinel-2)"
+
+msgid "Observações SAR (Sentinel-1)"
+msgstr "SAR observations (Sentinel-1)"
+
+msgid "Observações ópticas (Sentinel-2)"
+msgstr "Optical observations (Sentinel-2)"
+
+msgid "Opacidade"
+msgstr "Opacity"
+
+msgid "Opcional. Lista apenas produtores visíveis para você."
+msgstr "Optional. Lists only producers visible to you."
+
+msgid "Opcional. Preenchido livremente quando não houver agricultor vinculado."
+msgstr "Optional. Free text when no farmer is linked."
+
+msgid "Out"
+msgstr "Oct"
+
+msgid "Outras lavouras"
+msgstr "Other crops"
+
+msgid "Outras lavouras MapBiomas (%)"
+msgstr "MapBiomas other crops (%)"
+
+msgid "Outros usos (%)"
+msgstr "Other uses (%)"
+
+msgid "Outros usos MapBiomas (%)"
+msgstr "MapBiomas other uses (%)"
+
+msgid "Pastagem"
+msgstr "Pasture"
+
+msgid "Pastagem (%)"
+msgstr "Pasture (%)"
+
+msgid "Pastagem MapBiomas (%)"
+msgstr "MapBiomas pasture (%)"
+
+msgid "Percentil 10 de BSI."
+msgstr "10th percentile of BSI."
+
+msgid "Percentil 10 de EVI."
+msgstr "10th percentile of EVI."
+
+msgid "Percentil 10 de NBR."
+msgstr "10th percentile of NBR."
+
+msgid "Percentil 10 de NDMI."
+msgstr "10th percentile of NDMI."
+
+msgid "Percentil 10 de NDRE."
+msgstr "10th percentile of NDRE."
+
+msgid "Percentil 10 de NDVI."
+msgstr "10th percentile of NDVI."
+
+msgid "Percentil 50 de BSI."
+msgstr "50th percentile of BSI."
+
+msgid "Percentil 50 de EVI."
+msgstr "50th percentile of EVI."
+
+msgid "Percentil 50 de NBR."
+msgstr "50th percentile of NBR."
+
+msgid "Percentil 50 de NDMI."
+msgstr "50th percentile of NDMI."
+
+msgid "Percentil 50 de NDRE."
+msgstr "50th percentile of NDRE."
+
+msgid "Percentil 50 de NDVI."
+msgstr "50th percentile of NDVI."
+
+msgid "Percentil 90 de BSI."
+msgstr "90th percentile of BSI."
+
+msgid "Percentil 90 de EVI."
+msgstr "90th percentile of EVI."
+
+msgid "Percentil 90 de NBR."
+msgstr "90th percentile of NBR."
+
+msgid "Percentil 90 de NDMI."
+msgstr "90th percentile of NDMI."
+
+msgid "Percentil 90 de NDRE."
+msgstr "90th percentile of NDRE."
+
+msgid "Percentil 90 de NDVI."
+msgstr "90th percentile of NDVI."
+
+msgid "Percentual das demais classes (água, urbano, infraestrutura etc.)."
+msgstr "Percentage of remaining classes (water, urban, infrastructure, etc.)."
+
+msgid "Percentual das demais classes de cobertura no ano."
+msgstr "Percentage of remaining land-cover classes in the year."
+
+msgid "Percentual de classes agrícolas (ex.: soja, lavoura temporária) no ano."
+msgstr "Percentage of agricultural classes (e.g., soybean, temporary crops) in the year."
+
+msgid "Percentual de outras classes agrícolas no histórico MapBiomas."
+msgstr "Percentage of other agricultural classes in the MapBiomas history."
+
+msgid "Percentual de pastagem no ano."
+msgstr "Percentage of pasture in the year."
+
+msgid "Percentual de pixels válidos dentro do polígono (0,00% a 100,00%)."
+msgstr "Percentage of valid pixels inside the polygon (0.00% to 100.00%)."
+
+msgid "Percentual de vegetação nativa no ano."
+msgstr "Percentage of native vegetation in the year."
+
+msgid "Percentual de vegetação nativa registrado na linha de base EUDR (2020)."
+msgstr "Percentage of native vegetation recorded in the EUDR baseline (2020)."
+
+msgid "Percentual do talhão classificado como Soja (código 39) no ano base."
+msgstr "Percentage of the plot classified as Soybean (code 39) in the baseline year."
+
+msgid "Percentual do talhão com vegetação nativa no ano base do MapBiomas."
+msgstr "Percentage of the plot with native vegetation in the MapBiomas baseline year."
+
+msgid "Percentual do talhão em pastagem no ano base do MapBiomas."
+msgstr "Percentage of the plot in pasture in the MapBiomas baseline year."
+
+msgid "Perda de vegetação pós-2020 (%)"
+msgstr "Post-2020 vegetation loss (%)"
+
+msgid "Perda nativa pós-2020:"
+msgstr "Post-2020 native loss:"
+
+msgid "Período de monitoramento"
+msgstr "Monitoring period"
+
+msgid "Pico NDVI"
+msgstr "Peak NDVI"
+
+msgid "Pixels livres de nuvem/sombra aprovados pela máscara Cloud Score+."
+msgstr "Cloud- and shadow-free pixels approved by the Cloud Score+ mask."
+
+msgid "Pixels válidos"
+msgstr "Valid pixels"
+
+msgid "Pixels válidos (%)"
+msgstr "Valid pixels (%)"
+
+msgid "Pixels válidos não podem exceder o total de pixels."
+msgstr "Valid pixels cannot exceed total pixels."
+
+msgid "Priorizados por risco socioambiental, água na folha (NDMI), desuniformidade e cobertura de nuvens."
+msgstr "Prioritized by socio-environmental risk, leaf moisture (NDMI), unevenness, and cloud cover."
+
+msgid "Processando safras..."
+msgstr "Processing seasons..."
+
+msgid "Processando séries históricas em segundo plano (Earth Engine). Você pode recarregar ou navegar sem perder o andamento."
+msgstr "Processing historical series in the background (Earth Engine). You can reload or navigate away without losing progress."
+
+msgid "Quantidade de pixels válidos avaliados na geometria do talhão."
+msgstr "Number of valid pixels evaluated within the plot geometry."
+
+msgid "Quantidade de safras da última comparação concluída para reabrir automaticamente o gráfico a partir do cache local."
+msgstr "Number of seasons from the last completed comparison used to automatically reopen the chart from the local cache."
+
+msgid "Quantidade de safras inválida."
+msgstr "Invalid number of seasons."
+
+msgid "Quantidade total de pixels avaliados dentro da geometria com buffer."
+msgstr "Total number of pixels evaluated within the buffered geometry."
+
+msgid "Radar SAR"
+msgstr "SAR Radar"
+
+msgid "Radar:"
+msgstr "Radar:"
+
+msgid "Razão polarimétrica VH/VV expressa em dB (VH_dB - VV_dB)."
+msgstr "Polarimetric VH/VV ratio expressed in dB (VH_dB - VV_dB)."
+
+msgid "Redução percentual de vegetação nativa comparada à linha de base de 2020."
+msgstr "Percentage reduction in native vegetation compared to the 2020 baseline."
+
+msgid "Referência / Como interpretar"
+msgstr "Reference / How to interpret"
+
+msgid "Resolução (m)"
+msgstr "Resolution (m)"
+
+msgid "Responsável:"
+msgstr "Responsible:"
+
+msgid "Resumo analítico do talhão"
+msgstr "Plot analytical summary"
+
+msgid "Resumo da propriedade"
+msgstr "Property summary"
+
+msgid "Resumos analíticos dos talhões"
+msgstr "Plot analytical summaries"
+
+msgid "Resíduo"
+msgstr "Residue"
+
+msgid "Sem alerta"
+msgstr "No alert"
+
+msgid "Sem checagem"
+msgstr "Not checked"
+
+#, python-format
+msgid "Sem imagem óptica limpa há %(days)d dias (cobertura de nuvens)"
+msgstr "No clean optical image for %(days)d days (cloud cover)"
+
+msgid "Sem imagem óptica limpa registrada ainda"
+msgstr "No clean optical image recorded yet"
+
+msgid "Sem leitura"
+msgstr "No reading"
+
+msgid "Sem perda de vegetação nativa pós-2020."
+msgstr "No post-2020 native vegetation loss."
+
+msgid "Sem vínculo com agricultor no momento"
+msgstr "Not currently linked to a farmer"
+
+msgid "Sensor SAR de origem (ex.: Sentinel-1)."
+msgstr "Source SAR sensor (e.g., Sentinel-1)."
+
+msgid "Separa leituras contínuas de monitoramento (7 em 7 dias) das janelas históricas usadas na comparação entre safras."
+msgstr "Separates continuous monitoring readings (every 7 days) from the historical windows used for cross-season comparison."
+
+msgid "Set"
+msgstr "Sep"
+
+msgid "Severidade consolidada para priorização na tela da fazenda."
+msgstr "Consolidated severity for prioritization on the farm screen."
+
+msgid "Soja"
+msgstr "Soybean"
+
+msgid "Soja MapBiomas (%)"
+msgstr "MapBiomas soybean (%)"
+
+msgid "Solo exposto"
+msgstr "Bare soil"
+
+msgid "Solo exposto / Pré-plantio"
+msgstr "Bare soil / Pre-planting"
+
+msgid "Status da checagem socioambiental mais recente do talhão."
+msgstr "Status of the plot's most recent socio-environmental check."
+
+msgid "Séries de satélite"
+msgstr "Satellite series"
+
+msgid "Talhão ao qual este resumo pré-calculado pertence."
+msgstr "Plot to which this precomputed summary belongs."
+
+msgid "Talhão avaliado no histórico anual do MapBiomas."
+msgstr "Plot evaluated in the annual MapBiomas history."
+
+msgid "Talhão monitorado ao qual pertence esta leitura de radar SAR."
+msgstr "Monitored plot to which this SAR radar reading belongs."
+
+msgid "Talhão monitorado ao qual pertence esta leitura óptica multiespectral."
+msgstr "Monitored plot to which this multispectral optical reading belongs."
+
+msgid "Talhões que pedem atenção"
+msgstr "Plots needing attention"
+
+msgid "Tarefa não encontrada para esta empresa."
+msgstr "Task not found for this company."
+
+msgid "Tipo de série"
+msgstr "Series type"
+
+msgid "Total de pixels"
+msgstr "Total pixels"
+
+msgid "Umidade & Solo"
+msgstr "Moisture & Soil"
+
+msgid "Uso do solo & EUDR"
+msgstr "Land use & EUDR"
+
+msgid "VH (dB)"
+msgstr "VH (dB)"
+
+msgid "VV (dB)"
+msgstr "VV (dB)"
+
+msgid "Veg. nativa"
+msgstr "Native veg."
+
+msgid "Vegetação nativa"
+msgstr "Native vegetation"
+
+msgid "Vegetação nativa (%)"
+msgstr "Native vegetation (%)"
+
+msgid "Vegetação nativa (ha)"
+msgstr "Native vegetation (ha)"
+
+msgid "Vegetação nativa MapBiomas (%)"
+msgstr "MapBiomas native vegetation (%)"
+
+msgid "Vegetação nativa em 2020 (%)"
+msgstr "Native vegetation in 2020 (%)"
+
+msgid "Vigor"
+msgstr "Vigor"
+
+msgid "Vigor (NDVI · NDRE · EVI)"
+msgstr "Vigor (NDVI · NDRE · EVI)"
+
+msgid "Vigor atual (Sentinel-2)"
+msgstr "Current vigor (Sentinel-2)"
+
+msgid "Vigor semanal médio da fazenda (NDVI)"
+msgstr "Farm weekly mean vigor (NDVI)"
+
+msgid "Vincule ao agricultor da empresa (opcional) e informe os registros fiscais/ambientais."
+msgstr "Link to the company's farmer (optional) and provide tax/environmental records."
+
+msgid "desvio padrão do NDVI em"
+msgstr "NDVI standard deviation at"
+
+msgid "dpRVI"
+msgstr "dpRVI"
+
+msgid "lavoura"
+msgstr "cropland"
+
+msgid "leitura de"
+msgstr "reading from"
+
+msgid "leituras"
+msgstr "readings"
+
+msgid "leituras ópticas"
+msgstr "optical readings"
+
+msgid "limpo"
+msgstr "clean"
+
+msgid "nativa"
+msgstr "native"
+
+msgid "nublado desde"
+msgstr "cloudy since"
+
+msgid "pastagem"
+msgstr "pasture"
+
+msgid "pixels limpos"
+msgstr "clean pixels"
+
+msgid "possível falha de plantio, mancha de solo ou reboleira."
+msgstr "possible planting gap, bare soil patch, or stressed spot."
+
+msgid "safras"
+msgstr "seasons"
+
+msgid "talhão(ões) com alerta de conversão pós-2020 (EUDR)."
+msgstr "plot(s) with post-2020 conversion alert (EUDR)."
+
+msgid "talhões prioritários de"
+msgstr "priority plots of"
+
+#, python-format
+msgid "Água na folha abaixo dos demais talhões fechados (NDMI %(val)s vs. mediana %(med)s)"
+msgstr "Leaf moisture below other closed-canopy plots (NDMI %(val)s vs. median %(med)s)"
+
+msgid "Área consolidada por status socioambiental."
+msgstr "Consolidated area by socio-environmental status."
+
+msgid "Área ocupada por classes de vegetação nativa no ano."
+msgstr "Area covered by native vegetation classes in the year."
+
+msgid "Área total classificada (ha)"
+msgstr "Total classified area (ha)"
+
+msgid "Área total contabilizada nos pixels do MapBiomas dentro do talhão."
+msgstr "Total area accounted for in MapBiomas pixels within the plot."
+
+msgid "Índice"
+msgstr "Index"
+
+msgid "Índice óptico inválido."
+msgstr "Invalid optical index."
+
+msgid "Óptico:"
+msgstr "Optical:"
+
+msgid "Órbita relativa para comparar apenas passagens com geometria idêntica."
+msgstr "Relative orbit used to compare only passes with identical geometry."
+
+msgid "Arquivo inválido ou corrompido para leitura OCR."
+msgstr "Invalid or corrupted file for OCR reading."
+
+msgid "Não foi possível concluir a leitura do documento."
+msgstr "Could not finish reading the document."
+
+msgid "Não foi possível extrair os dados do documento."
+msgstr "Could not extract data from the document."
+
+msgid "O arquivo temporário para leitura OCR expirou ou não foi encontrado."
+msgstr "The temporary file for OCR reading expired or was not found."
+
+msgid "Referência de arquivo inválida para leitura OCR."
+msgstr "Invalid file reference for OCR reading."
+
+msgid "Resposta inválida da leitura OCR."
+msgstr "Invalid OCR reading response."
+
+msgid "Tarefa de leitura OCR não encontrada."
+msgstr "OCR reading task not found."
+
+msgid "1. Identificação do Agricultor"
+msgstr "1. Farmer Identification"
+
+msgid "2. Endereço Principal"
+msgstr "2. Primary Address"
+
+msgid "3. Contato"
+msgstr "3. Contact"
+
+msgid "4. Observações e Status"
+msgstr "4. Notes and Status"
+
+msgid "Adicionar fazenda"
+msgstr "Add farm"
+
+msgid "Agricultores — SojaCoin"
+msgstr "Farmers — SojaCoin"
+
+msgid "Atualizar agricultor"
+msgstr "Update farmer"
+
+msgid "Atualize identificação, endereço, contato ou status de"
+msgstr "Update identification, address, contact details, or status for"
+
+msgid "Bairro ou Zona Rural"
+msgstr "Neighborhood or Rural Area"
+
+msgid "Buscar nome, apelido, CPF/CNPJ ou cidade..."
+msgstr "Search name, nickname, CPF/CNPJ, or city..."
+
+msgid "CPF"
+msgstr "CPF"
+
+msgid "CPF / CNPJ"
+msgstr "CPF / CNPJ"
+
+msgid "Cadastrar agricultor"
+msgstr "Register farmer"
+
+msgid "Cadastre o produtor rural diretamente pela empresa ou ajuste os filtros acima."
+msgstr "Register the rural producer directly through the company or adjust the filters above."
+
+msgid "Cadastre o produtor rural ou parceiro comercial vinculado a"
+msgstr "Register the rural producer or business partner linked to"
+
+msgid "Cadastro de produtores rurais e parceiros comerciais de"
+msgstr "Directory of rural producers and business partners for"
+
+msgid "Contato"
+msgstr "Contact"
+
+msgid "Corrija os campos destacados antes de continuar:"
+msgstr "Fix the highlighted fields before continuing:"
+
+msgid "Documento"
+msgstr "Document"
+
+msgid "Editar agricultor"
+msgstr "Edit farmer"
+
+msgid "Endereço principal"
+msgstr "Primary address"
+
+msgid "Ex.: 120 ou S/N"
+msgstr "E.g.: 120 or N/A"
+
+msgid "Ex.: Grupo Rancho Alegre (opcional)"
+msgstr "E.g.: Grupo Rancho Alegre (optional)"
+
+msgid "Fazendas e talhões vinculados"
+msgstr "Linked farms and plots"
+
+msgid "Filiais / Unidades atendidas"
+msgstr "Branches / Units served"
+
+msgid "Nenhum agricultor encontrado"
+msgstr "No farmers found"
+
+msgid "Nenhuma fazenda vinculada a este agricultor ainda."
+msgstr "No farms linked to this farmer yet."
+
+msgid "Nenhuma observação operacional registrada."
+msgstr "No operational notes recorded."
+
+msgid "Nome completo ou Razão social"
+msgstr "Full name or Legal name"
+
+msgid "Nome fantasia / Apelido"
+msgstr "Trade name / Nickname"
+
+msgid "Novo agricultor"
+msgstr "New farmer"
+
+msgid "Número"
+msgstr "Number"
+
+#, python-format
+msgid "O produtor %(name)s (%(doc)s) já está cadastrado na empresa em outra filial."
+msgstr "Producer %(name)s (%(doc)s) is already registered in the company at another branch."
+
+msgid "Observações e Registro"
+msgstr "Notes and Registration"
+
+msgid "Produtor / Razão social"
+msgstr "Producer / Legal name"
+
+msgid "Propriedade"
+msgstr "Property"
+
+msgid "Propriedades rurais deste produtor monitoradas pela empresa"
+msgstr "Rural properties of this producer monitored by the company"
+
+msgid "Rua, Avenida, Rodovia ou Linha"
+msgstr "Street, Avenue, Highway, or Road"
+
+msgid "Salvar agricultor"
+msgstr "Save farmer"
+
+msgid "Somente ativos"
+msgstr "Active only"
+
+msgid "Somente inativos"
+msgstr "Inactive only"
+
+msgid "Todas as UFs"
+msgstr "All states"
+
+msgid "Todos os status"
+msgstr "All statuses"
+
+msgid "Todos os tipos (PF/PJ)"
+msgstr "All types (Individual/Company)"
+
+msgid "Transferir também fazendas, pedidos, CPRs, contratos e recebimentos vinculados"
+msgstr "Also transfer linked farms, orders, CPRs, contracts, and receipts"
+
+msgid "Vincular produtor às minhas filiais"
+msgstr "Link producer to my branches"
+
+msgid "Você pode vinculá-lo às suas filiais sem duplicar o cadastro."
+msgstr "You can link them to your branches without duplicating the record."
+
+msgid "opcional"
+msgstr "optional"
+
+msgid "Área total"
+msgstr "Total area"
+
+msgid "A unidade selecionada não está configurada como armazém próprio."
+msgstr "The selected unit is not configured as an owned warehouse."
+
+msgid "Acesso restrito"
+msgstr "Restricted access"
+
+msgid "Cadastre um agricultor antes de registrar o recebimento."
+msgstr "Register a farmer before recording the receipt."
+
+msgid "Cancelar este recebimento? Ele permanecerá no histórico."
+msgstr "Cancel this receipt? It will remain in the history."
+
+msgid "Chave da NF-e preenchida. Confira o valor."
+msgstr "NF-e key filled in. Verify the value."
+
+msgid "Classificação e descontos"
+msgstr "Grading and deductions"
+
+msgid "Confirmar recebimento"
+msgstr "Confirm receipt"
+
+msgid "Desconto"
+msgstr "Deduction"
+
+msgid "Esta chave de NF-e já aparece em outro recebimento da empresa. Uma mesma nota pode cobrir mais de uma entrega; confira os dados."
+msgstr "This NF-e key already appears in another receipt for the company. A single invoice can cover more than one delivery; verify the details."
+
+msgid "Este PDF de nota fiscal já aparece em outro recebimento da empresa. Confira se o arquivo foi associado à carga correta."
+msgstr "This invoice PDF already appears in another receipt for the company. Verify that the file was linked to the correct load."
+
+msgid "Este recebimento não está disponível."
+msgstr "This receipt is not available."
+
+msgid "Há uma divergência que precisa ser conferida antes de continuar."
+msgstr "There is a discrepancy that needs to be verified before continuing."
+
+msgid "Informe a nota fiscal antes de confirmar o recebimento."
+msgstr "Provide the invoice before confirming the receipt."
+
+msgid "Informe e salve o romaneio de pesagem antes de confirmar o recebimento."
+msgstr "Enter and save the weighbridge ticket before confirming the receipt."
+
+msgid "Leitura concluída. A chave da NF-e não foi alterada."
+msgstr "Reading complete. The NF-e key was not changed."
+
+msgid "Leitura concluída. Confira os campos do romaneio."
+msgstr "Reading complete. Review the weighbridge ticket fields."
+
+msgid "Leitura concluída. Nenhum campo foi alterado."
+msgstr "Reading complete. No fields were changed."
+
+msgid "Lendo a nota fiscal…"
+msgstr "Reading invoice…"
+
+msgid "Lendo o romaneio…"
+msgstr "Reading weighbridge ticket…"
+
+msgid "Não foi possível ler a nota fiscal. Informe a chave manualmente."
+msgstr "Could not read the invoice. Enter the key manually."
+
+msgid "Não foi possível ler o romaneio. Preencha os campos manualmente."
+msgstr "Could not read the weighbridge ticket. Fill in the fields manually."
+
+msgid "O registro permanece no histórico e não entra em saldos."
+msgstr "The record remains in history and does not affect balances."
+
+msgid "Para registrar uma carga, você precisa de acesso de recebimento a uma unidade ativa configurada como armazém próprio."
+msgstr "To record a load, you need receiving access to an active unit configured as an owned warehouse."
+
+msgid "Pesado em"
+msgstr "Weighed at"
+
+msgid "Pesagem e NF-e confirmadas no armazém próprio e integradas aos pedidos vinculados."
+msgstr "Weighing and NF-e confirmed at the owned warehouse and synced with linked orders."
+
+msgid "Pesagem e documentos salvos. Confira os dados e confirme a entrada no armazém."
+msgstr "Weighing and documents saved. Review the details and confirm warehouse entry."
+
+msgid "Recebimento confirmado"
+msgstr "Receipt confirmed"
+
+msgid "Recebimento confirmado com sucesso."
+msgstr "Receipt confirmed successfully."
+
+msgid "Recebimento salvo com sucesso. Confira os dados e confirme a entrada."
+msgstr "Receipt saved successfully. Review the details and confirm entry."
+
+msgid "Selecione o agricultor"
+msgstr "Select the farmer"
+
+msgid "Somente um recebimento pendente pode ser confirmado."
+msgstr "Only a pending receipt can be confirmed."
+
+msgid "Ver chave"
+msgstr "View key"
+
+msgid "Você ainda não tem acesso a uma unidade ativa configurada como armazém próprio. Peça ao administrador para revisar seu acesso."
+msgstr "You do not yet have access to an active unit configured as an owned warehouse. Ask your administrator to review your access."
+
+msgid "Você precisa de acesso de recebimento a uma unidade ativa configurada como armazém próprio. Peça ao administrador para conferir seus acessos."
+msgstr "You need receiving access to an active unit configured as an owned warehouse. Ask your administrator to check your permissions."
+
+msgid "BARTER"
+msgstr "BARTER"
+
+msgid "CONTA"
+msgstr "ACCOUNT"
+
+msgid "CONTA EMPRESARIAL"
+msgstr "BUSINESS ACCOUNT"
+
+msgid "CONTA PESSOAL"
+msgstr "PERSONAL ACCOUNT"
+
+msgid "Fechar notificação"
+msgstr "Close notification"
+
+msgid "Tradings"
+msgstr "Trading companies"
