@@ -13,11 +13,21 @@
 {% endblock %}
 
 {% block header_actions %}
-    <div class="flex flex-wrap items-center gap-2">
-        <a href="{% url 'geomonitoring:erp_dashboard' company_id=company.pk %}" class="inline-flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-line-strong bg-surface px-3 text-[12px] font-medium text-ink-muted transition hover:bg-elevated">
-            <i class="fa-solid fa-arrow-left text-[10.5px] text-ink-muted" aria-hidden="true"></i>
-            {% translate "Fazendas" %}
-        </a>
+    <a href="{% url 'geomonitoring:erp_dashboard' company_id=company.pk %}" class="inline-flex h-[36px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-line-strong bg-surface px-3 text-[12px] font-medium text-ink-muted transition hover:bg-elevated">
+        <i class="fa-solid fa-arrow-left text-[10.5px] text-ink-muted" aria-hidden="true"></i>
+        {% translate "Fazendas" %}
+    </a>
+{% endblock %}
+
+{% block extra_head %}
+    {% include "geomonitoring/partials/_leaflet_head.html" with with_draw=False %}
+{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-[1380px] space-y-5">
+
+    {# ── Page Action Toolbar ───────────────────────────────────────────────── #}
+    <div class="flex flex-wrap items-center justify-end gap-2">
         {% url 'geomonitoring:erp_farm_eudr_export' company_id=company.pk farm_id=farm.pk as farm_eudr_export_url %}
         {% include "geomonitoring/partials/_eudr_export_menu.html" with export_url=farm_eudr_export_url only %}
         {% if can_manage_geomonitoring %}
@@ -31,14 +41,6 @@
             </a>
         {% endif %}
     </div>
-{% endblock %}
-
-{% block extra_head %}
-    {% include "geomonitoring/partials/_leaflet_head.html" with with_draw=False %}
-{% endblock %}
-
-{% block content %}
-<div class="mx-auto max-w-[1380px] space-y-5">
 
     {# ── 1. Unified Key Indicators Ribbon (4 columns) ─────────────────────── #}
     <section aria-label="{% translate 'Resumo da propriedade' %}" class="overflow-hidden rounded-[10px] border border-line bg-elevated">
