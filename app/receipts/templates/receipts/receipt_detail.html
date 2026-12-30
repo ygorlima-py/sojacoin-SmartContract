@@ -49,7 +49,7 @@
     <section class="overflow-hidden rounded-[12px] border border-line bg-surface">
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-subtle px-5 py-4 sm:px-6">
             <div class="flex items-center gap-3">
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-[14px] text-brand-text" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-[14px] text-ink" aria-hidden="true"><i class="fa-solid fa-box-open"></i></span>
                 <h2 class="text-[16px] font-semibold text-ink">{% translate "Identificação da carga" %}</h2>
             </div>
         </div>
@@ -57,7 +57,7 @@
         <dl class="grid gap-3.5 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.1fr)_minmax(130px,0.7fr)_minmax(180px,0.95fr)]">
             <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-line bg-surface px-4 py-3.5 transition hover:border-line-strong">
                 <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted">
-                    <i class="fa-regular fa-user text-brand-text" aria-hidden="true"></i>
+                    <i class="fa-regular fa-user text-ink-muted" aria-hidden="true"></i>
                     <span>{% translate "Agricultor" %}</span>
                 </dt>
                 <dd class="mt-2 break-words text-[14.5px] font-semibold leading-snug text-ink">{{ receipt.participant.name }}</dd>
@@ -65,7 +65,7 @@
 
             <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-line bg-surface px-4 py-3.5 transition hover:border-line-strong">
                 <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted">
-                    <i class="fa-regular fa-building text-brand-text" aria-hidden="true"></i>
+                    <i class="fa-regular fa-building text-ink-muted" aria-hidden="true"></i>
                     <span>{% translate "Unidade" %}</span>
                 </dt>
                 <dd class="mt-2 break-words text-[14.5px] font-semibold leading-snug text-ink">{{ receipt.unit.name }}</dd>
@@ -73,7 +73,7 @@
 
             <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-line bg-surface px-4 py-3.5 transition hover:border-line-strong">
                 <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted">
-                    <i class="fa-regular fa-calendar text-brand-text" aria-hidden="true"></i>
+                    <i class="fa-regular fa-calendar text-ink-muted" aria-hidden="true"></i>
                     <span>{% translate "Safra" %}</span>
                 </dt>
                 <dd class="mt-2 text-[15px] font-semibold tabular-nums text-ink">{{ receipt.crop_year }}</dd>
@@ -81,7 +81,7 @@
 
             <div class="flex min-w-0 flex-col justify-between rounded-[10px] border border-line border-l-[3px] border-l-[#1E6B3C] bg-surface px-4 py-3.5">
                 <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted">
-                    <i class="fa-solid fa-weight-scale text-brand-text" aria-hidden="true"></i>
+                    <i class="fa-solid fa-weight-scale text-ink-muted" aria-hidden="true"></i>
                     <span>{% translate "Peso líquido" %}</span>
                 </dt>
                 <dd class="mt-2 whitespace-nowrap text-[22px] font-bold leading-none tabular-nums tracking-[-0.4px] text-brand-text">{{ receipt.weighing_ticket.net_weight_kg }} <span class="text-[14px] font-semibold text-ink-muted">kg</span></dd>
@@ -104,11 +104,11 @@
         <section class="flex flex-col overflow-hidden rounded-[12px] border border-line bg-surface">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-subtle px-5 py-4 sm:px-6">
                 <div class="flex items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-[14px] text-brand-text" aria-hidden="true"><i class="fa-solid fa-weight-scale"></i></span>
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-[14px] text-ink" aria-hidden="true"><i class="fa-solid fa-weight-scale"></i></span>
                     <h2 class="text-[16px] font-semibold text-ink">{% translate "Pesagem e classificação" %}</h2>
                 </div>
                 <span class="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[11.5px] font-medium text-ink-muted">
-                    <i class="fa-regular fa-calendar text-[11px] text-brand-text" aria-hidden="true"></i>
+                    <i class="fa-regular fa-calendar text-[11px] text-ink-muted" aria-hidden="true"></i>
                     {% translate "Pesado em" %} {{ receipt.weighing_ticket.weighed_at|date }}
                 </span>
             </div>
@@ -117,14 +117,14 @@
                 <dl class="grid gap-3.5 sm:grid-cols-2">
                     <div class="flex flex-col justify-between rounded-[10px] border border-line bg-surface px-4 py-3.5 transition hover:border-line-strong">
                         <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted">
-                            <i class="fa-solid fa-scale-balanced text-brand-text" aria-hidden="true"></i>
+                            <i class="fa-solid fa-scale-balanced text-ink-muted" aria-hidden="true"></i>
                             <span>{% translate "Peso bruto" %}</span>
                         </dt>
                         <dd class="mt-2 text-[19px] font-bold leading-none tabular-nums text-ink">{{ receipt.weighing_ticket.gross_weight_kg }} <span class="text-[13px] font-semibold text-ink-muted">kg</span></dd>
                     </div>
                     <div class="flex flex-col justify-between rounded-[10px] border border-line bg-surface px-4 py-3.5 transition hover:border-line-strong">
                         <dt class="flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted">
-                            <i class="fa-solid fa-weight-hanging text-brand-text" aria-hidden="true"></i>
+                            <i class="fa-solid fa-weight-hanging text-ink-muted" aria-hidden="true"></i>
                             <span>{% translate "Tara" %}</span>
                         </dt>
                         <dd class="mt-2 text-[19px] font-bold leading-none tabular-nums text-ink">{{ receipt.weighing_ticket.tare_weight_kg }} <span class="text-[13px] font-semibold text-ink-muted">kg</span></dd>
@@ -137,7 +137,7 @@
                         <div class="rounded-[10px] border border-line bg-surface px-4 py-3 transition hover:border-line-strong">
                             <dt class="flex items-center justify-between gap-2">
                                 <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-muted">
-                                    <i class="fa-solid fa-droplet text-[11px] text-brand-text" aria-hidden="true"></i>
+                                    <i class="fa-solid fa-droplet text-[11px] text-ink-muted" aria-hidden="true"></i>
                                     {% translate "Umidade" %}
                                 </span>
                                 <span class="rounded-full border border-line bg-subtle px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink">{{ receipt.weighing_ticket.moisture_percent|floatformat:2 }}%</span>
@@ -151,7 +151,7 @@
                         <div class="rounded-[10px] border border-line bg-surface px-4 py-3 transition hover:border-line-strong">
                             <dt class="flex items-center justify-between gap-2">
                                 <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-muted">
-                                    <i class="fa-solid fa-filter text-[11px] text-brand-text" aria-hidden="true"></i>
+                                    <i class="fa-solid fa-filter text-[11px] text-ink-muted" aria-hidden="true"></i>
                                     {% translate "Impurezas" %}
                                 </span>
                                 <span class="rounded-full border border-line bg-subtle px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink">{{ receipt.weighing_ticket.impurities_percent|floatformat:2 }}%</span>
@@ -165,7 +165,7 @@
                         <div class="rounded-[10px] border border-line bg-surface px-4 py-3 transition hover:border-line-strong">
                             <dt class="flex items-center justify-between gap-2">
                                 <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-muted">
-                                    <i class="fa-solid fa-seedling text-[11px] text-brand-text" aria-hidden="true"></i>
+                                    <i class="fa-solid fa-seedling text-[11px] text-ink-muted" aria-hidden="true"></i>
                                     {% translate "Grãos avariados" %}
                                 </span>
                                 <span class="rounded-full border border-line bg-subtle px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink">{{ receipt.weighing_ticket.damaged_grain_percent|floatformat:2 }}%</span>
@@ -179,7 +179,7 @@
                         <div class="rounded-[10px] border border-line bg-surface px-4 py-3 transition hover:border-line-strong">
                             <dt class="flex items-center justify-between gap-2">
                                 <span class="inline-flex items-center gap-1.5 text-[12px] font-medium text-ink-muted">
-                                    <i class="fa-solid fa-sliders text-[11px] text-brand-text" aria-hidden="true"></i>
+                                    <i class="fa-solid fa-sliders text-[11px] text-ink-muted" aria-hidden="true"></i>
                                     {% translate "Outros descontos" %}
                                 </span>
                             </dt>
@@ -196,11 +196,11 @@
         <section class="flex flex-col overflow-hidden rounded-[12px] border border-line bg-surface">
             <div class="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-subtle px-5 py-4 sm:px-6">
                 <div class="flex items-center gap-3">
-                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-[14px] text-brand-text" aria-hidden="true"><i class="fa-solid fa-file-invoice"></i></span>
+                    <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-surface text-[14px] text-ink" aria-hidden="true"><i class="fa-solid fa-file-invoice"></i></span>
                     <h2 class="text-[16px] font-semibold text-ink">{% translate "Documentos do recebimento" %}</h2>
                 </div>
                 <span class="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[11.5px] font-medium text-ink-muted">
-                    <i class="fa-solid fa-lock text-[10.5px] text-brand-text" aria-hidden="true"></i>
+                    <i class="fa-solid fa-lock text-[10.5px] text-ink-muted" aria-hidden="true"></i>
                     {% translate "Acesso restrito" %}
                 </span>
             </div>
@@ -213,7 +213,7 @@
                         {% for document in receipt.documents.all %}
                             <div class="flex flex-col gap-3 rounded-[10px] border border-line bg-surface p-3.5 transition hover:border-line-strong sm:flex-row sm:items-center sm:justify-between">
                                 <div class="flex min-w-0 items-start gap-3">
-                                    <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-subtle text-[14px] text-brand-text" aria-hidden="true">
+                                    <span class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-line bg-subtle text-[14px] text-ink" aria-hidden="true">
                                         <i class="fa-regular fa-file-pdf"></i>
                                     </span>
                                     <div class="min-w-0">
@@ -238,7 +238,7 @@
                 <details class="rounded-[10px] border border-line bg-subtle px-4 py-3">
                     <summary class="flex cursor-pointer items-center justify-between gap-2 text-[12px] font-semibold text-ink">
                         <span class="inline-flex items-center gap-2">
-                            <i class="fa-solid fa-receipt text-brand-text" aria-hidden="true"></i>
+                            <i class="fa-solid fa-receipt text-ink-muted" aria-hidden="true"></i>
                             {% translate "Chave de acesso da NF-e" %}
                         </span>
                         <span class="text-[11px] font-medium text-brand-text">{% translate "Ver chave" %}</span>

@@ -20,7 +20,7 @@
         <article class="rounded-[10px] border border-line bg-surface px-4 py-3.5">
             <div class="flex items-center justify-between text-[11.5px] font-medium text-ink-muted">
                 <span>{% translate "Fazendas cadastradas" %}</span>
-                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#E9F2EC] dark:bg-elevated text-brand-text">
+                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] border border-line bg-elevated text-ink">
                     <i class="fa-solid fa-tractor text-[12px]" aria-hidden="true"></i>
                 </span>
             </div>
@@ -30,7 +30,7 @@
         <article class="rounded-[10px] border border-line bg-surface px-4 py-3.5">
             <div class="flex items-center justify-between text-[11.5px] font-medium text-ink-muted">
                 <span>{% translate "Talhões mapeados" %}</span>
-                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#E9F2EC] dark:bg-elevated text-brand-text">
+                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] border border-line bg-elevated text-ink">
                     <i class="fa-solid fa-draw-polygon text-[12px]" aria-hidden="true"></i>
                 </span>
             </div>
@@ -40,7 +40,7 @@
         <article class="rounded-[10px] border border-line bg-surface px-4 py-3.5">
             <div class="flex items-center justify-between text-[11.5px] font-medium text-ink-muted">
                 <span>{% translate "Área total (PostGIS)" %}</span>
-                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#E9F2EC] dark:bg-elevated text-brand-text">
+                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] border border-line bg-elevated text-ink">
                     <i class="fa-solid fa-ruler-combined text-[12px]" aria-hidden="true"></i>
                 </span>
             </div>
@@ -50,7 +50,7 @@
         <article class="rounded-[10px] border border-line bg-surface px-4 py-3.5">
             <div class="flex items-center justify-between text-[11.5px] font-medium text-ink-muted">
                 <span>{% translate "NDVI ativo (7 dias)" %}</span>
-                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] bg-[#E9F2EC] dark:bg-elevated text-brand-text">
+                <span class="flex h-7 w-7 items-center justify-center rounded-[7px] border border-line bg-elevated text-ink">
                     <i class="fa-solid fa-satellite text-[12px]" aria-hidden="true"></i>
                 </span>
             </div>
@@ -155,7 +155,7 @@
                                     </a>
                                     {% if row.farm.location %}
                                         <p class="mt-0.5 text-[10.5px] text-ink-subtle">
-                                            <i class="fa-solid fa-location-crosshairs mr-1 text-[9.5px] text-brand-text" aria-hidden="true"></i>{{ row.farm.location.y|floatformat:4 }}, {{ row.farm.location.x|floatformat:4 }}
+                                            <i class="fa-solid fa-location-crosshairs mr-1 text-[9.5px] text-ink-subtle" aria-hidden="true"></i>{{ row.farm.location.y|floatformat:4 }}, {{ row.farm.location.x|floatformat:4 }}
                                         </p>
                                     {% endif %}
                                 </td>
@@ -234,7 +234,7 @@
             </div>
         {% else %}
             <div class="px-6 py-14 text-center">
-                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E9F2EC] dark:bg-elevated text-brand-text">
+                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-line bg-elevated text-ink">
                     <i class="fa-solid fa-tractor text-[18px]" aria-hidden="true"></i>
                 </div>
                 <h3 class="mt-3 text-[14px] font-semibold text-ink">{% translate "Nenhuma fazenda encontrada" %}</h3>

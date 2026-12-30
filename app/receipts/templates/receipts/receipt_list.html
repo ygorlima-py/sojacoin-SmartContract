@@ -82,7 +82,7 @@
             {% endif %}
         {% else %}
             <div class="mx-5 my-5 rounded-[8px] border border-dashed border-line-strong bg-subtle px-5 py-12 text-center">
-                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#E9F2EC] dark:bg-elevated text-[18px] text-brand-text" aria-hidden="true"><i class="fa-solid fa-truck"></i></div>
+                <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-line bg-elevated text-[18px] text-ink" aria-hidden="true"><i class="fa-solid fa-truck"></i></div>
                 <h3 class="mt-4 text-[14px] font-semibold text-ink">{% translate "Nenhum recebimento cadastrado" %}</h3>
                 <p class="mt-1 text-[12px] text-ink-subtle">{% if can_create_receipt %}{% translate "Cadastre a primeira carga com os dados da pesagem e os documentos." %}{% else %}{% translate "Nenhuma carga está disponível nas unidades liberadas para emissão." %}{% endif %}</p>
                 {% if can_create_receipt %}<a href="{% url 'receipts:create' company_id=company.pk %}" class="mt-5 inline-flex min-h-[46px] min-w-[230px] items-center justify-center gap-2 rounded-[8px] bg-brand px-5 text-[13px] font-semibold text-white shadow-sm transition hover:bg-brand-hover">

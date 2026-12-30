@@ -46,10 +46,10 @@
                             {% if membership.company.workspace_type == "personal" %}
                                 <span class="rounded-[4px] bg-elevated px-1.5 py-0.5 text-[9.5px] font-semibold text-ink-muted">{% translate "Pessoal" %}</span>
                             {% else %}
-                                <span class="rounded-[4px] bg-[#E9F2EC] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#1E6B3C] dark:bg-elevated dark:text-brand-text">{% translate "Empresarial" %}</span>
+                                <span class="rounded-[4px] border border-line bg-elevated px-1.5 py-0.5 text-[9.5px] font-semibold text-ink">{% translate "Empresarial" %}</span>
                             {% endif %}
                             {% if selected_company_membership.company_id == membership.company_id %}
-                                <i class="fa-solid fa-check text-[11px] text-brand-text" aria-hidden="true"></i>
+                                <i class="fa-solid fa-check text-[11px] text-ink" aria-hidden="true"></i>
                             {% endif %}
                         </span>
                     </a>

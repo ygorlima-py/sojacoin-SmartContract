@@ -22,7 +22,7 @@
                     <div class="text-[11px] font-medium leading-4 text-ink-muted">{{ metric.label }}</div>
                     <div class="mt-2 text-[25px] font-semibold leading-7 tabular-nums tracking-[-0.4px] text-ink">{{ metric.value }}</div>
                 </div>
-                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-elevated text-[14px] text-ink-muted {% if metric.url %}transition group-hover:bg-[#E9F2EC] dark:group-hover:bg-elevated{% endif %}" aria-hidden="true"><i class="{{ metric.icon }}"></i></span>
+                <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-elevated text-[14px] text-ink-muted {% if metric.url %}transition group-hover:bg-surface group-hover:border group-hover:border-line{% endif %}" aria-hidden="true"><i class="{{ metric.icon }}"></i></span>
             {% if metric.url %}
             </a>
             {% else %}

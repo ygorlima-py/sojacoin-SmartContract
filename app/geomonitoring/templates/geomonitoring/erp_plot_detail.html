@@ -260,7 +260,7 @@
                         </div>
                         <form method="post" action="{% url 'geomonitoring:erp_plot_run_compliance' company_id=company.pk plot_id=plot.pk %}" data-geo-loading-form class="shrink-0">
                             {% csrf_token %}
-                            <button type="submit" data-loading-text="{% translate 'Verificando...' %}" class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-[#D4DBD1] bg-surface px-2.5 text-[11.5px] font-medium text-[#2A372D] transition hover:border-brand hover:text-brand-text">
+                            <button type="submit" data-loading-text="{% translate 'Verificando...' %}" class="inline-flex h-[30px] cursor-pointer items-center gap-1.5 rounded-[7px] border border-line-strong bg-surface px-2.5 text-[11.5px] font-medium text-ink transition hover:border-brand hover:text-brand-text">
                                 <i class="fa-solid fa-rotate text-[10px]" aria-hidden="true"></i>
                                 <span data-submit-label>{% if detail.latest_compliance_check %}{% translate "Reavaliar" %}{% else %}{% translate "Verificar agora" %}{% endif %}</span>
                             </button>

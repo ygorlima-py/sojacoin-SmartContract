@@ -6,7 +6,7 @@
     <div class="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-xl">
         <div class="mb-3.5 flex items-center justify-between gap-2 border-b border-line pb-2.5">
             <div class="flex items-center gap-2">
-                <i class="fa-solid {% if is_editing %}fa-pen-to-square{% else %}fa-money-bill-transfer{% endif %} text-sm text-brand-text" aria-hidden="true"></i>
+                <i class="fa-solid {% if is_editing %}fa-pen-to-square{% else %}fa-money-bill-transfer{% endif %} text-sm text-ink-muted" aria-hidden="true"></i>
                 <h2 id="settlement-detail-modal-title" class="text-sm font-semibold text-ink">
                     {% if is_editing %}Editar liquidação TED/PIX{% else %}Detalhes da liquidação TED/PIX{% endif %} · {{ settlement.settled_at|date:"d/m/Y" }}
                 </h2>
@@ -58,7 +58,7 @@
                 {% if settlement.payment_proof %}
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-subtle px-3 py-2 text-xs">
                     <span class="inline-flex items-center gap-2 text-ink-muted">
-                        <i class="fa-solid fa-file-circle-check text-brand-text" aria-hidden="true"></i>
+                        <i class="fa-solid fa-file-circle-check text-ink-muted" aria-hidden="true"></i>
                         <span>Comprovante atual: <strong class="text-ink">{{ proof_filename }}</strong></span>
                     </span>
                     <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=settlement.pk %}" target="_blank" rel="noopener noreferrer" class="font-semibold text-brand-text hover:underline">Abrir comprovante</a>
@@ -71,7 +71,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-line-strong bg-subtle px-4 py-3 text-xs">
                     {% if settlement.payment_proof %}
                         <span class="inline-flex items-center gap-2 font-medium text-ink">
-                            <i class="fa-solid fa-file-circle-check text-brand-text" aria-hidden="true"></i>
+                            <i class="fa-solid fa-file-circle-check text-ink-muted" aria-hidden="true"></i>
                             <span>{{ proof_filename }}</span>
                         </span>
                         <a href="{% url 'barter:contract_settlement_document' company_id=company.pk contract_id=contract.pk settlement_id=settlement.pk %}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 font-semibold text-brand-text hover:underline">

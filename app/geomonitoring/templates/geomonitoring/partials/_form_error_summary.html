@@ -4,7 +4,7 @@
     <div class="flex items-start gap-2.5">
         <i class="fa-solid fa-triangle-exclamation mt-0.5 text-[14px] text-danger" aria-hidden="true"></i>
         <div class="space-y-1.5 text-[12.5px]">
-            <h3 id="geo-form-error-title" class="font-semibold text-[#7A221A]">
+            <h3 id="geo-form-error-title" class="font-semibold text-danger">
                 {% translate "Verifique os campos destacados antes de continuar." %}
             </h3>
             {% if form.non_field_errors %}
@@ -17,7 +17,7 @@
             {% for field in form %}
                 {% if field.errors %}
                     <div class="text-[12px]">
-                        <a href="#{{ field.id_for_label }}" class="font-semibold underline hover:text-[#5F1812]">{{ field.label }}:</a>
+                        <a href="#{{ field.id_for_label }}" class="font-semibold underline hover:text-danger">{{ field.label }}:</a>
                         <span>{{ field.errors|join:", " }}</span>
                     </div>
                 {% endif %}

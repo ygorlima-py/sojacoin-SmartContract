@@ -17,7 +17,7 @@
         return {
             legend: styles.getPropertyValue("--sc-ink-muted").trim() || (isDark ? "#9AA49E" : "#465349"),
             ticks: styles.getPropertyValue("--sc-ink-subtle").trim() || (isDark ? "#6F7A74" : "#78837A"),
-            grid: styles.getPropertyValue("--sc-border").trim() || (isDark ? "#2A322E" : "#EFF1EC"),
+            grid: isDark ? "rgba(255, 255, 255, 0.055)" : "#EFF1EC",
             tooltipBg: isDark ? "#202624" : "#17211A",
             tooltipBorder: isDark ? "#39443E" : "rgba(255, 255, 255, 0.08)",
         };
@@ -764,18 +764,20 @@
 
                 if (chart) chart.destroy();
                 var opts = baseChartOptions("NDVI médio", 0, 1);
+                var tokens = chartThemeTokens();
                 opts.scales.x = {
                     type: "linear",
                     min: 0,
+                    border: { display: false },
                     title: {
                         display: true,
                         text: "Dias desde o início da janela",
-                        color: "#78837A",
+                        color: tokens.ticks,
                         font: { size: 11 },
                     },
-                    grid: { color: "#EEF0EB" },
+                    grid: { color: tokens.grid },
                     ticks: {
-                        color: "#78837A",
+                        color: tokens.ticks,
                         font: { size: 11 },
                         precision: 0,
                     },
