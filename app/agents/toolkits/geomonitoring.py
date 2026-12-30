@@ -7,11 +7,15 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Exists, OuterRef, Prefetch, Q, QuerySet, Subquery, Sum
 from django.utils import timezone
 
-from agents.exceptions import AgentValidationError
+from agents.exceptions import AgentPermissionError, AgentValidationError
 from agents.toolkits.base import BaseDomainToolkit
+from companies.models import Unit
+from companies.rules.permissions import get_accessible_units
+from geomonitoring.exceptions import FarmPropertyError
 from geomonitoring.models import (
     ComplianceCheck,
     FarmProperty,
@@ -28,16 +32,23 @@ from geomonitoring.services.analytics import (
     build_plot_temporal_analysis,
     get_plot_season_analytics,
 )
+from geomonitoring.services.farms import (
+    _UNSET as _FARM_UNSET,
+    create_farm_property,
+    update_farm_property,
+)
 from geomonitoring.services.insights import compute_ndmi_peer_baseline
 from geomonitoring.services.presentation import _build_farm_insight_summary
 from geomonitoring.services.season_history import MAX_SEASONS_BACK
-from geomonitoring.types import OpticalSummaryInput
+from geomonitoring.types import FarmPropertyInput, OpticalSummaryInput
+from participants.models import Participant
 
 _VALID_COMPLIANCE_STATUSES = frozenset(
     (*ComplianceCheck.Status.values, "unchecked")
 )
 _VALID_ALERT_LEVELS = frozenset(PlotInsight.AlertLevel.values)
 _VALID_COVERAGE_STAGES = frozenset(PlotInsight.CoverageStage.values)
+_VALID_CAR_STATUSES = frozenset(FarmProperty.CarStatus.values)
 
 _MAX_TOP_ATTENTION = 8
 _MAX_FARM_ATTENTION = 10
@@ -111,7 +122,7 @@ def _plot_compliance_status(plot: FieldPlot, insight: PlotInsight | None) -> str
 
 
 class GeomonitoringToolkit(BaseDomainToolkit):
-    """Read-only progressive-disclosure toolkit for farm & plot geomonitoring."""
+    """Progressive-disclosure geomonitoring toolkit with gated farm create/update."""
 
     def _farms_queryset(self) -> QuerySet[FarmProperty]:
         """Return active workspace farms scoped strictly via geomonitoring access rules."""
@@ -1004,4 +1015,240 @@ class GeomonitoringToolkit(BaseDomainToolkit):
                     for pt in traj.years
                 ],
             },
+        }
+
+    def _resolve_farm_participant(
+        self,
+        participant_id: int | None,
+    ) -> Participant | None:
+        if participant_id is None:
+            return None
+        clean_id = self.validate_positive_id(
+            participant_id,
+            "O identificador do produtor deve ser um inteiro positivo.",
+        )
+        return self.get_object_or_not_found(self.scoped_participants(), pk=clean_id)
+
+    def _resolve_farm_unit(self, unit_id: int | None) -> Unit | None:
+        if unit_id is None:
+            return None
+        clean_id = self.validate_positive_id(
+            unit_id,
+            "O identificador da unidade deve ser um inteiro positivo.",
+        )
+        return self.get_object_or_not_found(
+            get_accessible_units(self.ctx.membership, active_only=True),
+            pk=clean_id,
+        )
+
+    def _serialize_farm_mutation(self, farm: FarmProperty) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "id": farm.pk,
+            "name": farm.name,
+            "state_registration": farm.state_registration,
+            "car_code": farm.car_code,
+            "car_status": farm.car_status,
+            "car_status_label": str(farm.get_car_status_display()),
+            "municipality": farm.municipality,
+            "state_uf": farm.state_uf,
+            "latitude": round(float(farm.location.y), 6) if farm.location else None,
+            "longitude": round(float(farm.location.x), 6) if farm.location else None,
+        }
+        payload.update(
+            _serialize_farm_corp_fields(
+                farm,
+                is_business=self.ctx.is_business_workspace,
+            )
+        )
+        return payload
+
+    def create(
+        self,
+        *,
+        name: str,
+        participant_id: int | None = None,
+        unit_id: int | None = None,
+        state_registration: str = "",
+        car_code: str = "",
+        car_status: str = FarmProperty.CarStatus.NOT_INFORMED,
+        municipality: str = "",
+        state_uf: str = "",
+        latitude: float | Decimal | None = None,
+        longitude: float | Decimal | None = None,
+    ) -> dict[str, Any]:
+        """Create a farm property via ``create_farm_property`` under ``can_manage_producers``."""
+
+        # Why: Geomonitoring web rules allow any active member to manage farms,
+        # but AI Copilot intentionally gates farm creation behind can_manage_producers.
+        self.require_permission("can_manage_producers")
+        clean_car_status = (
+            self.validate_choice(
+                car_status,
+                _VALID_CAR_STATUSES,
+                "Status do CAR inválido.",
+            )
+            or FarmProperty.CarStatus.NOT_INFORMED
+        )
+        participant = self._resolve_farm_participant(participant_id)
+        unit = self._resolve_farm_unit(unit_id)
+
+        payload = FarmPropertyInput(
+            name=name,
+            producer_name=participant.name if participant is not None else "",
+            state_registration=state_registration,
+            car_code=car_code,
+            car_status=clean_car_status,
+            municipality=municipality,
+            state_uf=state_uf,
+            latitude=latitude,
+            longitude=longitude,
+        )
+        try:
+            farm = create_farm_property(
+                self.ctx.user,
+                payload,
+                company_id=self.ctx.company_id,
+                participant=participant,
+                unit=unit,
+            )
+        except PermissionDenied as exc:
+            raise AgentPermissionError(str(exc)) from exc
+        except FarmPropertyError as exc:
+            raise AgentValidationError(str(exc)) from exc
+        except ValidationError as exc:
+            raise AgentValidationError(self.format_validation_error(exc)) from exc
+
+        farm = self._farms_queryset().filter(pk=farm.pk).first() or farm
+        return {
+            "id": farm.pk,
+            "name": farm.name,
+            "farm": self._serialize_farm_mutation(farm),
+        }
+
+    def update(
+        self,
+        *,
+        farm_id: int,
+        name: str | None = None,
+        participant_id: int | None = None,
+        clear_participant: bool = False,
+        unit_id: int | None = None,
+        state_registration: str | None = None,
+        car_code: str | None = None,
+        car_status: str | None = None,
+        municipality: str | None = None,
+        state_uf: str | None = None,
+        latitude: float | Decimal | None = None,
+        longitude: float | Decimal | None = None,
+    ) -> dict[str, Any]:
+        """Patch a visible farm via ``update_farm_property`` under ``can_manage_producers``."""
+
+        self.require_permission("can_manage_producers")
+        clean_farm_id = self.validate_positive_id(
+            farm_id,
+            "O identificador da fazenda deve ser um inteiro positivo.",
+        )
+        existing = self.get_object_or_not_found(self._farms_queryset(), pk=clean_farm_id)
+
+        if clear_participant and participant_id is not None:
+            raise AgentValidationError(
+                "Não informe um produtor e 'clear_participant=True' ao mesmo tempo."
+            )
+
+        participant_arg: Any = _FARM_UNSET
+        producer_name = existing.producer_name
+        if clear_participant:
+            participant_arg = None
+            producer_name = ""
+        elif participant_id is not None:
+            resolved_participant = self._resolve_farm_participant(participant_id)
+            participant_arg = resolved_participant
+            producer_name = resolved_participant.name if resolved_participant else ""
+
+        unit_arg: Any = _FARM_UNSET
+        if unit_id is not None:
+            unit_arg = self._resolve_farm_unit(unit_id)
+
+        clean_car_status = existing.car_status
+        if car_status is not None:
+            clean_car_status = (
+                self.validate_choice(
+                    car_status,
+                    _VALID_CAR_STATUSES,
+                    "Status do CAR inválido.",
+                )
+                or FarmProperty.CarStatus.NOT_INFORMED
+            )
+
+        current_lat = float(existing.location.y) if existing.location else None
+        current_lon = float(existing.location.x) if existing.location else None
+        next_lat = current_lat if latitude is None else latitude
+        next_lon = current_lon if longitude is None else longitude
+
+        before_snapshot = {
+            "name": existing.name,
+            "participant_name": existing.participant.name if existing.participant_id else "",
+            "unit_name": existing.unit.name if existing.unit_id else "",
+            "state_registration": existing.state_registration,
+            "car_code": existing.car_code,
+            "car_status": existing.car_status,
+            "municipality": existing.municipality,
+            "state_uf": existing.state_uf,
+            "latitude": round(current_lat, 6) if current_lat is not None else None,
+            "longitude": round(current_lon, 6) if current_lon is not None else None,
+        }
+
+        payload = FarmPropertyInput(
+            name=existing.name if name is None else name,
+            producer_name=producer_name,
+            state_registration=(
+                existing.state_registration
+                if state_registration is None
+                else state_registration
+            ),
+            car_code=existing.car_code if car_code is None else car_code,
+            car_status=clean_car_status,
+            municipality=existing.municipality if municipality is None else municipality,
+            state_uf=existing.state_uf if state_uf is None else state_uf,
+            latitude=next_lat,
+            longitude=next_lon,
+        )
+        try:
+            updated = update_farm_property(
+                self.ctx.user,
+                existing,
+                payload,
+                participant=participant_arg,
+                unit=unit_arg,
+            )
+        except PermissionDenied as exc:
+            raise AgentPermissionError(str(exc)) from exc
+        except FarmPropertyError as exc:
+            raise AgentValidationError(str(exc)) from exc
+        except ValidationError as exc:
+            raise AgentValidationError(self.format_validation_error(exc)) from exc
+
+        updated = self._farms_queryset().filter(pk=updated.pk).first() or updated
+        after_snapshot = {
+            "name": updated.name,
+            "participant_name": updated.participant.name if updated.participant_id else "",
+            "unit_name": updated.unit.name if updated.unit_id else "",
+            "state_registration": updated.state_registration,
+            "car_code": updated.car_code,
+            "car_status": updated.car_status,
+            "municipality": updated.municipality,
+            "state_uf": updated.state_uf,
+            "latitude": round(float(updated.location.y), 6) if updated.location else None,
+            "longitude": round(float(updated.location.x), 6) if updated.location else None,
+        }
+        changes = {
+            field: {"before": before_snapshot[field], "after": after_snapshot[field]}
+            for field in after_snapshot
+            if before_snapshot[field] != after_snapshot[field]
+        }
+        return {
+            "id": updated.pk,
+            "name": updated.name,
+            "changes": changes,
+            "farm": self._serialize_farm_mutation(updated),
         }

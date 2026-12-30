@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, NoReturn
 
+from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 
 from agents.exceptions import (
@@ -212,3 +213,18 @@ class BaseDomainToolkit:
         if cleaned not in valid_values:
             raise AgentValidationError(error_message)
         return cleaned
+
+    @staticmethod
+    def validate_positive_id(value: Any, error_message: str) -> int:
+        """Validate a strictly positive integer primary key (rejecting bools)."""
+
+        if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+            raise AgentValidationError(error_message)
+        return value
+
+    @staticmethod
+    def format_validation_error(error: ValidationError) -> str:
+        """Flatten a Django ``ValidationError`` into a safe user-facing string."""
+
+        messages = [str(msg).strip() for msg in error.messages if str(msg).strip()]
+        return "; ".join(messages) or "Dados inválidos para esta operação."

@@ -443,7 +443,7 @@ class TradingContractToolkitTests(TestCase):
             admin_tk.list(contract_holder="trading")
         with self.assertRaises(AgentValidationError):
             admin_tk.list(participant_id=True)
-        for verb in ("create", "update", "cancel"):
+        for verb in ("create", "update"):
             with self.assertRaises(AgentUnsupportedOperationError):
                 getattr(admin_tk, verb)()
 

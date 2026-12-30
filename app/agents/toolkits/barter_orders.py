@@ -6,6 +6,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from django.core.exceptions import ValidationError
 from django.db.models import Count, Q, QuerySet, Sum
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -20,6 +21,7 @@ from barter.models import (
     TradingContract,
     kg_to_bags,
 )
+from barter.services.operations import cancel_barter_order
 from barter.views.common import pct
 from geomonitoring.rules import visible_farms_for_user
 from receipts.models import Receipt
@@ -465,3 +467,26 @@ class BarterOrderToolkit(BaseDomainToolkit):
             }
         )
         return data
+
+    def cancel(self, *, order_id: int) -> dict[str, Any]:
+        """Cancel a visible BarterOrder via ``cancel_barter_order`` under ``can_manage_orders``."""
+
+        self.require_permission("can_manage_orders")
+        clean_id = self.validate_positive_id(
+            order_id,
+            "O identificador do pedido deve ser um inteiro positivo.",
+        )
+        order = self.get_object_or_not_found(self._base_queryset(), pk=clean_id)
+        try:
+            canceled = cancel_barter_order(order=order)
+        except ValidationError as exc:
+            raise AgentValidationError(self.format_validation_error(exc)) from exc
+
+        return {
+            "id": canceled.pk,
+            "order_number": canceled.order_number,
+            "status": canceled.status,
+            "status_label": str(canceled.get_status_display()),
+            "producer_name": order.participant.name,
+            "locked_bags": float(canceled.locked_bags),
+        }
